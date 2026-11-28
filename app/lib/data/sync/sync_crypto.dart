@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
 import 'package:cryptography/cryptography.dart';
+import 'package:flutter/foundation.dart' show compute, kIsWeb;
 
 import 'sync_doc.dart';
 
@@ -103,14 +104,28 @@ class SyncSeal {
   static final _aes = AesGcm.with256bits();
   static final _aad = utf8.encode('sapoche-sync/1');
 
-  static Future<Uint8List> seal(SyncDoc doc, SyncSecrets secrets, {List<int>? nonce}) async {
+  /// With [offload] the work (JSON, gzip and AES in Dart, some 50 ms a time on a slow phone) is done on an isolate of its
+  /// own, not on the one that draws: a sync runs when the app opens and when it comes back to the front.
+  static Future<Uint8List> seal(SyncDoc doc, SyncSecrets secrets, {List<int>? nonce, bool offload = false}) async {
+    final job = (doc, await secrets.seal.extractBytes(), nonce);
+    return offload && !kIsWeb ? compute(_seal, job) : _seal(job);
+  }
+
+  static Future<Uint8List> _seal((SyncDoc, List<int>, List<int>?) job) async {
+    final (doc, key, nonce) = job;
     final packed = GZipEncoder().encode(utf8.encode(jsonEncode(doc.toJson())));
-    final box = await _aes.encrypt(packed, secretKey: secrets.seal, nonce: nonce, aad: _aad);
+    final box = await _aes.encrypt(packed, secretKey: SecretKey(key), nonce: nonce, aad: _aad);
     return Uint8List.fromList([_format, ...box.nonce, ...box.cipherText, ...box.mac.bytes]);
   }
 
   /// The library in [bytes]; throws [FormatException] when it was sealed with another key, was touched, or is not one of ours.
-  static Future<SyncDoc> open(List<int> bytes, SyncSecrets secrets) async {
+  static Future<SyncDoc> open(List<int> bytes, SyncSecrets secrets, {bool offload = false}) async {
+    final job = (bytes, await secrets.seal.extractBytes());
+    return offload && !kIsWeb ? compute(_open, job) : _open(job);
+  }
+
+  static Future<SyncDoc> _open((List<int>, List<int>) job) async {
+    final (bytes, key) = job;
     if (bytes.length < 1 + _nonceBytes + _tagBytes || bytes[0] != _format) {
       throw const FormatException('Not a Sapoche library');
     }
@@ -120,7 +135,7 @@ class SyncSeal {
         nonce: bytes.sublist(1, 1 + _nonceBytes),
         mac: Mac(bytes.sublist(bytes.length - _tagBytes)),
       );
-      final packed = await _aes.decrypt(box, secretKey: secrets.seal, aad: _aad);
+      final packed = await _aes.decrypt(box, secretKey: SecretKey(key), aad: _aad);
       final json = jsonDecode(utf8.decode(GZipDecoder().decodeBytes(packed)));
       return SyncDoc.fromJson((json as Map).cast<String, Object?>());
     } on FormatException {

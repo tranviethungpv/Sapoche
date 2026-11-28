@@ -48,6 +48,7 @@ class SyncController extends ChangeNotifier {
     required String Function() deviceLabel,
     int Function()? nowMs,
     this.settle = const Duration(seconds: 5),
+    this.offload = true,
   }) : _label = deviceLabel,
        _now = nowMs ?? (() => DateTime.now().millisecondsSinceEpoch);
 
@@ -60,6 +61,10 @@ class SyncController extends ChangeNotifier {
 
   /// How long after a change of the library a sync waits, so that a run of changes makes one.
   final Duration settle;
+
+  /// Whether the library is sealed and opened on an isolate of its own (see [SyncSeal.seal]); a test that runs in fake time
+  /// cannot wait for one.
+  final bool offload;
 
   /// A device that has not been heard of for this long is no longer listed.
   static const _deviceStale = Duration(days: 120);
@@ -299,7 +304,7 @@ class SyncController extends ChangeNotifier {
     final secrets = _secrets!;
     final localLib = LocalLibrary.fromJson(await _library.snapshot());
     final blob = await _transport.get(secrets.docId);
-    final remote = blob == null ? null : await SyncSeal.open(blob.bytes, secrets);
+    final remote = blob == null ? null : await SyncSeal.open(blob.bytes, secrets, offload: offload);
     // A library the server no longer has was deleted from another phone: this one puts its own up again, losing nothing
     final base = remote == null ? null : _base;
     if (base == null && remote != null) _adoptByName(localLib, remote);
@@ -358,7 +363,7 @@ class SyncController extends ChangeNotifier {
     }
     merged.devices[_deviceId] = SyncDevice(label: _label(), seenAt: now);
     merged.devices.removeWhere((_, d) => now - d.seenAt > _deviceStale.inMilliseconds);
-    final sealed = await SyncSeal.seal(merged, secrets);
+    final sealed = await SyncSeal.seal(merged, secrets, offload: offload);
     debugPrint('[sync] put ${sealed.length} bytes: likes ${merged.likes.length}, playlists ${merged.playlists.length}');
     return _transport.put(secrets.docId, secrets.token, sealed, ifMatch: etag);
   }
@@ -402,12 +407,12 @@ class SyncController extends ChangeNotifier {
     try {
       final bytes = await _transport.version(secrets.docId, version.at);
       if (bytes == null) throw const SyncException(SyncFailure.missing);
-      final old = await SyncSeal.open(bytes, secrets);
+      final old = await SyncSeal.open(bytes, secrets, offload: offload);
       final localLib = LocalLibrary.fromJson(await _library.snapshot());
       await _keepCopy('restore', _map.toDoc(localLib));
       final current = await _transport.get(secrets.docId);
       old.devices[_deviceId] = SyncDevice(label: _label(), seenAt: _now());
-      final etag = await _transport.put(secrets.docId, secrets.token, await SyncSeal.seal(old, secrets), ifMatch: current?.etag);
+      final etag = await _transport.put(secrets.docId, secrets.token, await SyncSeal.seal(old, secrets, offload: offload), ifMatch: current?.etag);
       _quietUntil = _now() + 4000;
       await applyMerged(library: _library, local: localLib, merged: old, map: _map, clearHistory: true, saveMap: _save);
       await _remember(old, etag);

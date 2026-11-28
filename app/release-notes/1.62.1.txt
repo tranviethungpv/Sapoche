@@ -1,0 +1,4 @@
+Smoother right after you open the app
+- Opening Settings, the Library, Search or the Room while the home page is still loading no longer freezes the screen: the app reads YouTube Music and works out your suggestions in the background now.
+- The home page and the Library wait while another page slides in over them, so the page that opens moves smoothly.
+- Syncing your library across devices no longer holds up the screen when the app opens or comes back to the front.

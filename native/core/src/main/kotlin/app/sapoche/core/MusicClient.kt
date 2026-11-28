@@ -29,55 +29,65 @@ class MusicClient(
     private val transport: MusicTransport = OkHttpTransport(),
 ) : MusicSource {
 
-    override suspend fun watchNext(videoId: String, radio: Boolean): WatchNext = MusicParser.watchNext(
-        ask("next") {
-            put("videoId", videoId)
-            put("isAudioOnly", true)
-            if (radio) put("playlistId", "RDAMVM$videoId")
-        },
-    )
+    override suspend fun watchNext(videoId: String, radio: Boolean): WatchNext = read {
+        MusicParser.watchNext(
+            ask("next") {
+                put("videoId", videoId)
+                put("isAudioOnly", true)
+                if (radio) put("playlistId", "RDAMVM$videoId")
+            },
+        )
+    }
 
     // The "player" answer of this client says nothing of how to play (it is turned down), but does say how many watched
-    override suspend fun views(videoId: String): Long? = MusicParser.views(ask("player") { put("videoId", videoId) })
+    override suspend fun views(videoId: String): Long? = read { MusicParser.views(ask("player") { put("videoId", videoId) }) }
 
-    override suspend fun related(relatedId: String): Related = MusicParser.related(browse(relatedId))
+    override suspend fun related(relatedId: String): Related = read { MusicParser.related(browse(relatedId)) }
 
-    override suspend fun lyrics(lyricsId: String): String? = MusicParser.lyrics(browse(lyricsId))
+    override suspend fun lyrics(lyricsId: String): String? = read { MusicParser.lyrics(browse(lyricsId)) }
 
-    override suspend fun artist(artistId: String): ArtistPage = MusicParser.artist(artistId, browse(artistId))
+    override suspend fun artist(artistId: String): ArtistPage = read { MusicParser.artist(artistId, browse(artistId)) }
 
-    override suspend fun collection(id: String): CollectionPage =
+    override suspend fun collection(id: String): CollectionPage = read {
         MusicParser.collection(id, browse(if (id.startsWith("MPRE") || id.startsWith("MPSP") || id.startsWith("VL")) id else "VL$id"))
+    }
 
-    override suspend fun more(token: String): Continuation = MusicParser.continuation(ask("browse") { put("continuation", token) })
+    override suspend fun more(token: String): Continuation = read { MusicParser.continuation(ask("browse") { put("continuation", token) }) }
 
-    override suspend fun searchPage(query: String, params: String?): SearchPage = MusicParser.searchPage(
-        ask("search") {
-            put("query", query)
-            if (params != null) put("params", params)
-        },
-    )
+    override suspend fun searchPage(query: String, params: String?): SearchPage = read {
+        MusicParser.searchPage(
+            ask("search") {
+                put("query", query)
+                if (params != null) put("params", params)
+            },
+        )
+    }
 
-    override suspend fun searchMore(token: String): SearchPage = MusicParser.searchMore(ask("search") { put("continuation", token) })
+    override suspend fun searchMore(token: String): SearchPage = read { MusicParser.searchMore(ask("search") { put("continuation", token) }) }
 
-    override suspend fun searchSongs(query: String): List<MusicTrack> = MusicParser.search(search(query, SONGS))
+    override suspend fun searchSongs(query: String): List<MusicTrack> = read { MusicParser.search(search(query, SONGS)) }
 
-    override suspend fun searchVideos(query: String): List<MusicTrack> = MusicParser.search(search(query, VIDEOS))
+    override suspend fun searchVideos(query: String): List<MusicTrack> = read { MusicParser.search(search(query, VIDEOS)) }
 
     // Only the shelf names of this page are meant to be read by a person; everything else is found by the words
     // YouTube Music uses in English ("Lyrics", "Related"), so those calls stay in English
-    override suspend fun trending(language: String): List<MusicShelf> =
+    override suspend fun trending(language: String): List<MusicShelf> = read {
         MusicParser.shelves(ask("browse", language) { put("browseId", "FEmusic_home") })
+    }
 
-    override suspend fun home(language: String, params: String?): MusicHome =
+    override suspend fun home(language: String, params: String?): MusicHome = read {
         MusicParser.home(
             ask("browse", language) {
                 put("browseId", "FEmusic_home")
                 if (params != null) put("params", params)
             },
         )
+    }
 
-    override suspend fun charts(): List<MusicShelf> = MusicParser.charts(browse("FEmusic_charts"))
+    override suspend fun charts(): List<MusicShelf> = read { MusicParser.charts(browse("FEmusic_charts")) }
+
+    /** An answer is several hundred KB of JSON: it is read on a thread of its own, never the caller's, which may draw the UI. */
+    private suspend fun <T> read(block: suspend () -> T): T = withContext(Dispatchers.Default) { block() }
 
     private suspend fun browse(id: String) = ask("browse") { put("browseId", id) }
 

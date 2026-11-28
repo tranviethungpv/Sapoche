@@ -65,6 +65,17 @@ void main() {
       await expectLater(SyncSeal.open(touched, secrets), throwsFormatException);
       await expectLater(SyncSeal.open([1, 2, 3], secrets), throwsFormatException);
     });
+
+    test('sealed and opened on an isolate of its own, the same', () async {
+      final secrets = await SyncKey.generate().derive();
+      final library = doc(likes: {'a': 5}, playlists: {'p': list('Mix', ['a', 'b'])});
+      final sealed = await SyncSeal.seal(library, secrets, offload: true);
+      final back = await SyncSeal.open(sealed, secrets, offload: true);
+      expect(back.likes, {'a': 5});
+      expect(back.playlists['p']?.songs, ['a', 'b']);
+      expect((await SyncSeal.open(sealed, secrets)).likes, {'a': 5});
+      await expectLater(SyncSeal.open(sealed, await SyncKey.generate().derive(), offload: true), throwsFormatException);
+    });
   });
 
   group('merge', () {

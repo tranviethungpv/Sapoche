@@ -732,9 +732,12 @@ final class Bridge {
             return nil
         case "storage":
             let done = try await store.downloads().filter { $0.state == LibraryStore.done }.count
+            // Each file of the folders is looked at: not on the main thread, where Flutter draws
+            let files = files
+            let (playBytes, downloadBytes) = await Task.detached { (files.playBytes(), files.downloadBytes()) }.value
             return [
-                "playBytes": files.playBytes(), "playLimitMb": Int(prefs.int64(Self.keyCacheLimit) ?? Self.defaultCacheMb),
-                "downloadBytes": files.downloadBytes(), "downloadCount": done, "autoDownload": autoDownload,
+                "playBytes": playBytes, "playLimitMb": Int(prefs.int64(Self.keyCacheLimit) ?? Self.defaultCacheMb),
+                "downloadBytes": downloadBytes, "downloadCount": done, "autoDownload": autoDownload,
                 "offlineCellular": offlineCellular,
             ] as [String: Any]
         case "notifications":
@@ -830,11 +833,14 @@ final class Bridge {
         case "backupImport":
             return try await importBackup()
         case "librarySnapshot":
-            return LibraryBackup.snapshotJson(try await store.snapshot())
+            // The whole library as JSON, at every sync: not on the main thread, where Flutter draws
+            let snapshot = try await store.snapshot()
+            return await Task.detached { LibraryBackup.snapshotJson(snapshot) }.value
         case "libraryMerge":
             let backup: LibraryStore.Backup
+            let json = string("json")
             do {
-                backup = try LibraryBackup.fromJson(string("json"))
+                backup = try await Task.detached { try LibraryBackup.fromJson(json) }.value
             } catch {
                 throw BridgeError(code: "failed", message: error.localizedDescription)
             }

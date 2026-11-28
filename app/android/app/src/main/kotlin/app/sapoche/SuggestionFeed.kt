@@ -11,6 +11,8 @@ import app.sapoche.sync.Taste
 import app.sapoche.sync.TasteMarks
 import app.sapoche.sync.TrackRef
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -28,6 +30,9 @@ class SuggestionFeed(
     private val log: (String) -> Unit = {},
 ) {
     private val renewing = Mutex()
+
+    /** Weighing everything the person heard is work for the CPU: never on the caller's thread, which may draw the UI. */
+    private suspend fun <T> work(block: suspend () -> T): T = withContext(Dispatchers.Default) { block() }
 
     /** What the library says about the person, as of now. */
     private suspend fun taste(): Taste {
@@ -56,36 +61,38 @@ class SuggestionFeed(
     private suspend fun kept(seeds: List<String>) = seeds.mapNotNull { store.cachedSuggestions(it)?.tracks }
 
     /** Songs to offer, from what is kept; nothing until there are seeds and their lists were fetched once. */
-    suspend fun forYou(limit: Int = FOR_YOU): List<TrackRef> {
+    suspend fun forYou(limit: Int = FOR_YOU): List<TrackRef> = work {
         val taste = taste()
         val block = blocklist()
         val seeds = taste.seeds(SEEDS, block)
-        return Suggestions.compose(kept(seeds), taste, block, known(seeds), limit)
+        Suggestions.compose(kept(seeds), taste, block, known(seeds), limit)
     }
 
     /** Songs by artists the person does not know yet, from what is kept: something new to try. */
-    suspend fun discover(limit: Int = DISCOVER): List<TrackRef> {
+    suspend fun discover(limit: Int = DISCOVER): List<TrackRef> = work {
         val taste = taste()
         val block = blocklist()
         val seeds = taste.seeds(SEEDS, block)
-        return Suggestions.discover(kept(seeds), taste, block, known(seeds), limit)
+        Suggestions.discover(kept(seeds), taste, block, known(seeds), limit)
     }
 
     /**
      * Fetches again the lists of the seeds whose list is missing or older than [FRESH_MS], or all of them with
      * [force]. One failed seed does not stop the others; what was kept for it stays. Returns whether anything changed.
      */
-    suspend fun renew(force: Boolean): Boolean = renewing.withLock {
-        val taste = taste()
-        val block = blocklist()
-        val seeds = taste.seeds(SEEDS, block)
-        var changed = false
-        for (seed in seeds) {
-            if (fetch(seed, force)) changed = true
+    suspend fun renew(force: Boolean): Boolean = work {
+        renewing.withLock {
+            val taste = taste()
+            val block = blocklist()
+            val seeds = taste.seeds(SEEDS, block)
+            var changed = false
+            for (seed in seeds) {
+                if (fetch(seed, force)) changed = true
+            }
+            // The lists behind the mixes for each time of day stay too, so they are there when that time comes
+            store.keepSuggestionsFor(seeds + Taste.BUCKETS.flatMap { bucket -> taste.contextSeeds(bucket, block).map { it.videoId } })
+            changed
         }
-        // The lists behind the mixes for each time of day stay too, so they are there when that time comes
-        store.keepSuggestionsFor(seeds + Taste.BUCKETS.flatMap { bucket -> taste.contextSeeds(bucket, block).map { it.videoId } })
-        changed
     }
 
     /** Fetches the radio of [seed] and keeps it, unless a fresh one is kept (and not [force]d). False when nothing changed. */
@@ -104,12 +111,12 @@ class SuggestionFeed(
     }
 
     /** The songs this person offers a room's autoplay to start from; never a song of a file, of an artist they asked for less of, or a song they asked not to count. */
-    suspend fun offer(): List<TrackRef> = taste().offer(OFFER, blocklist())
+    suspend fun offer(): List<TrackRef> = work { taste().offer(OFFER, blocklist()) }
 
     /** What the listening says about the person: how much each artist and each song is loved, and how each source fared. */
-    suspend fun profile(): Profile {
+    suspend fun profile(): Profile = work {
         val taste = taste()
-        return Profile(taste.artistScores(), taste.songScores(), store.tasteMarks(), sourceStats())
+        Profile(taste.artistScores(), taste.songScores(), store.tasteMarks(), sourceStats())
     }
 
     data class Profile(
@@ -123,9 +130,9 @@ class SuggestionFeed(
     suspend fun sourceStats(): List<LibraryStore.SourceStats> = store.sourceStats(now() - STATS_MS)
 
     /** The songs kept for each seed, for the screens that say "because you listened to". */
-    suspend fun seedLists(): List<Pair<String, List<TrackRef>>> {
+    suspend fun seedLists(): List<Pair<String, List<TrackRef>>> = work {
         val seeds = taste().seeds(SEEDS, blocklist())
-        return seeds.mapNotNull { seed -> store.cachedSuggestions(seed)?.let { seed to it.tracks } }
+        seeds.mapNotNull { seed -> store.cachedSuggestions(seed)?.let { seed to it.tracks } }
     }
 
     /**
@@ -133,16 +140,16 @@ class SuggestionFeed(
      * part of the day and the songs, empty until enough was heard at this hour to say anything. A list that was
      * not kept yet is fetched, so this may need the network.
      */
-    suspend fun contextMix(limit: Int = CONTEXT): Pair<String, List<TrackRef>> {
+    suspend fun contextMix(limit: Int = CONTEXT): Pair<String, List<TrackRef>> = work {
         val taste = taste()
         val block = blocklist()
         val bucket = Taste.bucketOf(java.util.Calendar.getInstance().apply { timeInMillis = now() }.get(java.util.Calendar.HOUR_OF_DAY))
         val seeds = taste.contextSeeds(bucket, block)
-        if (seeds.isEmpty()) return bucket to emptyList()
+        if (seeds.isEmpty()) return@work bucket to emptyList()
         for (seed in seeds) fetch(seed.videoId, force = false)
         val ids = seeds.map { it.videoId }.toSet()
         val songs = seeds + Suggestions.compose(kept(ids.toList()), taste, block, ids, limit)
-        return bucket to songs.take(limit)
+        bucket to songs.take(limit)
     }
 
     /**
@@ -157,7 +164,7 @@ class SuggestionFeed(
      * taken in turns so no seed crowds out the others. A seed whose radio cannot be had is left out, so the others
      * still count.
      */
-    suspend fun afterMany(seeds: List<String>, exclude: Set<String>, count: Int): List<TrackRef> {
+    suspend fun afterMany(seeds: List<String>, exclude: Set<String>, count: Int): List<TrackRef> = work {
         val taste = taste()
         val block = blocklist()
         val lists = seeds.mapIndexedNotNull { i, seed ->
@@ -188,7 +195,7 @@ class SuggestionFeed(
             ) { Suggestions.isSong(it) && block.allows(it) }
         }
         // YouTube's order, put in the order that suits this person
-        return Suggestions.rank(pool, taste).take(count)
+        Suggestions.rank(pool, taste).take(count)
     }
 
     /** The radio YouTube Music makes of the song, or what YouTube lists beside it when that cannot be had. */

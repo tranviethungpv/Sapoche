@@ -18,6 +18,7 @@ import 'widgets/folder_cover.dart';
 import 'widgets/folder_sheets.dart';
 import 'widgets/menu_lines.dart';
 import 'widgets/offline_button.dart';
+import 'widgets/on_screen.dart';
 import 'widgets/library_lost_notice.dart';
 import 'widgets/sync_card.dart';
 import 'widgets/page_width.dart';
@@ -141,7 +142,7 @@ class _LibraryPageState extends State<LibraryPage> {
           // again it is drawn anew only if the library or the language changed
           final now = (library.revision, S.current);
           if (_made != null &&
-              (!TickerMode.valuesOf(context).enabled || now == _madeAt)) {
+              (isCovered(context) || now == _madeAt)) {
             return _made!;
           }
           _madeAt = now;

@@ -422,7 +422,8 @@ class SapocheBridge(
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
         scope.launch {
             try {
-                result.success(handle(call))
+                // Dart runs on the main thread too, so work done here is a frame the UI does not draw
+                result.success(if (call.method in OFF_MAIN) withContext(Dispatchers.Default) { handle(call) } else handle(call))
             } catch (e: NoRoomException) {
                 result.error("no_room", "Not in a room", null)
             } catch (e: CodedException) {
@@ -870,7 +871,8 @@ class SapocheBridge(
             "librarySnapshot" -> return LibraryBackup.snapshotJson(SapocheApp.library.snapshot())
             "libraryMerge" -> {
                 val restored = try {
-                    SapocheApp.library.restore(LibraryBackup.fromJson(call.argument<String>("json").orEmpty()))
+                    val json = call.argument<String>("json").orEmpty()
+                    SapocheApp.library.restore(withContext(Dispatchers.Default) { LibraryBackup.fromJson(json) })
                 } catch (e: LibraryBackup.FormatException) {
                     throw IllegalArgumentException(e.message)
                 }
@@ -1268,6 +1270,19 @@ class SapocheBridge(
     )
 
     private companion object {
+        /**
+         * Calls that only read and work out what to show (parse YouTube Music's answers, weigh the taste, turn lists
+         * into maps, ask a cache that waits while it is opened): they run off the main thread. None of them may touch
+         * the player, the activity or [emit].
+         */
+        val OFF_MAIN = setOf(
+            "forYou", "refreshSuggestions", "seedLists", "discover", "tasteProfile", "contextMix", "blocked",
+            "musicTrending", "musicHome", "musicCharts", "musicSearch", "musicNext", "musicViews", "musicRelated",
+            "musicArtist", "musicSearchPage", "musicSearchMore", "musicCollection", "musicMore", "lyrics",
+            "suggest", "searchPlaylists", "search", "lookup", "warm", "storage",
+            "libraryLiked", "libraryRecent", "libraryListens", "localTracks", "downloads", "playlists", "folders",
+            "playlistTracks", "librarySnapshot",
+        )
         const val KEY_LOCAL_ENABLED = "local_enabled"
         const val POSITION_TICK_MS = 1_000L
         const val SERVICE_START_TIMEOUT_MS = 10_000L

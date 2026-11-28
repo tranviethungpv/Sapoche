@@ -58,3 +58,8 @@ class _OnScreenState extends State<OnScreen> {
   @override
   Widget build(BuildContext context) => widget.builder(context, _visible);
 }
+
+/// Whether the page at [context] is out of sight: its tab is not showing, or a page is opening (or open) over it. A page
+/// that is costly to make can keep what it last drew until then; it is built again when it shows.
+bool isCovered(BuildContext context) =>
+    !TickerMode.valuesOf(context).enabled || ModalRoute.isCurrentOf(context) == false;

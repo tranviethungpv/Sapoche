@@ -170,6 +170,8 @@ class Phone {
       deviceLabel: () => name,
       nowMs: () => clock.now += 1,
       settle: const Duration(milliseconds: 1),
+      // Widget tests run in fake time, which a real isolate does not keep
+      offload: false,
     );
   }
 
@@ -200,6 +202,8 @@ class Phone {
       deviceLabel: () => name,
       nowMs: () => clock.now += 1,
       settle: const Duration(milliseconds: 1),
+      // Widget tests run in fake time, which a real isolate does not keep
+      offload: false,
     );
     await again.load();
     return again;

@@ -29,6 +29,7 @@ import 'widgets/explicit_badge.dart';
 import 'widgets/focus_nav.dart';
 import 'widgets/kept_alive.dart';
 import 'widgets/meta_line.dart';
+import 'widgets/on_screen.dart';
 import 'widgets/play_actions.dart';
 import 'widgets/play_row.dart';
 import 'widgets/playlist_cover.dart';
@@ -137,8 +138,9 @@ class _HomePageState extends State<HomePage> {
         listenable: library,
         builder: (context, _) {
           // Making the page is the costliest thing the news of the library starts (about 100 ms on a slow phone, with a
-          // few hundred songs), and news comes often: while the page is covered or on another tab it keeps what it was
-          // made as, and when it is in front again it is made anew only if what it is made from has changed
+          // few hundred songs), and news comes often: while the page is covered (also while a page opens over it: making
+          // it then makes that page stutter) or on another tab it keeps what it was made as, and when it is in front again
+          // it is made anew only if what it is made from has changed
           final from = <Object?>[
             library.recent,
             library.liked,
@@ -158,7 +160,7 @@ class _HomePageState extends State<HomePage> {
           ];
           final made = _made;
           if (made != null &&
-              (!TickerMode.valuesOf(context).enabled || _sameAs(from))) {
+              (isCovered(context) || _sameAs(from))) {
             return made;
           }
           _madeFrom = from;

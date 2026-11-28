@@ -1,0 +1,4 @@
+Mượt hơn ngay khi vừa mở app
+- Mở Cài đặt, Thư viện, Tìm kiếm hay Phòng lúc trang Chủ còn đang tải không còn làm màn hình đứng hình: app đọc YouTube Music và tính gợi ý cho bạn ở chế độ nền.
+- Trang Chủ và Thư viện chờ trong lúc một trang khác trượt vào đè lên, nên trang đang mở chuyển động mượt.
+- Đồng bộ thư viện giữa các máy không còn làm khựng màn hình khi mở app hoặc quay lại app.

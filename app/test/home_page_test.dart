@@ -214,6 +214,38 @@ void main() {
     expect(find.text('Brand New'), findsNothing);
   });
 
+  testWidgets('the home page keeps what it was while a page slides in over it, and takes the news when back', (
+    tester,
+  ) async {
+    final backend = await openHome(
+      tester,
+      prepare: (b) {
+        b.recentSongs = [heard(anna, plays: 5)];
+        b.forYouSongs = [song('newaaaaaaaa', 'Brand New', 'Fresh')];
+      },
+    );
+    // With animations, so that the home page is still on screen while Settings slides in (the theme changes over 200 ms)
+    tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(find.byTooltip(S.settingsTitle).first);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 30));
+    backend.forYouSongs = [song('freshaaaaaa', 'Fresher', 'Fresh')];
+    backend.emit(const LibraryEvent());
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(const Duration(milliseconds: 20));
+    }
+    // Making the page anew now would make Settings stutter as it comes in
+    expect(find.text('Brand New'), findsOneWidget);
+    expect(find.text('Fresher'), findsNothing);
+    await tester.pumpAndSettle();
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('Fresher'), findsOneWidget);
+    expect(find.text('Brand New'), findsNothing);
+  });
+
   testWidgets('the library page keeps what it was while another tab is in front, and is drawn anew when back', (
     tester,
   ) async {
