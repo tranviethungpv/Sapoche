@@ -791,6 +791,10 @@ final class GroupController {
         newSession.trimMs = trimMs
         newSession.startBiasMs = prefs.int64(Self.keyStartBiasMs) ?? 0
         newSession.onStartBiasLearned = { [weak self] in self?.prefs.set($0, for: Self.keyStartBiasMs) }
+        newSession.seekLagMs = prefs.int64(Self.keySeekLagMs) ?? 0
+        newSession.onSeekLagLearned = { [weak self] in self?.prefs.set($0, for: Self.keySeekLagMs) }
+        newSession.speedCostMs = prefs.int64(Self.keySpeedCostMs) ?? Self.playerSpeedCostMs
+        newSession.onSpeedCostLearned = { [weak self] in self?.prefs.set($0, for: Self.keySpeedCostMs) }
         let newClient = RoomClient(baseUrl: settings.server, roomCode: code, clientId: id, name: name, scope: scope, clock: clock,
                                    time: time, log: log, headers: settings.authHeaders, create: create, sockets: sockets,
                                    appVersion: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String)
@@ -1451,6 +1455,12 @@ final class GroupController {
     private static let radioWaitStepMs: Int64 = 250
     private static let keyTrimMs = "trim_ms"
     private static let keyStartBiasMs = "start_bias_ms"
+    private static let keySeekLagMs = "seek_lag_ms"
+    private static let keySpeedCostMs = "speed_cost_ms"
+
+    /// What a change of speed costs AVPlayer in sound: an iPhone 14 Pro lost 50-276ms at each one, most often about 260ms
+    /// (a room's log, 2026-11-27), so in a room the iPhone leaves small drift alone rather than correct it by speed.
+    private static let playerSpeedCostMs: Int64 = 260
     private static let maxTrimMs: Int64 = 1000
 
     /// How often the time of the last sign of life is written down while in a room.

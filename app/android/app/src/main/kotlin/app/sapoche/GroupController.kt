@@ -722,6 +722,11 @@ class GroupController(
         newSession.trimMs = trimMs
         newSession.startBiasMs = prefs.getLong(KEY_START_BIAS_MS, 0L)
         newSession.onStartBiasLearned = { prefs.edit().putLong(KEY_START_BIAS_MS, it).apply() }
+        newSession.seekLagMs = prefs.getLong(KEY_SEEK_LAG_MS, 0L)
+        newSession.onSeekLagLearned = { prefs.edit().putLong(KEY_SEEK_LAG_MS, it).apply() }
+        // ExoPlayer changes speed without a gap; a phone whose player does not learns it and keeps that
+        newSession.speedCostMs = prefs.getLong(KEY_SPEED_COST_MS, 0L)
+        newSession.onSpeedCostLearned = { prefs.edit().putLong(KEY_SPEED_COST_MS, it).apply() }
         val newClient = RoomClient(baseUrl, code, id, name, scope, clock, now, log, Config.authHeaders, create, appVersion = BuildConfig.VERSION_NAME)
         newClient.onMessage = {
             if (it is ServerMessage.Error) _errors.tryEmit(it)
@@ -1329,6 +1334,8 @@ class GroupController(
         const val RADIO_COUNT = 20
         const val KEY_TRIM_MS = "trim_ms"
         const val KEY_START_BIAS_MS = "start_bias_ms"
+        const val KEY_SEEK_LAG_MS = "seek_lag_ms"
+        const val KEY_SPEED_COST_MS = "speed_cost_ms"
         const val MAX_TRIM_MS = 1000L
 
         /** How often the time of the last sign of life is written down while in a room. */

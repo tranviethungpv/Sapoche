@@ -1,0 +1,3 @@
+Rooms no longer stutter
+- Music in a room plays without stutters on iPhone.
+- Devices stay together when one song runs into the next.

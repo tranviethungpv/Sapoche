@@ -203,6 +203,8 @@ final class GroupSessionTests: XCTestCase {
     func testASeekThePlayerIsSlowToGoOnFromIsAimedFurtherTheNextTime() async {
         let h = harness()
         h.player.seekResumeLagMs = 600
+        var learnedLag: Int64?
+        h.session.onSeekLagLearned = { learnedLag = $0 }
         h.message(prepare(1, item))
         await h.run()
         h.message(start(1, h.serverNow() + 1500))
@@ -215,6 +217,87 @@ final class GroupSessionTests: XCTestCase {
         let drift = h.player.positionMs() - (h.time.now - 1500)
         XCTAssertLessThan(abs(drift), 100, "off by \(drift)ms")
         XCTAssertTrue(h.logs.contains { $0.hasPrefix("the seek landed -450ms off") }, "the landing is logged: \(h.logs.filter { $0.contains("seek") })")
+        XCTAssertGreaterThan(learnedLag ?? 0, 0, "kept for the next time")
+    }
+
+    /// A song that has just started, on a device whose player stops for 260ms at each change of speed, as an iPhone's does.
+    private func playingHeard() async -> Harness {
+        let h = harness()
+        h.session.speedCostMs = 260
+        h.player.speedChangeLossMs = 260
+        h.player.seekResumeLagMs = 150 // about what the session guesses a seek takes
+        h.message(prepare(1, item))
+        await h.run()
+        h.message(start(1, h.serverNow() + 1500))
+        await h.step(1500)
+        return h
+    }
+
+    private func driftOf(_ h: Harness) -> Int64 { h.player.positionMs() - (h.time.now - 1500) }
+
+    func testADeviceWhoseChangesOfSpeedAreHeardLeavesASmallDriftAlone() async {
+        let h = await playingHeard()
+        await h.step(5000)
+        let seeks = h.player.seeks.count
+        h.player.nudge(-120)
+        await h.step(60_000)
+        XCTAssertTrue(h.player.speeds.isEmpty, "speed changed: \(h.player.speeds)")
+        XCTAssertEqual(h.player.seeks.count, seeks, "seeked: \(h.player.seeks)")
+        XCTAssertLessThan(abs(driftOf(h) + 120), 20, "drift \(driftOf(h))")
+        XCTAssertEqual(h.logs.filter { $0.contains("kept: a change of speed costs about 260ms here") }.count, 1,
+                       "said once a song: \(h.logs.filter { $0.contains("kept") })")
+    }
+
+    func testADeviceWhoseChangesOfSpeedAreHeardFixesADriftPastTheToleranceWithOneSeekAsASongStarts() async {
+        let h = await playingHeard()
+        let seeks = h.player.seeks.count
+        h.player.nudge(-180)
+        await h.step(60_000)
+        XCTAssertTrue(h.player.speeds.isEmpty, "speed changed: \(h.player.speeds)")
+        XCTAssertEqual(h.player.seeks.count, seeks + 1, "seeks: \(h.player.seeks)")
+        XCTAssertLessThan(abs(driftOf(h)), 60, "drift \(driftOf(h))")
+    }
+
+    func testADeviceWhoseChangesOfSpeedAreHeardWaitsForAStallToFixADriftPastTheToleranceMidSong() async {
+        let h = await playingHeard()
+        await h.step(6000)
+        let seeks = h.player.seeks.count
+        h.player.nudge(-250)
+        await h.step(20_000)
+        XCTAssertEqual(h.player.seeks.count, seeks, "seeked mid-song: \(h.player.seeks)")
+        h.player.pause() // the network ran dry for a moment
+        await h.step(1500)
+        h.player.play()
+        await h.step(5000)
+        XCTAssertEqual(h.player.seeks.count, seeks + 1, "seeks: \(h.player.seeks)")
+        XCTAssertLessThan(abs(driftOf(h)), 60, "drift \(driftOf(h))")
+        XCTAssertTrue(h.player.speeds.isEmpty, "speed changed: \(h.player.speeds)")
+    }
+
+    func testADeviceWhoseChangesOfSpeedAreHeardStillFixesALargeDriftAtOnce() async {
+        let h = await playingHeard()
+        await h.step(6000)
+        let seeks = h.player.seeks.count
+        h.player.nudge(-600)
+        await h.step(5000)
+        XCTAssertEqual(h.player.seeks.count, seeks + 1, "seeks: \(h.player.seeks)")
+        XCTAssertLessThan(abs(driftOf(h)), 60, "drift \(driftOf(h))")
+    }
+
+    func testADeviceThatFindsItsChangesOfSpeedHeardStopsMakingThemAndKeepsThat() async {
+        let h = harness()
+        var learned: Int64?
+        h.session.onSpeedCostLearned = { learned = $0 }
+        h.player.speedChangeLossMs = 260
+        h.message(prepare(1, item))
+        await h.run()
+        h.message(start(1, h.serverNow() + 1500))
+        await h.step(6500)
+        h.player.nudge(-120)
+        await h.step(120_000)
+        XCTAssertGreaterThan(learned ?? 0, 200, "learned \(String(describing: learned))")
+        XCTAssertLessThanOrEqual(h.player.speeds.count, 4, "speed changed \(h.player.speeds.count) times: \(h.player.speeds)")
+        XCTAssertLessThanOrEqual(abs(driftOf(h)), 150, "drift \(driftOf(h))")
     }
 
     func testTheSnapshotFollowsStartAndPauseEvenThoughTheServerSendsNoStateForThem() async {
@@ -582,8 +665,8 @@ final class GroupSessionTests: XCTestCase {
         let h = await playingFirstOfTwo()
         await h.step(5000)
         h.player.autoAdvance()
-        await h.step(900)
-        XCTAssertTrue(h.sent.allSatisfy { !$0.contains("\"advanced\"") }, "must wait before reporting")
+        await h.step(1900)
+        XCTAssertTrue(h.sent.allSatisfy { !$0.contains("\"advanced\"") }, "a device whose corrections are not heard reports late")
         await h.step(200)
         let reports = h.sent.filter { $0.contains("\"advanced\"") }
         XCTAssertEqual(reports.count, 1)
@@ -591,8 +674,55 @@ final class GroupSessionTests: XCTestCase {
         XCTAssertTrue(report.contains("\"itemId\":\"q2\"") && report.contains("\"epoch\":1"), report)
         let digits = report.components(separatedBy: "\"startedAt\":")[1].prefix { $0.isNumber || $0 == "-" }
         let startedAt = Int64(digits)!
-        // Position 0 was heard about 1100ms ago
-        XCTAssertLessThan(abs(startedAt - (h.serverNow() - 1100)), 60, "startedAt=\(startedAt) now=\(h.serverNow())")
+        // Position 0 was heard about 2100ms ago
+        XCTAssertLessThan(abs(startedAt - (h.serverNow() - 2100)), 60, "startedAt=\(startedAt) now=\(h.serverNow())")
+    }
+
+    func testADeviceWhoseChangesOfSpeedAreHeardReportsMovingOnFirstSoThatItsStartIsTheRooms() async {
+        let h = await playingFirstOfTwo()
+        h.session.speedCostMs = 260
+        await h.step(5000)
+        h.player.autoAdvance()
+        await h.step(1100)
+        XCTAssertLessThan(abs(reportedStart(h) - (h.serverNow() - 1100)), 60, "startedAt=\(reportedStart(h)) now=\(h.serverNow())")
+    }
+
+    func testTheStartReportedIsTheAverageOfTheReadingsNotOneOfThem() async {
+        let h = await playingFirstOfTwo()
+        await h.step(5000)
+        h.player.autoAdvance()
+        await h.step(1900)
+        h.player.position = h.player.positionMs() + 700 // the last reading far off, as one at a sawtooth's edge can be
+        await h.step(200)
+        // One of seven readings 700ms off moves the start by 100ms; that one alone would have moved it by 700ms
+        XCTAssertLessThan(abs(reportedStart(h) - (h.serverNow() - 2100)), 150, "startedAt=\(reportedStart(h)) now=\(h.serverNow())")
+    }
+
+    /// The start [h] reported for the item it moved on to by itself.
+    private func reportedStart(_ h: Harness) -> Int64 {
+        let reports = h.sent.filter { $0.contains("\"advanced\"") }
+        XCTAssertEqual(reports.count, 1)
+        let digits = reports[0].components(separatedBy: "\"startedAt\":")[1].prefix { $0.isNumber || $0 == "-" }
+        return Int64(digits)!
+    }
+
+    func testADeviceWithATrimReportsTheRoomsStartWithoutItAndIsNotPulledBackAfterMovingOn() async {
+        let h = await playingFirstOfTwo()
+        h.session.trimMs = 300
+        h.player.position = h.player.positionMs() + 300 // 300ms ahead of the room, as the trim asks
+        let seeksAtStart = h.player.seeks.count // the start itself
+        await h.step(5000)
+        XCTAssertTrue(h.player.speeds.isEmpty && h.player.seeks.count == seeksAtStart, "in step with its trim, nothing to correct")
+        h.player.autoAdvance()
+        await h.step(2100)
+        let startedAt = reportedStart(h)
+        XCTAssertLessThan(abs(startedAt - (h.serverNow() - 2100 + 300)), 60, "startedAt=\(startedAt) now=\(h.serverNow())")
+        let speedsBefore = h.player.speeds.count
+        let seeksBefore = h.player.seeks.count
+        h.message(.advance(epoch: 2, index: 1, startedAt: startedAt))
+        await h.step(10_000)
+        XCTAssertEqual(h.player.speeds.count, speedsBefore, "no correction after moving on: \(h.player.speeds)")
+        XCTAssertEqual(h.player.seeks.count, seeksBefore, "no correction after moving on: \(h.player.seeks)")
     }
 
     func testReconnectingAfterMovingOnByItselfBeforeTheRoomSaysSoDoesNotTakeTheDeviceBackToTheOldSong() async {
@@ -620,6 +750,17 @@ final class GroupSessionTests: XCTestCase {
         XCTAssertEqual(h.player.currentSpeed, 1)
         XCTAssertLessThanOrEqual(h.player.seeks.count, 1, "no corrective seeks expected: \(h.player.seeks)")
         XCTAssertEqual(h.session.snapshot.value.state?.index, 1)
+    }
+
+    func testWhatTheCorrectionsCostASongIsSaidOnceTheNextOneIsFollowed() async {
+        let h = await playingFirstOfTwo()
+        await h.step(5000)
+        h.player.autoAdvance()
+        await h.step(2100)
+        h.message(.advance(epoch: 2, index: 1, startedAt: reportedStart(h)))
+        await h.run()
+        let pattern = #"^'Song' in the room: \d+ changes of speed \(-?\d+ms lost\), \d+ seeks, \d+ of them mid-song$"#
+        XCTAssertTrue(h.logs.contains { $0.range(of: pattern, options: .regularExpression) != nil }, "\(h.logs.filter { $0.contains("in the room") })")
     }
 
     func testAnAdvanceThatArrivesBeforeTheLocalPlayerAdvancesWaitsForIt() async {

@@ -291,6 +291,8 @@ class GroupSessionTest {
     fun `a seek the player is slow to go on from is aimed further the next time`() = runTest {
         val h = harness()
         h.player.seekResumeLagMs = 600
+        var learnedLag: Long? = null
+        h.session.onSeekLagLearned = { learnedLag = it }
         h.session.onMessage(ServerMessage.Prepare(1, 0, item, 0))
         runCurrent()
         h.session.onMessage(ServerMessage.Start(1, h.serverNow() + 1500, 0))
@@ -303,6 +305,91 @@ class GroupSessionTest {
         val drift = h.player.positionMs() - (h.now() - 1500)
         assertTrue(abs(drift) < 100, "off by ${drift}ms")
         assertTrue(h.logs.any { it.startsWith("the seek landed -450ms off") }, "the landing is logged: ${h.logs.filter { "seek" in it }}")
+        assertTrue(learnedLag != null && learnedLag!! > 0, "kept for the next time: $learnedLag")
+    }
+
+    /** A song that has just started, on a device whose player stops for 260ms at each change of speed, as an iPhone's does. */
+    private fun TestScope.playingHeard(): Harness {
+        val h = harness()
+        h.session.speedCostMs = 260
+        h.player.speedChangeLossMs = 260
+        h.player.seekResumeLagMs = 150 // about what the session guesses a seek takes
+        h.session.onMessage(ServerMessage.Prepare(1, 0, item, 0))
+        runCurrent()
+        h.session.onMessage(ServerMessage.Start(1, h.serverNow() + 1500, 0))
+        step(1500)
+        return h
+    }
+
+    private fun driftOf(h: Harness) = h.player.positionMs() - (h.now() - 1500)
+
+    @Test
+    fun `a device whose changes of speed are heard leaves a small drift alone`() = runTest {
+        val h = playingHeard()
+        step(5000)
+        val seeks = h.player.seeks.size
+        h.player.nudge(-120)
+        step(60_000)
+        assertTrue(h.player.speeds.isEmpty(), "speed changed: ${h.player.speeds}")
+        assertEquals(seeks, h.player.seeks.size, "seeked: ${h.player.seeks}")
+        assertTrue(abs(driftOf(h) + 120) < 20, "drift ${driftOf(h)}")
+        assertEquals(1, h.logs.count { "kept: a change of speed costs about 260ms here" in it }, "said once a song: ${h.logs.filter { "kept" in it }}")
+    }
+
+    @Test
+    fun `a device whose changes of speed are heard fixes a drift past the tolerance with one seek as a song starts`() = runTest {
+        val h = playingHeard()
+        val seeks = h.player.seeks.size
+        h.player.nudge(-180)
+        step(60_000)
+        assertTrue(h.player.speeds.isEmpty(), "speed changed: ${h.player.speeds}")
+        assertEquals(seeks + 1, h.player.seeks.size, "seeks: ${h.player.seeks}")
+        assertTrue(abs(driftOf(h)) < 60, "drift ${driftOf(h)}")
+    }
+
+    @Test
+    fun `a device whose changes of speed are heard waits for a stall to fix a drift past the tolerance mid-song`() = runTest {
+        val h = playingHeard()
+        step(6000)
+        val seeks = h.player.seeks.size
+        h.player.nudge(-250)
+        step(20_000)
+        assertEquals(seeks, h.player.seeks.size, "seeked mid-song: ${h.player.seeks}")
+        h.player.pause() // the network ran dry for a moment
+        step(1500)
+        h.player.play()
+        step(5000)
+        assertEquals(seeks + 1, h.player.seeks.size, "seeks: ${h.player.seeks}")
+        assertTrue(abs(driftOf(h)) < 60, "drift ${driftOf(h)}")
+        assertTrue(h.player.speeds.isEmpty(), "speed changed: ${h.player.speeds}")
+    }
+
+    @Test
+    fun `a device whose changes of speed are heard still fixes a large drift at once`() = runTest {
+        val h = playingHeard()
+        step(6000)
+        val seeks = h.player.seeks.size
+        h.player.nudge(-600)
+        step(5000)
+        assertEquals(seeks + 1, h.player.seeks.size, "seeks: ${h.player.seeks}")
+        assertTrue(abs(driftOf(h)) < 60, "drift ${driftOf(h)}")
+    }
+
+    @Test
+    fun `a device that finds its changes of speed heard stops making them, and keeps that`() = runTest {
+        val h = harness()
+        var learned: Long? = null
+        h.session.onSpeedCostLearned = { learned = it }
+        h.player.speedChangeLossMs = 260
+        h.session.onMessage(ServerMessage.Prepare(1, 0, item, 0))
+        runCurrent()
+        h.session.onMessage(ServerMessage.Start(1, h.serverNow() + 1500, 0))
+        step(6500)
+        h.player.nudge(-120)
+        step(120_000)
+        assertTrue((learned ?: 0) > 200, "learned $learned")
+        assertTrue(h.player.speeds.size <= 4, "speed changed ${h.player.speeds.size} times: ${h.player.speeds}")
+        assertTrue(abs(driftOf(h)) <= 150, "drift ${driftOf(h)}")
     }
 
     private fun TestScope.followingRoom(waitWeak: Boolean?): Harness {
@@ -763,14 +850,62 @@ class GroupSessionTest {
         val h = playingFirstOfTwo()
         step(5000)
         h.player.autoAdvance()
-        step(900)
-        assertTrue(h.sent.none { it.contains("\"advanced\"") }, "must wait before reporting")
+        step(1900)
+        assertTrue(h.sent.none { it.contains("\"advanced\"") }, "a device whose corrections are not heard reports late")
         step(200)
         val report = h.sent.single { it.contains("\"advanced\"") }
         assertTrue(report.contains("\"itemId\":\"q2\"") && report.contains("\"epoch\":1"), report)
         val startedAt = Regex("\"startedAt\":(-?\\d+)").find(report)!!.groupValues[1].toLong()
-        // Position 0 was heard about 1100ms ago
-        assertTrue(abs(startedAt - (h.serverNow() - 1100)) < 60, "startedAt=$startedAt now=${h.serverNow()}")
+        // Position 0 was heard about 2100ms ago
+        assertTrue(abs(startedAt - (h.serverNow() - 2100)) < 60, "startedAt=$startedAt now=${h.serverNow()}")
+    }
+
+    @Test
+    fun `a device whose changes of speed are heard reports moving on first, so that its start is the room's`() = runTest {
+        val h = playingFirstOfTwo()
+        h.session.speedCostMs = 260
+        step(5000)
+        h.player.autoAdvance()
+        step(1100)
+        assertTrue(abs(reportedStart(h) - (h.serverNow() - 1100)) < 60, "startedAt=${reportedStart(h)} now=${h.serverNow()}")
+    }
+
+    @Test
+    fun `the start reported is the average of the readings, not one of them`() = runTest {
+        val h = playingFirstOfTwo()
+        step(5000)
+        h.player.autoAdvance()
+        step(1900)
+        h.player.position = h.player.positionMs() + 700 // the last reading far off, as one at a sawtooth's edge can be
+        step(200)
+        // One of seven readings 700ms off moves the start by 100ms; that one alone would have moved it by 700ms
+        assertTrue(abs(reportedStart(h) - (h.serverNow() - 2100)) < 150, "startedAt=${reportedStart(h)} now=${h.serverNow()}")
+    }
+
+    /** The start [h] reported for the item it moved on to by itself. */
+    private fun reportedStart(h: Harness): Long {
+        val report = h.sent.single { it.contains("\"advanced\"") }
+        return Regex("\"startedAt\":(-?\\d+)").find(report)!!.groupValues[1].toLong()
+    }
+
+    @Test
+    fun `a device with a trim reports the room's start without it, and is not pulled back after moving on`() = runTest {
+        val h = playingFirstOfTwo()
+        h.session.trimMs = 300
+        h.player.position = h.player.positionMs() + 300 // 300ms ahead of the room, as the trim asks
+        val seeksAtStart = h.player.seeks.size // the start itself
+        step(5000)
+        assertTrue(h.player.speeds.isEmpty() && h.player.seeks.size == seeksAtStart, "in step with its trim, nothing to correct")
+        h.player.autoAdvance()
+        step(2100)
+        val startedAt = reportedStart(h)
+        assertTrue(abs(startedAt - (h.serverNow() - 2100 + 300)) < 60, "startedAt=$startedAt now=${h.serverNow()}")
+        val speedsBefore = h.player.speeds.size
+        val seeksBefore = h.player.seeks.size
+        h.session.onMessage(ServerMessage.Advance(epoch = 2, index = 1, startedAt = startedAt))
+        step(10_000)
+        assertEquals(speedsBefore, h.player.speeds.size, "no correction after moving on: ${h.player.speeds}")
+        assertEquals(seeksBefore, h.player.seeks.size, "no correction after moving on: ${h.player.seeks}")
     }
 
     @Test
@@ -800,6 +935,17 @@ class GroupSessionTest {
         assertEquals(1f, h.player.currentSpeed)
         assertTrue(h.player.seeks.size <= 1, "no corrective seeks expected: ${h.player.seeks}")
         assertEquals(1L, h.session.snapshot.value.state?.index?.toLong())
+    }
+
+    @Test
+    fun `what the corrections cost a song is said once the next one is followed`() = runTest {
+        val h = playingFirstOfTwo()
+        step(5000)
+        h.player.autoAdvance()
+        step(2100)
+        h.session.onMessage(ServerMessage.Advance(epoch = 2, index = 1, startedAt = reportedStart(h)))
+        runCurrent()
+        assertTrue(h.logs.any { it.matches(Regex("'Song' in the room: \\d+ changes of speed \\(-?\\d+ms lost\\), \\d+ seeks, \\d+ of them mid-song")) }, "${h.logs.filter { "in the room" in it }}")
     }
 
     @Test

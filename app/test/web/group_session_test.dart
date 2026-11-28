@@ -179,6 +179,23 @@ class TimedPlayer extends FakePlayer {
     _advance();
     position += deltaMs;
   }
+
+  QueueEntry? queuedNext;
+
+  @override
+  void setNext(QueueEntry? item) {
+    super.setNext(item);
+    queuedNext = item;
+  }
+
+  /// The song ran out and the queued next one started by itself, as a phone's player does; a frame never does this.
+  void autoAdvance() {
+    _advance();
+    if (queuedNext == null) return;
+    queuedNext = null;
+    position = 0;
+    onAdvanced?.call();
+  }
 }
 
 QueueEntry item(String id) => QueueEntry(
@@ -627,7 +644,11 @@ void main() {
   group('a player that is slow to change', () {
     /// A room that starts song 1 at local 11.5 s, with the drift corrected as it is on a phone; [body] gets the player
     /// once it has played for a second, and how far it is off the room.
-    void playing(void Function(FakeAsync a, TimedPlayer player, int Function() offMs, List<String> logs) body) {
+    void playing(
+      void Function(FakeAsync a, TimedPlayer player, int Function() offMs, List<String> logs) body, {
+      int speedCostMs = 0,
+      void Function(GroupSession session)? setUp,
+    }) {
       fakeAsync((a) {
         int now() => 10000 + a.elapsed.inMilliseconds;
         final player = TimedPlayer(now);
@@ -638,7 +659,8 @@ void main() {
           nowMs: now,
           send: (_) {},
           log: logs.add,
-        );
+        )..speedCostMs = speedCostMs;
+        setUp?.call(session);
         session.onMessage(stateOf(room(phase: 'preparing')));
         session.onMessage(PrepareMessage(epoch: 1, index: 0, item: item('1'), seekToMs: 0));
         a.elapse(const Duration(milliseconds: 10));
@@ -670,7 +692,8 @@ void main() {
     });
 
     test('a seek the player is slow to go on from is aimed further the next time', () {
-      playing((a, player, offMs, logs) {
+      int? learnedLag;
+      playing(setUp: (session) => session.onSeekLagLearned = (lag) => learnedLag = lag, (a, player, offMs, logs) {
         player.seekResumeLagMs = 600;
         final before = player.seeks.length;
         player.nudge(-1500);
@@ -679,6 +702,194 @@ void main() {
         expect(seeks.length, lessThanOrEqualTo(2), reason: 'seeked $seeks');
         expect(offMs().abs(), lessThan(100));
         expect(logs.any((l) => l.startsWith('the seek landed -450ms off')), isTrue, reason: '${logs.where((l) => l.contains('seek'))}');
+        expect(learnedLag, greaterThan(0), reason: 'kept for the next time');
+      });
+    });
+
+    group('on a device whose changes of speed are heard', () {
+      /// The song started at 11.5 s, on a player that stops for 260ms at each change of speed, as an iPhone's does.
+      void heard(void Function(FakeAsync a, TimedPlayer player, int Function() offMs, List<String> logs) body) {
+        playing(speedCostMs: 260, (a, player, offMs, logs) {
+          player.speedChangeLossMs = 260;
+          player.seekResumeLagMs = 150; // about what the session guesses a seek takes
+          body(a, player, offMs, logs);
+        });
+      }
+
+      test('a small drift is left alone', () {
+        heard((a, player, offMs, logs) {
+          a.elapse(const Duration(seconds: 4));
+          final seeks = player.seeks.length;
+          player.nudge(-120);
+          a.elapse(const Duration(seconds: 60));
+          expect(player.speeds, isEmpty);
+          expect(player.seeks, hasLength(seeks));
+          expect((offMs() + 120).abs(), lessThan(20), reason: 'drift ${offMs()}');
+          expect(logs.where((l) => l.contains('kept: a change of speed costs about 260ms here')), hasLength(1));
+        });
+      });
+
+      test('a drift past the tolerance is fixed with one seek as the song starts', () {
+        fakeAsync((a) {
+          int now() => 10000 + a.elapsed.inMilliseconds;
+          final player = TimedPlayer(now)
+            ..speedChangeLossMs = 260
+            ..seekResumeLagMs = 150;
+          final session = GroupSession(player: player, clock: ClockSync()..addSample(0, 0, 0), nowMs: now, send: (_) {})
+            ..speedCostMs = 260;
+          session.onMessage(stateOf(room(phase: 'preparing')));
+          session.onMessage(PrepareMessage(epoch: 1, index: 0, item: item('1'), seekToMs: 0));
+          a.elapse(const Duration(milliseconds: 10));
+          session.onMessage(const StartMessage(epoch: 1, startAt: 11500, positionMs: 0));
+          a.elapse(const Duration(milliseconds: 1490));
+          final seeks = player.seeks.length;
+          player.nudge(-180);
+          a.elapse(const Duration(seconds: 60));
+          expect(player.speeds, isEmpty);
+          expect(player.seeks, hasLength(seeks + 1));
+          expect((player.positionMs() - (now() - 11500)).abs(), lessThan(60));
+          session.close();
+          a.flushTimers();
+        });
+      });
+
+      test('a drift past the tolerance mid-song waits for a stall', () {
+        heard((a, player, offMs, logs) {
+          a.elapse(const Duration(seconds: 5));
+          final seeks = player.seeks.length;
+          player.nudge(-250);
+          a.elapse(const Duration(seconds: 20));
+          expect(player.seeks, hasLength(seeks), reason: 'seeked mid-song');
+          player.pause(); // the network ran dry for a moment
+          a.elapse(const Duration(milliseconds: 1500));
+          player.play();
+          a.elapse(const Duration(seconds: 5));
+          expect(player.seeks, hasLength(seeks + 1));
+          expect(offMs().abs(), lessThan(60), reason: 'drift ${offMs()}');
+          expect(player.speeds, isEmpty);
+        });
+      });
+
+      test('a large drift is still fixed at once', () {
+        heard((a, player, offMs, logs) {
+          a.elapse(const Duration(seconds: 5));
+          final seeks = player.seeks.length;
+          player.nudge(-700);
+          a.elapse(const Duration(seconds: 5));
+          expect(player.seeks, hasLength(seeks + 1));
+          expect(offMs().abs(), lessThan(60), reason: 'drift ${offMs()}');
+        });
+      });
+    });
+
+    test('a device that finds its changes of speed heard stops making them, and keeps that', () {
+      int? learned;
+      playing(setUp: (session) => session.onSpeedCostLearned = (cost) => learned = cost, (a, player, offMs, logs) {
+        player.speedChangeLossMs = 260;
+        a.elapse(const Duration(seconds: 5));
+        player.nudge(-120);
+        a.elapse(const Duration(seconds: 120));
+        expect(learned, greaterThan(200));
+        expect(player.speeds.length, lessThanOrEqualTo(4), reason: 'speed changed ${player.speeds}');
+        expect(offMs().abs(), lessThanOrEqualTo(150));
+      });
+    });
+  });
+  group('moving on by itself', () {
+    /// Song 1 of two playing since local (and server) 11.5 s, on a player that moves on to song 2 without a gap.
+    void playingFirstOfTwo(
+      void Function(FakeAsync a, TimedPlayer player, GroupSession session, List<String> sent, int Function() now) body, {
+      List<String>? logs,
+    }) {
+      fakeAsync((a) {
+        int now() => 10000 + a.elapsed.inMilliseconds;
+        final player = TimedPlayer(now);
+        final sent = <String>[];
+        final session = GroupSession(
+          player: player,
+          clock: ClockSync()..addSample(0, 0, 0),
+          nowMs: now,
+          send: sent.add,
+          log: logs?.add ?? (_) {},
+        );
+        session.onMessage(stateOf(room(phase: 'preparing')));
+        session.onMessage(PrepareMessage(epoch: 1, index: 0, item: item('1'), seekToMs: 0));
+        a.elapse(const Duration(milliseconds: 10));
+        session.onMessage(const StartMessage(epoch: 1, startAt: 11500, positionMs: 0));
+        a.elapse(const Duration(milliseconds: 1490));
+        expect(player.playing, isTrue);
+        body(a, player, session, sent, now);
+        session.close();
+        a.flushTimers();
+      });
+    }
+
+    int reportedStart(List<String> sent) {
+      final reports = [for (final s in sent) if (jsonDecode(s)['t'] == 'advanced') jsonDecode(s)];
+      expect(reports, hasLength(1));
+      return reports.single['startedAt'] as int;
+    }
+
+    test('a device whose corrections are not heard reports moving on late, a device whose corrections are heard at once', () {
+      for (final (cost, after) in [(0, 2100), (260, 1100)]) {
+        playingFirstOfTwo((a, player, session, sent, now) {
+          session.speedCostMs = cost;
+          a.elapse(const Duration(seconds: 5));
+          player.autoAdvance();
+          a.elapse(Duration(milliseconds: after - 200));
+          expect(sent.where((s) => jsonDecode(s)['t'] == 'advanced'), isEmpty, reason: 'cost $cost');
+          a.elapse(const Duration(milliseconds: 200));
+          expect((reportedStart(sent) - (now() - after)).abs(), lessThan(60), reason: 'cost $cost');
+        });
+      }
+    });
+
+    test('the start reported is the average of the readings, not one of them', () {
+      playingFirstOfTwo((a, player, session, sent, now) {
+        a.elapse(const Duration(seconds: 5));
+        player.autoAdvance();
+        a.elapse(const Duration(milliseconds: 1900));
+        player.nudge(700); // the last reading far off, as one at a sawtooth's edge can be
+        a.elapse(const Duration(milliseconds: 200));
+        // One of seven readings 700ms off moves the start by 100ms; that one alone would have moved it by 700ms
+        expect((reportedStart(sent) - (now() - 2100)).abs(), lessThan(150));
+      });
+    });
+
+    test('what the corrections cost a song is said once the next one is followed', () {
+      final logs = <String>[];
+      playingFirstOfTwo(logs: logs, (a, player, session, sent, now) {
+        a.elapse(const Duration(seconds: 5));
+        player.autoAdvance();
+        a.elapse(const Duration(milliseconds: 2100));
+        session.onMessage(AdvanceMessage(epoch: 2, index: 1, startedAt: reportedStart(sent)));
+        a.elapse(const Duration(milliseconds: 10));
+        expect(
+          logs.where((l) => RegExp(r"^'Song 1' in the room: \d+ changes of speed \(-?\d+ms lost\), \d+ seeks, \d+ of them mid-song$").hasMatch(l)),
+          hasLength(1),
+          reason: '${logs.where((l) => l.contains('in the room'))}',
+        );
+      });
+    });
+
+    test("a device with a trim reports the room's start without it, and is not pulled back after moving on", () {
+      playingFirstOfTwo((a, player, session, sent, now) {
+        session.trimMs = 300;
+        player.nudge(300); // 300ms ahead of the room, as the trim asks
+        final seeksAtStart = player.seeks.length; // the start itself
+        a.elapse(const Duration(seconds: 5));
+        expect(player.speeds, isEmpty);
+        expect(player.seeks, hasLength(seeksAtStart), reason: 'in step with its trim, nothing to correct');
+        player.autoAdvance();
+        a.elapse(const Duration(milliseconds: 2100));
+        final startedAt = reportedStart(sent);
+        expect((startedAt - (now() - 2100 + 300)).abs(), lessThan(60), reason: 'startedAt=$startedAt now=${now()}');
+        final speedsBefore = player.speeds.length;
+        final seeksBefore = player.seeks.length;
+        session.onMessage(AdvanceMessage(epoch: 2, index: 1, startedAt: startedAt));
+        a.elapse(const Duration(seconds: 10));
+        expect(player.speeds, hasLength(speedsBefore), reason: 'no correction after moving on: ${player.speeds}');
+        expect(player.seeks, hasLength(seeksBefore), reason: 'no correction after moving on: ${player.seeks}');
       });
     });
   });

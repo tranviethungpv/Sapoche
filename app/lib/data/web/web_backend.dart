@@ -260,6 +260,7 @@ class WebBackend extends BackendDefaults {
   static const _keyName = 'web.name';
   static const _keyClientId = 'web.clientId';
   static const _keyStartBias = 'web.startBias';
+  static const _keySeekLag = 'web.seekLag';
   static const _keyTrim = 'web.trim';
   static const _keyLocalQueue = 'web.localQueue';
   static const _keyAutoplay = 'web.autoplay';
@@ -422,6 +423,9 @@ class WebBackend extends BackendDefaults {
       drift: DriftController(speedDelta: 0, seekThresholdMs: _seekThresholdMs),
     )..trimMs = prefs.getInt(_keyTrim) ?? 0
      ..startBiasMs = prefs.getInt(_keyStartBias) ?? 0
+     ..seekLagMs = prefs.getInt(_keySeekLag) ?? 0
+     ..speedCostMs = _frameSpeedCostMs
+     ..onSeekLagLearned = ((lag) => prefs.setInt(_keySeekLag, lag))
      ..onStartBiasLearned = (bias) => prefs.setInt(_keyStartBias, bias);
     final client = RoomClient(
       baseUrl: Uri.parse(_server),
@@ -527,6 +531,10 @@ class WebBackend extends BackendDefaults {
   /// Seeking in a frame of the YouTube player costs a few hundred milliseconds, so a drift smaller than that is not
   /// worth a seek; measured on the first real rooms.
   static const _seekThresholdMs = 600;
+
+  /// What the session is told a change of speed costs here: the frame makes none, and every correction is a seek that is
+  /// heard, so a drift is left alone as on a phone whose changes are heard, and fixed in a break or past the threshold.
+  static const _frameSpeedCostMs = 1000;
 
   Future<int?> Function() _probeAuth(String code) => () async {
     try {

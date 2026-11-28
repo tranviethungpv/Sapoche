@@ -214,6 +214,11 @@ class RoomSimulationTest {
         private val noisePhase: Long,
     ) : PlayerPort {
         var loaded: QueueItem? = null
+
+        /** The sound stops this long at each change of speed while playing, as an iPhone's player does. */
+        var speedLossMs = 0L
+        var speedChanges = 0
+        var seeks = 0
         private var next: QueueItem? = null
         private var heard = 0.0
         private var playing = false
@@ -272,6 +277,7 @@ class RoomSimulationTest {
         override fun refresh(videoId: String) = Unit
 
         override suspend fun seekTo(positionMs: Long) {
+            seeks++
             advance()
             val wasPlaying = playing
             playing = false // silent while the seek runs
@@ -301,6 +307,10 @@ class RoomSimulationTest {
 
         override fun setSpeed(speed: Float) {
             advance()
+            if (speed.toDouble() != this.speed) {
+                speedChanges++
+                if (playing) audibleFrom = maxOf(audibleFrom, now() + speedLossMs)
+            }
             this.speed = speed.toDouble()
         }
 
@@ -336,6 +346,9 @@ class RoomSimulationTest {
         val seekCostMs: Long = 80,
         val loadMs: Long = 900,
         val noiseMs: Long = 200,
+        /** What a change of speed costs the player, and what the platform tells the session it costs. */
+        val speedLossMs: Long = 0,
+        val speedCostMs: Long = 0,
     )
 
     private inner class Phone(val id: String, val scope: TestScope, val room: Room, profile: Profile, random: Random) {
@@ -352,9 +365,10 @@ class RoomSimulationTest {
             loadMs = profile.loadMs,
             noiseMs = profile.noiseMs,
             noisePhase = random.nextLong(SimPlayer.NOISE_PERIOD_MS),
-        )
+        ).apply { speedLossMs = profile.speedLossMs }
         var debug = false
         val session = GroupSession(scope.backgroundScope, player, clock, nowLocal, ::send, log = { if (debug) println("[$id ${scope.currentTime}] $it") })
+            .apply { speedCostMs = profile.speedCostMs }
 
         /** How wrong this phone's idea of the room's clock is right now, in ms. */
         fun clockErrorMs(): Double = clock.toServer(nowLocal()) - scope.currentTime.toDouble()
@@ -596,6 +610,28 @@ class RoomSimulationTest {
         assertTrue(across.silentSamples <= 3, "silence at a song change: $across")
         assertTrue(across.spreadP95() <= 40, "apart across song changes: $across")
         assertTrue(across.errorP95() <= 100, "the room's start for the next song is further off than one reading's noise: $across")
+    }
+
+    /**
+     * An iPhone stops for some 260 ms at each change of speed, and its readings of the position are steady. In a room with
+     * two phones whose changes are not heard, it reports each song change first, so that the room follows it: across the
+     * changes it neither changes speed nor seeks, and the others come to it without being heard.
+     */
+    @Test
+    fun `a phone whose changes of speed are heard is left alone across song changes, the others come to it`() = runTest {
+        val iPhone = threePhones[0].copy(noiseMs = 0, speedLossMs = 260, speedCostMs = 260)
+        val (room, phones) = room(listOf(iPhone, threePhones[1], threePhones[2]), items(4, 60_000L))
+        room.begin(0)
+        run(Room.LEAD_MS + 30_000) // past the first, cold start
+        val speeds = phones[0].player.speedChanges
+        val seeks = phones[0].player.seeks
+        val across = measure(phones, 3 * 60_000L - 25_000)
+        println("[sim] an iPhone with two phones, three song changes: $across")
+        assertEquals(3, room.advances)
+        assertEquals(speeds, phones[0].player.speedChanges, "the iPhone changed speed")
+        assertEquals(seeks, phones[0].player.seeks, "the iPhone seeked")
+        assertTrue(across.silentSamples <= 3, "silence at a song change: $across")
+        assertTrue(across.spreadP95() <= 60, "apart across song changes: $across")
     }
 
     @Test

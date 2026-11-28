@@ -165,7 +165,29 @@ final class GroupSession {
     /// How much further than `seekCostMs` a seek within the buffer has to aim, learned from where it lands: a player may
     /// stop for a while after the seek itself is done (an iPhone's waits to fill again), which the time the seek took
     /// leaves out.
-    private var seekLagMs: Int64 = 0
+    var seekLagMs: Int64 = 0
+    var onSeekLagLearned: ((Int64) -> Void)?
+
+    /// What a change of speed costs this device in sound, in ms: the player stops for about this long at each one (an
+    /// iPhone's does, by some 50-270ms). Past `speedCostHeardMs` the changes are heard, and small drift is left alone
+    /// instead (see `heard`). Seeded by the platform and from storage; a device that turns out to lose more learns it.
+    var speedCostMs: Int64 = 0
+    var onSpeedCostLearned: ((Int64) -> Void)?
+    private var recentLosses: [Int64] = []
+    private var speedCostTold = false
+    private var speedsHeard: Bool { speedCostMs > Self.speedCostHeardMs }
+
+    /// Until when a correction would be heard anyway (the start of following a song, the end of a stall); see `heard`.
+    private var breakUntil: Int64 = 0
+
+    /// What the corrections cost the song being followed, said in the log when the next one starts; see `noteSong`.
+    private var songId: String?
+    private var songTitle: String?
+    private var songSpeeds = 0
+    private var songLostMs: Int64 = 0
+    private var songSeeks = 0
+    private var songMidSeeks = 0
+    private var songKeptTold = false
 
     /// Gap kept between the end of one correction by speed and the start of the next; see `paced`.
     private var correctionGapMs = GroupSession.correctionGapMs
@@ -797,15 +819,37 @@ final class GroupSession {
         advanceJob?.cancel()
         advanceJob = scope.launch { [weak self] in
             guard let self else { return }
-            guard await self.time.wait(ms: Self.advanceReportDelayMs) else { return } // let the position settle so the reported start is accurate
-            if self.handledEpoch != epoch || self.loadedItemId != item.id { return } // the server answered or moved on
-            let startedAt = self.clock.toServer(self.time.nowMs()) - self.player.positionMs()
-            if self.player.isPlaying() { self.send(Wire.advanced(epoch, itemId: item.id, startedAt: startedAt)) }
+            // A device that corrects without being heard reports later, so that the start of one whose corrections are
+            // heard reaches the room first and becomes the room's
+            let reportAfter = self.speedsHeard ? Self.advanceReportDelayMs : Self.unheardReportDelayMs
+            // One reading of the position can be off by a sawtooth's worth (some 100ms on a phone): the start is the
+            // average of the readings until the report, from when the position has settled
+            guard await self.time.wait(ms: Self.advanceSettleMs) else { return }
+            var waited = Self.advanceSettleMs
+            var sum: Int64 = 0
+            var readings: Int64 = 0
+            while true {
+                if self.handledEpoch != epoch || self.loadedItemId != item.id { return } // the server answered or moved on
+                if self.player.isPlaying() {
+                    sum += self.clock.toServer(self.time.nowMs()) - self.player.positionMs()
+                    readings += 1
+                }
+                if waited >= reportAfter { break }
+                guard await self.time.wait(ms: Self.advanceReadingMs) else { return }
+                waited += Self.advanceReadingMs
+            }
+            // The room's start, as this device plays it: its own start, moved by its trim, which plays this device ahead of
+            // the room on purpose; left out, the room would take the trim on and this device would correct it away at once
+            let startedAt = (readings > 0 ? sum / readings : self.clock.toServer(self.time.nowMs()) - self.player.positionMs()) + self.trimMs
+            if readings > 0 && self.player.isPlaying() {
+                self.send(Wire.advanced(epoch, itemId: item.id, startedAt: startedAt))
+                self.log("reported the start of '\(item.title)' as \(startedAt), from \(readings) readings")
+            }
             // The server normally answers with an advance message; if it does not (offline), follow our own clock
             guard await self.time.wait(ms: Self.advanceWaitMs) else { return }
             if self.handledEpoch == epoch && self.startedAtServer == nil && self.loadedItemId == item.id {
                 self.log("no answer from the room, following the local start")
-                self.adopt(self.clock.toServer(self.time.nowMs()) - self.player.positionMs())
+                self.adopt(startedAt)
             }
         }
     }
@@ -978,6 +1022,9 @@ final class GroupSession {
             var probeDriftMs: Int64 = 0
             var probeSpeed: Float = 1
             self.filter.reset(self.time.nowMs())
+            self.noteSong()
+            self.tellSpeedCost()
+            self.breakUntil = self.time.nowMs() + Self.breakWindowMs
             while true {
                 guard await self.time.wait(ms: Self.driftTickMs) else { return }
                 guard let started = self.startedAtServer else { return }
@@ -1004,6 +1051,7 @@ final class GroupSession {
                 let now = self.time.nowMs()
                 if let since = stalledSince {
                     stalledSince = nil
+                    self.breakUntil = now + Self.breakWindowMs // the sound stopped: a correction now is not heard on its own
                     if now - since >= Self.stallMinMs {
                         self.learnBias = false // what a stall did to the readings says nothing about how late a start is heard
                         checkLanding = false // nor about where a seek lands
@@ -1029,6 +1077,8 @@ final class GroupSession {
                     // What the position would be had the change been seamless, less where it is: the sound it cost
                     let lost = probeDriftMs + Int64(Double(probeSpeed - 1) * Double(now - at)) - driftMs
                     self.log("the change to speed \(probeSpeed) lost \(lost)ms")
+                    self.songLostMs += lost
+                    self.learnSpeedCost(lost)
                 }
                 let weak = self.health.weak
                 self.snapshot.update { $0.driftMs = driftMs; $0.weak = weak; $0.lagMs = weak ? max(-driftMs, 0) : 0 }
@@ -1049,11 +1099,14 @@ final class GroupSession {
                     self.learnSeekLag(smoothed)
                 }
                 if !self.correctionEnabled { continue }
-                let trusted = coldStart || (abs(smoothed) > self.drift.seekThresholdMs ? self.filter.hasLargeDriftEvidence : self.filter.isFull)
+                // A drift past the tolerance in a break is fixed while the break lasts, on fewer readings
+                let quick = abs(smoothed) > self.drift.seekThresholdMs
+                    || (self.speedsHeard && now < self.breakUntil && abs(smoothed) > Self.heardToleranceMs)
+                let trusted = coldStart || (quick ? self.filter.hasLargeDriftEvidence : self.filter.isFull)
                 if !trusted { continue }
 
                 let decided = coldStart ? DriftAction.seek : self.drift.decide(smoothed)
-                let action = self.paced(self.health.weak && !coldStart ? self.whileWeak(decided, smoothed, ahead, now) : decided, now)
+                let action = self.paced(self.health.weak && !coldStart ? self.whileWeak(decided, smoothed, ahead, now) : self.heard(decided, smoothed, now), now)
                 switch action {
                 case .none:
                     break
@@ -1063,9 +1116,13 @@ final class GroupSession {
                     probeAt = now
                     probeDriftMs = driftMs
                     probeSpeed = factor
+                    self.songSpeeds += 1
                     self.snapshot.update { $0.speed = factor }
                     self.log("drift=\(smoothed)ms (smoothed) -> speed \(factor)")
                 case .seek:
+                    self.songSeeks += 1
+                    if now >= self.breakUntil { self.songMidSeeks += 1 }
+                    self.breakUntil = 0 // one correction to a break
                     let before = self.time.nowMs()
                     // Aim a little ahead: the seek itself takes time
                     let target = self.clock.toServer(before) - started + self.seekCostMs + self.seekLagMs + self.trimMs
@@ -1095,6 +1152,62 @@ final class GroupSession {
                 }
             }
         }
+    }
+
+    /// On a device whose changes of speed are heard (`speedsHeard`), what the controller decided becomes: nothing for a
+    /// drift within `heardToleranceMs`, which nobody hears from another room; one seek for a drift past it, but only in a
+    /// break, where a stop of the sound is heard anyway; and, as on any device, a seek past the seek threshold.
+    private func heard(_ decided: DriftAction, _ smoothedMs: Int64, _ now: Int64) -> DriftAction {
+        guard speedsHeard else { return decided }
+        switch decided {
+        case .seek: return decided
+        case .setSpeed(1): return decided // back to normal, from before it knew
+        default: break
+        }
+        drift.reset()
+        if abs(smoothedMs) > Self.heardToleranceMs && now < breakUntil { return .seek }
+        if abs(smoothedMs) > Self.keptTellMs && !songKeptTold {
+            songKeptTold = true
+            log("drift=\(smoothedMs)ms kept: a change of speed costs about \(speedCostMs)ms here; past \(Self.heardToleranceMs)ms it is fixed at the start of a song or after a stall, past \(drift.seekThresholdMs)ms at once")
+        }
+        return .none
+    }
+
+    /// A change of speed lost `lostMs`: one that loses more than it can be heard to, on average, stops the changes.
+    private func learnSpeedCost(_ lostMs: Int64) {
+        recentLosses.append(lostMs)
+        if recentLosses.count > Self.speedCostSamples { recentLosses.removeFirst() }
+        if speedsHeard || recentLosses.count < Self.speedCostMinSamples { return }
+        let mean = recentLosses.reduce(0, +) / Int64(recentLosses.count)
+        if mean <= Self.speedCostHeardMs { return }
+        speedCostMs = mean
+        onSpeedCostLearned?(mean)
+        speedCostTold = false
+        tellSpeedCost()
+        breakUntil = time.nowMs() + Self.breakWindowMs // the sound just stopped: what the changes left is fixed now, not heard on its own
+    }
+
+    /// Says once in the log how this device corrects small drift, and again if that changes.
+    private func tellSpeedCost() {
+        if speedCostTold { return }
+        speedCostTold = true
+        log("a change of speed costs about \(speedCostMs)ms here: small drift is \(speedsHeard ? "left alone" : "corrected by speed")")
+    }
+
+    /// Starting to follow a song that is not the one followed so far: says what the corrections cost that one.
+    private func noteSong() {
+        let id = loadedItemId
+        if id == songId { return }
+        if songId != nil {
+            log("'\(songTitle ?? "")' in the room: \(songSpeeds) changes of speed (\(songLostMs)ms lost), \(songSeeks) seeks, \(songMidSeeks) of them mid-song")
+        }
+        songId = id
+        songTitle = state?.current?.title
+        songSpeeds = 0
+        songLostMs = 0
+        songSeeks = 0
+        songMidSeeks = 0
+        songKeptTold = false
     }
 
     /// A correction by speed that is needed again soon after the last one ended is chasing what the corrections themselves
@@ -1127,6 +1240,7 @@ final class GroupSession {
         let clamped = min(max(updated, -Self.maxSeekLagMs), Self.maxSeekLagMs)
         log("the seek landed \(residualMs)ms off, seeks aim \(clamped)ms further now")
         seekLagMs = clamped
+        onSeekLagLearned?(clamped)
     }
 
     /// Tells the room, at most once in `netTellGapMs`, when this device's network turned weak or good. Protocol 20.
@@ -1283,6 +1397,23 @@ final class GroupSession {
 
     /// After moving to the next item by itself, wait this long before reporting when it started.
     private static let advanceReportDelayMs: Int64 = 1000
+
+    /// The same for a device whose corrections are not heard: later, so that the others' start is the room's.
+    private static let unheardReportDelayMs: Int64 = 2000
+
+    /// Readings of the position for that report start this long after moving on, and are this far apart.
+    private static let advanceSettleMs: Int64 = 500
+    private static let advanceReadingMs: Int64 = 250
+
+    /// See `speedCostMs` and `heard`.
+    private static let speedCostHeardMs: Int64 = 60
+    private static let speedCostSamples = 6
+    private static let speedCostMinSamples = 3
+    private static let heardToleranceMs: Int64 = 150
+    private static let breakWindowMs: Int64 = 4000
+
+    /// A drift left alone that is larger than this is said in the log, once a song.
+    private static let keptTellMs: Int64 = 40
 
     /// How long to wait for the room's answer, or for our own player, around a gapless advance.
     private static let advanceWaitMs: Int64 = 4000

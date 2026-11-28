@@ -203,7 +203,29 @@ class GroupSession {
   /// How much further than [_seekCostMs] a seek within the buffer has to aim, learned from where it lands: a player may
   /// stop for a while after the seek itself is done (an iPhone's waits to fill again), which the time the seek took
   /// leaves out.
-  int _seekLagMs = 0;
+  int seekLagMs = 0;
+  void Function(int lag)? onSeekLagLearned;
+
+  /// What a change of speed costs this device in sound, in ms: the player stops for about this long at each one (an
+  /// iPhone's does, by some 50-270ms). Past [_speedCostHeardMs] the changes are heard, and small drift is left alone
+  /// instead (see [_heard]). Seeded by the platform and from storage; a device that turns out to lose more learns it.
+  int speedCostMs = 0;
+  void Function(int cost)? onSpeedCostLearned;
+  final _recentLosses = <int>[];
+  var _speedCostTold = false;
+  bool get _speedsHeard => speedCostMs > _speedCostHeardMs;
+
+  /// Until when a correction would be heard anyway (the start of following a song, the end of a stall); see [_heard].
+  var _breakUntil = 0;
+
+  /// What the corrections cost the song being followed, said in the log when the next one starts; see [_noteSong].
+  String? _songId;
+  String? _songTitle;
+  var _songSpeeds = 0;
+  var _songLostMs = 0;
+  var _songSeeks = 0;
+  var _songMidSeeks = 0;
+  var _songKeptTold = false;
 
   /// Gap kept between the end of one correction by speed and the start of the next; see [_paced].
   int _correctionGapMs = _baseCorrectionGapMs;
@@ -809,15 +831,37 @@ class GroupSession {
 
     _advanceJob?.cancel();
     _advanceJob = Job.launch((job) async {
-      await job.delay(_advanceReportDelay); // let the position settle so the reported start is accurate
-      if (_handledEpoch != epoch || _loadedItemId != item.id) return; // the server answered or moved on
-      final startedAt = clock.toServer(nowMs()) - player.positionMs();
-      if (player.isPlaying()) send(Wire.advanced(epoch, item.id, startedAt));
+      // A device that corrects without being heard reports later, so that the start of one whose corrections are
+      // heard reaches the room first and becomes the room's
+      final reportAfter = _speedsHeard ? _advanceReportDelay : _unheardReportDelay;
+      // One reading of the position can be off by a sawtooth's worth (some 100ms on a phone): the start is the average
+      // of the readings until the report, from when the position has settled
+      await job.delay(_advanceSettle);
+      var waited = _advanceSettle;
+      var sum = 0;
+      var readings = 0;
+      while (true) {
+        if (_handledEpoch != epoch || _loadedItemId != item.id) return; // the server answered or moved on
+        if (player.isPlaying()) {
+          sum += clock.toServer(nowMs()) - player.positionMs();
+          readings++;
+        }
+        if (waited >= reportAfter) break;
+        await job.delay(_advanceReading);
+        waited += _advanceReading;
+      }
+      // The room's start, as this device plays it: its own start, moved by its trim, which plays this device ahead of
+      // the room on purpose; left out, the room would take the trim on and this device would correct it away at once
+      final startedAt = (readings > 0 ? sum ~/ readings : clock.toServer(nowMs()) - player.positionMs()) + trimMs;
+      if (readings > 0 && player.isPlaying()) {
+        send(Wire.advanced(epoch, item.id, startedAt));
+        log("reported the start of '${item.title}' as $startedAt, from $readings readings");
+      }
       // The server normally answers with an advance message; if it does not (offline), follow our own clock
       await job.delay(_advanceWait);
       if (_handledEpoch == epoch && _startedAtServer == null && _loadedItemId == item.id) {
         log('no answer from the room, following the local start');
-        _adopt(clock.toServer(nowMs()) - player.positionMs());
+        _adopt(startedAt);
       }
     });
   }
@@ -991,6 +1035,9 @@ class GroupSession {
       var probeDriftMs = 0;
       var probeSpeed = 1.0;
       _filter.reset(nowMs());
+      _noteSong();
+      _tellSpeedCost();
+      _breakUntil = nowMs() + _breakWindowMs;
       while (job.isActive) {
         await job.delay(_driftTick);
         final started = _startedAtServer;
@@ -1022,6 +1069,7 @@ class GroupSession {
         final since = stalledSince;
         if (since != null) {
           stalledSince = null;
+          _breakUntil = now + _breakWindowMs; // the sound stopped: a correction now is not heard on its own
           if (now - since >= _stallMinMs) {
             _learnBias = false; // what a stall did to the readings says nothing about how late a start is heard
             checkLanding = false; // nor about where a seek lands
@@ -1051,6 +1099,8 @@ class GroupSession {
           // What the position would be had the change been seamless, less where it is: the sound it cost
           final lost = probeDriftMs + ((probeSpeed - 1) * (now - probed)).truncate() - driftMs;
           log('the change to speed $probeSpeed lost ${lost}ms');
+          _songLostMs += lost;
+          _learnSpeedCost(lost);
         }
         final weak = health.weak;
         _update((s) => s.copyWith(driftMs: driftMs, weak: weak, lagMs: weak && driftMs < 0 ? -driftMs : 0));
@@ -1073,12 +1123,15 @@ class GroupSession {
           _learnSeekLag(smoothed);
         }
         if (!correctionEnabled) continue;
-        final trusted = coldStart ||
-            (smoothed.abs() > drift.seekThresholdMs ? _filter.hasLargeDriftEvidence : _filter.isFull);
+        // A drift past the tolerance in a break is fixed while the break lasts, on fewer readings
+        final quick = smoothed.abs() > drift.seekThresholdMs ||
+            (_speedsHeard && now < _breakUntil && smoothed.abs() > _heardToleranceMs);
+        final trusted = coldStart || (quick ? _filter.hasLargeDriftEvidence : _filter.isFull);
         if (!trusted) continue;
 
         final decided = coldStart ? const DriftSeek() : drift.decide(smoothed);
-        final action = _paced(health.weak && !coldStart ? _whileWeak(decided, smoothed, ahead, now) : decided, now);
+        final action =
+            _paced(health.weak && !coldStart ? _whileWeak(decided, smoothed, ahead, now) : _heard(decided, smoothed, now), now);
         switch (action) {
           case DriftNone():
             break;
@@ -1088,12 +1141,16 @@ class GroupSession {
             probeAt = now;
             probeDriftMs = driftMs;
             probeSpeed = action.factor;
+            _songSpeeds++;
             _update((s) => s.copyWith(speed: action.factor));
             log('drift=${smoothed}ms (smoothed) -> speed ${action.factor}');
           case DriftSeek():
+            _songSeeks++;
+            if (now >= _breakUntil) _songMidSeeks++;
+            _breakUntil = 0; // one correction to a break
             final before = nowMs();
             // Aim a little ahead: the seek itself takes time
-            final target = clock.toServer(before) - started + _seekCostMs + _seekLagMs + trimMs;
+            final target = clock.toServer(before) - started + _seekCostMs + seekLagMs + trimMs;
             _learnBias = false; // a corrective seek muddies what the plain start looked like
             final buffered = player.bufferedPositionMs();
             if (target > player.positionMs() && target > buffered - _inBufferMarginMs) {
@@ -1120,6 +1177,60 @@ class GroupSession {
         }
       }
     });
+  }
+
+  /// On a device whose changes of speed are heard ([_speedsHeard]), what the controller decided becomes: nothing for a
+  /// drift within [_heardToleranceMs], which nobody hears from another room; one seek for a drift past it, but only in a
+  /// break, where a stop of the sound is heard anyway; and, as on any device, a seek past the seek threshold.
+  DriftAction _heard(DriftAction decided, int smoothedMs, int now) {
+    if (!_speedsHeard || decided is DriftSeek) return decided;
+    if (decided is DriftSetSpeed && decided.factor == 1) return decided; // back to normal, from before it knew
+    drift.reset();
+    if (smoothedMs.abs() > _heardToleranceMs && now < _breakUntil) return const DriftSeek();
+    if (smoothedMs.abs() > _keptTellMs && !_songKeptTold) {
+      _songKeptTold = true;
+      log('drift=${smoothedMs}ms kept: a change of speed costs about ${speedCostMs}ms here; past ${_heardToleranceMs}ms '
+          'it is fixed at the start of a song or after a stall, past ${drift.seekThresholdMs}ms at once');
+    }
+    return const DriftNone();
+  }
+
+  /// A change of speed lost [lostMs]: one that loses more than it can be heard to, on average, stops the changes.
+  void _learnSpeedCost(int lostMs) {
+    _recentLosses.add(lostMs);
+    if (_recentLosses.length > _speedCostSamples) _recentLosses.removeAt(0);
+    if (_speedsHeard || _recentLosses.length < _speedCostMinSamples) return;
+    final mean = _recentLosses.reduce((a, b) => a + b) ~/ _recentLosses.length;
+    if (mean <= _speedCostHeardMs) return;
+    speedCostMs = mean;
+    onSpeedCostLearned?.call(mean);
+    _speedCostTold = false;
+    _tellSpeedCost();
+    _breakUntil = nowMs() + _breakWindowMs; // the sound just stopped: what the changes left is fixed now, not heard on its own
+  }
+
+  /// Says once in the log how this device corrects small drift, and again if that changes.
+  void _tellSpeedCost() {
+    if (_speedCostTold) return;
+    _speedCostTold = true;
+    log('a change of speed costs about ${speedCostMs}ms here: small drift is ${_speedsHeard ? 'left alone' : 'corrected by speed'}');
+  }
+
+  /// Starting to follow a song that is not the one followed so far: says what the corrections cost that one.
+  void _noteSong() {
+    final id = _loadedItemId;
+    if (id == _songId) return;
+    if (_songId != null) {
+      log("'$_songTitle' in the room: $_songSpeeds changes of speed (${_songLostMs}ms lost), $_songSeeks seeks, "
+          '$_songMidSeeks of them mid-song');
+    }
+    _songId = id;
+    _songTitle = _state?.current?.title;
+    _songSpeeds = 0;
+    _songLostMs = 0;
+    _songSeeks = 0;
+    _songMidSeeks = 0;
+    _songKeptTold = false;
   }
 
   /// A correction by speed that is needed again soon after the last one ended is chasing what the corrections themselves
@@ -1149,9 +1260,10 @@ class GroupSession {
 
   /// A seek within the buffer was aimed at the room; [residualMs] is how far off it was heard once it settled.
   void _learnSeekLag(int residualMs) {
-    final updated = (_seekLagMs - residualMs * _seekLagLearningRate).truncate().clamp(-_maxSeekLagMs, _maxSeekLagMs);
+    final updated = (seekLagMs - residualMs * _seekLagLearningRate).truncate().clamp(-_maxSeekLagMs, _maxSeekLagMs);
     log('the seek landed ${residualMs}ms off, seeks aim ${updated}ms further now');
-    _seekLagMs = updated;
+    seekLagMs = updated;
+    onSeekLagLearned?.call(updated);
   }
 
   /// Tells the room, at most once in [_netTellGapMs], when this device's network turned weak or good (protocol 20).
@@ -1312,6 +1424,23 @@ class GroupSession {
 
   /// After moving to the next item by itself, wait this long before reporting when it started.
   static const _advanceReportDelay = Duration(seconds: 1);
+
+  /// The same for a device whose corrections are not heard: later, so that the others' start is the room's.
+  static const _unheardReportDelay = Duration(seconds: 2);
+
+  /// Readings of the position for that report start this long after moving on, and are this far apart.
+  static const _advanceSettle = Duration(milliseconds: 500);
+  static const _advanceReading = Duration(milliseconds: 250);
+
+  /// See [speedCostMs] and [_heard].
+  static const _speedCostHeardMs = 60;
+  static const _speedCostSamples = 6;
+  static const _speedCostMinSamples = 3;
+  static const _heardToleranceMs = 150;
+  static const _breakWindowMs = 4000;
+
+  /// A drift left alone that is larger than this is said in the log, once a song.
+  static const _keptTellMs = 40;
 
   /// How long to wait for the room's answer, or for our own player, around a gapless advance.
   static const _advanceWait = Duration(seconds: 4);
