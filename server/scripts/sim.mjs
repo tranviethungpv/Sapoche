@@ -3040,7 +3040,7 @@ async function trackMetadataSection() {
   const code = await newCode();
   const a = new Client(code, "meta-a", "Ann");
   const joined = await a.join(true);
-  check("server speaks protocol 21", joined.protocol === 21, `got ${joined.protocol}`);
+  check("server speaks protocol 22", joined.protocol === 22, `got ${joined.protocol}`);
   const b = new Client(code, "meta-b", "Bob");
   await b.join(false);
 

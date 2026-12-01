@@ -322,7 +322,7 @@ void main() {
         }
         expect(rail.first.top, lessThan(rail.last.top));
         expect(
-          tester.getRect(find.byTooltip(S.settingsTitle)).bottom,
+          tester.getRect(find.byKey(const ValueKey('account-button'))).bottom,
           lessThan(360),
         );
         // The mini player is beside the rail, not under it, and no wider than a phone's was long
@@ -339,12 +339,16 @@ void main() {
         await pumpApp(tester);
         await resize(tester, 660, 360);
         await tester.pump(const Duration(milliseconds: 700));
-        await tester.tap(find.byTooltip(S.settingsTitle));
-        await tester.tap(find.byTooltip(S.settingsTitle), warnIfMissed: false);
+        await tester.tap(find.byKey(const ValueKey('account-button')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('account-menu-settings')));
+        await tester.tap(find.byKey(const ValueKey('account-menu-settings')), warnIfMissed: false);
         await tester.pumpAndSettle();
         expect(find.byType(SettingsScreen), findsOneWidget);
         // Once open, a touch more leaves it as it is
-        await tester.tap(find.byTooltip(S.settingsTitle));
+        await tester.tap(find.byKey(const ValueKey('account-button')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('account-menu-settings')));
         await tester.pumpAndSettle();
         expect(find.byType(SettingsScreen), findsOneWidget);
         // Back is then the page under it, not a second Settings

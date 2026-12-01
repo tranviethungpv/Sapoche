@@ -158,6 +158,9 @@ class SyncController extends ChangeNotifier {
   /// Joins the library of [key] (from another phone or a recovery code) and merges this phone's into it: nothing is removed.
   Future<SyncFailure?> join(SyncKey key) => _begin(key, mustExist: true);
 
+  /// Starts syncing under [key] whether or not a library is there yet (the account's key may name one that was deleted).
+  Future<SyncFailure?> start(SyncKey key) => _begin(key, mustExist: false);
+
   Future<SyncFailure?> _begin(SyncKey key, {required bool mustExist}) async {
     await _ready();
     final secrets = await key.derive();
@@ -213,9 +216,75 @@ class SyncController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Whether the library under this phone's key was replaced by another under a new key: the person signed out of every device,
+  /// and this phone was one of them.
+  Future<bool> keyRetired() async {
+    final secrets = _secrets;
+    if (secrets == null) return false;
+    try {
+      await _transport.get(secrets.docId);
+      return false;
+    } on SyncException catch (e) {
+      return e.failure == SyncFailure.retired;
+    }
+  }
+
+  /// Puts the library of this phone up under a new key, after one last sync under the old one. The old copy is not touched: the
+  /// caller gives it up ([retire]) once the account holds the new key, or goes back ([undoRekey]) when that failed. Null, with
+  /// nothing changed, when the new library could not be put up.
+  Future<(SyncKey, SyncKey)?> rekey() async {
+    await _ready();
+    final old = _key;
+    if (old == null) return null;
+    await syncNow();
+    final saved = _saved;
+    final fresh = SyncKey.generate();
+    if (await _begin(fresh, mustExist: false) != null) {
+      await _begin(old, mustExist: false);
+      _saved = saved;
+      await _save();
+      notifyListeners();
+      return null;
+    }
+    return (old, fresh);
+  }
+
+  /// Gives the library under [old] up for good: it is taken off the server and its address closed, so that no phone that still has
+  /// the old key can bring it back. Best effort: a server that holds the key does it itself when the account's key is replaced.
+  Future<void> retire(SyncKey old) async {
+    final secrets = await old.derive();
+    try {
+      await _transport.delete(secrets.docId, secrets.token, retire: true);
+    } on SyncException catch (e) {
+      debugPrint('[sync] retire: ${e.failure.name}');
+    }
+  }
+
+  /// Goes back to the old key after [rekey], the account having refused the new one: the new library is taken off the server.
+  Future<void> undoRekey(SyncKey old, SyncKey fresh) async {
+    final saved = _saved;
+    final secrets = await fresh.derive();
+    try {
+      await _transport.delete(secrets.docId, secrets.token);
+    } on SyncException catch (e) {
+      debugPrint('[sync] undo: ${e.failure.name}');
+    }
+    await _begin(old, mustExist: false);
+    _saved = saved;
+    await _save();
+    notifyListeners();
+  }
+
   /// The person says the recovery code is kept somewhere safe.
   Future<void> markSaved() async {
     _saved = true;
+    await _save();
+    notifyListeners();
+  }
+
+  /// The recovery code is no longer safe to forget: the server stops holding the key, so the code is the only way back.
+  Future<void> markUnsaved() async {
+    _saved = false;
     await _save();
     notifyListeners();
   }

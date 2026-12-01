@@ -109,7 +109,7 @@ void main() {
         ),
       );
       expect(find.text('Family'), findsOneWidget);
-      // Who is there, as their initials
+      // Who is there, as their initials (a guest has no avatar of their own to count at the top of the page)
       expect(find.byType(Avatar), findsNWidgets(3));
       expect(find.text('3 listening · Hello'), findsOneWidget);
       expect(backend.calls.where((c) => c == 'roomInfo K2A5RF'), hasLength(1));
@@ -228,7 +228,9 @@ void main() {
     tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures();
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
-    await tester.tap(find.byTooltip(S.settingsTitle).first);
+    await tester.tap(find.byKey(const ValueKey('account-button')).first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('account-menu-settings')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 30));
     backend.forYouSongs = [song('freshaaaaaa', 'Fresher', 'Fresh')];
@@ -426,7 +428,7 @@ void main() {
 
   testWidgets('the gear opens the settings', (tester) async {
     await openHome(tester);
-    await tester.tap(find.byTooltip('Settings'));
+    await openSettingsViaAccount(tester);
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('settings-appearance')), findsOneWidget);
     await tester.pageBack();
@@ -438,7 +440,7 @@ void main() {
     tester,
   ) async {
     await openHome(tester);
-    await tester.tap(find.byTooltip('Settings'));
+    await openSettingsViaAccount(tester);
     await tester.pumpAndSettle();
     final row = find.byKey(const ValueKey('settings-appearance'));
     final value = find.descendant(of: row, matching: find.text('Light'));
@@ -594,7 +596,7 @@ void main() {
     expect(backend.calls, contains('block artist Adele'));
     expect(find.text('Got it, we won’t suggest that again'), findsOneWidget);
 
-    await tester.tap(find.byTooltip('Settings'));
+    await openSettingsViaAccount(tester);
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('settings-suggestions')));
     await tester.pumpAndSettle();
@@ -621,7 +623,7 @@ void main() {
         );
       },
     );
-    await tester.tap(find.byTooltip('Settings'));
+    await openSettingsViaAccount(tester);
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('settings-suggestions')));
     await tester.pumpAndSettle();

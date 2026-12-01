@@ -903,6 +903,34 @@ final class BridgeTests: XCTestCase {
         }
     }
 
+    func testCreatingARoomCarriesTheSessionOfTheAccountInAHeaderAndNeverInTheAddress() async throws {
+        _ = try await call("configure", ["server": "https://sapoche.example.dev", "key": "k3y"])
+        http.answer("/rooms", text: #"{"code":"ABC234"}"#)
+        // Not signed in: the key only
+        _ = try await call("createRoom", ["name": "Me"])
+        let plain = try XCTUnwrap(http.calls.first { $0.url.hasSuffix("/rooms") })
+        XCTAssertEqual(plain.headers["x-sapoche-key"], "k3y")
+        XCTAssertNil(plain.headers["x-sapoche-session"])
+
+        // Signed in
+        _ = try await call("setAccountSession", ["session": "s1.claims.mac"])
+        _ = try await call("createRoom", ["name": "Me"])
+        let signedIn = try XCTUnwrap(http.calls.last { $0.url.hasSuffix("/rooms") })
+        XCTAssertEqual(signedIn.headers["x-sapoche-session"], "s1.claims.mac")
+        XCTAssertFalse(signedIn.url.contains("session"))
+    }
+
+    func testAServerThatWantsASessionToMakeARoomIsToldToTheScreenAsLoginNeeded() async throws {
+        _ = try await call("configure", ["server": "https://sapoche.example.dev", "key": "k3y"])
+        http.answer("/rooms", status: 403, text: #"{"error":"login_needed"}"#)
+        do {
+            _ = try await call("createRoom", ["name": "Me"])
+            XCTFail("expected the server's refusal to be told")
+        } catch let error as BridgeError {
+            XCTAssertEqual(error.code, "login_needed")
+        }
+    }
+
     func testCreatingAndJoiningARoomFollowsTheServer() async throws {
         _ = try await call("configure", ["server": "https://sapoche.example.dev", "key": "k3y"])
         http.answer("/rooms", text: #"{"code":"ABC234"}"#)

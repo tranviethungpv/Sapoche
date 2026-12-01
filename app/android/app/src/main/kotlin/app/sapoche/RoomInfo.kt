@@ -15,7 +15,7 @@ object RoomInfo {
         val clean = code.trim().uppercase()
         if (!CODE.matches(clean)) return@withContext null
         val request = Request.Builder().url("${Config.SERVER}/room/$clean/info")
-            .apply { Config.authHeaders.forEach { (k, v) -> header(k, v) } }
+            .apply { Config.roomHeaders.forEach { (k, v) -> header(k, v) } }
             .build()
         http.newCall(request).execute().use {
             if (!it.isSuccessful) return@use null

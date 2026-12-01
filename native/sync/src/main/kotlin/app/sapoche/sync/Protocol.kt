@@ -265,13 +265,15 @@ object Protocol {
      * [create] says what the device expects: true for a code it just made, false for one it was given, so
      * that a mistyped code is refused instead of opening an empty room. Null leaves it out, as older apps do.
      */
-    fun join(clientId: String, name: String, create: Boolean? = null, app: String? = null) = msg("join") {
+    fun join(clientId: String, name: String, create: Boolean? = null, app: String? = null, session: String? = null) = msg("join") {
         put("clientId", clientId)
         put("name", name)
         if (create != null) put("create", create)
         // This app reads and writes sealed chat; a room that is sealed refuses one that does not say so. Protocol 15
         // "bgseal": it opens the sealed picture behind a sealed chat. Protocol 18
-        put("caps", buildJsonArray { add("e2ee"); add("bgseal") })
+        // "login": it can sign in; a server that requires it asks for the [session] (PROTOCOL.md 5p). Protocol 22
+        put("caps", buildJsonArray { add("e2ee"); add("bgseal"); add("login") })
+        if (session != null) put("session", session)
         // Shown to the other members in this person's profile. Protocol 17
         if (app != null) put("app", app)
     }

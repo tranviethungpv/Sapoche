@@ -29,8 +29,7 @@ void main() {
     );
     backend.emit(const StateEvent(RoomSnapshot()));
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip(S.settingsTitle));
-    await tester.pumpAndSettle();
+    await openSettingsViaAccount(tester);
     await tester.scrollUntilVisible(
       find.byKey(const ValueKey('settings-advanced')),
       300,

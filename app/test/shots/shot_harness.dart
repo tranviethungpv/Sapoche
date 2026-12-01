@@ -3,13 +3,18 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sapoche/data/account/account_client.dart';
+import 'package:sapoche/data/account/account_controller.dart';
+import 'package:sapoche/data/account/account_profile.dart';
 import 'package:sapoche/data/app_settings.dart';
 import 'package:sapoche/data/comments.dart';
 import 'package:sapoche/data/sync/sync_controller.dart';
 import 'package:sapoche/strings.dart';
 
+import '../account/account_test.dart' show FakeAccounts, FakeGoogle, MemoryAccountStore;
 import '../fake_backend.dart';
 import '../pump_app.dart';
+import '../sync/sync_harness.dart' show Clock, FakeServer, Phone;
 import 'shot_data.dart';
 
 /// One window the picture set is drawn in: the five sizes of the plan, `docs/plans/2026-11-12-ui-fixed-yardstick.md` K0.
@@ -84,6 +89,7 @@ class ShotScreen {
     this.style = PlayerStyle.classic,
     this.windows,
     this.sync,
+    this.signedIn,
     this.bigText = false,
     this.tv = false,
   });
@@ -107,6 +113,10 @@ class ShotScreen {
 
   /// Gives the engine of the library sync, for the screens that show it.
   final SyncController Function()? sync;
+
+  /// Signed in with a Google account ([true]) or not ([false]), for the screens that show the account; null for the screens
+  /// that are the same either way (the app then has no account at all, as before).
+  final bool? signedIn;
 
   /// One of the main screens, drawn in the full set with text at 2.0 too: the size people with poor sight set
   /// (`docs/ops/ui-standard.md`).
@@ -165,6 +175,17 @@ Future<void> loadFonts() async {
 
 /// Sets the window and builds the app on [screen] for [combo]. Returns the backend for the steps after.
 Future<FakeBackend> pumpShot(WidgetTester tester, ShotScreen screen, ShotCombo combo) async {
+  AccountProfile? profile;
+  AccountController? account;
+  if (screen.signedIn != null) {
+    final phone = Phone('A', FakeServer(), Clock());
+    account = AccountController(
+      client: AccountClient(server: () => 'https://server.example', headers: () async => const {}, client: FakeAccounts().client),
+      store: MemoryAccountStore(),
+      google: FakeGoogle()..next = 'linh',
+      sync: phone.sync,
+    );
+  }
   final (backend, _) = await pumpApp(
     tester,
     mode: combo.dark ? ThemeMode.dark : ThemeMode.light,
@@ -177,7 +198,14 @@ Future<FakeBackend> pumpShot(WidgetTester tester, ShotScreen screen, ShotCombo c
     prepare: screen.prepare,
     commentsTransport: screen.comments ?? shotComments,
     sync: screen.sync?.call(),
+    account: account,
+    accountProfile: (room, settings) => profile = AccountProfile(room: room, settings: settings, fetch: (_) async => null),
   );
+  if (screen.signedIn == true) {
+    // The Google window is a fake that names Linh Tran; the photo is not fetched, so the initial is drawn
+    await tester.runAsync(() => account!.signIn());
+    await profile!.useAccount(name: 'Linh Tran');
+  }
   final size = combo.size;
   tester.view
     ..devicePixelRatio = size.dpr

@@ -6,6 +6,11 @@ import 'package:flutter/material.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
 import 'app.dart';
+import 'data/account/account_client.dart';
+import 'data/account/account_controller.dart';
+import 'data/account/account_profile.dart';
+import 'data/account/account_ports.dart';
+import 'data/account/google_auth.dart';
 import 'data/app_settings.dart';
 import 'data/backend.dart';
 import 'data/backend_factory.dart';
@@ -60,10 +65,32 @@ Future<void> main() async {
   // What this device is called in the lists of the person's devices until it is given a name: its model tells two phones apart
   final model = (await backend.profile().catchError((Object _) => const Profile())).device;
   late final RoomController room;
+  late final AccountProfile accountProfile;
   final sync = createSyncController(
     backend: backend,
     server: () => room.profile.server,
     deviceLabel: _deviceLabel,
+  );
+  final account = AccountController(
+    client: AccountClient(
+      server: () => room.profile.server,
+      headers: () async {
+        final key = await backend.serverKey();
+        return key.isEmpty ? const {} : {'X-Sapoche-Key': key};
+      },
+    ),
+    store: BackendAccountStore(backend),
+    // The web has the button Google draws; a phone has Google's window
+    google: kIsWeb ? GoogleWebAuth() : GoogleSignInAuth(ios: defaultTargetPlatform == TargetPlatform.iOS),
+    sync: sync,
+    // A room is only for those who are signed in
+    onSignedOut: () async {
+      await room.leave();
+      // The photo of the account does not stay behind for whoever uses this phone next
+      await accountProfile.release();
+    },
+    // The name and photo of the Google account become this phone's own, unless the person chose theirs
+    onProfile: (name, photo) => accountProfile.adopt(name: name, photoUrl: photo),
   );
   // The devices of the person: the screens steer the one that plays, which may be another, through this backend
   final connect = ConnectController(
@@ -80,6 +107,7 @@ Future<void> main() async {
   // Before the room controller listens: what its backend says goes through the controller of the devices
   await connect.start();
   room = RoomController(ConnectBackend(backend, connect), recents: recents)..start();
+  accountProfile = AccountProfile(room: room, settings: settings);
   // The native side keeps the picture too, but it is the person's choice that counts when the app opens
   room.shareAvatar(settings.avatar);
   final library = LibraryController(backend)..start();
@@ -91,11 +119,14 @@ Future<void> main() async {
   library.onHistoryCleared = sync.historyCleared;
   WidgetsBinding.instance.addObserver(_SyncOnLifecycle(sync, connect));
   unawaited(sync.load());
+  unawaited(account.load());
   runApp(
     SapocheApp(
       model: AppModel(
         sync: sync,
         connect: connect,
+        account: account,
+        accountProfile: accountProfile,
         room: room,
         settings: settings,
         recents: recents,

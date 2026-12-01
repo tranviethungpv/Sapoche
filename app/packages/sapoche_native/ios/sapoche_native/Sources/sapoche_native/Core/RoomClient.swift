@@ -109,6 +109,9 @@ final class RoomClient: SocketEvents {
     /// The version of this app, told to the room so that the other members can see it.
     private let appVersion: String?
 
+    /// The session of the person's account, asked at every join: it may have been renewed or taken away since the last.
+    private let session: () -> String?
+
     /// This device's own picture, as base64; shared with the room once the server says it can keep pictures.
     private var avatar: String?
 
@@ -128,7 +131,7 @@ final class RoomClient: SocketEvents {
     init(baseUrl: String, roomCode: String, clientId: String, name: String, scope: Scope, clock: ClockSync,
          time: TimeSource? = nil, log: @escaping (String) -> Void = { _ in }, headers: [String: String] = [:],
          create: Bool? = nil, sockets: SocketFactory? = nil, pingEveryMs: Int64 = RoomClient.refreshMs,
-         pongDeadlineMs: Int64 = RoomClient.pongDeadlineMs, appVersion: String? = nil) {
+         pongDeadlineMs: Int64 = RoomClient.pongDeadlineMs, appVersion: String? = nil, session: @escaping () -> String? = { nil }) {
         var base = baseUrl
         while base.hasSuffix("/") { base.removeLast() }
         if base.hasPrefix("http") { base = "ws" + base.dropFirst(4) }
@@ -147,6 +150,7 @@ final class RoomClient: SocketEvents {
         self.pingEveryMs = pingEveryMs
         self.pongDeadlineMs = pongDeadlineMs
         self.appVersion = appVersion
+        self.session = session
     }
 
     func start() {
@@ -168,7 +172,7 @@ final class RoomClient: SocketEvents {
     /// Changes the display name without dropping the connection: the server accepts a second join.
     func rename(_ newName: String) {
         name = newName
-        send(Wire.join(clientId: clientId, name: newName, app: appVersion))
+        send(Wire.join(clientId: clientId, name: newName, app: appVersion, session: session()))
     }
 
     /// The device's network changed or came back: do not wait out the backoff, and replace a connection that may be
@@ -223,7 +227,7 @@ final class RoomClient: SocketEvents {
                 connection.set(.unauthorized)
                 return
             }
-            if code == Self.closePolicyViolation || code == Self.closeRemoved || code == Self.closeNotFound {
+            if code == Self.closePolicyViolation || code == Self.closeRemoved || code == Self.closeNotFound || code == Self.closeLoginNeeded {
                 // The server refuses us (room full, removed by the owner, no such room); retrying would not help
                 log("server refused the connection (\(code)), giving up")
                 connection.set(.refused)
@@ -258,7 +262,7 @@ final class RoomClient: SocketEvents {
         log("connected to \(url)")
         lastPongMs = time.nowMs()
         avatarSent = false
-        socket?.send(Wire.join(clientId: clientId, name: name, create: createOnJoin, app: appVersion))
+        socket?.send(Wire.join(clientId: clientId, name: name, create: createOnJoin, app: appVersion, session: session()))
         pinger?.cancel()
         if let socket {
             pinger = scope.launch { [weak self] in await self?.pingLoop(socket) }
@@ -368,6 +372,8 @@ final class RoomClient: SocketEvents {
     private static let closePolicyViolation = 1008
     private static let closeRemoved = 4001
     private static let closeNotFound = 4004
+    /// The room asks for a session this device has not, or no longer, got: it signs in, then joins again (PROTOCOL.md 5p).
+    private static let closeLoginNeeded = 4006
     private static let closeUnauthorized = -401
     private static let burstPings = 8
     private static let burstGapMs: Int64 = 250

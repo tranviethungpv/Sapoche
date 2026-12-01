@@ -857,6 +857,12 @@ final class Bridge {
             // The Keychain store of the room secrets holds it too (under an account no room code can be); empty is none
             controller.secrets.save(Data((args["code"] as? String ?? "").utf8), for: Self.syncKeyAccount)
             return nil
+        case "accountSession":
+            // The session of the account (docs/PROTOCOL.md 5p): Dart signs in and keeps it here; the room connection sends it in `join`
+            return controller.secrets.secret(for: GroupController.accountSessionAccount).flatMap { $0.isEmpty ? nil : String(data: $0, encoding: .utf8) }
+        case "setAccountSession":
+            controller.secrets.save(Data((args["session"] as? String ?? "").utf8), for: GroupController.accountSessionAccount)
+            return nil
         case "share":
             platform.share(string("text"))
             return nil
@@ -1036,13 +1042,22 @@ final class Bridge {
 
     // ------------------------------------------------------------------ rooms
 
+    /// What the calls that make or look at a room carry: the key, and the session of the account where there is one (docs/PROTOCOL.md 5p).
+    private func roomHeaders(_ config: ServerConfig) -> [String: String] {
+        var headers = config.authHeaders
+        if let data = controller.secrets.secret(for: GroupController.accountSessionAccount), let session = String(data: data, encoding: .utf8), !session.isEmpty {
+            headers["X-Sapoche-Session"] = session
+        }
+        return headers
+    }
+
     /// What the server says about a room before joining it; nil when it cannot be reached.
     private func roomInfo(_ code: String) async -> [String: Any]? {
         let clean = code.trimmingCharacters(in: .whitespaces).uppercased()
         let config = settings
         guard Self.inviteCode(clean), config.isSet, let url = URL(string: "\(config.server)/room/\(clean)/info") else { return nil }
         var request = URLRequest(url: url)
-        config.authHeaders.forEach { request.setValue($1, forHTTPHeaderField: $0) }
+        roomHeaders(config).forEach { request.setValue($1, forHTTPHeaderField: $0) }
         guard let reply = try? await http.send(request), (200..<300).contains(reply.status), let json = JSON.parse(data: reply.data) else { return nil }
         return [
             "exists": json.at("exists").bool ?? false, "name": json.at("name").string ?? NSNull(), "members": json.at("members").int ?? 0,
@@ -1094,7 +1109,7 @@ final class Bridge {
         var request = URLRequest(url: rooms)
         request.httpMethod = "POST"
         request.httpBody = Data()
-        config.authHeaders.forEach { request.setValue($1, forHTTPHeaderField: $0) }
+        roomHeaders(config).forEach { request.setValue($1, forHTTPHeaderField: $0) }
         if let key = try? await http.send(request) {
             if key.status == 401 { result["keyAccepted"] = false } else if (200..<300).contains(key.status) { result["keyAccepted"] = true }
         }
@@ -1109,12 +1124,14 @@ final class Bridge {
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.httpBody = Data()
-        config.authHeaders.forEach { request.setValue($1, forHTTPHeaderField: $0) }
+        roomHeaders(config).forEach { request.setValue($1, forHTTPHeaderField: $0) }
         let reply = try await http.send(request)
         guard (200..<300).contains(reply.status) else {
             switch reply.status {
             case 401: throw BridgeError(code: "key_refused", message: "The server turned the key down")
             case 429: throw BridgeError(code: "server_busy", message: "The server asked to wait a minute")
+            // The server asks for a session (docs/PROTOCOL.md 5p): the person is told to sign in
+            case 403: throw BridgeError(code: "login_needed", message: "Sign in to be in a room")
             default: throw BridgeError(code: "failed", message: "The server answered \(reply.status)")
             }
         }

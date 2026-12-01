@@ -149,6 +149,14 @@ abstract final class S {
       'Không có phòng nào với mã này',
     ),
     'room_full' => _t('The room is full', 'Phòng đã đầy'),
+    'login_needed' => _t(
+      'Sign in with Google to be in a room: Settings > Backup & sync',
+      'Hãy đăng nhập Google để vào phòng: Cài đặt > Sao lưu và đồng bộ',
+    ),
+    'needs_update' => _t(
+      'Update the app to be in this room',
+      'Hãy cập nhật app để vào phòng này',
+    ),
     'key_refused' => keyRefused,
     'server_busy' => _t(
       'The server is busy, try again in a minute',
@@ -613,6 +621,169 @@ abstract final class S {
   static String get backup => _t('Backup', 'Sao lưu');
 
   // Backup and sync (a library kept on the server, sealed with a key only the devices know)
+  // Account (Google sign-in); see docs/plans/2026-12-01-google-account.md
+  static String get accountPairOther => _t(
+    'Link a TV or another device',
+    'Liên kết TV hoặc máy khác',
+  );
+  static String get accountPairOtherShort => _t(
+    'Enter the code it shows',
+    'Nhập mã máy đó hiện ra',
+  );
+  static String get accountPairOtherHelp => _t(
+    'Enter the code shown on the TV or the other device.',
+    'Nhập mã đang hiện trên TV hoặc máy kia.',
+  );
+  static String get accountPairSend => _t(
+    'Link',
+    'Liên kết',
+  );
+  static String get accountPairCode => _t('Code', 'Mã');
+  static String get accountPairDone => _t(
+    'Linked. The other device is signed in.',
+    'Đã liên kết. Máy kia đã đăng nhập.',
+  );
+  static String get accountPairBad => _t(
+    'That code doesn’t work. Check it, or get a new one on the other device.',
+    'Mã này không dùng được. Hãy kiểm tra lại, hoặc lấy mã mới trên máy kia.',
+  );
+  static String get accountPairFromDevice => _t(
+    'Sign in using another device',
+    'Đăng nhập bằng máy khác',
+  );
+  static String get accountPairTitle => _t('Sign in with a phone', 'Đăng nhập bằng điện thoại');
+  static String get accountPairWaiting => _t(
+    'Waiting for your phone…',
+    'Đang chờ điện thoại của bạn…',
+  );
+  static String get accountPairExpired => _t(
+    'This code has expired.',
+    'Mã này đã hết hạn.',
+  );
+  static String get accountPairNew => _t(
+    'Get a new code',
+    'Lấy mã mới',
+  );
+  static String accountPairSignedInAs(String who) => _t('Signed in as $who', 'Đã đăng nhập: $who');
+  static String get accountUseAnother => _t(
+    'Use another device',
+    'Dùng máy khác',
+  );
+  static String get accountPrivacy => _t('Privacy policy', 'Chính sách riêng tư');
+  static String get accountCombine => _t('Combine', 'Gộp');
+  static String get accountSignedIn => _t('Signed in. Your liked songs and playlists will be on every device.', 'Đã đăng nhập. Bài đã thích và danh sách phát của bạn sẽ có trên mọi máy.');
+  static String get accountPrivacyExtra => _t('Extra privacy', 'Riêng tư thêm');
+  static String get accountPrivateOn => _t('On', 'Đang bật');
+  static String get accountPrivateOff => _t('Off', 'Đang tắt');
+  static String get accountPrivate => _t('Only I can read my music', 'Chỉ mình tôi đọc được nhạc của tôi');
+  static String get accountPrivateOnSub => _t('A new device needs your backup code', 'Máy mới cần mã dự phòng của bạn');
+  static String get accountPrivateOffSub => _t('New devices just sign in', 'Máy mới chỉ cần đăng nhập');
+  static String get accountPrivateHelp => _t(
+    'With this off, the people who run Sapoche could technically read your liked songs and playlists. Turn it on if you want only yourself to read them: you keep a backup code, and you need it to set up a new device.',
+    'Khi tắt, người vận hành Sapoche về mặt kỹ thuật có thể đọc bài đã thích và danh sách phát của bạn. Hãy bật nếu bạn muốn chỉ mình mình đọc được: bạn tự giữ một mã dự phòng và cần nó khi dùng máy mới.',
+  );
+  static String get accountPairStep1 => _t('Open Sapoche on a phone where you are signed in.', 'Mở Sapoche trên điện thoại đã đăng nhập.');
+  static String get accountPairStep2 => _t('Go to Account, then Link a TV or another device.', 'Vào Tài khoản, rồi Liên kết TV hoặc máy khác.');
+  static String get accountPairStep3 => _t('Enter this code:', 'Nhập mã này:');
+  static String get accountGuest => _t('Guest', 'Khách');
+  static String get accountNotSignedIn => _t('Not signed in', 'Chưa đăng nhập');
+  static String get accountMenu => _t('Account', 'Tài khoản');
+  static String get accountNameAndPhoto => _t('Name and photo', 'Tên và ảnh');
+  static String get accountFromGoogle => _t('From Google', 'Từ Google');
+  static String get accountOnlyHere => _t('This device only', 'Chỉ máy này');
+  static String get accountLibrarySaved => _t(
+    'Your music is saved to your account',
+    'Nhạc của bạn được lưu trong tài khoản',
+  );
+  static String get accountGuestHelp => _t(
+    'Sign in to have your music on every device and to join rooms with friends.',
+    'Đăng nhập để nhạc của bạn có trên mọi máy và để vào phòng cùng bạn bè.',
+  );
+  static String get accountMenuGuestHelp => _t(
+    'Your music on every device, and rooms with friends. Listening alone works without signing in.',
+    'Nhạc của bạn có trên mọi máy, và vào phòng cùng bạn bè. Nghe một mình thì không cần đăng nhập.',
+  );
+  static String get accountChangeTitle => _t('Change name or photo?', 'Đổi tên hoặc ảnh?');
+  static String get accountChangeBody => _t(
+    'A name or photo you set here only applies on this device. Your Google account and your other devices keep showing your Google name and photo.',
+    'Tên hoặc ảnh bạn đặt ở đây chỉ có tác dụng trên máy này. Tài khoản Google và các máy khác của bạn vẫn hiện tên và ảnh Google.',
+  );
+  static String get accountContinue => _t('Continue', 'Tiếp tục');
+  static String get accountUseGoogleProfile => _t('Use my Google name and photo', 'Dùng tên và ảnh Google của tôi');
+  static String get accountKeyKept => _t(
+    'Not needed',
+    'Không cần',
+  );
+  static String get accountSignIn => _t('Sign in with Google', 'Đăng nhập bằng Google');
+  static String get accountSigningIn => _t('Signing in…', 'Đang đăng nhập…');
+  static String get accountOffHelp => _t(
+    'Sign in to have your music on every device and to join rooms with friends. Without signing in everything still works on this device.',
+    'Đăng nhập để nhạc của bạn có trên mọi máy và để vào phòng cùng bạn bè. Không đăng nhập thì mọi thứ vẫn chạy trên máy này.',
+  );
+  static String get accountSignOut => _t('Sign out', 'Đăng xuất');
+  static String get accountSignOutQuestion => _t(
+    'You’ll be signed out on this device. Your music stays here, and you can sign in again any time. If someone else signs in on this device, the music on it is added to their account.',
+    'Bạn sẽ đăng xuất khỏi máy này. Nhạc vẫn ở lại trên máy, và bạn đăng nhập lại lúc nào cũng được. Nếu người khác đăng nhập trên máy này, nhạc đang có trên máy sẽ được thêm vào tài khoản của họ.',
+  );
+  static String get accountSignOutAll => _t(
+    'Sign out of every device',
+    'Đăng xuất khỏi mọi máy',
+  );
+  static String get accountSignOutAllQuestion => _t(
+    'Use this if a device was lost or sold: it won’t be able to open your music any more. You’ll stay signed in here, and your other devices will ask you to sign in again.',
+    'Dùng khi bị mất hoặc đã bán máy: máy đó sẽ không mở được nhạc của bạn nữa. Máy này vẫn đăng nhập, còn các máy khác của bạn sẽ yêu cầu đăng nhập lại.',
+  );
+  static String get accountSignedOutAll => _t(
+    'Done. Your other devices are signed out.',
+    'Xong. Các máy khác đã đăng xuất.',
+  );
+  static String get accountDelete => _t(
+    'Delete my Sapoche account',
+    'Xoá tài khoản Sapoche của tôi',
+  );
+  static String get accountDeleteQuestion => _t(
+    'This deletes your account, the music saved with it and the link between your devices, and signs you out. The music already on this device stays. This can’t be undone.',
+    'Việc này xoá tài khoản, phần nhạc đã lưu cùng tài khoản và liên kết giữa các máy của bạn, rồi đăng xuất bạn. Nhạc đang có trên máy này vẫn còn. Không hoàn tác được.',
+  );
+  static String get accountDeleteDo => _t('Delete', 'Xoá');
+  static String get accountOtherLibrary => _t(
+    'Your account already has music saved, and this device has different music. Combine them (nothing is removed), or use only this device’s music for your account?',
+    'Tài khoản của bạn đã có nhạc lưu sẵn, còn máy này có nhạc khác. Gộp lại (không có gì bị xoá), hay chỉ dùng nhạc của máy này cho tài khoản?',
+  );
+  static String get accountKeepThis => _t(
+    'Use this device’s',
+    'Dùng của máy này',
+  );
+  static String get accountOffline => _t(
+    'Can’t reach Sapoche. Check your internet connection.',
+    'Không kết nối được Sapoche. Hãy kiểm tra mạng.',
+  );
+  static String get accountBadToken => _t(
+    'Google didn’t confirm your sign-in. Please try again.',
+    'Google chưa xác nhận lượt đăng nhập. Hãy thử lại.',
+  );
+  static String get accountBadSession => _t(
+    'Please sign in again',
+    'Hãy đăng nhập lại',
+  );
+  static String get accountUnavailable => _t(
+    'Accounts aren’t available yet',
+    'Chưa dùng được tài khoản',
+  );
+  static String get accountTooOften => _t('Too many tries, wait a minute', 'Thử quá nhiều lần, chờ một phút');
+  static String get accountNoGoogle => _t(
+    'Google isn’t available on this device',
+    'Máy này không dùng được Google',
+  );
+  static String get accountKeyNotChanged => _t(
+    'Your other devices were signed out, but we couldn’t finish protecting your music. Please try again.',
+    'Các máy khác đã đăng xuất, nhưng chưa bảo vệ xong nhạc của bạn. Hãy thử lại.',
+  );
+  static String get accountFailed => _t(
+    'Couldn’t sign in. Please try again.',
+    'Không đăng nhập được. Hãy thử lại.',
+  );
+
   static String get syncTitle => _t('Backup & sync', 'Sao lưu và đồng bộ');
   static String get syncOffHelp => _t(
     'Keep your library safe and the same on all your devices. Encrypted: the server cannot read it.',
@@ -623,6 +794,10 @@ abstract final class S {
   static String get syncEnterCode => _t('Enter the code', 'Nhập mã');
   static String get syncCodeHint => _t('Code or link', 'Mã hoặc liên kết');
   static String get syncBadCode => _t('That is not a sync code', 'Đây không phải mã đồng bộ');
+  static String get syncRetired => _t(
+    'Please sign in again to keep getting your music from your account.',
+    'Hãy đăng nhập lại để tiếp tục nhận nhạc từ tài khoản.',
+  );
   static String get syncNoLibrary => _t('No library for this code', 'Không có thư viện nào cho mã này');
   static String get syncMergeQuestion => _t(
     'Add this device’s songs and playlists to the shared library? Nothing is removed.',
@@ -630,8 +805,8 @@ abstract final class S {
   );
   static String get syncMerge => _t('Add', 'Thêm');
   static String get syncSwitchQuestion => _t(
-    'This device already syncs another library. Switch to the one from the link? This device’s songs and playlists are added to it and nothing is removed. The old library stays on the server; keep its recovery code to go back to it.',
-    'Máy này đang đồng bộ một thư viện khác. Chuyển sang thư viện trong liên kết? Bài và danh sách phát của máy này được thêm vào đó, không có gì bị xoá. Thư viện cũ vẫn nằm trên máy chủ; hãy giữ mã khôi phục của nó nếu muốn quay lại.',
+    'This device already syncs another library. Switch to the one from the link? This device’s songs and playlists are added to it and nothing is removed. The old library stays on the server; keep its backup code to go back to it.',
+    'Máy này đang đồng bộ một thư viện khác. Chuyển sang thư viện trong liên kết? Bài và danh sách phát của máy này được thêm vào đó, không có gì bị xoá. Thư viện cũ vẫn nằm trên máy chủ; hãy giữ mã dự phòng của nó nếu muốn quay lại.',
   );
   static String get syncSwitch => _t('Switch', 'Chuyển');
   static String get syncSameLibrary => _t('This device already syncs this library', 'Máy này đã đồng bộ thư viện này rồi');
@@ -663,11 +838,11 @@ abstract final class S {
     'Scan with the camera, or enter the code in Backup & sync. Anyone with it can read and change your library.',
     'Quét bằng camera, hoặc nhập mã ở Sao lưu và đồng bộ. Ai có mã đều đọc và sửa được thư viện.',
   );
-  static String get syncRecovery => _t('Recovery code', 'Mã khôi phục');
+  static String get syncRecovery => _t('Backup code', 'Mã dự phòng');
   static String get syncNotSaved => _t('Not saved', 'Chưa lưu');
   static String get syncRecoveryHelp => _t(
-    'Save this code somewhere safe. If you lose every device without it, your library cannot be recovered.',
-    'Hãy cất mã này ở nơi an toàn. Mất hết máy mà không có mã thì không lấy lại được thư viện.',
+    'Write this code down and keep it somewhere safe. If you lose all your devices, it is the only way to get your music back.',
+    'Hãy chép mã này và cất ở nơi an toàn. Nếu bạn mất hết máy, đây là cách duy nhất để lấy lại nhạc.',
   );
   static String get syncCopy => _t('Copy', 'Chép');
   static String get syncShare => _t('Share', 'Chia sẻ');

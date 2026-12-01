@@ -889,6 +889,13 @@ class SapocheBridge(
                 prefs.edit().apply { if (code == null) remove("sync_key") else putString("sync_key", code) }.apply()
                 return null
             }
+            // The session of the account (docs/PROTOCOL.md 5p): Dart signs in and keeps it here; the room connection sends it in `join`
+            "accountSession" -> return Config.session
+            "setAccountSession" -> {
+                val session = call.argument<String>("session")
+                prefs.edit().apply { if (session == null) remove("account_session") else putString("account_session", session) }.apply()
+                return null
+            }
             "share" -> {
                 share(call.argument<String>("text").orEmpty())
                 return null
@@ -1131,7 +1138,7 @@ class SapocheBridge(
             // The call that makes a room only draws a code, and is what asks for the key
             val key = http.newCall(
                 Request.Builder().url("${Config.SERVER}/rooms").post("".toRequestBody())
-                    .apply { Config.authHeaders.forEach { (k, v) -> header(k, v) } }.build(),
+                    .apply { Config.roomHeaders.forEach { (k, v) -> header(k, v) } }.build(),
             ).execute().use { if (it.code == 401) false else if (it.isSuccessful) true else null }
             mapOf("reachable" to true, "protocol" to health, "keyAccepted" to key)
         } catch (e: IOException) {
@@ -1141,11 +1148,13 @@ class SapocheBridge(
 
     private suspend fun createRoom(): String = withContext(Dispatchers.IO) {
         val request = Request.Builder().url("${Config.SERVER}/rooms").post("".toRequestBody())
-            .apply { Config.authHeaders.forEach { (k, v) -> header(k, v) } }
+            .apply { Config.roomHeaders.forEach { (k, v) -> header(k, v) } }
             .build()
         http.newCall(request).execute().use {
             if (it.code == 401) throw CodedException("key_refused", "The server turned the key down")
             if (it.code == 429) throw CodedException("server_busy", "The server asked to wait a minute")
+            // The server asks for a session (docs/PROTOCOL.md 5p): the person is told to sign in
+            if (it.code == 403) throw CodedException("login_needed", "Sign in to be in a room")
             check(it.isSuccessful) { "The server answered ${it.code}" }
             JSONObject(it.body.string()).getString("code")
         }

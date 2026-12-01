@@ -196,6 +196,22 @@ export class Connect extends DurableObject<Env> {
     await this.afterClose(ws);
   }
 
+  /**
+   * The person deletes their account (account.ts): the cluster is emptied and its devices let go, if [token] is the one that
+   * entered it. The token is checked here too, so that this is no way in for a call from anywhere else in the Worker.
+   */
+  async wipe(token: string): Promise<void> {
+    if (this.s.auth === undefined || !sameHash(this.s.auth, await sha256Hex(token))) return;
+    for (const ws of this.ctx.getWebSockets()) {
+      ws.serializeAttachment(null);
+      ws.close(4001, "deleted");
+    }
+    await this.ctx.storage.deleteAlarm();
+    await this.ctx.storage.deleteAll();
+    this.s = { active: null, state: null, queue: null, pending: null };
+    this.known = {};
+  }
+
   async alarm(): Promise<void> {
     const pending = this.s.pending;
     if (pending) await this.finishTransfer(pending.to, this.s.queue);

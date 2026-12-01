@@ -73,6 +73,23 @@ async function listVersions(bucket: R2Bucket, id: string): Promise<R2Object[]> {
   return found;
 }
 
+/** Takes away a library and its old versions, whoever wrote it: for the person who deletes their account (account.ts). */
+export async function wipeSync(bucket: R2Bucket, id: string): Promise<void> {
+  const old = await listVersions(bucket, id);
+  if (old.length) await bucket.delete(old.map((o) => o.key));
+  await bucket.delete(`sync/${id}/cur`);
+}
+
+/** A marker that a library was replaced by another under a new key (the person signed out of every device), so that no device that
+ *  still holds the old key can put the library up again: its address answers 410 from now on. */
+const goneKey = (id: string) => `sync/${id}/gone`;
+
+/** Takes away a library like [wipeSync], and leaves the marker. */
+export async function retireSync(bucket: R2Bucket, id: string): Promise<void> {
+  await wipeSync(bucket, id);
+  await bucket.put(goneKey(id), new Uint8Array(0), { customMetadata: { at: String(Date.now()) } });
+}
+
 export async function serveSync(request: Request, env: Env, match: RegExpMatchArray): Promise<Response> {
   const bucket = env.MEDIA;
   if (!bucket) return new Response("Sync is not set up on this server", { status: 503 });
@@ -94,9 +111,12 @@ export async function serveSync(request: Request, env: Env, match: RegExpMatchAr
     return done(old ? blobResponse(old) : new Response("Not found", { status: 404 }));
   }
 
+  const gone = () => done(new Response("Gone: this library was replaced by one under a new key", { status: 410, headers: NO_STORE }));
+
   if (request.method === "GET") {
     const object = await bucket.get(current);
-    return done(object ? blobResponse(object) : new Response("Not found", { status: 404 }));
+    if (object) return done(blobResponse(object));
+    return (await bucket.head(goneKey(id))) ? gone() : done(new Response("Not found", { status: 404 }));
   }
   if (request.method !== "PUT" && request.method !== "DELETE") {
     return done(new Response("Method not allowed", { status: 405, headers: { Allow: "GET, PUT, DELETE" } }));
@@ -109,12 +129,12 @@ export async function serveSync(request: Request, env: Env, match: RegExpMatchAr
 
   if (request.method === "DELETE") {
     const head = await bucket.head(current);
-    if (!head) return done(new Response("Not found", { status: 404 }));
+    if (!head) return (await bucket.head(goneKey(id))) ? gone() : done(new Response("Not found", { status: 404 }));
     if (wrongToken(head)) return done(new Response("Wrong write token", { status: 403 }));
-    // The current blob last: if this stops half way, the document is still there to be deleted again
-    const old = await listVersions(bucket, id);
-    if (old.length) await bucket.delete(old.map((o) => o.key));
-    await bucket.delete(current);
+    // The current blob last: if this stops half way, the document is still there to be deleted again. With `?retire=1` the
+    // address is closed for good (the key was replaced), so that a device that still has the old key cannot make it again
+    if (new URL(request.url).searchParams.get("retire") === "1") await retireSync(bucket, id);
+    else await wipeSync(bucket, id);
     return done(new Response(null, { status: 204, headers: NO_STORE }));
   }
 
@@ -133,6 +153,8 @@ export async function serveSync(request: Request, env: Env, match: RegExpMatchAr
     if (create || bare(ifMatch ?? "") !== bare(before.httpEtag)) return stale(before.httpEtag);
   } else if (!create) {
     return stale();
+  } else if (await bucket.head(goneKey(id))) {
+    return gone();
   }
 
   // The old blob is copied first, and the new one put only if nobody wrote in between. R2 answers a precondition that fails

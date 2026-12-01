@@ -257,6 +257,7 @@ class WebBackend extends BackendDefaults {
   static const _keyServer = 'web.server';
   static const _keyKey = 'web.key';
   static const _keySync = 'web.syncKey';
+  static const _keyAccountSession = 'web.accountSession';
   static const _keyName = 'web.name';
   static const _keyClientId = 'web.clientId';
   static const _keyStartBias = 'web.startBias';
@@ -301,6 +302,9 @@ class WebBackend extends BackendDefaults {
   }
 
   Map<String, String> get _authHeaders => _key.isEmpty ? const {} : {'X-Sapoche-Key': _key};
+
+  /// What the calls that make or look at a room carry: the key, and the session of the account where there is one (PROTOCOL.md 5p).
+  Map<String, String> get _roomHeaders => {..._authHeaders, 'X-Sapoche-Session': ?prefs.getString(_keyAccountSession)};
 
   @override
   Future<Profile> profile() async => Profile(
@@ -353,7 +357,7 @@ class WebBackend extends BackendDefaults {
     final clean = code.trim().toUpperCase();
     if (!RegExp(r'^[A-Z0-9]{6}$').hasMatch(clean) || _server.isEmpty) return null;
     try {
-      final reply = await _http.get(Uri.parse('$_server/room/$clean/info'), headers: _authHeaders);
+      final reply = await _http.get(Uri.parse('$_server/room/$clean/info'), headers: _roomHeaders);
       if (reply.statusCode < 200 || reply.statusCode >= 300) return null;
       return RoomInfo.fromMap(jsonDecode(reply.body) as Map<String, dynamic>);
     } on Object {
@@ -369,7 +373,7 @@ class WebBackend extends BackendDefaults {
       if (health.statusCode != 200) return const ServerCheck();
       final protocol = (jsonDecode(health.body) as Map<String, dynamic>)['protocol'];
       // The same call that makes a room: it only draws a code, and is what asks for the key
-      final key = await _http.post(Uri.parse('$_server/rooms'), headers: _authHeaders);
+      final key = await _http.post(Uri.parse('$_server/rooms'), headers: _roomHeaders);
       return ServerCheck(
         reachable: true,
         protocol: protocol is num ? protocol.toInt() : null,
@@ -385,7 +389,7 @@ class WebBackend extends BackendDefaults {
     _requireSetUp();
     final http.Response reply;
     try {
-      reply = await _http.post(Uri.parse('$_server/rooms'), headers: _authHeaders);
+      reply = await _http.post(Uri.parse('$_server/rooms'), headers: _roomHeaders);
     } on Object {
       throw BackendException('failed', 'The server cannot be reached');
     }
@@ -393,6 +397,8 @@ class WebBackend extends BackendDefaults {
       throw switch (reply.statusCode) {
         401 => BackendException('key_refused', 'The server turned the key down'),
         429 => BackendException('server_busy', 'The server asked to wait a minute'),
+        // The server asks for a session (docs/PROTOCOL.md 5p): the person is told to sign in
+        403 => BackendException('login_needed', 'Sign in to be in a room'),
         _ => BackendException('failed', 'The server answered ${reply.statusCode}'),
       };
     }
@@ -437,6 +443,7 @@ class WebBackend extends BackendDefaults {
       key: _key,
       create: create,
       appVersion: appVersion,
+      session: () => prefs.getString(_keyAccountSession),
       probeAuth: _probeAuth(code),
       opener: _opener,
       log: (m) => _note('room: $m'),
@@ -538,7 +545,7 @@ class WebBackend extends BackendDefaults {
 
   Future<int?> Function() _probeAuth(String code) => () async {
     try {
-      final reply = await _http.get(Uri.parse('$_server/room/$code/info'), headers: _authHeaders);
+      final reply = await _http.get(Uri.parse('$_server/room/$code/info'), headers: _roomHeaders);
       return reply.statusCode;
     } on Object {
       return null;
@@ -1517,6 +1524,18 @@ class WebBackend extends BackendDefaults {
 
   @override
   Future<String?> syncKey() async => prefs.getString(_keySync);
+
+  @override
+  Future<String?> accountSession() async => prefs.getString(_keyAccountSession);
+
+  @override
+  Future<void> setAccountSession(String? session) async {
+    if (session == null) {
+      await prefs.remove(_keyAccountSession);
+    } else {
+      await prefs.setString(_keyAccountSession, session);
+    }
+  }
 
   @override
   Future<void> setSyncKey(String? code) async {

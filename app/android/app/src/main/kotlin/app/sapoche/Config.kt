@@ -12,6 +12,7 @@ object Config {
 
     private const val PREFS = "sapoche"
     private const val KEY_SETUP = "setup_key"
+    const val KEY_SESSION = "account_session"
     private lateinit var prefs: android.content.SharedPreferences
 
     fun init(context: Context) {
@@ -23,6 +24,12 @@ object Config {
 
     /** Headers that every call to the room server must carry. */
     val authHeaders: Map<String, String> get() = if (ROOM_KEY.isEmpty()) emptyMap() else mapOf("X-Sapoche-Key" to ROOM_KEY)
+
+    /** The session of the person's account, or null when they are not signed in (the Dart side keeps it here; see `accountSession`). */
+    val session: String? get() = prefs.getString(KEY_SESSION, null)
+
+    /** What the calls that make or look at a room carry: the key, and the session where there is one (docs/PROTOCOL.md 5p). */
+    val roomHeaders: Map<String, String> get() = session?.let { authHeaders + ("X-Sapoche-Session" to it) } ?: authHeaders
 
     /** A build for the public has no key in it and is not usable before a setup link brings one. */
     val isSet: Boolean get() = !BuildConfig.NEEDS_SETUP || ROOM_KEY.isNotEmpty()

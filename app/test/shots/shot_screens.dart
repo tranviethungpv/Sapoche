@@ -95,9 +95,7 @@ void _logData(FakeBackend b) {
 Future<void> _openLog(WidgetTester t, FakeBackend b) async {
   await _state(t, b, const RoomSnapshot());
   // The app opens on Home, where the gear is (on a phone on its side there is one in the sidebar too)
-  final gear = find.byTooltip(S.settingsTitle);
-  await t.tap(gear.evaluate().isNotEmpty ? gear.first : find.text(S.settingsTitle).first);
-  await _settle(t);
+  await _openSettings(t);
   await _settle(t);
   await _revealTopic(t, 'advanced');
   await t.tap(find.byKey(const ValueKey('settings-advanced')));
@@ -119,8 +117,14 @@ Future<void> _revealTopic(WidgetTester t, String topic) =>
     _reveal(t, find.byKey(ValueKey('settings-$topic')), find.byKey(const ValueKey('settings-appearance')));
 
 Future<void> _openSettings(WidgetTester t) async {
-  final gear = find.byTooltip(S.settingsTitle);
-  await t.tap(gear.evaluate().isNotEmpty ? gear : find.text(S.settingsTitle).last);
+  // The avatar at the top of Home and its menu, or in a wide window the row of the sidebar
+  if (find.text(S.settingsTitle).evaluate().isEmpty && find.byKey(const ValueKey('account-button')).evaluate().isNotEmpty) {
+    await t.tap(find.byKey(const ValueKey('account-button')).first);
+    await _settle(t);
+    await t.tap(find.byKey(const ValueKey('account-menu-settings')));
+  } else {
+    await t.tap(find.text(S.settingsTitle).last);
+  }
   await _settle(t);
 }
 
@@ -443,6 +447,106 @@ final shotScreens = <ShotScreen>[
   }, (t, b) async {
     await _state(t, b, const RoomSnapshot());
     openArtist(_shell(t), artistPage.id);
+    await _settle(t);
+  }),
+  // The account: the menu behind the avatar and the card at the top of Settings, as a guest and signed in
+  for (final signedIn in [false, true]) ...[
+    ShotScreen('account-menu-${signedIn ? 'in' : 'guest'}', signedIn: signedIn, (t, b) async {
+      await _state(t, b, const RoomSnapshot());
+      await t.tap(find.text(S.tabHome));
+      await _settle(t);
+      await t.tap(find.byKey(const ValueKey('account-button')).first);
+      await _settle(t);
+    }),
+    ShotScreen('settings-account-${signedIn ? 'in' : 'guest'}', signedIn: signedIn, bigText: true, (t, b) async {
+      await _state(t, b, const RoomSnapshot());
+      await t.tap(find.text(S.tabHome));
+      await _settle(t);
+      await _openSettings(t);
+    }),
+  ],
+  // A tablet upright (a rail, with the account at its foot) and a phone on its side (a rail of icons)
+  for (final signedIn in [false, true])
+    ShotScreen(
+      'account-menu-rail-${signedIn ? 'in' : 'guest'}',
+      signedIn: signedIn,
+      windows: const [ShotSize('t800', 800, 1280), ShotSize('l732', 732, 360)],
+      (t, b) async {
+        await _state(t, b, const RoomSnapshot());
+        await t.tap(find.byKey(const ValueKey('account-button')).first);
+        await _settle(t);
+      },
+    ),
+  ShotScreen('home-account-in', signedIn: true, bigText: true, prepare: (b) {
+    b.homeResult = homeData;
+    fillLibrary(b);
+  }, (t, b) => _state(t, b, const RoomSnapshot())),
+  ShotScreen('home-account-guest', signedIn: false, bigText: true, prepare: (b) {
+    b.homeResult = homeData;
+    fillLibrary(b);
+  }, (t, b) => _state(t, b, const RoomSnapshot())),
+  ShotScreen('pairing-code', signedIn: false, (t, b) async {
+    await _state(t, b, const RoomSnapshot());
+    await t.tap(find.text(S.tabHome));
+    await _settle(t);
+    await _openSettings(t);
+    await t.tap(find.byKey(const ValueKey('account-pair-from-device')));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 100));
+  }),
+  ShotScreen('pairing-code-tv', signedIn: false, tv: true, windows: shotTv, (t, b) async {
+    await _state(t, b, const RoomSnapshot());
+    await t.tap(find.byIcon(Icons.settings_outlined).first);
+    await _settle(t);
+    await t.tap(find.byKey(const ValueKey('account-pair')));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 100));
+  }),
+  ShotScreen('pair-other', signedIn: true, (t, b) async {
+    await _state(t, b, const RoomSnapshot());
+    await t.tap(find.text(S.tabHome));
+    await _settle(t);
+    await _openSettings(t);
+    await t.tap(find.byKey(const ValueKey('settings-account')));
+    await _settle(t);
+    await t.tap(find.byKey(const ValueKey('account-pair-other')));
+    await _settle(t);
+  }),
+  ShotScreen('account-privacy', signedIn: true, (t, b) async {
+    await _state(t, b, const RoomSnapshot());
+    await t.tap(find.text(S.tabHome));
+    await _settle(t);
+    await _openSettings(t);
+    await t.tap(find.byKey(const ValueKey('settings-account')));
+    await _settle(t);
+    await t.tap(find.byKey(const ValueKey('account-privacy-extra')));
+    await _settle(t);
+  }),
+  ShotScreen('account-sign-out-all', signedIn: true, (t, b) async {
+    await _state(t, b, const RoomSnapshot());
+    await t.tap(find.text(S.tabHome));
+    await _settle(t);
+    await _openSettings(t);
+    await t.tap(find.byKey(const ValueKey('settings-account')));
+    await _settle(t);
+    await t.tap(find.byKey(const ValueKey('account-sign-out-all')));
+    await _settle(t);
+  }),
+  ShotScreen('account-page', signedIn: true, (t, b) async {
+    await _state(t, b, const RoomSnapshot());
+    await t.tap(find.text(S.tabHome));
+    await _settle(t);
+    await _openSettings(t);
+    await t.tap(find.byKey(const ValueKey('settings-account')));
+    await _settle(t);
+  }),
+  ShotScreen('account-notice', signedIn: true, (t, b) async {
+    await _state(t, b, const RoomSnapshot());
+    await t.tap(find.text(S.tabHome));
+    await _settle(t);
+    await t.tap(find.byKey(const ValueKey('account-button')).first);
+    await _settle(t);
+    await t.tap(find.byKey(const ValueKey('account-menu-profile')));
     await _settle(t);
   }),
   ShotScreen('settings', bigText: true, (t, b) async {

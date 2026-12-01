@@ -27,6 +27,7 @@ class RoomClient {
     this.pingEvery = const Duration(seconds: 30),
     this.pongDeadline = const Duration(seconds: 45),
     this.appVersion,
+    this.session = _noSession,
   }) : _createOnJoin = create,
        _opener = opener ?? defaultSocketOpener,
        _url = baseUrl.replace(
@@ -41,6 +42,11 @@ class RoomClient {
 
   /// The version of this app, told to the room so that the other members can see it.
   final String? appVersion;
+
+  /// The session of the person's account, asked at every join: it may have been renewed or taken away since the last.
+  final String? Function() session;
+
+  static String? _noSession() => null;
 
   /// Monotonic local clock in ms; must be the clock the session uses.
   final NowMs nowMs;
@@ -145,7 +151,7 @@ class RoomClient {
   /// Changes the display name without dropping the connection: the server accepts a second join.
   void rename(String newName) {
     name = newName;
-    send(Wire.join(clientId, newName, app: appVersion));
+    send(Wire.join(clientId, newName, app: appVersion, session: session()));
   }
 
   /// The network changed or came back: do not wait out the backoff, and replace a connection that may be dead without
@@ -197,7 +203,7 @@ class RoomClient {
           _set(Connection.connected);
           // The address carries the key, which must never reach the log
           log('connected to ${_url.scheme}://${_url.authority}${_url.path}');
-          ws.send(Wire.join(clientId, name, create: _createOnJoin, app: appVersion));
+          ws.send(Wire.join(clientId, name, create: _createOnJoin, app: appVersion, session: session()));
           pinger = Job.launch((p) => _pingLoop(p, ws));
           onConnected();
         },
@@ -227,7 +233,7 @@ class RoomClient {
         }
         job.check();
       }
-      if (code == _closePolicyViolation || code == _closeRemoved || code == _closeNotFound) {
+      if (code == _closePolicyViolation || code == _closeRemoved || code == _closeNotFound || code == _closeLoginNeeded) {
         // The server refuses us (room full, removed by the owner, no such room); retrying would not help
         log('server refused the connection ($code), giving up');
         _set(Connection.refused);
@@ -352,6 +358,9 @@ class RoomClient {
   static const _closePolicyViolation = 1008;
   static const _closeRemoved = 4001;
   static const _closeNotFound = 4004;
+
+  /// The room asks for a session this device has not, or no longer, got: it signs in, then joins again (PROTOCOL.md 5p).
+  static const _closeLoginNeeded = 4006;
   static const _burstPings = 8;
   static const _burstGap = Duration(milliseconds: 250);
 }

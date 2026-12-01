@@ -455,11 +455,12 @@ abstract final class Wire {
 
   /// [create] says what the device expects: true for a code it just made, false for one it was given, so that a
   /// mistyped code is refused instead of opening an empty room. Null leaves it out.
-  static String join(String clientId, String name, {bool? create, String? app}) =>
+  static String join(String clientId, String name, {bool? create, String? app, String? session}) =>
       // This app reads and writes sealed chat; a room that is sealed refuses one that does not say so. Protocol 15.
       // The version is shown to the other members in this person's profile. Protocol 17
       // "bgseal": it opens the sealed picture behind a sealed chat. Protocol 18
-      _msg('join', {'clientId': clientId, 'name': name, 'create': ?create, 'caps': ['e2ee', 'bgseal'], 'app': ?app});
+      // "login": it can sign in; a server that requires it asks for the session (PROTOCOL.md 5p). Protocol 22
+      _msg('join', {'clientId': clientId, 'name': name, 'create': ?create, 'caps': ['e2ee', 'bgseal', 'login'], 'app': ?app, 'session': ?session});
 
   /// Owner only: turns on end-to-end encryption of the chat, for good; the chat so far is deleted. Protocol 15.
   static String roomEncrypt() => _msg('room.encrypt');

@@ -727,7 +727,7 @@ class GroupController(
         // ExoPlayer changes speed without a gap; a phone whose player does not learns it and keeps that
         newSession.speedCostMs = prefs.getLong(KEY_SPEED_COST_MS, 0L)
         newSession.onSpeedCostLearned = { prefs.edit().putLong(KEY_SPEED_COST_MS, it).apply() }
-        val newClient = RoomClient(baseUrl, code, id, name, scope, clock, now, log, Config.authHeaders, create, appVersion = BuildConfig.VERSION_NAME)
+        val newClient = RoomClient(baseUrl, code, id, name, scope, clock, now, log, Config.authHeaders, create, appVersion = BuildConfig.VERSION_NAME, session = { Config.session })
         newClient.onMessage = {
             if (it is ServerMessage.Error) _errors.tryEmit(it)
             if (it is ServerMessage.AutoplayFill) fillRoom(it)

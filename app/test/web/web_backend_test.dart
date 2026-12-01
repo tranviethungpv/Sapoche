@@ -173,6 +173,28 @@ void main() {
     expect(seen.single.headers['X-Sapoche-Key'], 'wrong');
   });
 
+  test('a room is asked for with the session of the account, and a server that wants one is told so', () async {
+    final (backend, seen) = await backendWith(
+      (r) => r.headers['X-Sapoche-Session'] == null ? http.Response('{"code":"ABC234"}', 200) : http.Response('{"error":"login_needed"}', 403),
+      prefs: {'web.key': 'k'},
+    );
+    // Not signed in: the key only, no session header
+    expect(await backend.createRoom('Me'), 'ABC234');
+    expect(seen.single.headers.containsKey('X-Sapoche-Session'), isFalse);
+
+    // Signed in: the session goes in a header, never in the address; the server's refusal reaches the screen as such
+    await backend.setAccountSession('s1.claims.mac');
+    await expectLater(
+      backend.createRoom('Me'),
+      throwsA(isA<BackendException>().having((e) => e.code, 'code', 'login_needed')),
+    );
+    expect(seen.last.headers['X-Sapoche-Session'], 's1.claims.mac');
+    expect(seen.last.url.toString(), isNot(contains('session')));
+    expect(await backend.roomInfo('ABC234'), isNull);
+    expect(seen.last.url.path, '/room/ABC234/info');
+    expect(seen.last.headers['X-Sapoche-Session'], 's1.claims.mac');
+  });
+
   test('a search asks YouTube Music through the server, with the key, and gives songs', () async {
     final (backend, seen) = await backendWith(
       (_) => ok(fixture('search_songs')),

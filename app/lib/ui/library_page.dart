@@ -7,10 +7,10 @@ import '../format.dart';
 import '../data/models.dart';
 import '../strings.dart';
 import '../theme/theme.dart';
+import 'account_menu.dart';
 import 'collection_screen.dart';
 import 'home_shell.dart';
 import 'scope.dart';
-import 'settings_page.dart';
 import 'widgets/delete_background.dart';
 import 'widgets/download_actions.dart';
 import 'widgets/downloads_header.dart';
@@ -342,12 +342,8 @@ class _Overview extends StatelessWidget {
             child: Row(
               children: [
                 Expanded(child: Text(S.tabLibrary, style: theme.headlineLarge)),
-                IconButton(
-                  onPressed: () => openSettings(context),
-                  tooltip: S.settingsTitle,
-                  style: roundButtonStyle(context, size: 40),
-                  icon: Icon(Icons.settings_outlined, size: 22, color: p.text),
-                ),
+                // Beside a rail or a sidebar the account is in it
+                if (HomeShell.layoutOf(context) == ShellLayout.bars) const AccountButton(),
               ],
             ),
           ),

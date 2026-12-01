@@ -20,6 +20,7 @@ String syncFailureText(SyncFailure? failure) => switch (failure) {
   SyncFailure.tooBig => S.syncTooBig,
   SyncFailure.tooOften => S.syncTooOften,
   SyncFailure.missing => S.syncNoLibrary,
+  SyncFailure.retired => S.syncRetired,
   _ => S.syncFailed,
 };
 

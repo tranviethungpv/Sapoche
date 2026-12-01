@@ -1,3 +1,6 @@
+import { Pair } from "./pair";
+import { privacyPage } from "./privacy-page";
+import { Account, ACCOUNT_ROUTE, serveAccount, sessionOf, verifySession } from "./account";
 import { Connect, CONNECT_ROUTE, CONNECT_VERSION } from "./connect";
 import { ASSET_LINKS, joinPage, pageLanguage } from "./join-page";
 import { LASTFM_ROUTE, serveLastFm } from "./lastfm";
@@ -8,7 +11,7 @@ import { serveSync, SYNC_ROUTE } from "./sync";
 import { serveUpdate, UPDATE_ROUTE } from "./update";
 import { serveYoutube, YOUTUBE_ROUTE } from "./youtube";
 
-export { Connect, MediaLedger, Room };
+export { Account, Connect, MediaLedger, Pair, Room };
 
 // No 0/O/1/I/L: room codes are read out loud and typed on phones
 const CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
@@ -79,6 +82,12 @@ export default {
         },
       });
     }
+    // Open too: the privacy policy that Google's consent screen links to, in the language of the reader
+    if (url.pathname === "/privacy") {
+      return new Response(privacyPage(pageLanguage(request.headers.get("Accept-Language"))), {
+        headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "public, max-age=3600", Vary: "Accept-Language" },
+      });
+    }
     if (url.pathname === "/.well-known/assetlinks.json") {
       return Response.json(ASSET_LINKS, { headers: { "Cache-Control": "public, max-age=3600" } });
     }
@@ -90,8 +99,9 @@ export default {
     const lastfm = url.pathname === LASTFM_ROUTE;
     const sync = url.pathname.match(SYNC_ROUTE);
     const connect = url.pathname.match(CONNECT_ROUTE);
+    const account = url.pathname.match(ACCOUNT_ROUTE);
     const isRoomRoute = url.pathname === "/rooms" || ROOM_ROUTE.test(url.pathname);
-    if ((isRoomRoute || update || youtube || media || pushKey || lastfm || sync || connect) && !(await authorized(request, url, env))) {
+    if ((isRoomRoute || update || youtube || media || pushKey || lastfm || sync || connect || account) && !(await authorized(request, url, env))) {
       return new Response("Unauthorized", { status: 401 });
     }
 
@@ -100,6 +110,7 @@ export default {
     if (lastfm && (await tooOften(env.LIMIT_LASTFM, request, "lastfm"))) return slowDown();
     if (sync && (await tooOften(env.LIMIT_SYNC, request, "sync"))) return slowDown();
     if (connect && (await tooOften(env.LIMIT_CONNECT, request, "connect"))) return slowDown();
+    if (account && (await tooOften(env.LIMIT_ACCOUNT, request, "account"))) return slowDown();
     if (request.method === "POST" && url.pathname === "/rooms" && (await tooOften(env.LIMIT_ROOMS, request, "rooms"))) return slowDown();
     if (ROOM_ROUTE.test(url.pathname) && (await tooOften(env.LIMIT_JOIN, request, "join"))) return slowDown();
 
@@ -110,6 +121,13 @@ export default {
     if (lastfm) return serveLastFm(request, env);
     if (sync) return serveSync(request, env, sync);
     if (connect) return env.CONNECT.get(env.CONNECT.idFromName(connect[1])).fetch(request);
+    if (account) return serveAccount(request, env, url, account);
+
+    // With sign-in required (REQUIRE_LOGIN), what makes or shows a room wants a session. The WebSocket of a room is let through
+    // here: it asks for the session in its `join`, where an app that does not know it can be told to update. Pictures of chat need
+    // none: a file goes up with a ticket that only a member of the room is given, and is sealed by the sender
+    const needsLogin = env.REQUIRE_LOGIN === "1" && ((request.method === "POST" && url.pathname === "/rooms") || url.pathname.endsWith("/info"));
+    if (needsLogin && !(await verifySession(env, sessionOf(request)))) return Response.json({ error: "login_needed" }, { status: 403 });
     if (media) return serveMedia(request, env, ctx, media[1], media[2]);
 
     // Room codes are only a namespace: the Durable Object is created lazily on first connection

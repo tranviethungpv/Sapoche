@@ -6,6 +6,8 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sapoche/app.dart';
+import 'package:sapoche/data/account/account_controller.dart';
+import 'package:sapoche/data/account/account_profile.dart';
 import 'package:sapoche/data/backend.dart';
 import 'package:sapoche/data/comments.dart';
 import 'package:sapoche/data/connect/connect_backend.dart';
@@ -75,6 +77,12 @@ Future<(FakeBackend, RoomController)> pumpApp(
 
   /// The devices of the person: made with the backend of the test, which is the one that plays here.
   ConnectController Function(FakeBackend backend)? connect,
+
+  /// The Google account of the person; by default there is none and the app shows no way to sign in.
+  AccountController? account,
+
+  /// The name and photo of the account as this phone's own: made with the room and the settings of the test.
+  AccountProfile Function(RoomController room, AppSettings settings)? accountProfile,
 }) async {
   // A tall phone-shaped window; the default 800x600 one is not what the app runs on. Test text is
   // drawn with the wide Ahem font, so it is 540 dp wide instead of the usual 360 to avoid false overflows.
@@ -117,6 +125,8 @@ Future<(FakeBackend, RoomController)> pumpApp(
         update: UpdateController(backend),
         sync: sync,
         connect: links,
+        account: account,
+        accountProfile: accountProfile?.call(room, settings),
         stickers:
             stickers ??
             StickerStore(
@@ -146,14 +156,25 @@ Future<(FakeBackend, RoomController)> pumpApp(
   return (backend, room);
 }
 
-/// Opens the settings from the gear on the home page.
+/// Opens the settings through the account menu: the avatar at the top of Home, then its Settings row.
+Future<void> openSettingsViaAccount(WidgetTester tester) async {
+  await tester.tap(find.byKey(const ValueKey('account-button')).first);
+  await tester.pumpAndSettle();
+  await tester.tap(find.byKey(const ValueKey('account-menu-settings')));
+  await tester.pumpAndSettle();
+}
+
+/// Opens the settings from the avatar on the home page.
 Future<void> openSettingsList(WidgetTester tester) async {
   await tester.tap(find.text(S.tabHome));
   await tester.pumpAndSettle();
-  // The gear at the top of Home, or in a wide window the row of the sidebar that it gave way to
-  final gear = find.byTooltip(S.settingsTitle);
-  await tester.tap(gear.evaluate().isNotEmpty ? gear : find.text(S.settingsTitle).last);
-  await tester.pumpAndSettle();
+  // The avatar at the top of Home, or in a wide window Settings in the sidebar, which has the avatar of its own
+  if (find.byKey(const ValueKey('account-button')).evaluate().length == 1 && find.text(S.settingsTitle).evaluate().isEmpty) {
+    await openSettingsViaAccount(tester);
+  } else {
+    await tester.tap(find.text(S.settingsTitle).last);
+    await tester.pumpAndSettle();
+  }
 }
 
 /// Opens the settings and one of the topics: appearance, playback, room, storage or backup.

@@ -65,7 +65,20 @@
 				<string>sapoche</string>
 			</array>
 		</dict>
+		<!-- Google's sign-in comes back to the app on this scheme: the iOS client ID, reversed (public by nature) -->
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>CFBundleURLName</key>
+			<string>google-sign-in</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>com.googleusercontent.apps.880013402758-qv3fc5nvo18uh7gq6n2lerv0t01bg9f6</string>
+			</array>
+		</dict>
 	</array>
+	<key>GIDClientID</key>
+	<string>880013402758-qv3fc5nvo18uh7gq6n2lerv0t01bg9f6.apps.googleusercontent.com</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Choose pictures to show or send in Sapoche.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>

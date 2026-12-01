@@ -768,7 +768,9 @@ final class WireTests: XCTestCase {
 
     func testWhatAMessageCarriesPicturesAndTheSealedBackgroundAreSentAndRead() {
         func object(_ text: String) -> [String: Any] { JSON.parse(text)?.object ?? [:] }
-        XCTAssertEqual(object(Wire.join(clientId: "me", name: "Me"))["caps"] as? [String], ["e2ee", "bgseal"])
+        XCTAssertEqual(object(Wire.join(clientId: "me", name: "Me"))["caps"] as? [String], ["e2ee", "bgseal", "login"])
+        XCTAssertNil(object(Wire.join(clientId: "me", name: "Me"))["session"])
+        XCTAssertEqual(object(Wire.join(clientId: "me", name: "Me", session: "s1.x.y"))["session"] as? String, "s1.x.y")
         let song: [String: Any] = ["k": "song", "v": "bNp9pn0ni3I"]
         XCTAssertEqual((object(Wire.chat("hi", cid: "c1", x: song))["x"] as? [String: Any])?["k"] as? String, "song")
         XCTAssertNil(object(Wire.chat("hi", cid: "c1"))["x"])

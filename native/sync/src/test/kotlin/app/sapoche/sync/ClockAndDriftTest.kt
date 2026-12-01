@@ -190,9 +190,11 @@ class ProtocolTest {
 
     @Test
     fun `builds the join with and without the create flag`() {
-        assertEquals("""{"t":"join","clientId":"c","name":"N","caps":["e2ee","bgseal"]}""", Protocol.join("c", "N"))
-        assertEquals("""{"t":"join","clientId":"c","name":"N","create":true,"caps":["e2ee","bgseal"]}""", Protocol.join("c", "N", create = true))
-        assertEquals("""{"t":"join","clientId":"c","name":"N","create":false,"caps":["e2ee","bgseal"]}""", Protocol.join("c", "N", create = false))
+        assertEquals("""{"t":"join","clientId":"c","name":"N","caps":["e2ee","bgseal","login"]}""", Protocol.join("c", "N"))
+        assertEquals("""{"t":"join","clientId":"c","name":"N","create":true,"caps":["e2ee","bgseal","login"]}""", Protocol.join("c", "N", create = true))
+        assertEquals("""{"t":"join","clientId":"c","name":"N","create":false,"caps":["e2ee","bgseal","login"]}""", Protocol.join("c", "N", create = false))
+        // The session of the account rides along (PROTOCOL.md 5p); a device that has none sends none
+        assertEquals("""{"t":"join","clientId":"c","name":"N","caps":["e2ee","bgseal","login"],"session":"s1.x.y"}""", Protocol.join("c", "N", session = "s1.x.y"))
     }
 
     @Test
@@ -220,7 +222,7 @@ class ProtocolTest {
 
     @Test
     fun `tells the room the version of the app, and reads the version of the others`() {
-        assertEquals("""{"t":"join","clientId":"c","name":"N","caps":["e2ee","bgseal"],"app":"1.26.0"}""", Protocol.join("c", "N", app = "1.26.0"))
+        assertEquals("""{"t":"join","clientId":"c","name":"N","caps":["e2ee","bgseal","login"],"app":"1.26.0"}""", Protocol.join("c", "N", app = "1.26.0"))
         val msg = Protocol.parse("""{"t":"members","members":[{"id":"a","name":"A","ready":true,"app":"1.25.0"},{"id":"b","name":"B","ready":true}]}""")
         val members = (msg as ServerMessage.Members).members
         assertEquals("1.25.0", members[0].app)

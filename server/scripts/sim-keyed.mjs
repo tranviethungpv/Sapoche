@@ -84,6 +84,17 @@ const lastfmFake = createServer((req, res) => {
 });
 lastfmFake.listen(LASTFM_FAKE_PORT, "127.0.0.1");
 
+// A Google that is this process: the keys of its ID tokens, whose private half signs the tokens of the account simulation
+const GOOGLE_FAKE_PORT = 8796;
+const GOOGLE_CLIENT = "123456-sim.apps.googleusercontent.com";
+const google = generateKeyPairSync("rsa", { modulusLength: 2048 });
+const googleJwks = { keys: [{ ...google.publicKey.export({ format: "jwk" }), kid: "test-1", alg: "RS256", use: "sig" }] };
+const googleFake = createServer((req, res) => {
+  res.writeHead(200, { "Content-Type": "application/json" });
+  res.end(JSON.stringify(googleJwks));
+});
+googleFake.listen(GOOGLE_FAKE_PORT, "127.0.0.1");
+
 // The keys that sign pushes, made for this run: the private half never leaves this process and the server it starts
 const vapid = generateKeyPairSync("ec", { namedCurve: "prime256v1" }).privateKey.export({ format: "jwk" });
 const vapidPublic = Buffer.concat([Buffer.of(4), Buffer.from(vapid.x, "base64url"), Buffer.from(vapid.y, "base64url")]).toString("base64url");
@@ -91,6 +102,7 @@ const PUSH_FRESH_MS = 3000;
 
 // What an earlier run left in the account's ledger would count against the limit this one tests
 rmSync(".wrangler/state-lifetime", { recursive: true, force: true });
+rmSync(".wrangler/state-accounts", { recursive: true, force: true });
 const release = seedRelease(".wrangler/state");
 const MEDIA_TICKET_MS = 3000;
 const FILL_MS = 2500;
@@ -101,16 +113,23 @@ const quick = startServer(
   ".wrangler/state-lifetime",
 );
 
+// The third server asks for a session to be in a room, and takes its sign-ins from the fake Google
+const accounts = startServer(8800, { ACCOUNT_SECRET: "simulation-account-secret", GOOGLE_CLIENT_IDS: GOOGLE_CLIENT, GOOGLE_JWKS_URL: `http://127.0.0.1:${GOOGLE_FAKE_PORT}/`, REQUIRE_LOGIN: 1, SYNC_VERSION_GAP_MS: 0 }, ".wrangler/state-accounts");
+
 let code = 1;
 try {
-  await Promise.all([waitUntilUp(8798), waitUntilUp(8799)]);
-  code = (await simulate(8798, { SIM_STALE_MS: "2000", SIM_FILL_MS: String(FILL_MS), SIM_MEDIA_TICKET_MS: String(MEDIA_TICKET_MS), SIM_VAPID_PUBLIC: vapidPublic, SIM_LASTFM_FAKE: `http://127.0.0.1:${LASTFM_FAKE_PORT}`, SIM_NO_LASTFM: "http://127.0.0.1:8799", SIM_PUSH_FRESH_MS: String(PUSH_FRESH_MS), SIM_RELEASE: JSON.stringify({ apk: release.apk.toString("base64"), latest: release.latest }) })) ?? 1;
-  if (code === 0) code = (await simulate(8798, {}, "scripts/sim-connect.mjs")) ?? 1;
-  if (code === 0) code = (await simulate(8799, { SIM_ONLY: "lifetime" })) ?? 1;
+  await Promise.all([waitUntilUp(8798), waitUntilUp(8799), waitUntilUp(8800)]);
+  // SIM_ACCOUNT_ONLY=1 (npm run sim:account): only the accounts, for work on them
+  if (process.env.SIM_ACCOUNT_ONLY) code = 0;
+  else code = (await simulate(8798, { SIM_STALE_MS: "2000", SIM_FILL_MS: String(FILL_MS), SIM_MEDIA_TICKET_MS: String(MEDIA_TICKET_MS), SIM_VAPID_PUBLIC: vapidPublic, SIM_LASTFM_FAKE: `http://127.0.0.1:${LASTFM_FAKE_PORT}`, SIM_NO_LASTFM: "http://127.0.0.1:8799", SIM_PUSH_FRESH_MS: String(PUSH_FRESH_MS), SIM_RELEASE: JSON.stringify({ apk: release.apk.toString("base64"), latest: release.latest }) })) ?? 1;
+  if (code === 0 && !process.env.SIM_ACCOUNT_ONLY) code = (await simulate(8798, {}, "scripts/sim-connect.mjs")) ?? 1;
+  if (code === 0) code = (await simulate(8800, { SIM_GOOGLE_PRIVATE: google.privateKey.export({ type: "pkcs8", format: "pem" }), SIM_GOOGLE_CLIENT: GOOGLE_CLIENT }, "scripts/sim-account.mjs")) ?? 1;
+  if (code === 0 && !process.env.SIM_ACCOUNT_ONLY) code = (await simulate(8799, { SIM_ONLY: "lifetime" })) ?? 1;
   if (code === 0 && process.env.SIM_STRESS) code = (await simulate(8798, {}, "scripts/stress.mjs")) ?? 1;
 } finally {
   lastfmFake.close();
-  for (const server of [main, quick]) {
+  googleFake.close();
+  for (const server of [main, quick, accounts]) {
     try {
       process.kill(-server.pid, "SIGTERM");
     } catch {

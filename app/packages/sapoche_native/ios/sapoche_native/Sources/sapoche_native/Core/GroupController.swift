@@ -129,6 +129,9 @@ final class GroupController {
     private let awake: (@escaping () async -> Void) async -> Void
     /// The secrets of the rooms with end-to-end encrypted chat.
     let secrets: RoomSecretStore
+
+    /// Where the session of the person's account is kept, in the same store (under a name no room code can be); see `Bridge`.
+    static let accountSessionAccount = "SAPOCHE-ACCOUNT-SESSION"
     /// Send what plays to ListenBrainz and to Last.fm when the person connected them; nil where there is nowhere to keep a token.
     let scrobbler: Scrobbler?
     let lastFm: Scrobbler?
@@ -797,7 +800,8 @@ final class GroupController {
         newSession.onSpeedCostLearned = { [weak self] in self?.prefs.set($0, for: Self.keySpeedCostMs) }
         let newClient = RoomClient(baseUrl: settings.server, roomCode: code, clientId: id, name: name, scope: scope, clock: clock,
                                    time: time, log: log, headers: settings.authHeaders, create: create, sockets: sockets,
-                                   appVersion: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String)
+                                   appVersion: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String,
+                                   session: { [weak self] in self?.secrets.secret(for: GroupController.accountSessionAccount).flatMap { $0.isEmpty ? nil : String(data: $0, encoding: .utf8) } })
         newClient.onMessage = { [weak self] message in
             if case let .error(code, text) = message { self?.errors.emit(ControllerError(code: code, message: text)) }
             if case let .autoplayFill(epoch, videoId, title, tastes) = message { self?.fillRoom(epoch: epoch, videoId: videoId, title: title, tastes: tastes) }

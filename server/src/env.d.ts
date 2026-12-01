@@ -2,6 +2,10 @@ interface Env {
   ROOMS: DurableObjectNamespace<import("./room").Room>;
   /** One per cluster of a person's devices (Connect); see connect.ts. */
   CONNECT: DurableObjectNamespace<import("./connect").Connect>;
+  /** One per person with an account (account.ts): the generation of their sessions and the wrapped sync key. */
+  ACCOUNT: DurableObjectNamespace<import("./account").Account>;
+  /** One per code that signs a device in from another (pair.ts). */
+  PAIR: DurableObjectNamespace<import("./pair").Pair>;
   /** Private bucket with the app's releases; see update.ts. Not set where no bucket is bound. */
   RELEASES?: R2Bucket;
   /** Private bucket with the pictures sent in chat, encrypted by the sender; see media.ts. Not set where no bucket is bound. */
@@ -23,6 +27,21 @@ interface Env {
   LIMIT_LASTFM?: RateLimit;
   LIMIT_SYNC?: RateLimit;
   LIMIT_CONNECT?: RateLimit;
+  LIMIT_ACCOUNT?: RateLimit;
+  /**
+   * Accounts (account.ts). The Google OAuth client ids a sign-in may be for, comma separated (in `vars`: they are public); the
+   * secret that signs sessions and wraps the sync keys: `wrangler secret put ACCOUNT_SECRET`. Without both, the routes of
+   * `/account` answer 503 and the apps hide the sign-in.
+   */
+  GOOGLE_CLIENT_IDS?: string;
+  ACCOUNT_SECRET?: string;
+  /** Only the tests set this: where the keys of Google are fetched instead of its real address. */
+  GOOGLE_JWKS_URL?: string;
+  /**
+   * "1": a room is entered only with a session (`caps` has "login" and `join` carries `session`), and creating one, its `info`
+   * and the pictures of chat need one too. Off until the apps that send one are out (docs/PROTOCOL.md).
+   */
+  REQUIRE_LOGIN?: string;
   /**
    * Last.fm (see lastfm.ts): the API key of the account made at last.fm/api/account/create is in `vars` of wrangler.jsonc (it is
    * not secret: it is in the address of the page where a person allows the app), and its shared secret is a secret:

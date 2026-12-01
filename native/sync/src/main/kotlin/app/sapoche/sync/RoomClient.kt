@@ -49,6 +49,8 @@ class RoomClient(
     private val pongDeadlineMs: Long = PONG_DEADLINE_MS,
     /** The version of this app, told to the room so that the other members can see it. */
     private val appVersion: String? = null,
+    /** The session of the person's account, asked at every join: it may have been renewed or taken away since the last. */
+    private val session: () -> String? = { null },
 ) {
     var onMessage: (ServerMessage) -> Unit = {}
 
@@ -114,7 +116,7 @@ class RoomClient(
     /** Changes the display name without dropping the connection: the server accepts a second join. */
     fun rename(newName: String) {
         name = newName
-        send(Protocol.join(clientId, newName, app = appVersion))
+        send(Protocol.join(clientId, newName, app = appVersion, session = session()))
     }
 
     /**
@@ -157,7 +159,7 @@ class RoomClient(
                     log("connected to $url")
                     lastPongMs = nowMs()
                     avatarSent = false
-                    webSocket.send(Protocol.join(clientId, name, createOnJoin, appVersion))
+                    webSocket.send(Protocol.join(clientId, name, createOnJoin, appVersion, session()))
                     pinger = scope.launch { pingLoop(webSocket) }
                     onConnected()
                 }
@@ -219,7 +221,7 @@ class RoomClient(
                 _connection.value = Connection.UNAUTHORIZED
                 return
             }
-            if (code == CLOSE_POLICY_VIOLATION || code == CLOSE_REMOVED || code == CLOSE_NOT_FOUND) {
+            if (code == CLOSE_POLICY_VIOLATION || code == CLOSE_REMOVED || code == CLOSE_NOT_FOUND || code == CLOSE_LOGIN_NEEDED) {
                 // The server refuses us (room full, removed by the owner, no such room); retrying would not help
                 log("server refused the connection ($code), giving up")
                 _connection.value = Connection.REFUSED
@@ -293,6 +295,9 @@ class RoomClient(
         const val CLOSE_POLICY_VIOLATION = 1008
         const val CLOSE_REMOVED = 4001
         const val CLOSE_NOT_FOUND = 4004
+
+        /** The room asks for a session this device has not, or no longer, got: it signs in, then joins again (PROTOCOL.md 5p). */
+        const val CLOSE_LOGIN_NEEDED = 4006
         const val CLOSE_UNAUTHORIZED = -401
         const val HTTP_UNAUTHORIZED = 401
         const val BURST_PINGS = 8

@@ -1,3 +1,5 @@
+import '../data/account/account_controller.dart';
+import '../data/account/account_profile.dart';
 import 'package:flutter/widgets.dart';
 
 import '../data/app_settings.dart';
@@ -28,6 +30,8 @@ class AppModel {
     required this.stickers,
     this.sync,
     this.connect,
+    this.account,
+    this.accountProfile,
     this.photoPicker = pickPhoto,
     this.wallpaperPicker = pickWallpaper,
     this.chatPhotoPicker = pickChatPhotos,
@@ -66,6 +70,12 @@ class AppModel {
 
   /// The devices of the person, one of which plays; null where there is none (the tests).
   final ConnectController? connect;
+
+  /// The person's Google account; null where there is none (the tests).
+  final AccountController? account;
+
+  /// The name and photo of the account, put to use as this phone's own; null where there is no account (the tests).
+  final AccountProfile? accountProfile;
 
   /// Where the person's own picture comes from.
   final PhotoPicker photoPicker;

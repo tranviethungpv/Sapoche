@@ -19,6 +19,7 @@ class SheetTile extends StatelessWidget {
     this.detail,
     this.below,
     this.enabled = true,
+    this.tall = false,
   });
 
   final IconData icon;
@@ -43,6 +44,9 @@ class SheetTile extends StatelessWidget {
 
   /// Dimmed and not to be touched, for what cannot be done now.
   final bool enabled;
+
+  /// At least 48 dp high, for a menu that is a popup too, where a row has that much to be reached by a finger.
+  final bool tall;
 
   @override
   Widget build(BuildContext context) {
@@ -115,7 +119,7 @@ class SheetTile extends StatelessWidget {
             : onChanged != null
             ? () => onChanged!(!(value ?? false))
             : onTap,
-        child: row,
+        child: tall ? ConstrainedBox(constraints: const BoxConstraints(minHeight: 48), child: Align(alignment: Alignment.centerLeft, child: row)) : row,
       ),
     );
   }

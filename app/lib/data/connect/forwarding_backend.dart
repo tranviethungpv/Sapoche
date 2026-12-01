@@ -431,6 +431,12 @@ class ForwardingBackend implements Backend {
   Future<void> setSyncKey(String? code) => inner.setSyncKey(code);
 
   @override
+  Future<String?> accountSession() => inner.accountSession();
+
+  @override
+  Future<void> setAccountSession(String? session) => inner.setAccountSession(session);
+
+  @override
   Future<void> setSleep(SleepMode mode, {int minutes = 0}) => inner.setSleep(mode, minutes: minutes);
 
   @override

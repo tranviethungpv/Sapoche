@@ -50,6 +50,8 @@ class _ProfileSheetState extends State<_ProfileSheet> {
     final bytes = await model.photoPicker();
     if (bytes == null) return;
     model.settings.avatar = bytes;
+    // Theirs from now on: a sign-in does not put the account's photo over it
+    model.settings.avatarFromAccount = false;
     model.room.shareAvatar(bytes);
   }
 
@@ -59,6 +61,7 @@ class _ProfileSheetState extends State<_ProfileSheet> {
     if (name.isNotEmpty &&
         name != (room.snapshot.me?.name ?? room.profile.name)) {
       room.rename(name);
+      AppScope.of(context).settings.nameFromAccount = false;
     }
     Navigator.pop(context);
   }
@@ -68,6 +71,7 @@ class _ProfileSheetState extends State<_ProfileSheet> {
     final p = context.palette;
     final theme = Theme.of(context).textTheme;
     final model = AppScope.of(context);
+    final account = model.account;
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
       child: SafeArea(
@@ -108,6 +112,7 @@ class _ProfileSheetState extends State<_ProfileSheet> {
                             key: const ValueKey('profile-remove'),
                             onPressed: () {
                               model.settings.avatar = null;
+                              model.settings.avatarFromAccount = false;
                               model.room.shareAvatar(null);
                             },
                             child: Text(S.removePhoto),
@@ -135,6 +140,20 @@ class _ProfileSheetState extends State<_ProfileSheet> {
                 onChanged: (_) => setState(() {}),
                 onSubmitted: (_) => _save(),
               ),
+              // What was set here only applies on this phone; the account's own are one touch away
+              if (account != null && account.signedIn && !(model.accountProfile?.isAccounts ?? true))
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton(
+                    key: const ValueKey('profile-use-google'),
+                    onPressed: () async {
+                      final room = model.room;
+                      await model.accountProfile!.useAccount(name: account.name, photoUrl: account.photoUrl);
+                      if (mounted) _name!.text = room.snapshot.me?.name ?? room.profile.name ?? _name!.text;
+                    },
+                    child: Text(S.accountUseGoogleProfile),
+                  ),
+                ),
               const SizedBox(height: 12),
               Align(
                 alignment: Alignment.centerRight,

@@ -1,3 +1,4 @@
+import 'account_dialogs.dart';
 import 'dart:async';
 import 'dart:math' as math;
 
@@ -32,6 +33,7 @@ import 'scope.dart';
 import 'setup_dialog.dart';
 import 'ios_update_sheet.dart';
 import 'search_page.dart';
+import 'account_menu.dart';
 import 'settings_page.dart';
 import 'sync_dialogs.dart';
 import 'tv/tv.dart';
@@ -390,9 +392,19 @@ class _HomeShellState extends State<HomeShell>
     _hasSong = _songDocked(room);
     _messages = room.messages.listen((text) {
       if (!mounted) return;
+      // A room that wants a sign-in offers it on the spot
+      final account = text == S.serverError('login_needed') ? AppScope.of(context).account : null;
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(content: Text(text)));
+        ..showSnackBar(
+          SnackBar(
+            content: Text(text),
+            duration: account == null ? const Duration(milliseconds: 4000) : const Duration(seconds: 10),
+            action: account == null || account.signedIn
+                ? null
+                : SnackBarAction(label: S.accountSignIn, onPressed: () => signInWithGoogle(context, account)),
+          ),
+        );
     });
     _playProblems = room.playProblems.listen((problem) {
       if (!mounted) return;
@@ -1533,11 +1545,8 @@ class _Rail extends StatelessWidget {
           dimension: compact ? 44 : 56,
           child: Glass(
             borderRadius: BorderRadius.circular(compact ? 22 : 28),
-            child: IconButton(
-              onPressed: () => openSettings(context),
-              tooltip: S.settingsTitle,
-              icon: Icon(Icons.settings_outlined, color: p.text),
-            ),
+            // The account: Settings is one touch further in, in its menu
+            child: AccountButton(extent: compact ? 44 : 56, size: compact ? 36 : 40),
           ),
         ),
       ],
@@ -1584,8 +1593,14 @@ class _Sidebar extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(10, 0, 10, 14),
-              child: Text(S.appName, style: theme.headlineSmall),
+              padding: const EdgeInsets.fromLTRB(10, 0, 0, 6),
+              child: Row(
+                children: [
+                  Expanded(child: Text(S.appName, style: theme.headlineSmall)),
+                  // The account is here, beside a sidebar: the pages have no corner of their own for it
+                  const AccountButton(size: 32),
+                ],
+              ),
             ),
             // Looks like a field, and opens Search with the cursor in its own
             Material(

@@ -61,15 +61,16 @@ Future<FakeBackend> settings(
 void main() {
   testWidgets('the name can be changed outside a room', (tester) async {
     final backend = await settings(tester);
-    expect(find.text('Anna'), findsOneWidget);
+    // A guest: the card says so, with the name the phone goes by
+    expect(find.textContaining('Anna'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('settings-profile')));
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const ValueKey('profile-name')), 'Bình');
     await tester.tap(find.byKey(const ValueKey('profile-save')));
     await tester.pumpAndSettle();
     expect(backend.calls, contains('rename Bình'));
-    expect(find.text('Bình'), findsOneWidget);
-    expect(find.text('Anna'), findsNothing);
+    expect(find.textContaining('Bình'), findsOneWidget);
+    expect(find.textContaining('Anna'), findsNothing);
   });
 
   testWidgets('a name left as it was is not sent again', (tester) async {
@@ -86,9 +87,9 @@ void main() {
   ) async {
     final backend = await settings(tester, photoPicker: () async => pngBytes);
     expect(
-      tester.widget<Avatar>(find.byType(Avatar).first).image,
+      (await SharedPreferences.getInstance()).getString('avatar'),
       isNull,
-      reason: 'it starts with the initial',
+      reason: 'it starts with no picture',
     );
     await tester.tap(find.byKey(const ValueKey('settings-profile')));
     await tester.pumpAndSettle();

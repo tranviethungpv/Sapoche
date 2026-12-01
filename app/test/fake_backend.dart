@@ -639,6 +639,17 @@ class FakeBackend implements Backend {
   @override
   Future<String?> syncKey() async => savedSyncKey;
 
+  String? savedAccountSession;
+
+  @override
+  Future<String?> accountSession() async => savedAccountSession;
+
+  @override
+  Future<void> setAccountSession(String? session) async {
+    savedAccountSession = session;
+    await _record('setAccountSession');
+  }
+
   @override
   Future<void> setSyncKey(String? code) async {
     savedSyncKey = code;

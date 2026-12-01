@@ -17,7 +17,8 @@ kotlin {
 }
 
 dependencies {
-    api("com.github.TeamNewPipe:NewPipeExtractor:v0.26.5")
+    // `-Pnewpipe=v0.27.1` tries another version (tool/stream measurements) without changing what is shipped
+    api("com.github.TeamNewPipe:NewPipeExtractor:${findProperty("newpipe") ?: "v0.26.5"}")
     api("com.squareup.okhttp3:okhttp:5.5.0")
     api("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0")
     api("org.jetbrains.kotlinx:kotlinx-serialization-json:1.11.0")

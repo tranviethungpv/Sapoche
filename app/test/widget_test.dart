@@ -393,8 +393,8 @@ void main() {
     await openSettingsList(tester);
 
     // Who this is and where, then one row per topic, and nothing of the topics themselves
-    expect(find.text('Anna'), findsWidgets);
-    expect(find.text('Room · 2 people listening'), findsOneWidget);
+    expect(find.text(S.accountGuest), findsOneWidget);
+    expect(find.textContaining(S.accountNotSignedIn), findsOneWidget);
     expect(find.textContaining('ABC234'), findsNothing, reason: 'the code is on the invitation only');
     for (final topic in ['appearance', 'playback', 'storage', 'backup']) {
       expect(find.byKey(ValueKey('settings-$topic')), findsOneWidget);

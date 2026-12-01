@@ -75,7 +75,7 @@ void main() {
         expect(mini.left, 0);
         expect(mini.right, 844);
         expect(
-          tester.getRect(find.byTooltip(S.settingsTitle).first).right,
+          tester.getRect(find.byKey(const ValueKey('account-button')).first).right,
           lessThanOrEqualTo(844 - right),
         );
         expect(tester.takeException(), isNull);

@@ -564,6 +564,13 @@ abstract class Backend {
   /// Keeps the key of the synced library (where the system can keep a secret: the keychain on an iPhone), or with null forgets it.
   Future<void> setSyncKey(String? code);
 
+  /// The session of the person's account (docs/PROTOCOL.md 5p), or null when they are not signed in. The native side sends it when it
+  /// joins a room and with a picture of the chat; the Dart side signs in and keeps it here.
+  Future<String?> accountSession();
+
+  /// Keeps the session where the system can keep a secret, or with null forgets it (signing out).
+  Future<void> setAccountSession(String? session);
+
   /// Stops the music in [minutes] (mode time), when the song is over (song) or not at all (off).
   Future<void> setSleep(SleepMode mode, {int minutes = 0});
 
@@ -1496,6 +1503,12 @@ class NativeBackend implements Backend {
 
   @override
   Future<void> setSyncKey(String? code) => _call('setSyncKey', {'code': code});
+
+  @override
+  Future<String?> accountSession() => _call<String>('accountSession');
+
+  @override
+  Future<void> setAccountSession(String? session) => _call('setAccountSession', {'session': session});
 
   @override
   Future<void> setSleep(SleepMode mode, {int minutes = 0}) =>

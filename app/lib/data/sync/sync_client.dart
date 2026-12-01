@@ -25,6 +25,10 @@ enum SyncFailure {
   /// There is no library under this key.
   missing,
 
+  /// The library under this key was replaced by one under a new key (the person signed out of every device): this key is of no use
+  /// any more, and the address cannot be used again.
+  retired,
+
   /// The server said something that makes no sense.
   server,
 }
@@ -69,8 +73,9 @@ abstract interface class SyncTransport {
 
   Future<Uint8List?> version(String docId, int at);
 
-  /// Takes the library and its older versions off the server.
-  Future<void> delete(String docId, String token);
+  /// Takes the library and its older versions off the server. With [retire] the address is closed for good: nobody can put a
+  /// library there again (the key was replaced, and a phone that still has the old one must not bring it back).
+  Future<void> delete(String docId, String token, {bool retire = false});
 }
 
 class HttpSyncTransport implements SyncTransport {
@@ -107,6 +112,7 @@ class HttpSyncTransport implements SyncTransport {
     401 => const SyncException(SyncFailure.unauthorized),
     403 => const SyncException(SyncFailure.forbidden),
     404 => const SyncException(SyncFailure.missing),
+    410 => const SyncException(SyncFailure.retired),
     412 || 428 => const SyncException(SyncFailure.changed),
     413 => const SyncException(SyncFailure.tooBig),
     429 => const SyncException(SyncFailure.tooOften),
@@ -157,8 +163,8 @@ class HttpSyncTransport implements SyncTransport {
   }
 
   @override
-  Future<void> delete(String docId, String token) async {
-    final reply = await _send('DELETE', docId, extra: {'X-Sync-Token': token});
+  Future<void> delete(String docId, String token, {bool retire = false}) async {
+    final reply = await _send('DELETE', retire ? '$docId?retire=1' : docId, extra: {'X-Sync-Token': token});
     if (reply.statusCode != 204 && reply.statusCode != 404) throw _failure(reply);
   }
 

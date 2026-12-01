@@ -5,6 +5,7 @@ import 'package:sapoche/data/music_models.dart';
 
 import 'fake_backend.dart';
 import 'home_page_test.dart' show musicSong, openHome, song;
+import 'pump_app.dart' show openSettingsViaAccount;
 
 const _profile = TasteProfile(
   artists: [
@@ -16,7 +17,7 @@ const _profile = TasteProfile(
 
 /// Opens Settings > Suggestions.
 Future<void> openSuggestions(WidgetTester tester) async {
-  await tester.tap(find.byTooltip('Settings'));
+  await openSettingsViaAccount(tester);
   await tester.pumpAndSettle();
   await tester.tap(find.byKey(const ValueKey('settings-suggestions')));
   await tester.pumpAndSettle();

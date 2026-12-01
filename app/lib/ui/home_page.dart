@@ -20,8 +20,8 @@ import 'home_sections.dart';
 import 'library_page.dart';
 import 'player/track_section.dart';
 import 'rooms_sheet.dart';
+import 'account_menu.dart';
 import 'scope.dart';
-import 'settings_page.dart';
 import 'starter_artists_sheet.dart';
 import 'widgets/artwork.dart';
 import 'widgets/avatars.dart';
@@ -32,7 +32,6 @@ import 'widgets/kept_alive.dart';
 import 'widgets/meta_line.dart';
 import 'widgets/on_screen.dart';
 import 'widgets/play_actions.dart';
-import 'widgets/play_row.dart';
 import 'widgets/playlist_cover.dart';
 import 'widgets/scroll_edge.dart';
 import 'widgets/song_card.dart';
@@ -496,49 +495,69 @@ class _Header extends StatelessWidget {
       ? S.goodAfternoon
       : S.goodEvening;
 
+  /// Wider than the chip is ever: its icon or avatars, the padding, and the longest of its words.
+  static const _chipExtra = 14 + 14 + 6 + 24;
+
   @override
   Widget build(BuildContext context) {
-    final p = context.palette;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 18, 16, 6),
-      child: Row(
-        children: [
-          // The greeting gives way to the buttons on a narrow phone rather than being cut off
-          Expanded(
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerLeft,
-              child: Text(
-                greeting(DateTime.now().hour),
-                maxLines: 1,
-                style: Theme.of(context).textTheme.headlineLarge,
-              ),
-            ),
-          ),
-          const SizedBox(width: 8),
-          const _RoomChip(),
-          // Beside a sidebar Settings is a row of it, with the dot of a new version
-          if (HomeShell.layoutOf(context) != ShellLayout.sidebar) ...[
-            const SizedBox(width: 8),
-            IconButton(
-              onPressed: () => openSettings(context),
-              tooltip: S.settingsTitle,
-              style: roundButtonStyle(context, size: 40),
-              // A dot while a newer version of the app is waiting
-              icon: ListenableBuilder(
-                listenable: AppScope.of(context).update,
-                builder: (context, _) => Badge(
-                  key: const ValueKey('update-dot'),
-                  smallSize: 9,
-                  backgroundColor: p.primary,
-                  isLabelVisible: AppScope.of(context).update.info.hasUpdate,
-                  child: Icon(Icons.settings_outlined, size: 22, color: p.text),
+    final style = Theme.of(context).textTheme.headlineSmall!;
+    final text = greeting(DateTime.now().hour);
+    // Beside a rail or a sidebar the account is in it, at the foot of the rail or the top of the sidebar
+    final account = HomeShell.layoutOf(context) == ShellLayout.bars;
+    return LayoutBuilder(
+      builder: (context, box) {
+        final scaler = MediaQuery.textScalerOf(context);
+        double width(String s, TextStyle st) {
+          final painter = TextPainter(text: TextSpan(text: s, style: st), textDirection: TextDirection.ltr, textScaler: scaler, maxLines: 1)..layout();
+          final w = painter.width;
+          painter.dispose();
+          return w;
+        }
+        final label = Theme.of(context).textTheme.labelLarge!;
+        final chip = _chipExtra + [S.tabRoom, S.rejoinChip].map((s) => width(s, label)).reduce(math.max);
+        // The greeting, the chip and the avatar side by side, if they fit; else the greeting and the avatar above, and the chip
+        // under: the greeting is never made smaller, and never cut
+        final room = box.maxWidth - 20 - 16 - (account ? 48 : 0) - 8 - chip;
+        final fits = width(text, style) <= room;
+        // One line while it fits, and if the chip turns out wider than was reckoned it shrinks a little rather than be cut; else
+        // as many lines as it takes
+        final greetingText = fits
+            ? FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(text, maxLines: 1, style: style))
+            : Text(text, style: style);
+        if (fits) {
+          return Padding(
+            padding: const EdgeInsets.fromLTRB(20, 18, 16, 6),
+            child: Row(
+              children: [
+                Expanded(child: greetingText),
+                const SizedBox(width: 8),
+                // Smaller, if the room left is less than was reckoned, rather than overflow
+                const Flexible(
+                  flex: 0,
+                  child: FittedBox(fit: BoxFit.scaleDown, child: _RoomChip()),
                 ),
-              ),
+                if (account) const AccountButton() else const SizedBox(width: 8),
+              ],
             ),
-          ],
-        ],
-      ),
+          );
+        }
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(20, 18, 16, 6),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(child: Padding(padding: const EdgeInsets.only(top: 8), child: greetingText)),
+                  if (account) const AccountButton(),
+                ],
+              ),
+              const Padding(padding: EdgeInsets.only(top: 4, bottom: 4), child: _RoomChip()),
+            ],
+          ),
+        );
+      },
     );
   }
 }

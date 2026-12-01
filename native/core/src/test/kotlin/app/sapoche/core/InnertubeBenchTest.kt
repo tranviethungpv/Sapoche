@@ -42,6 +42,8 @@ class InnertubeBenchTest {
         for (id in songs) {
             val a = newPipe.resolve(id)
             viaNewPipe += a.resolveMs
+            // A fallback that finds addresses YouTube then refuses is no fallback: its stream is read too
+            val np = probe.check(a.best)
             val b = fresh1.resolve(id)
             viaVisionos += b.resolveMs
             delay(1_500) // a song is not played the moment the one before it was; the next identity has come by then
@@ -49,7 +51,7 @@ class InnertubeBenchTest {
             viaPrefetched += c.resolveMs
             val probed = probe.check(c.best)
             probeMs += probed.firstByteMs
-            println("[bench] $id newpipe=${a.resolveMs}ms visionos=${b.resolveMs}ms (${b.steps}) prefetched=${c.resolveMs}ms probe=${probed.headStatus}/${probed.midStatus}/${probed.tailStatus} firstByte=${probed.firstByteMs}ms loudness=${c.best.loudnessDb}")
+            println("[bench] $id newpipe=${a.resolveMs}ms (probe=${np.headStatus}/${np.midStatus}/${np.tailStatus}) visionos=${b.resolveMs}ms (${b.steps}) prefetched=${c.resolveMs}ms probe=${probed.headStatus}/${probed.midStatus}/${probed.tailStatus} firstByte=${probed.firstByteMs}ms loudness=${c.best.loudnessDb}")
         }
         println("[bench] median newpipe=${median(viaNewPipe)}ms visionos=${median(viaVisionos)}ms prefetched=${median(viaPrefetched)}ms firstByte=${median(probeMs)}ms")
         println("[bench] max    newpipe=${viaNewPipe.max()}ms visionos=${viaVisionos.max()}ms prefetched=${viaPrefetched.max()}ms firstByte=${probeMs.max()}ms")

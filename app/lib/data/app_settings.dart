@@ -164,6 +164,28 @@ class AppSettings extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// The picture on this phone is the one of the Google account, not one the person chose (see `AccountProfile`); a
+  /// new sign-in may replace it, a chosen one is never replaced.
+  bool get avatarFromAccount => _prefs.getBool(_avatarFromAccountKey) ?? false;
+
+  set avatarFromAccount(bool on) {
+    _prefs.setBool(_avatarFromAccountKey, on);
+    notifyListeners();
+  }
+
+  /// The name of this phone is the one of the Google account, not one the person typed.
+  bool get nameFromAccount => _prefs.getBool(_nameFromAccountKey) ?? false;
+
+  set nameFromAccount(bool on) {
+    _prefs.setBool(_nameFromAccountKey, on);
+    notifyListeners();
+  }
+
+  /// The person has been told that a name or photo changed here only applies on this phone.
+  bool get profileNoticeSeen => _prefs.getBool(_profileNoticeKey) ?? false;
+
+  set profileNoticeSeen(bool on) => _prefs.setBool(_profileNoticeKey, on);
+
   static Uint8List? _readAvatar(SharedPreferences prefs) {
     final text = prefs.getString(_avatarKey);
     if (text == null) return null;
@@ -175,6 +197,9 @@ class AppSettings extends ChangeNotifier {
   }
 
   static const _avatarKey = 'avatar';
+  static const _avatarFromAccountKey = 'avatarFromAccount';
+  static const _nameFromAccountKey = 'nameFromAccount';
+  static const _profileNoticeKey = 'profileNoticeSeen';
   static const _noticeOfferedKey = 'noticeOfferedAt';
   static const _key = 'theme_mode';
   static const _languageKey = 'language';

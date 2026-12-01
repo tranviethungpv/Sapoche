@@ -127,6 +127,9 @@ class FakeServer implements SyncTransport {
   final blobs = <String, Uint8List>{};
   final tokens = <String, String>{};
   final old = <String, List<(int, Uint8List)>>{};
+
+  /// The addresses closed for good (the key was replaced).
+  final retired = <String>{};
   var _tag = 0;
   var clock = 1000;
   var puts = 0;
@@ -143,6 +146,7 @@ class FakeServer implements SyncTransport {
     if (down != null) throw SyncException(down!);
     gets++;
     final bytes = blobs[docId];
+    if (bytes == null && retired.contains(docId)) throw const SyncException(SyncFailure.retired);
     return bytes == null ? null : SyncBlob(bytes, _etag(docId));
   }
 
@@ -153,6 +157,7 @@ class FakeServer implements SyncTransport {
     beforePut = null;
     if (hook != null) await hook();
     final current = blobs[docId];
+    if (current == null && retired.contains(docId)) throw const SyncException(SyncFailure.retired);
     if (current != null && tokens[docId] != token) throw const SyncException(SyncFailure.forbidden);
     if (ifMatch == null ? current != null : current == null || ifMatch != _etag(docId)) throw const SyncException(SyncFailure.changed);
     if (current != null) (old[docId] ??= []).insert(0, (clock++, current));
@@ -173,10 +178,11 @@ class FakeServer implements SyncTransport {
   Future<Uint8List?> version(String docId, int at) async => (old[docId] ?? const []).where((e) => e.$1 == at).map((e) => e.$2).firstOrNull;
 
   @override
-  Future<void> delete(String docId, String token) async {
+  Future<void> delete(String docId, String token, {bool retire = false}) async {
     if (tokens[docId] != token) throw const SyncException(SyncFailure.forbidden);
     blobs.remove(docId);
     old.remove(docId);
+    if (retire) retired.add(docId);
   }
 }
 

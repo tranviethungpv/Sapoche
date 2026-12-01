@@ -16,6 +16,7 @@ import '../data/library_controller.dart';
 import '../data/models.dart';
 import '../data/room_controller.dart';
 import '../data/setup_link.dart';
+import '../data/account/account_controller.dart';
 import '../data/sync/sync_controller.dart';
 import '../data/taste_clusters.dart';
 import '../data/update_controller.dart';
@@ -31,12 +32,12 @@ import 'log_page.dart';
 import 'player/video_controls.dart';
 import 'scope.dart';
 import 'setup_dialog.dart';
+import 'account_dialogs.dart';
+import 'account_menu.dart';
 import 'sync_dialogs.dart';
-import 'profile_sheet.dart';
 import 'release_history_list.dart';
 import 'update_actions.dart';
 import 'widgets/ambient_backdrop.dart';
-import 'widgets/avatars.dart';
 import 'widgets/library_lost_notice.dart';
 import 'widgets/page_width.dart';
 import 'widgets/play_row.dart';
@@ -46,25 +47,31 @@ import 'widgets/text_dialog.dart';
 import 'widgets/motion.dart';
 import 'widgets/focus_nav.dart';
 
-/// Opens the settings in the tab that is showing (beside the sidebar of a wide screen), with a way back.
-Future<void> openSettings(BuildContext context) => TabNavigation.push(
+/// A page of the settings that can be opened straight away, from outside them.
+enum SettingsTopic { account, backup }
+
+/// Opens the settings in the tab that is showing (beside the sidebar of a wide screen), with a way back; with [topic] the
+/// page of that topic is open already.
+Future<void> openSettings(BuildContext context, {SettingsTopic? topic}) => TabNavigation.push(
   context,
   MaterialPageRoute<void>(
     settings: const RouteSettings(name: Where.settings),
-    builder: (_) => const SettingsScreen(),
+    builder: (_) => SettingsScreen(topic: topic),
   ),
 );
 
 /// The settings as a page of their own. A page on its own paints its own backdrop, the same as the home screen's,
 /// so that the page it covers does not show through.
 class SettingsScreen extends StatelessWidget {
-  const SettingsScreen({super.key});
+  const SettingsScreen({super.key, this.topic});
+
+  final SettingsTopic? topic;
 
   @override
   Widget build(BuildContext context) => AmbientBackdrop(
     child: Padding(
       padding: SideInset.paddingOf(context),
-      child: const Scaffold(body: SettingsPage()),
+      child: Scaffold(body: SettingsPage(topic: topic)),
     ),
   );
 }
@@ -78,7 +85,10 @@ typedef _Topic = (
 /// A short list of topics; each opens a page of its own, so no page grows long. On a wide screen the topic is shown
 /// beside the list instead, as the settings of a tablet do.
 class SettingsPage extends StatefulWidget {
-  const SettingsPage({super.key});
+  const SettingsPage({super.key, this.topic});
+
+  /// A topic to open as soon as the page is there.
+  final SettingsTopic? topic;
 
   @override
   State<SettingsPage> createState() => _SettingsPageState();
@@ -90,6 +100,24 @@ class _SettingsPageState extends State<SettingsPage> {
 
   /// The topic beside the list on a wide screen.
   _Topic _topic = (() => S.appearance, _appearance);
+
+  @override
+  void initState() {
+    super.initState();
+    final topic = widget.topic;
+    if (topic == null) return;
+    // Once the layout is known: beside the list on a wide screen, a page of its own on a narrow one
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final model = AppScope.of(context);
+      switch (topic) {
+        case SettingsTopic.account:
+          _open(context, () => S.accountMenu, _account);
+        case SettingsTopic.backup:
+          _open(context, () => _canSync(model) ? S.syncTitle : S.backup, _backup);
+      }
+    });
+  }
 
   /// Whether [children] is the topic shown beside the list.
   bool _shows(List<Widget> Function(BuildContext, AppModel) children) =>
@@ -124,7 +152,7 @@ class _SettingsPageState extends State<SettingsPage> {
   List<Widget> _topics(BuildContext context) {
     final model = AppScope.of(context);
     return [
-      _ProfileCard(room: model.room),
+      _AccountCard(model: model, selected: _shows(_account), onOpen: () => _open(context, () => S.accountMenu, _account)),
       ListenableBuilder(
         listenable: Listenable.merge([model.settings, model.room]),
         builder: (context, _) => _Group(
@@ -926,8 +954,14 @@ class _SettingsPageState extends State<SettingsPage> {
 
   static List<Widget> _backup(BuildContext context, AppModel model) => [
     const LibraryLostNotice(),
-    if (_canSync(model)) _SyncGroup(sync: model.sync!),
+    if (_canSync(model)) _SyncGroup(sync: model.sync!, account: model.account),
     if (!kIsWeb) _BackupGroup(library: model.library),
+  ];
+
+  /// The account: who is signed in, what the server keeps for them, and how to leave. Signing in is not on the web yet
+  /// (docs/systems/web.md): its button is drawn by Google's own script.
+  static List<Widget> _account(BuildContext context, AppModel model) => [
+    if (model.account != null) _AccountGroup(account: model.account!, sync: model.sync, model: model),
   ];
 
   static List<Widget> _scrobble(BuildContext context, AppModel model) => [
@@ -1876,11 +1910,215 @@ class _BrowserStorageGroupState extends State<_BrowserStorageGroup> {
   }
 }
 
+/// The person's Google account: signing in puts the library on every device with no code to write down (see `data/account`).
+class _AccountGroup extends StatelessWidget {
+  const _AccountGroup({required this.account, required this.model, this.sync});
+
+  final AccountController account;
+  final AppModel model;
+
+  /// For the recovery code that has to be shown when the server stops holding the key.
+  final SyncController? sync;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: Listenable.merge([account, model.settings, model.room]),
+    builder: (context, _) {
+      final p = context.palette;
+      final theme = Theme.of(context).textTheme;
+      if (!account.signedIn) {
+        // The card at the top is where a guest signs in; this page is only reached by a link to it
+        return _Group(
+          footer: S.accountOffHelp,
+          children: [
+            Padding(
+              padding: const EdgeInsets.all(16),
+              child: SignInControl(
+                key: const ValueKey('account-sign-in-page'),
+                account: account,
+                onPressed: () => signInWithGoogle(context, account),
+              ),
+            ),
+          ],
+        );
+      }
+      final name = model.room.snapshot.me?.name ?? model.room.profile.name ?? '';
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 0, 4, 18),
+            child: Row(
+              children: [
+                const AccountAvatar(size: 64),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        key: const ValueKey('account-who'),
+                        name.isNotEmpty ? name : (account.name ?? account.email ?? ''),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.titleLarge,
+                      ),
+                      Text(account.email ?? '', maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.bodyMedium?.copyWith(color: p.textSecondary)),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          _Group(
+            children: [
+              _Row(
+                key: const ValueKey('account-profile'),
+                label: S.accountNameAndPhoto,
+                subtitle: model.accountProfile?.isAccounts ?? false ? S.accountFromGoogle : S.accountOnlyHere,
+                leading: Icon(Icons.edit_outlined, color: p.primary),
+                trailing: Icon(Icons.chevron_right_rounded, color: p.textTertiary),
+                onTap: () => editProfile(context),
+              ),
+              _Row(
+                key: const ValueKey('account-pair-other'),
+                label: S.accountPairOther,
+                subtitle: S.accountPairOtherShort,
+                leading: Icon(Icons.tv_rounded, color: p.primary),
+                trailing: Icon(Icons.chevron_right_rounded, color: p.textTertiary),
+                onTap: () => showPairOtherDialog(context, account),
+              ),
+              // The choice of the few who want only themselves to read their music: not on the first page, and in plain words
+              _Row(
+                key: const ValueKey('account-privacy-extra'),
+                label: S.accountPrivacyExtra,
+                value: account.serverHoldsKey ? S.accountPrivateOff : S.accountPrivateOn,
+                leading: Icon(Icons.lock_outline_rounded, color: p.primary),
+                trailing: Icon(Icons.chevron_right_rounded, color: p.textTertiary),
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (context) => _SubPage(
+                      title: S.accountPrivacyExtra,
+                      children: [_PrivacyChoice(account: account, sync: sync)],
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          _Group(
+            children: [
+              _Row(
+                key: const ValueKey('account-sign-out'),
+                label: S.accountSignOut,
+                leading: Icon(Icons.logout_rounded, color: p.primary),
+                onTap: () => confirmAccountAction(
+                  context,
+                  question: S.accountSignOutQuestion,
+                  action: S.accountSignOut,
+                  run: () async {
+                    await account.signOut();
+                    return true;
+                  },
+                ),
+              ),
+              _Row(
+                key: const ValueKey('account-sign-out-all'),
+                label: S.accountSignOutAll,
+                leading: Icon(Icons.devices_other_rounded, color: p.primary),
+                onTap: () async {
+                  await confirmAccountAction(
+                    context,
+                    question: S.accountSignOutAllQuestion,
+                    action: S.accountSignOutAll,
+                    run: account.signOutEverywhere,
+                    done: S.accountSignedOutAll,
+                    account: account,
+                  );
+                  // The server does not hold the key of this person: the library has a new recovery code, which is theirs to keep
+                  if (account.takeNewRecoveryCode() && sync != null && sync!.key != null && context.mounted) {
+                    await showRecoveryCode(context, sync!, required: true);
+                  }
+                },
+              ),
+              _Row(
+                key: const ValueKey('account-privacy'),
+                label: S.accountPrivacy,
+                leading: Icon(Icons.privacy_tip_outlined, color: p.primary),
+                trailing: Icon(Icons.open_in_new_rounded, size: 18, color: p.textTertiary),
+                onTap: () {
+                  final server = model.room.profile.server.trim().replaceAll(RegExp(r'/+$'), '');
+                  if (server.isNotEmpty) launchUrl(Uri.parse('$server/privacy'), mode: LaunchMode.externalApplication);
+                },
+              ),
+              _Row(
+                key: const ValueKey('account-delete'),
+                label: S.accountDelete,
+                leading: Icon(Icons.delete_forever_outlined, color: p.error),
+                onTap: () => confirmAccountAction(
+                  context,
+                  question: S.accountDeleteQuestion,
+                  action: S.accountDeleteDo,
+                  run: account.deleteServerData,
+                  account: account,
+                ),
+              ),
+            ],
+          ),
+        ],
+      );
+    },
+  );
+}
+
+/// "Only I can read my music": the person holds the key of their library (as a backup code) and the server does not. Off by default, and
+/// told in plain words: what the person gets, what they have to do, and what it costs.
+class _PrivacyChoice extends StatelessWidget {
+  const _PrivacyChoice({required this.account, this.sync});
+
+  final AccountController account;
+  final SyncController? sync;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: account,
+    builder: (context, _) {
+      final p = context.palette;
+      final private = !account.serverHoldsKey;
+      return _Group(
+        footer: S.accountPrivateHelp,
+        children: [
+          Material(
+            type: MaterialType.transparency,
+            child: SwitchListTile(
+              key: const ValueKey('account-private'),
+              secondary: Icon(Icons.lock_outline_rounded, color: p.primary),
+              title: Text(S.accountPrivate),
+              subtitle: Text(private ? S.accountPrivateOnSub : S.accountPrivateOffSub),
+              value: private,
+              onChanged: (on) async {
+                await account.holdKey(!on);
+                // On: the backup code is all that is left of the key, so it is shown and cannot be put off
+                if (on && account.failure == null && sync != null && sync!.key != null && context.mounted) {
+                  await showRecoveryCode(context, sync!, required: true);
+                }
+              },
+            ),
+          ),
+        ],
+      );
+    },
+  );
+}
+
 /// Keeps the library on the server, sealed, and alike on every device (see `data/sync`).
 class _SyncGroup extends StatelessWidget {
-  const _SyncGroup({required this.sync});
+  const _SyncGroup({required this.sync, this.account});
 
   final SyncController sync;
+
+  /// Says when the account keeps the key, so that the recovery code is not what the library hangs on.
+  final AccountController? account;
 
   String _status() => switch (sync.phase) {
     SyncPhase.syncing => S.syncSyncing,
@@ -1921,7 +2159,7 @@ class _SyncGroup extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: sync,
+    listenable: Listenable.merge([sync, ?account]),
     builder: (context, _) {
       final p = context.palette;
       if (!sync.enabled) {
@@ -1968,7 +2206,7 @@ class _SyncGroup extends StatelessWidget {
               _Row(
                 key: const ValueKey('sync-recovery'),
                 label: S.syncRecovery,
-                value: sync.recoverySaved ? null : S.syncNotSaved,
+                value: (account?.serverHoldsKey ?? false) ? S.accountKeyKept : (sync.recoverySaved ? null : S.syncNotSaved),
                 leading: Icon(Icons.key_rounded, color: p.primary),
                 onTap: () => showRecoveryCode(context, sync),
               ),
@@ -2129,66 +2367,138 @@ class _SettingsList extends StatelessWidget {
   );
 }
 
-/// Who this is and where: the name shown to others and the room, if any.
-class _ProfileCard extends StatelessWidget {
-  const _ProfileCard({required this.room});
+/// Who this is, at the top of the settings: the account that is signed in, or a guest, with the way to sign in. Signed in, the
+/// card opens the page of the account; a guest changes their name and photo from it, as before.
+class _AccountCard extends StatelessWidget {
+  const _AccountCard({required this.model, required this.onOpen, this.selected = false});
 
-  final RoomController room;
+  final AppModel model;
+  final VoidCallback onOpen;
+
+  /// The account's page is the one shown beside the list, on a wide screen.
+  final bool selected;
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
     final theme = Theme.of(context).textTheme;
+    final account = model.account;
     return ListenableBuilder(
-      listenable: room,
+      listenable: Listenable.merge([model.room, model.settings, ?account]),
       builder: (context, _) {
-        final snapshot = room.snapshot;
-        final name = snapshot.me?.name ?? room.profile.name ?? '';
+        final signedIn = account?.signedIn ?? false;
+        final name = model.room.snapshot.me?.name ?? model.room.profile.name ?? '';
+        final title = signedIn
+            ? (name.isNotEmpty ? name : (account!.name ?? account.email ?? ''))
+            : S.accountGuest;
+        final canSignIn = account != null && !signedIn;
         return _Group(
           children: [
-            InkWell(
-              key: const ValueKey('settings-profile'),
-              onTap: () => showProfileSheet(context),
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Row(
-                  children: [
-                    ListenableBuilder(
-                      listenable: AppScope.of(context).settings,
-                      builder: (context, _) => Avatar(
-                        name: name,
-                        size: 52,
-                        image: AppScope.of(context).settings.avatar,
-                      ),
-                    ),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+            ColoredBox(
+              color: selected ? p.veilStrong : Colors.transparent,
+              child: InkWell(
+                key: ValueKey(signedIn ? 'settings-account' : 'settings-profile'),
+                onTap: signedIn ? onOpen : () => editProfile(context),
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
                         children: [
-                          Text(
-                            name.isEmpty ? S.appName : name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.titleLarge,
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            snapshot.inRoom
-                                ? '${snapshot.name ?? S.tabRoom} · ${S.listening(snapshot.members.length)}'
-                                : S.noRoom,
-                            style: theme.bodyMedium?.copyWith(
-                              color: p.textSecondary,
+                          const AccountAvatar(size: 52),
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.titleLarge),
+                                const SizedBox(height: 2),
+                                Text(
+                                  signedIn ? (account!.email ?? '') : (name.isEmpty ? S.accountNotSignedIn : '$name · ${S.accountNotSignedIn}'),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.bodyMedium?.copyWith(color: p.textSecondary),
+                                ),
+                              ],
                             ),
                           ),
+                          Icon(signedIn ? Icons.chevron_right_rounded : Icons.edit_outlined, size: signedIn ? 24 : 18, color: p.textTertiary),
                         ],
                       ),
-                    ),
-                    Icon(Icons.edit_outlined, size: 18, color: p.textTertiary),
-                  ],
+                      if (signedIn && account!.serverHoldsKey)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 12),
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(color: p.primaryContainer, borderRadius: BorderRadius.circular(16)),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(Icons.cloud_done_outlined, size: 15, color: p.onPrimaryContainer),
+                                  const SizedBox(width: 6),
+                                  Flexible(
+                                    // Wraps at a larger text rather than being cut
+                                    child: Text(
+                                      S.accountLibrarySaved,
+                                      style: theme.labelMedium?.copyWith(color: p.onPrimaryContainer),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
               ),
             ),
+            if (canSignIn)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    // A TV has no Google window: it shows a code, and a phone that is signed in is told it
+                    if (HomeShell.isTv(context))
+                      FilledButton(
+                        key: const ValueKey('account-pair'),
+                        onPressed: () => showPairingDialog(context, account),
+                        style: FilledButton.styleFrom(minimumSize: const Size(0, 48)),
+                        // The words wrap rather than overflow where the card is narrow
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(Icons.phone_android_rounded, size: 20),
+                            const SizedBox(width: 10),
+                            Flexible(child: Text(S.accountPairTitle, textAlign: TextAlign.center)),
+                          ],
+                        ),
+                      )
+                    else
+                      SignInControl(
+                        key: const ValueKey('account-sign-in'),
+                        account: account,
+                        onPressed: () => signInWithGoogle(context, account),
+                      ),
+                    const SizedBox(height: 10),
+                    Text(S.accountGuestHelp, style: theme.bodySmall?.copyWith(color: p.textSecondary)),
+                    // Not on the web (it has Google's button) and not twice on a TV
+                    if (!kIsWeb && !HomeShell.isTv(context))
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: TextButton(
+                          key: const ValueKey('account-pair-from-device'),
+                          onPressed: () => showPairingDialog(context, account),
+                          child: Text(S.accountPairFromDevice),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
           ],
         );
       },

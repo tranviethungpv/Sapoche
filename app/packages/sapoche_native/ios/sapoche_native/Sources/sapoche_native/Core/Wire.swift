@@ -446,14 +446,16 @@ enum Wire {
 
     /// [create] says what the device expects: true for a code it just made, false for one it was given, so
     /// that a mistyped code is refused instead of opening an empty room. nil leaves it out, as older apps do.
-    static func join(clientId: String, name: String, create: Bool? = nil, app: String? = nil) -> String {
+    static func join(clientId: String, name: String, create: Bool? = nil, app: String? = nil, session: String? = nil) -> String {
         var optional: [String: Any] = [:]
         if let create { optional["create"] = create }
         // Shown to the other members in this person's profile. Protocol 17
         if let app { optional["app"] = app }
+        // "login": it can sign in; a server that requires it asks for the session (PROTOCOL.md 5p). Protocol 22
+        if let session { optional["session"] = session }
         // This app reads and writes sealed chat; a room that is sealed refuses one that does not say so. Protocol 15
         // "bgseal": it opens the sealed picture behind a sealed chat. Protocol 18
-        return msg("join", ["clientId": clientId, "name": name, "caps": ["e2ee", "bgseal"]], optional: optional)
+        return msg("join", ["clientId": clientId, "name": name, "caps": ["e2ee", "bgseal", "login"]], optional: optional)
     }
 
     /// Owner only: turns on end-to-end encryption of the chat, for good; the chat so far is deleted. Protocol 15.

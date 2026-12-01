@@ -1,3 +1,4 @@
+import { verifySession } from "./account";
 import { errorText, logEvent } from "./log";
 import { DurableObject } from "cloudflare:workers";
 import { MEDIA_ALBUM_MAX, mediaKey, mediaLimits, newMediaId, signTicket } from "./media";
@@ -135,6 +136,8 @@ const MAX_SEALED_PREVIEW_CHARS = 600;
 const SEALED = /^[A-Za-z0-9_-]+$/;
 /** The close code of a device that must update the app to be in a room (end-to-end encryption). */
 const CLOSE_NEEDS_UPDATE = 4005;
+/** The device has no session, or one that is no longer good: it signs in again (docs/PROTOCOL.md). */
+const CLOSE_LOGIN_NEEDED = 4006;
 const VIDEO_ID = /^[A-Za-z0-9_-]{11}$/;
 /** What a member offered for autoplay to start from (`taste.set`) is kept under this key plus their public id. */
 const TASTE_PREFIX = "taste:";
@@ -422,6 +425,20 @@ export class Room extends DurableObject<Env> {
       this.fail(ws, "room_full", "The room is full");
       ws.close(1008, "room is full");
       return;
+    }
+    // With sign-in required: an app that does not say it can sign in is told to update (it could not read a better answer),
+    // and one that can but has no good session is told to sign in. The room keeps nothing of the session
+    if (this.env.REQUIRE_LOGIN === "1") {
+      if (!Array.isArray(msg.caps) || !msg.caps.includes("login")) {
+        this.fail(ws, "needs_update", "Signing in is needed to be in a room: update the app");
+        ws.close(CLOSE_NEEDS_UPDATE, "needs update");
+        return;
+      }
+      if (!(await verifySession(this.env, msg.session))) {
+        this.fail(ws, "login_needed", "Sign in to be in a room");
+        ws.close(CLOSE_LOGIN_NEEDED, "login needed");
+        return;
+      }
     }
     const e2ee = Array.isArray(msg.caps) && msg.caps.includes("e2ee");
     const bgseal = Array.isArray(msg.caps) && msg.caps.includes("bgseal");
