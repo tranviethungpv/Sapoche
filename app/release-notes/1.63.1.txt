@@ -1,0 +1,3 @@
+The room of your other device shows up when you open the app
+- Opening the app shows the room your other device is in, even if you left a song paused.
+- A calmer Join room button.

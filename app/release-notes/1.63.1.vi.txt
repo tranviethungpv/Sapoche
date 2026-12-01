@@ -1,0 +1,3 @@
+Mở app là thấy phòng của máy kia
+- Mở app lên là thấy phòng mà máy khác của bạn đang ở, kể cả khi bạn để dở một bài đang dừng.
+- Nút Vào phòng gọn và dịu hơn.
