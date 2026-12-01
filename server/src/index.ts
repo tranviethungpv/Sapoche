@@ -1,5 +1,6 @@
 import { Pair } from "./pair";
 import { privacyPage } from "./privacy-page";
+import { termsPage } from "./terms-page";
 import { Account, ACCOUNT_ROUTE, serveAccount, sessionOf, verifySession } from "./account";
 import { Connect, CONNECT_ROUTE, CONNECT_VERSION } from "./connect";
 import { ASSET_LINKS, joinPage, pageLanguage } from "./join-page";
@@ -85,6 +86,11 @@ export default {
     // Open too: the privacy policy that Google's consent screen links to, in the language of the reader
     if (url.pathname === "/privacy") {
       return new Response(privacyPage(pageLanguage(request.headers.get("Accept-Language"))), {
+        headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "public, max-age=3600", Vary: "Accept-Language" },
+      });
+    }
+    if (url.pathname === "/terms") {
+      return new Response(termsPage(pageLanguage(request.headers.get("Accept-Language"))), {
         headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "public, max-age=3600", Vary: "Accept-Language" },
       });
     }

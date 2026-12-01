@@ -300,6 +300,16 @@ console.log("Accounts");
   check("and in Vietnamese for a reader who asks for it", vi.status === 200 && /Quyền riêng tư/.test(viText) && /html lang="vi"/.test(viText));
 }
 
+// --- the terms of use are open too
+{
+  const en = await fetch(`${BASE}/terms`);
+  const vi = await fetch(`${BASE}/terms`, { headers: { "Accept-Language": "vi" } });
+  const enText = await en.text();
+  const viText = await vi.text();
+  check("the terms of use are open (no key)", en.status === 200 && /Terms of use/.test(enText), String(en.status));
+  check("and in Vietnamese for a reader who asks for it", vi.status === 200 && /Điều khoản sử dụng/.test(viText));
+}
+
 // --- signing a device in from another one (pair.ts)
 {
   console.log("Pairing");
