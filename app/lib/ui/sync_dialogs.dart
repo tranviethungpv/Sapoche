@@ -55,14 +55,32 @@ Future<void> joinSync(BuildContext context, SyncController sync, {SyncKey? key})
       return;
     }
   }
+  await _askAndJoin(context, sync, key, question: S.syncMergeQuestion, action: S.syncMerge);
+}
+
+/// A link with the key of a library was opened. A device that does not sync joins it; one that does asks before it moves over to
+/// it (the old library stays on the server), and says so when the link is the library it is in: it never ignores the link.
+Future<void> openSyncLink(BuildContext context, SyncController sync, SyncKey key) async {
+  final current = sync.key;
+  if (current == null) return joinSync(context, sync, key: key);
+  if (current.code == key.code) {
+    _say(context, S.syncSameLibrary);
+    return;
+  }
+  await _askAndJoin(context, sync, key, question: S.syncSwitchQuestion, action: S.syncSwitch);
+}
+
+/// Asks, and on a yes joins the library of [key]. `join` finds the library before it changes anything, so a device that syncs
+/// another library keeps it when this one cannot be reached.
+Future<void> _askAndJoin(BuildContext context, SyncController sync, SyncKey key, {required String question, required String action}) async {
   final ok = await showDialog<bool>(
     context: context,
     animationStyle: Motion.dialog(context),
     builder: (context) => AlertDialog(
-      content: Text(S.syncMergeQuestion),
+      content: Text(question),
       actions: [
         TextButton(onPressed: () => Navigator.pop(context, false), child: Text(S.cancel)),
-        TextButton(onPressed: () => Navigator.pop(context, true), child: Text(S.syncMerge)),
+        TextButton(onPressed: () => Navigator.pop(context, true), child: Text(action)),
       ],
     ),
   );

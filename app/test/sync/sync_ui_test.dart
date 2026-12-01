@@ -1,8 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sapoche/data/backend.dart';
+import 'package:sapoche/data/sync/sync_client.dart';
 import 'package:sapoche/data/sync/sync_controller.dart';
+import 'package:sapoche/data/sync/sync_crypto.dart';
 import 'package:sapoche/strings.dart';
 
+import 'package:sapoche/ui/sync_dialogs.dart' show syncFailureText;
+
+import '../fake_backend.dart';
 import '../pump_app.dart';
 import 'sync_harness.dart';
 
@@ -79,5 +85,72 @@ void main() {
     expect(phone.sync.offerCard, isFalse);
     expect(phone.state.text, contains('"cardDismissed":true'));
     expect(phone.sync.phase, SyncPhase.off);
+  });
+
+  group('a link with the key of a library', () {
+    late FakeServer server;
+    late Phone other;
+
+    /// This phone and another one, each on a library of their own (or this one on none), on one server.
+    Future<FakeBackend> setUpPhones(WidgetTester tester, {required bool syncing}) async {
+      server = FakeServer();
+      final clock = Clock();
+      other = Phone('Other', server, clock);
+      await other.sync.enable();
+      phone = Phone('Test', server, clock);
+      if (syncing) await phone.sync.enable();
+      final (backend, _) = await pumpApp(tester, sync: phone.sync);
+      return backend;
+    }
+
+    testWidgets('is joined by a phone that does not sync yet', (tester) async {
+      final backend = await setUpPhones(tester, syncing: false);
+      backend.emit(SetupEvent(other.sync.key!.link));
+      await tester.pumpAndSettle();
+      expect(find.text(S.syncMergeQuestion), findsOneWidget);
+      await tester.tap(find.text(S.syncMerge));
+      await tester.pumpAndSettle();
+      expect(phone.sync.key!.code, other.sync.key!.code);
+      expect(phone.sync.deviceCount, 2);
+    });
+
+    testWidgets('asks a phone that syncs another library, and moves it over on a yes', (tester) async {
+      final backend = await setUpPhones(tester, syncing: true);
+      final before = phone.sync.key!.code;
+      backend.emit(SetupEvent(other.sync.key!.link));
+      await tester.pumpAndSettle();
+      expect(find.text(S.syncSwitchQuestion), findsOneWidget);
+      await tester.tap(find.text(S.cancel));
+      await tester.pumpAndSettle();
+      expect(phone.sync.key!.code, before);
+
+      backend.emit(SetupEvent(other.sync.key!.link));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(S.syncSwitch));
+      await tester.pumpAndSettle();
+      expect(phone.sync.key!.code, other.sync.key!.code);
+      expect(phone.sync.deviceCount, 2);
+      // The library it left is still on the server
+      expect(server.blobs.length, 2);
+    });
+
+    testWidgets('that cannot be found leaves the phone in the library it has', (tester) async {
+      final backend = await setUpPhones(tester, syncing: true);
+      final before = phone.sync.key!.code;
+      backend.emit(SetupEvent(SyncKey.generate().link));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(S.syncSwitch));
+      await tester.pumpAndSettle();
+      expect(find.text(syncFailureText(SyncFailure.missing)), findsOneWidget);
+      expect(phone.sync.key!.code, before);
+    });
+
+    testWidgets('of the library the phone is in only says so', (tester) async {
+      final backend = await setUpPhones(tester, syncing: true);
+      backend.emit(SetupEvent(phone.sync.key!.link));
+      await tester.pumpAndSettle();
+      expect(find.text(S.syncSameLibrary), findsOneWidget);
+      expect(find.text(S.syncSwitch), findsNothing);
+    });
   });
 }

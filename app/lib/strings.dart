@@ -629,6 +629,12 @@ abstract final class S {
     'Thêm bài và danh sách phát của máy này vào thư viện chung? Không có gì bị xoá.',
   );
   static String get syncMerge => _t('Add', 'Thêm');
+  static String get syncSwitchQuestion => _t(
+    'This device already syncs another library. Switch to the one from the link? This device’s songs and playlists are added to it and nothing is removed. The old library stays on the server; keep its recovery code to go back to it.',
+    'Máy này đang đồng bộ một thư viện khác. Chuyển sang thư viện trong liên kết? Bài và danh sách phát của máy này được thêm vào đó, không có gì bị xoá. Thư viện cũ vẫn nằm trên máy chủ; hãy giữ mã khôi phục của nó nếu muốn quay lại.',
+  );
+  static String get syncSwitch => _t('Switch', 'Chuyển');
+  static String get syncSameLibrary => _t('This device already syncs this library', 'Máy này đã đồng bộ thư viện này rồi');
   static String get syncSyncing => _t('Syncing…', 'Đang đồng bộ…');
   static String get syncNotYet => _t('Not synced yet', 'Chưa đồng bộ');
   static String syncDone(String time, int devices) => _t(

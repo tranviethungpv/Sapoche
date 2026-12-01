@@ -677,14 +677,14 @@ class _HomeShellState extends State<HomeShell>
     if (mounted) showChatSheet(context);
   }
 
-  /// A link with the key of a synced library was opened: offer to join it.
+  /// A link with the key of a synced library was opened: offer to join it, or to move over to it from the library this device is in.
   Future<void> _onSyncLink() async {
     final room = AppScope.roomOf(context);
     final key = room.syncLink.value;
     final sync = AppScope.of(context).sync;
     if (key == null || sync == null || !mounted) return;
     room.syncLink.value = null;
-    if (!sync.enabled) await joinSync(context, sync, key: key);
+    await openSyncLink(context, sync, key);
   }
 
   Future<void> _onSetup() async {
