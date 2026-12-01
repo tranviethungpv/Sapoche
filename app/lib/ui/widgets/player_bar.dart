@@ -9,6 +9,7 @@ import 'artwork.dart';
 import 'glass.dart';
 import 'marquee_text.dart';
 import 'playback_bar.dart';
+import 'room_nearby.dart';
 import 'transport.dart';
 import 'motion.dart';
 
@@ -26,8 +27,11 @@ class PlayerBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final sheet = PlayerSheetScope.of(context);
     return ListenableBuilder(
-      listenable: controller,
-      builder: (context, _) => AnimatedSwitcher(
+      // Also the devices of the person: with no song here, a room of one of them takes the place of the bar
+      listenable: Listenable.merge([controller, connectOf(context)]),
+      builder: (context, _) {
+        final offered = controller.snapshot.current == null ? roomOffered(context, controller) : null;
+        return AnimatedSwitcher(
         duration: Motion.of(context, 280),
         switchInCurve: Curves.easeOutCubic,
         // The bar that was leaving is dropped as a new one comes, see MiniPlayer
@@ -46,7 +50,15 @@ class PlayerBar extends StatelessWidget {
           child: FadeTransition(opacity: animation, child: child),
         ),
         child: controller.snapshot.current == null
-            ? const SizedBox(key: ValueKey('none'), width: double.infinity)
+            ? offered == null
+                  ? const SizedBox(key: ValueKey('none'), width: double.infinity)
+                  : RoomNearbyCapsule(
+                      key: const ValueKey('room'),
+                      controller: controller,
+                      device: offered.device,
+                      room: offered.room,
+                      height: PlayerBar.height,
+                    )
             : PlayerOpenDrag(
                 key: const ValueKey('player'),
                 child: KeyedSubtree(
@@ -57,7 +69,8 @@ class PlayerBar extends StatelessWidget {
                   ),
                 ),
               ),
-      ),
+        );
+      },
     );
   }
 }

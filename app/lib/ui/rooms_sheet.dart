@@ -6,6 +6,7 @@ import '../data/recent_rooms.dart';
 import '../data/room_controller.dart';
 import '../data/setup_link.dart';
 import '../strings.dart';
+import 'connect_ui.dart' show enterRoomAsking;
 import '../theme/theme.dart';
 import 'code_sheet.dart';
 import 'members_sheet.dart';
@@ -138,8 +139,12 @@ class _StartRoomState extends State<_StartRoom> {
       _busy = true;
       _error = null;
     });
-    final error = await enter();
-    if (error == null) {
+    final entry = await enterRoomAsking(context, enter);
+    final error = entry.error;
+    if (entry.cancelled) {
+      // The person backed out of what to do with the device this one steers: nothing has begun
+      if (mounted) setState(() => _busy = false);
+    } else if (error == null) {
       if (!stayOpen) navigator.pop();
     } else if (mounted) {
       setState(() {

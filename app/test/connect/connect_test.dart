@@ -668,6 +668,123 @@ void main() {
       expect(b.states.last.snapshot.index, 1, reason: 'the last thing its own player said');
     });
   });
+
+  group('the rooms of one person\'s devices', () {
+    RoomSnapshot inRoom({int index = 0, bool encrypted = false}) =>
+        sampleRoom(local: false, name: 'Friday', index: index, encrypted: encrypted, encryptionKey: encrypted);
+
+    Future<(_Device, _Device)> pair() async {
+      final a = await device('aaaaaaaa-phone', name: 'Phone');
+      final b = await device('bbbbbbbb-tablet', name: 'Tablet', kind: DeviceKind.tablet);
+      await until(() => a.connect.devices.length == 2 && b.connect.devices.length == 2, why: 'the two see each other');
+      return (a, b);
+    }
+
+    test('a device in a room tells the others which, what it is on and when that changes, and that it left', () async {
+      final (a, b) = await pair();
+      expect(b.connect.roomNearby, isNull);
+      a.backend.emit(StateEvent(inRoom()));
+      await until(() => b.connect.roomNearby != null, why: 'b is told of the room');
+      final near = b.connect.roomNearby!;
+      expect(near.device.info?.name, 'Phone');
+      expect(near.room.code, 'ABC234');
+      expect(near.room.name, 'Friday');
+      expect(near.room.member, 'Anna');
+      expect(near.room.title, 'Song 0');
+      expect(near.room.playing, isTrue);
+      expect(near.room.secret, isNull);
+      expect(b.connect.roomOf(a.id)?.code, 'ABC234');
+      // It travels as a sealed command to that device, and not in what the server keeps of the device
+      expect(cluster.sent.where((s) => s.$1 == a.clientId && s.$2['t'] == 'cmd' && s.$2['to'] == b.id), isNotEmpty);
+      expect(cluster.sent.where((s) => s.$2['t'] == 'info' && '${s.$2['info']}'.contains('ABC234')), isEmpty);
+      a.backend.emit(StateEvent(inRoom(index: 1)));
+      await until(() => b.connect.roomNearby?.room.title == 'Song 1', why: 'the song changed');
+      a.backend.emit(StateEvent(sampleRoom(local: false, name: 'Friday', index: 1, phase: 'paused')));
+      await until(() => b.connect.roomNearby?.room.playing == false, why: 'the room was paused');
+      a.backend.emit(StateEvent(room()));
+      await until(() => b.connect.roomNearby == null, why: 'a left the room');
+      expect(b.connect.roomOf(a.id), isNull);
+    });
+
+    test('a device that comes later is told, and one that is in a room itself has no room nearby', () async {
+      final a = await device('aaaaaaaa-phone', name: 'Phone');
+      a.backend.emit(StateEvent(inRoom()));
+      await until(() => a.connect.inRoom, why: 'a is in the room');
+      final b = await device('bbbbbbbb-tablet', name: 'Tablet');
+      await until(() => b.connect.roomNearby != null, why: 'b is told as it comes');
+      b.backend.emit(StateEvent(inRoom()));
+      await until(() => b.connect.roomNearby == null, why: 'b is in a room too');
+      expect(b.connect.roomOf(a.id), isNotNull, reason: 'what a said is still known, for the list of devices');
+    });
+
+    test('a device that goes away is no more in a room', () async {
+      final (a, b) = await pair();
+      a.backend.emit(StateEvent(inRoom()));
+      await until(() => b.connect.roomNearby != null);
+      a.connect.dispose();
+      cluster.drop(a.clientId);
+      await until(() => b.connect.roomNearby == null, why: 'the server dropped a');
+    });
+
+    test('the secret of an encrypted room goes along, once the device has read it', () async {
+      final (a, b) = await pair();
+      a.backend.secret = 'S' * 43;
+      a.backend.emit(StateEvent(inRoom(encrypted: true)));
+      await until(() => b.connect.roomNearby != null, why: 'b is told of the room');
+      expect(b.connect.roomNearby!.room.secret, 'S' * 43);
+    });
+
+    test('a device that is asked into the room goes in with its own name and the secret, and says who asked', () async {
+      final (a, b) = await pair();
+      a.backend.secret = 'S' * 43;
+      b.backend.profileValue = const Profile(name: 'Tablet owner');
+      a.backend.emit(StateEvent(inRoom(encrypted: true)));
+      await until(() => a.connect.inRoom);
+      a.connect.invite(b.id);
+      await until(() => b.backend.calls.any((c) => c.startsWith('join ')), why: 'b goes in');
+      expect(b.backend.calls, containsAllInOrder(['setRoomSecret ABC234 ${'S' * 43}', 'join ABC234 Tablet owner']));
+      await until(() => b.connect.invited.value != null);
+      expect(b.connect.invited.value, 'Phone');
+    });
+
+    test('a device without a name of its own goes in with the name of the one that asked', () async {
+      final (a, b) = await pair();
+      b.backend.profileValue = const Profile();
+      a.backend.emit(StateEvent(inRoom()));
+      await until(() => a.connect.inRoom);
+      a.connect.invite(b.id);
+      await until(() => b.backend.calls.contains('join ABC234 Anna'), why: 'b goes in as Anna');
+    });
+
+    test('asking a device before this one is in the room waits for the room', () async {
+      final (a, b) = await pair();
+      a.connect.invite(b.id);
+      await Future<void>.delayed(const Duration(milliseconds: 80));
+      expect(b.backend.calls.where((c) => c.startsWith('join ')), isEmpty);
+      a.backend.emit(StateEvent(inRoom()));
+      await until(() => b.backend.calls.any((c) => c.startsWith('join ')), why: 'b is asked once a is in');
+    });
+
+    test('a device that is in a room already stays where it is when asked into another', () async {
+      final (a, b) = await pair();
+      b.backend.emit(StateEvent(sampleRoom(local: false)));
+      await until(() => b.connect.inRoom);
+      a.backend.emit(StateEvent(inRoom()));
+      await until(() => a.connect.inRoom);
+      a.connect.invite(b.id);
+      await Future<void>.delayed(const Duration(milliseconds: 120));
+      expect(b.backend.calls.where((c) => c.startsWith('join ')), isEmpty);
+      expect(b.connect.invited.value, isNull);
+    });
+
+    test('a command a device does not know is left alone, whether or not it plays', () async {
+      final (a, b) = await pair();
+      expect(a.connect.tell(b.id, const RemoteCommand('somethingNew', {'x': 1})), isTrue);
+      await Future<void>.delayed(const Duration(milliseconds: 80));
+      expect(b.backend.calls, isNot(contains('somethingNew')));
+      expect(b.connect.roomNearby, isNull);
+    });
+  });
 }
 
 /// A socket of a server that welcomes and answers pings for as long as [answers] says so.

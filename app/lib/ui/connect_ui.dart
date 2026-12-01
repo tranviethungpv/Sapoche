@@ -32,6 +32,86 @@ bool controllingAnother(BuildContext context) => connectOf(context)?.controlling
 /// for it, and follows it), else this device's own.
 bool videoShown(BuildContext context, RoomController room) => connectOf(context)?.remoteVideo ?? room.snapshot.video;
 
+/// What a room is called where it is offered: its name, or its code when it has none.
+String roomLabel(RoomPresence room) => (room.name?.isNotEmpty ?? false) ? room.name! : room.code;
+
+/// The room of another device of the person that is offered in the place of the mini player: while this device has no song of
+/// its own and is in no room.
+({ConnectDevice device, RoomPresence room})? roomOffered(BuildContext context, RoomController room) {
+  final connect = connectOf(context);
+  if (connect == null || room.snapshot.current != null || room.snapshot.inRoom) return null;
+  return connect.roomNearby;
+}
+
+/// Goes into the room [there] that another device of the person is in, with the secret of its chat when it has one and the
+/// name this device uses in rooms (the other's, when it has none yet).
+Future<void> joinRoomOf(BuildContext context, RoomController room, RoomPresence there) async {
+  final messenger = ScaffoldMessenger.of(context);
+  final own = (room.profile.name ?? '').trim();
+  final name = own.isNotEmpty ? own : (there.member ?? connectOf(context)?.name ?? '');
+  final entry = await enterRoomAsking(context, () => room.join(there.code, name, secret: there.secret));
+  final error = entry.error;
+  if (error != null) {
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(error)));
+  }
+}
+
+enum _Steered { bring, stop, keep }
+
+/// Goes into a room by [enter] (which gives an error to show, or null), asking first what to do with the device this one steers
+/// when it plays on its own: in the room it would be a second sound. [cancelled] when the person backed out and [enter] was not
+/// called. Every way into a room goes through here.
+Future<({bool cancelled, String? error})> enterRoomAsking(BuildContext context, Future<String?> Function() enter) async {
+  final connect = connectOf(context);
+  final steered = connect != null && connect.controlling ? connect.activeDevice : null;
+  _Steered? choice;
+  if (steered != null) {
+    final name = steered.info?.name ?? '';
+    choice = await showDialog<_Steered>(
+      context: context,
+      animationStyle: Motion.dialog(context),
+      builder: (context) => AlertDialog(
+        title: Text(S.steeredAsk(name)),
+        content: Text(S.steeredWhat),
+        actionsOverflowDirection: VerticalDirection.down,
+        actions: [
+          TextButton(
+            key: const ValueKey('steered-bring'),
+            onPressed: () => Navigator.pop(context, _Steered.bring),
+            child: Text(S.steeredBring(name)),
+          ),
+          TextButton(
+            key: const ValueKey('steered-stop'),
+            onPressed: () => Navigator.pop(context, _Steered.stop),
+            child: Text(S.steeredStop(name)),
+          ),
+          TextButton(
+            key: const ValueKey('steered-keep'),
+            onPressed: () => Navigator.pop(context, _Steered.keep),
+            child: Text(S.steeredKeep(name)),
+          ),
+        ],
+      ),
+    );
+    if (choice == null) return (cancelled: true, error: null);
+  }
+  // The room is begun first: it reads the song and where it is from what is shown now, which stopping the other one changes
+  final entering = enter();
+  if (connect != null && steered != null) {
+    switch (choice) {
+      case _Steered.bring:
+        connect.invite(steered.id);
+      case _Steered.stop:
+        connect.tell(steered.id, const RemoteCommand('pause'));
+      case _Steered.keep || null:
+        break;
+    }
+  }
+  return (cancelled: false, error: await entering);
+}
+
 IconData deviceIcon(DeviceKind kind) => switch (kind) {
   DeviceKind.phone => Icons.smartphone_rounded,
   DeviceKind.tablet => Icons.tablet_android_rounded,
@@ -382,7 +462,9 @@ class ConnectSheet extends StatelessWidget {
                   icon: deviceIcon(connect.kind()),
                   title: connect.name,
                   help: S.thisDevice,
-                  detail: connect.playingHere ? S.devicePlaying : null,
+                  detail: connect.inRoom ? S.deviceInRoom : (connect.playingHere ? S.devicePlaying : null),
+                  // In a room it plays the room's: it has no queue of its own to take back
+                  enabled: !connect.inRoom,
                   onTap: () {
                     // Also when nobody plays: the last queue the cluster kept is taken up from where it stopped
                     if (!connect.playingHere) {
@@ -439,24 +521,7 @@ class ConnectSheet extends StatelessWidget {
                       padding: const EdgeInsets.fromLTRB(0, 14, 0, 4),
                       child: Text(S.yourDevices, style: theme.titleSmall?.copyWith(color: p.textSecondary)),
                     ),
-                    for (final d in others)
-                      SheetTile(
-                        key: ValueKey('connect-device-${d.id}'),
-                        icon: deviceIcon(d.info?.kind ?? DeviceKind.phone),
-                        title: d.info?.name ?? '…',
-                        help: d.info?.app.isEmpty ?? true ? null : 'Sapoche ${d.info!.app}',
-                        detail: d.info?.inRoom == true
-                            ? S.deviceInRoom
-                            : d.id == connect.activeId
-                            ? S.devicePlaying
-                            : null,
-                        enabled: d.info?.inRoom != true,
-                        onTap: () {
-                          connect.transferTo(d.id);
-                          if (d.id != connect.activeId) _tellMoving(context, S.movingTo(d.info?.name ?? ''));
-                          Navigator.pop(context);
-                        },
-                      ),
+                    for (final d in others) _DeviceTile(connect: connect, room: room, device: d),
                   ],
                   // The devices of the person that are not here now: dimmed, and a way to drop one that is gone for good
                   if (here && connect.recent.isNotEmpty) ...[
@@ -510,6 +575,60 @@ class ConnectSheet extends StatelessWidget {
           },
         ),
       ),
+    );
+  }
+}
+
+/// A device of the person in the sheet. A tap moves the playing to it; where one of the two is in a room it is about the room
+/// instead: a device that is in one is joined, and while this one is in one the others are asked into it.
+class _DeviceTile extends StatelessWidget {
+  const _DeviceTile({required this.connect, required this.room, required this.device});
+
+  final ConnectController connect;
+  final RoomController room;
+  final ConnectDevice device;
+
+  @override
+  Widget build(BuildContext context) {
+    final d = device;
+    final there = connect.roomOf(d.id);
+    final inRoomThere = d.info?.inRoom == true;
+    final join = !connect.inRoom && inRoomThere && there != null;
+    final invite = connect.inRoom && !inRoomThere;
+    return SheetTile(
+      key: ValueKey('connect-device-${d.id}'),
+      icon: deviceIcon(d.info?.kind ?? DeviceKind.phone),
+      title: d.info?.name ?? '…',
+      help: d.info?.app.isEmpty ?? true ? null : 'Sapoche ${d.info!.app}',
+      detail: join
+          ? S.deviceInRoomJoin
+          : inRoomThere
+          ? S.deviceInRoom
+          : invite
+          ? S.deviceInvite
+          : d.id == connect.activeId
+          ? S.devicePlaying
+          : null,
+      enabled: join || invite || !inRoomThere,
+      onTap: () {
+        final name = d.info?.name ?? '';
+        if (join) {
+          Navigator.pop(context);
+          unawaited(joinRoomOf(context, room, there));
+          return;
+        }
+        if (invite) {
+          connect.invite(d.id);
+          ScaffoldMessenger.of(context)
+            ..hideCurrentSnackBar()
+            ..showSnackBar(SnackBar(content: Text(S.invitedDevice(name)), duration: const Duration(seconds: 3)));
+          Navigator.pop(context);
+          return;
+        }
+        connect.transferTo(d.id);
+        if (d.id != connect.activeId) _tellMoving(context, S.movingTo(name));
+        Navigator.pop(context);
+      },
     );
   }
 }

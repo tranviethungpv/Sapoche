@@ -998,8 +998,10 @@ class RoomController extends ChangeNotifier {
     }
   }
 
-  Future<String?> join(String code, String name) async {
+  /// With [secret], what opens the chat of a room whose chat is end-to-end encrypted (another device of the person had it).
+  Future<String?> join(String code, String name, {String? secret}) async {
     try {
+      if (secret != null) await _backend.setRoomSecret(code.trim().toUpperCase(), secret);
       await _backend.join(code.trim().toUpperCase(), name.trim());
       return null;
     } on Object catch (e) {

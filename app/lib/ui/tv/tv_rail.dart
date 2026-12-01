@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../data/connect/connect_wire.dart' show DeviceKind;
@@ -64,7 +66,7 @@ class TvRail extends StatelessWidget {
             child: Glass(
               borderRadius: BorderRadius.circular(width / 2),
               child: ListenableBuilder(
-                listenable: room,
+                listenable: Listenable.merge([room, connectOf(context)]),
                 builder: (context, _) => Padding(
                   padding: const EdgeInsets.symmetric(vertical: 10),
                   child: Column(
@@ -105,6 +107,14 @@ class TvRail extends StatelessWidget {
                             sheet.open,
                           );
                         }(),
+                      // A device of the person is in a room and this one is in none: one press goes in
+                      if (connectOf(context)?.roomNearby case final near?)
+                        item(
+                          Icons.groups_rounded,
+                          S.joinRoomNamed(roomLabel(near.room)),
+                          false,
+                          () => unawaited(joinRoomOf(context, room, near.room)),
+                        ),
                       const Spacer(),
                       item(
                         Icons.settings_outlined,

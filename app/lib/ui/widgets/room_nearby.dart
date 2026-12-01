@@ -1,0 +1,157 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+
+import '../../data/connect/connect_wire.dart';
+import '../../data/room_controller.dart';
+import '../../strings.dart';
+import '../../theme/theme.dart';
+import '../connect_ui.dart';
+import 'artwork.dart';
+import 'glass.dart';
+import 'marquee_text.dart';
+
+/// Where the mini player is when this device has no song and no room, and another device of the person is in one: the room,
+/// what it is on and where, with a button that goes in. The words open the list of devices (to see where and to ask again),
+/// and the button is a button of its own, so that a touch that meant to read cannot make this device play.
+class RoomNearbyCapsule extends StatefulWidget {
+  const RoomNearbyCapsule({
+    super.key,
+    required this.controller,
+    required this.device,
+    required this.room,
+    required this.height,
+    this.folded = 0,
+  });
+
+  final RoomController controller;
+  final ConnectDevice device;
+  final RoomPresence room;
+  final double height;
+
+  /// How far the bars are folded away, 0 to 1 (see `MiniPlayer.folded`): the words under the title and the button go first.
+  final double folded;
+
+  @override
+  State<RoomNearbyCapsule> createState() => _RoomNearbyCapsuleState();
+}
+
+class _RoomNearbyCapsuleState extends State<RoomNearbyCapsule> {
+  var _busy = false;
+
+  Future<void> _join() async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      await joinRoomOf(context, widget.controller, widget.room);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final theme = Theme.of(context).textTheme;
+    final height = widget.height;
+    final cover = (height - 8).clamp(0.0, 44.0);
+    final fading = (1 - 2 * widget.folded).clamp(0.0, 1.0);
+    final room = widget.room;
+    final label = roomLabel(room);
+    final device = widget.device.info?.name ?? '';
+    // A room on a song says the song, then which room and where; one with none says the room, then where
+    final where = room.title == null ? S.onDevice(device) : S.roomOnDevice(label, device);
+    final title = room.title ?? S.roomTitle(label);
+    return Glass(
+      borderRadius: BorderRadius.circular(height / 2),
+      child: SizedBox(
+        height: height,
+        child: Row(
+          children: [
+            Expanded(
+              child: Semantics(
+                button: true,
+                label: where,
+                child: InkWell(
+                  key: const ValueKey('room-nearby-open'),
+                  onTap: () => showConnectSheet(context, widget.controller),
+                  child: Row(
+                    children: [
+                      SizedBox(width: (height - cover) / 2),
+                      if (room.thumb != null)
+                        Artwork(url: room.thumb, size: cover, radius: cover / 2)
+                      else
+                        Container(
+                          width: cover,
+                          height: cover,
+                          decoration: BoxDecoration(shape: BoxShape.circle, color: p.veilStrong),
+                          child: Icon(Icons.groups_rounded, size: cover * 0.55, color: p.primary),
+                        ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        // A bar of a fixed height: two lines of very large text would not fit, so the words stop at 1.3
+                        child: MediaQuery.withClampedTextScaling(
+                          maxScaleFactor: 1.3,
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              MarqueeText(title, style: theme.titleSmall, rounds: MarqueeText.barRounds),
+                              if (fading > 0)
+                                Align(
+                                  alignment: Alignment.topLeft,
+                                  heightFactor: 1 - widget.folded,
+                                  child: Opacity(
+                                    opacity: fading,
+                                    child: Row(
+                                      children: [
+                                        Icon(deviceIcon(widget.device.info?.kind ?? DeviceKind.phone), size: 14, color: p.primary),
+                                        const SizedBox(width: 4),
+                                        Expanded(
+                                          child: Text(
+                                            where,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: theme.bodySmall?.copyWith(color: p.primary),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            if (fading > 0)
+              Align(
+                alignment: Alignment.centerLeft,
+                widthFactor: 1 - widget.folded,
+                child: Opacity(
+                  opacity: fading,
+                  child: Padding(
+                    padding: const EdgeInsets.only(right: 6),
+                    child: FilledButton(
+                      key: const ValueKey('room-nearby-join'),
+                      onPressed: _busy ? null : () => unawaited(_join()),
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size(0, 40),
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                        tapTargetSize: MaterialTapTargetSize.padded,
+                      ),
+                      child: Text(S.enterRoomHere),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}

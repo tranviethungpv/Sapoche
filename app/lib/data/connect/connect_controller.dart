@@ -113,6 +113,22 @@ class ConnectController extends ChangeNotifier {
   /// Another device plays and this one shows and steers it.
   bool get controlling => !_inRoom && _link == ConnectLink.online && _activeId != null && _activeId != _youId && activeDevice != null;
 
+  /// This device is in a room (it then takes no part in Connect, but tells the others of the person which room).
+  bool get inRoom => _inRoom;
+
+  /// The room [deviceId] says it is in; null when it is in none, or is an older app that does not say.
+  RoomPresence? roomOf(String deviceId) => _rooms[deviceId];
+
+  /// A device of the person that is in a room while this one is in none: the first such, and its room.
+  ({ConnectDevice device, RoomPresence room})? get roomNearby {
+    if (_inRoom || _link != ConnectLink.online) return null;
+    for (final d in _devices) {
+      final room = d.you ? null : _rooms[d.id];
+      if (room != null) return (device: d, room: room);
+    }
+    return null;
+  }
+
   /// This device plays for the cluster.
   bool get playingHere => _link == ConnectLink.online && _activeId != null && _activeId == _youId;
 
@@ -132,6 +148,10 @@ class ConnectController extends ChangeNotifier {
   /// How many songs the last hand-over to this device left out because only the other device had them; the screen tells the
   /// person once and sets it back to 0.
   final ValueNotifier<int> dropped = ValueNotifier(0);
+
+  /// The name of the device that asked this one into its room, once it has gone in; the screen tells the person once and sets
+  /// it back to null.
+  final ValueNotifier<String?> invited = ValueNotifier(null);
 
   /// The events of the backend, as the screens must see them: this device's own, unless it controls another one, whose state
   /// then takes the place of the player's, the queue's, the sleep timer's and the volume.
@@ -194,8 +214,21 @@ class ConnectController extends ChangeNotifier {
   double? _pinned;
   double? _pinnedFrom;
 
+  // The room of each other device that is in one, what this one last told each of them of its own, and the devices it is to ask
+  // into its room as soon as it is in one (id → until when the asking holds)
+  final _rooms = <String, RoomPresence>{};
+  final _told = <String, String>{};
+  final _invitees = <String, int>{};
+  static const _inviteHolds = 20000;
+
+  // The secret of the room this device is in, once it was asked for: the others need it to read the chat
+  String? _secretFor;
+  String? _secret;
+  var _secretKnown = false;
+
   // The messages are handled one after the other: opening a sealed one takes time and the order must stay
   Future<void>? _chain;
+  Future<void>? _tells;
   final _sealedInfo = <String, DeviceInfo?>{};
 
   /// One short line in the log of the app, with no name and no content: what a person looking into a lost line needs.
@@ -225,6 +258,7 @@ class ConnectController extends ChangeNotifier {
     if (_disposed) return;
     _disposed = true;
     _syncChanges.removeListener(_keyChanged);
+    invited.dispose();
     _innerSub?.cancel();
     _client?.stop();
     _stateTimer?.cancel();
@@ -293,6 +327,7 @@ class ConnectController extends ChangeNotifier {
     _activeId = null;
     _remote = null;
     _remoteQueue = null;
+    _forgetRooms();
     _claiming = false;
     _stateSig = '';
     _queueSig = '';
@@ -311,6 +346,7 @@ class ConnectController extends ChangeNotifier {
       _activeId = null;
       _youId = null;
       _remote = null;
+      _forgetRooms();
       _claiming = false;
       _setRemoteView(false);
       _endQuiet();
@@ -373,11 +409,28 @@ class ConnectController extends ChangeNotifier {
     final to = _activeId;
     if (!controlling || to == null) return false;
     _guess(command);
-    unawaited(() async {
-      final blob = await ConnectSeal.seal(jsonEncode(command.toJson()), _secrets!);
-      _client?.send({'t': 'cmd', 'to': to, 'blob': blob});
-    }());
+    return tell(to, command);
+  }
+
+  /// Sends [command] to the device [id], whether it plays or not (the others of the person hear of rooms this way). False when
+  /// there is no line to send it on. What is told comes in the order it was told.
+  bool tell(String id, RemoteCommand command) {
+    final secrets = _secrets;
+    final client = _client;
+    if (secrets == null || client == null || _link != ConnectLink.online) return false;
+    _tells = (_tells ?? Future<void>.value()).then((_) async {
+      client.send({'t': 'cmd', 'to': id, 'blob': await ConnectSeal.seal(jsonEncode(command.toJson()), secrets)});
+    }).catchError((Object e) {
+      unawaited(inner.note('[connect] tell failed: $e').catchError((Object _) {}));
+    });
     return true;
+  }
+
+  /// Asks the device [id] into the room this one is in. It goes in as soon as this one has what to tell it (the secret of an
+  /// encrypted room takes a moment) and when this one is in a room, which may be a moment away if it is just going in.
+  void invite(String id) {
+    _invitees[id] = _now() + _inviteHolds;
+    _flushInvites();
   }
 
   /// Sets the volume of the device that plays. Many come while a finger drags (the server takes 20 messages a second), so
@@ -451,6 +504,7 @@ class ConnectController extends ChangeNotifier {
         _remote = await _openState(m['state']);
         _remoteQueue = await _openQueue(m['queue']);
         _afterChange();
+        _announceRoom();
         // This device is the one that was playing before the line dropped: it goes on, and says where it is
         if (playingHere) _publish(force: true, withQueue: true);
         // Another device took the playing while the line was down: this one, still playing, stops (the cluster has moved on)
@@ -464,6 +518,7 @@ class ConnectController extends ChangeNotifier {
         await _setDevices(m['devices'], m['recent']);
         _activeId = m['active'] as String?;
         _afterChange();
+        _announceRoom();
       case 'active':
         final wasMine = _activeId != null && _activeId == _youId;
         _log('active ${m['device'] == null ? 'none' : (m['device'] == _youId ? 'me' : 'other')}');
@@ -488,7 +543,7 @@ class ConnectController extends ChangeNotifier {
         _remoteQueue = await _openQueue(m['blob']);
         _afterChange();
       case 'cmd':
-        await _onCommand(m['blob']);
+        await _onCommand(m['blob'], m['from']);
       case 'release':
         _log('release');
         await _handOver();
@@ -539,6 +594,9 @@ class ConnectController extends ChangeNotifier {
     // This device first, then the one that plays, then the rest in the order they came
     out.sort((a, b) => (b.you ? 2 : 0) + (b.id == _activeId ? 1 : 0) - ((a.you ? 2 : 0) + (a.id == _activeId ? 1 : 0)));
     _devices = out;
+    final here = {for (final d in out) d.id};
+    if (_rooms.keys.any((id) => !here.contains(id))) _rooms.removeWhere((id, _) => !here.contains(id));
+    _told.removeWhere((id, _) => !here.contains(id));
   }
 
   Object? _tryJson(String text) {
@@ -692,6 +750,7 @@ class ConnectController extends ChangeNotifier {
         _snapshot = snapshot;
         _lastSnapshotEvent = event;
         _noteRoom(snapshot.inRoom);
+        _announceRoom();
       case PositionEvent(:final position):
         _position = position;
         _positionClock
@@ -728,6 +787,7 @@ class ConnectController extends ChangeNotifier {
   void _noteRoom(bool inRoom) {
     if (_inRoom == inRoom) return;
     _inRoom = inRoom;
+    if (!inRoom) _secretFor = null;
     _sendInfo();
     // A person's devices and a room never mix: a device that went into one is not the one that plays
     if (inRoom && _activeId == _youId && _activeId != null) _client?.send({'t': 'stop'});
@@ -886,14 +946,139 @@ class ConnectController extends ChangeNotifier {
 
   // ------------------------------------------------------------------ playing: what the others ask
 
-  Future<void> _onCommand(Object? blob) async {
+  Future<void> _onCommand(Object? blob, Object? from) async {
     final secrets = _secrets;
-    if (secrets == null || blob is! String || !playingHere) return;
+    if (secrets == null || blob is! String) return;
     final text = await ConnectSeal.open(blob, secrets);
     final command = text == null ? null : RemoteCommand.fromJson(_tryJson(text));
-    if (command != null) {
-      _log('cmd ${command.name}');
-      await command.run(inner);
+    if (command == null) return;
+    // What the devices of the person say to each other is for any device; what steers the player is for the one that plays
+    switch (command.name) {
+      case 'roomHere':
+        if (from is String) _setRoom(from, RoomPresence.fromJson(command.args));
+        return;
+      case 'joinRoom':
+        await _joinInvited(from, RoomPresence.fromJson(command.args));
+        return;
+    }
+    if (!playingHere) return;
+    _log('cmd ${command.name}');
+    await command.run(inner);
+  }
+
+  // ------------------------------------------------------------------ rooms: the devices of the person tell each other
+
+  void _forgetRooms() {
+    _rooms.clear();
+    _told.clear();
+    _invitees.clear();
+  }
+
+  /// What this device tells of the room it is in; null when in none, and while the secret of its chat is still being read.
+  RoomPresence? _presence() {
+    final s = _snapshot;
+    final code = s?.room;
+    if (s == null || code == null) return null;
+    String? secret;
+    if (s.encryptionKey) {
+      if (_secretFor != code) {
+        _secretFor = code;
+        _secret = null;
+        _secretKnown = false;
+        unawaited(_readSecret(code));
+      }
+      if (!_secretKnown) return null;
+      secret = _secret;
+    }
+    final song = s.index >= 0 && s.index < s.queue.length ? s.queue[s.index] : null;
+    return RoomPresence(
+      code: code,
+      secret: secret,
+      name: s.name?.trim(),
+      member: s.me?.name,
+      title: song?.title,
+      artist: song?.artist,
+      thumb: song?.thumb,
+      playing: s.wantsPlaying,
+    );
+  }
+
+  Future<void> _readSecret(String code) async {
+    String? secret;
+    try {
+      secret = await inner.roomSecret();
+    } on Object {
+      secret = null;
+    }
+    if (_secretFor != code || _disposed) return;
+    _secret = secret;
+    _secretKnown = true;
+    _announceRoom();
+  }
+
+  /// Tells each other device of the person which room this one is in, or that it is in none, when that is new to it: the device
+  /// that comes later is told too. Not to the server's keeping: it is a sealed command (see [RoomPresence]).
+  void _announceRoom() {
+    if (_link != ConnectLink.online || _secrets == null) return;
+    final presence = _inRoom ? _presence() : null;
+    // Going into a room, or into another: not told before there is all to tell
+    if (_inRoom && presence == null) return;
+    final signature = presence?.signature ?? '';
+    for (final d in _devices) {
+      if (d.you || (_told[d.id] ?? '') == signature) continue;
+      if (presence == null) {
+        _told.remove(d.id);
+      } else {
+        _told[d.id] = signature;
+      }
+      tell(d.id, RemoteCommand('roomHere', presence?.toJson() ?? const {}));
+    }
+    _flushInvites();
+  }
+
+  /// Asks the devices that were to be asked into the room, once this one is in it.
+  void _flushInvites() {
+    if (_invitees.isEmpty) return;
+    final now = _now();
+    _invitees.removeWhere((_, until) => until < now);
+    final presence = _inRoom ? _presence() : null;
+    if (presence == null) return;
+    for (final id in _invitees.keys) {
+      if (_devices.any((d) => d.id == id && !d.you)) {
+        _log('invite');
+        tell(id, RemoteCommand('joinRoom', presence.toJson()));
+      }
+    }
+    _invitees.clear();
+  }
+
+  void _setRoom(String from, RoomPresence? room) {
+    final before = _rooms[from]?.signature;
+    if (room == null) {
+      if (_rooms.remove(from) == null) return;
+      _log('room gone');
+    } else {
+      if (room.signature == before) return;
+      _rooms[from] = room;
+      if (before == null) _log('room seen');
+    }
+    notifyListeners();
+  }
+
+  /// A device of the person asked this one into its room: it goes in, with its own name when it has one. Not when it is in a
+  /// room already (the person is where they chose to be).
+  Future<void> _joinInvited(Object? from, RoomPresence? room) async {
+    if (room == null || _inRoom) return;
+    _log('invited');
+    try {
+      final secret = room.secret;
+      if (secret != null) await inner.setRoomSecret(room.code, secret);
+      final own = (await inner.profile()).name?.trim() ?? '';
+      final name = own.isNotEmpty ? own : (room.member ?? this.name);
+      await inner.join(room.code, name);
+      invited.value = _devices.where((d) => d.id == from).firstOrNull?.info?.name ?? '';
+    } on Object catch (e) {
+      _log('invited failed: $e');
     }
   }
 

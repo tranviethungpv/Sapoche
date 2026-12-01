@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -16,6 +18,7 @@ import 'package:sapoche/ui/now_playing_page.dart';
 import 'package:sapoche/ui/scope.dart';
 import 'package:sapoche/ui/player/parts.dart';
 import 'package:sapoche/ui/widgets/mini_player.dart';
+import 'package:sapoche/ui/widgets/sheet_tile.dart';
 import 'package:sapoche/ui/widgets/volume_bar.dart';
 
 import '../fake_backend.dart';
@@ -455,6 +458,166 @@ void main() {
       await waitReal(tester, () => !mine!.controlling);
       await tester.pump();
       expect(calls.last.method, 'hide');
+    });
+  });
+
+  group('rooms and the devices of the person', () {
+    /// The app of a device with no song, and another device of the person (the one the room is on).
+    Future<(FakeBackend, RemoteDevice)> pair(WidgetTester tester) async {
+      final remote = RemoteDevice(cluster, key);
+      remotes.add(remote);
+      final (backend, _) = await pumpApp(tester, connect: (backend) => mine = connectFor(backend, cluster, key, 'mmmmmmmm-mine', name: 'My phone'));
+      await tester.runAsync(remote.connect.start);
+      await waitReal(tester, () => mine!.devices.length == 2, why: 'the app sees the other device');
+      return (backend, remote);
+    }
+
+    RoomSnapshot inRoom() => sampleRoom(local: false, name: 'Friday');
+
+    Future<void> openSheet(WidgetTester tester) async {
+      final context = tester.element(find.byType(Scaffold).first);
+      unawaited(showConnectSheet(context, AppScope.roomOf(context)));
+      await tester.pumpAndSettle();
+    }
+
+    uiTest('a device with no song is offered the room of another one of the person, and the button goes in', (tester) async {
+      final (backend, remote) = await pair(tester);
+      expect(find.byKey(const ValueKey('room-nearby-join')), findsNothing);
+      remote.backend.emit(StateEvent(inRoom()));
+      await tester.pump();
+      await waitReal(tester, () => mine!.roomNearby != null, why: 'the room is told');
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.byKey(const ValueKey('room-nearby-join')), findsOneWidget);
+      expect(find.text('Song 0'), findsWidgets);
+      expect(find.text(S.roomOnDevice('Friday', 'Living room')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('room-nearby-join')));
+      await tester.pump();
+      await waitReal(tester, () => backend.calls.contains('join ABC234 Anna'), why: 'the device goes in with its own name');
+      // In the room, the offer is gone
+      backend.emit(StateEvent(inRoom()));
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.byKey(const ValueKey('room-nearby-join')), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    uiTest('a room with no song yet is named once, and says where it is', (tester) async {
+      final (_, remote) = await pair(tester);
+      remote.backend.emit(StateEvent(sampleRoom(local: false, name: 'Friday', queue: const [])));
+      await tester.pump();
+      await waitReal(tester, () => mine!.roomNearby != null, why: 'the room is told');
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.text(S.roomTitle('Friday')), findsOneWidget);
+      expect(find.text(S.onDevice('Living room')), findsOneWidget);
+    });
+
+    uiTest('a device with a song of its own has no such offer in the bar; the sheet has the room', (tester) async {
+      final (backend, remote) = await pair(tester);
+      backend.emit(StateEvent(sampleRoom(local: true, members: const [])));
+      backend.emit(const PositionEvent(PlayerPosition(playing: true, positionMs: 4000, durationMs: 200000)));
+      remote.backend.emit(StateEvent(inRoom()));
+      await tester.pump();
+      await waitReal(tester, () => mine!.roomNearby != null, why: 'the room is told');
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.byKey(const ValueKey('room-nearby-join')), findsNothing);
+      await openSheet(tester);
+      expect(find.text(S.deviceInRoomJoin), findsOneWidget);
+      await tester.tap(find.byKey(ValueKey('connect-device-${remote.connect.youId}')));
+      await tester.pumpAndSettle();
+      await waitReal(tester, () => backend.calls.contains('join ABC234 Anna'), why: 'a tap on the device goes into its room');
+      expect(remote.backend.calls.where((c) => c.startsWith('queueImport')), isEmpty, reason: 'nobody was made to play on its own');
+    });
+
+    uiTest('in a room, a tap on another device asks it into the room, and this device is not one to play on', (tester) async {
+      final (backend, remote) = await pair(tester);
+      backend.emit(StateEvent(inRoom()));
+      await tester.pump();
+      await waitReal(tester, () => mine!.inRoom, why: 'the app is in a room');
+      await openSheet(tester);
+      expect(find.text(S.deviceInvite), findsOneWidget);
+      final here = tester.widget<SheetTile>(find.byKey(const ValueKey('connect-here')));
+      expect(here.enabled, isFalse);
+      await tester.tap(find.byKey(ValueKey('connect-device-${remote.connect.youId}')));
+      await tester.pumpAndSettle();
+      expect(find.text(S.invitedDevice('Living room')), findsOneWidget);
+      await waitReal(tester, () => remote.backend.calls.contains('join ABC234 Anna'), why: 'the other device goes in');
+      expect(cluster.sent.where((s) => s.$2['t'] == 'transfer'), isEmpty, reason: 'no private playing was moved to it');
+    });
+
+    group('while this device steers another that plays', () {
+      Future<(FakeBackend, RemoteDevice)> steering(WidgetTester tester) async {
+        final (backend, remote) = await pair(tester);
+        await remote.startPlaying(tester);
+        await waitReal(tester, () => mine!.controlling && mine!.remoteQueue != null, why: 'the app steers the other device');
+        await tester.pump();
+        return (backend, remote);
+      }
+
+      /// Goes into a room by [enter], which the person is asked about first; [choose] is the key of the button they press.
+      Future<({bool cancelled, String? error})> goIn(WidgetTester tester, FakeBackend backend, String? choose, {void Function()? entered}) async {
+        final context = tester.element(find.byType(Scaffold).first);
+        final done = enterRoomAsking(context, () async {
+          entered?.call();
+          backend.emit(StateEvent(inRoom()));
+          return null;
+        });
+        await tester.pumpAndSettle();
+        expect(find.text(S.steeredAsk('Living room')), findsOneWidget);
+        if (choose == null) {
+          await tester.tapAt(const Offset(5, 5));
+        } else {
+          await tester.tap(find.byKey(ValueKey('steered-$choose')));
+        }
+        await tester.pumpAndSettle();
+        return done;
+      }
+
+      uiTest('stopping it pauses it, once the room is begun', (tester) async {
+        final (backend, remote) = await steering(tester);
+        final result = await goIn(tester, backend, 'stop');
+        expect(result.cancelled, isFalse);
+        await waitReal(tester, () => remote.backend.calls.contains('pause'), why: 'the other device is stopped');
+        expect(remote.backend.calls.where((c) => c.startsWith('join')), isEmpty);
+      });
+
+      uiTest('bringing it asks it into the room as soon as this device is in it', (tester) async {
+        final (backend, remote) = await steering(tester);
+        final result = await goIn(tester, backend, 'bring');
+        expect(result.cancelled, isFalse);
+        await waitReal(tester, () => remote.backend.calls.contains('join ABC234 Anna'), why: 'the other device goes into the room');
+        expect(remote.backend.calls, isNot(contains('pause')));
+      });
+
+      uiTest('letting it play on leaves it alone', (tester) async {
+        final (backend, remote) = await steering(tester);
+        final result = await goIn(tester, backend, 'keep');
+        expect(result.cancelled, isFalse);
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 150)));
+        expect(remote.backend.calls, isNot(contains('pause')));
+        expect(remote.backend.calls.where((c) => c.startsWith('join')), isEmpty);
+      });
+
+      uiTest('backing out goes into no room', (tester) async {
+        final (backend, remote) = await steering(tester);
+        var entered = false;
+        final result = await goIn(tester, backend, null, entered: () => entered = true);
+        expect(result.cancelled, isTrue);
+        expect(entered, isFalse);
+        expect(remote.backend.calls, isNot(contains('pause')));
+      });
+    });
+
+    uiTest('a device that steers nobody goes in without being asked', (tester) async {
+      await pair(tester);
+      final context = tester.element(find.byType(Scaffold).first);
+      var entered = false;
+      final result = await enterRoomAsking(context, () async {
+        entered = true;
+        return null;
+      });
+      expect(entered, isTrue);
+      expect(result.cancelled, isFalse);
+      expect(find.byType(AlertDialog), findsNothing);
     });
   });
 

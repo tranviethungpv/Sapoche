@@ -26,7 +26,7 @@ import 'player/video_controls.dart' show VideoFullScreen, openVideoFullScreen;
 import 'player_sheet.dart';
 import 'room_page.dart';
 import 'rooms_sheet.dart';
-import 'connect_ui.dart' show RemoteVolumeKeys;
+import 'connect_ui.dart' show RemoteVolumeKeys, connectOf, roomOffered;
 import 'scope.dart';
 import 'setup_dialog.dart';
 import 'ios_update_sheet.dart';
@@ -354,12 +354,22 @@ class _HomeShellState extends State<HomeShell>
   StreamSubscription<String>? _libraryMessages;
   StreamSubscription<Notice>? _notices;
   ValueNotifier<int>? _dropped;
+  ValueNotifier<String?>? _invited;
   RoomController? _watched;
   UpdateController? _update;
   Timer? _nudgeTimer;
   Timer? _versionTimer;
   bool _newVersionTold = false;
   String? _precachedCover;
+
+  void _tellInvited() {
+    final by = _invited?.value;
+    if (by == null || !mounted) return;
+    _invited!.value = null;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(S.invitedBy(by))));
+  }
 
   void _tellDropped() {
     final left = _dropped?.value ?? 0;
@@ -396,6 +406,9 @@ class _HomeShellState extends State<HomeShell>
     // Songs only the other device had stay behind when the playing moves here: the person is told once
     _dropped = AppScope.of(context).connect?.dropped;
     _dropped?.addListener(_tellDropped);
+    // Another device of the person asked this one into its room: the person is told who, once it is in
+    _invited = AppScope.of(context).connect?.invited;
+    _invited?.addListener(_tellInvited);
     _libraryMessages = AppScope.of(context).library.messages.listen((text) {
       if (!mounted) return;
       ScaffoldMessenger.of(context)
@@ -594,6 +607,7 @@ class _HomeShellState extends State<HomeShell>
     _libraryMessages?.cancel();
     _notices?.cancel();
     _dropped?.removeListener(_tellDropped);
+    _invited?.removeListener(_tellInvited);
     _sheet.dispose();
     _zones.dispose();
     _searchFocus.dispose();
@@ -1837,14 +1851,14 @@ class _Bars extends StatelessWidget {
     // Room at the sides, or the bars look as wide as the screen and flat
     final side = wide ? 16.0 : 24.0;
     return ListenableBuilder(
-      listenable: Listenable.merge([controller, shrink, drop]),
+      listenable: Listenable.merge([controller, connectOf(context), shrink, drop]),
       builder: (context, _) {
         final shrink = this.shrink.value;
         final drop = this.drop.value;
         // Folded, the tab and Search are as high as the mini player between them, and as low as the bars were
         final high = tabs + (mini - tabs) * shrink;
         // Where the row of tabs starts: below the mini player, when there is a song
-        final row = controller.snapshot.current == null ? 0.0 : mini + gap;
+        final row = controller.snapshot.current == null && roomOffered(context, controller) == null ? 0.0 : mini + gap;
         // The bars, the room under them, and a little above for the fade to start in
         final pad = math.max(
           HomeShell._systemBottomOf(context),

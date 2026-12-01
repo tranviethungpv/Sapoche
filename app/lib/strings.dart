@@ -865,6 +865,20 @@ abstract final class S {
   static String get forgetDevice => _t('Forget this device', 'Quên máy này');
   static String volumeOf(String device) => _t('Volume · $device', 'Âm lượng · $device');
   static String get deviceInRoom => _t('In a room', 'Đang ở phòng');
+  static String get deviceInRoomJoin => _t('In a room · Join it', 'Đang ở phòng · Vào cùng');
+  static String get deviceInvite => _t('Invite to the room', 'Mời vào phòng');
+  static String invitedDevice(String device) => _t('Invited $device', 'Đã mời $device');
+  static String invitedBy(String device) => _t('Joined the room at the invitation of $device', 'Vào phòng theo lời mời của $device');
+  static String get enterRoomHere => _t('Join room', 'Vào phòng');
+  static String joinRoomNamed(String room) => _t('Join $room', 'Vào phòng $room');
+  static String roomTitle(String room) => _t('Room $room', 'Phòng $room');
+  static String onDevice(String device) => _t('on $device', 'trên $device');
+  static String roomOnDevice(String room, String device) => _t('Room $room · on $device', 'Phòng $room · trên $device');
+  static String steeredAsk(String device) => _t('$device is playing on its own', '$device đang phát nhạc riêng');
+  static String get steeredWhat => _t('What should it do while you are in the room?', 'Trong lúc bạn ở phòng, máy đó thế nào?');
+  static String steeredBring(String device) => _t('Bring $device into the room', 'Đưa $device vào phòng');
+  static String steeredStop(String device) => _t('Stop $device', 'Dừng $device');
+  static String steeredKeep(String device) => _t('Let $device play on', 'Để $device phát tiếp');
   static String get devicePlaying => _t('Playing', 'Đang phát');
   static String get connectNeedSync =>
       _t('Turn on sync to listen on your other devices.', 'Bật đồng bộ để nghe trên máy khác của bạn.');

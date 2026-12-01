@@ -11,6 +11,7 @@ import '../data/music_controller.dart';
 import '../data/music_models.dart';
 import '../data/song_key.dart';
 import '../strings.dart';
+import 'connect_ui.dart' show enterRoomAsking;
 import '../theme/theme.dart';
 import 'artist_page.dart';
 import 'home_shell.dart';
@@ -588,8 +589,10 @@ Future<void> _rejoinLast(BuildContext context, ValueChanged<bool> busy) async {
     return showRoomSheet(context);
   }
   busy(true);
-  final error = await room.join(last.code, name);
+  final entry = await enterRoomAsking(context, () => room.join(last.code, name));
   busy(false);
+  final error = entry.error;
+  if (entry.cancelled) return;
   if (error != null && context.mounted) {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()

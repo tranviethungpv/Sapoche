@@ -56,6 +56,63 @@ class DeviceInfo {
   DeviceInfo copyWith({String? name, bool? inRoom}) => DeviceInfo(name: name ?? this.name, kind: kind, app: app, inRoom: inRoom ?? this.inRoom);
 }
 
+/// The room a device of the person is in, as it tells the others of the person (the command `roomHere`, sealed, and not kept
+/// by the server, which would hold the room's secret for a month if it were part of [DeviceInfo]).
+class RoomPresence {
+  const RoomPresence({required this.code, this.secret, this.name, this.member, this.title, this.artist, this.thumb, this.playing = false});
+
+  final String code;
+
+  /// What opens the chat of a room whose chat is end-to-end encrypted; null for any other room.
+  final String? secret;
+
+  /// What the room is called, if it is; and what the device that tells is called in it.
+  final String? name;
+  final String? member;
+
+  /// The song the room is on.
+  final String? title;
+  final String? artist;
+  final String? thumb;
+  final bool playing;
+
+  Map<String, Object?> toJson() => {
+    'code': code,
+    'secret': ?secret,
+    'name': ?name,
+    'member': ?member,
+    'title': ?title,
+    'artist': ?artist,
+    'thumb': ?thumb,
+    if (playing) 'playing': true,
+  };
+
+  /// Null for what says no room (the device left it) or is not a room at all.
+  static RoomPresence? fromJson(Object? json) {
+    if (json is! Map) return null;
+    final code = json['code'];
+    if (code is! String || code.isEmpty) return null;
+    String? text(String key) {
+      final value = json[key];
+      return value is String && value.isNotEmpty ? value : null;
+    }
+
+    return RoomPresence(
+      code: code,
+      secret: text('secret'),
+      name: text('name'),
+      member: text('member'),
+      title: text('title'),
+      artist: text('artist'),
+      thumb: text('thumb'),
+      playing: json['playing'] == true,
+    );
+  }
+
+  /// Says whether anything is new since it was last told.
+  String get signature => '$code|$secret|$name|$member|$title|$thumb|$playing';
+}
+
 /// A device in the cluster: its public [id], and what it said about itself (null when that could not be opened).
 class ConnectDevice {
   const ConnectDevice({required this.id, required this.info, this.you = false});
