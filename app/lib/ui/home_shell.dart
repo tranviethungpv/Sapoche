@@ -220,7 +220,22 @@ class HomeShell extends StatefulWidget {
     final folded = bottomInsetOf(context);
     final extra = openBottomInsetOf(context) - folded;
     // The open mini player's height leaves no air above it: a little more
-    return folded + (extra > 0 ? extra + 12 : 0) * BarsFold.openOf(context);
+    final inset =
+        folded + (extra > 0 ? extra + 12 : 0) * BarsFold.openOf(context);
+    // A tablet's rail has a mini player that floats alone, over the system's bar: a fixed room does not clear it where that
+    // bar is there (a navigation bar of 56 dp lifts the mini player by as much)
+    if (layoutOf(context) == ShellLayout.rail &&
+        !compactOf(context) &&
+        !isDocked(context)) {
+      return math.max(
+        inset,
+        _systemBottomOf(context) +
+            _Side.railBottom +
+            MiniPlayer.heightOf(context) +
+            12,
+      );
+    }
+    return inset;
   }
 
   /// The system's own bar under the pages (the home indicator, the navigation bar). Read from the view: the bars are
@@ -1255,6 +1270,9 @@ class _Side extends StatelessWidget {
   /// Space under the mini player of a phone on its side, which has little height to spare.
   static const compactBottom = 12.0;
 
+  /// Space under the mini player and the rail of a tablet held upright, over the system's bar.
+  static const railBottom = 16.0;
+
   @override
   Widget build(BuildContext context) {
     final padding = MediaQuery.viewPaddingOf(context);
@@ -1275,7 +1293,7 @@ class _Side extends StatelessWidget {
     final frame = compact
         ? compactBottom
         : rail
-        ? 16.0
+        ? railBottom
         : _gap;
     final bottom = padding.bottom + frame;
     // The player beside the pages: its width, and the space between it and the window's edge and the pages, which is the
