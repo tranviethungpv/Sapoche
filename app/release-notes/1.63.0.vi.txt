@@ -1,0 +1,4 @@
+Các máy của bạn và phòng đi cùng nhau
+- Máy khác của bạn thấy phòng bạn đang ở: vào cùng bằng một chạm, hoặc mời một máy vào phòng từ danh sách máy.
+- Vào phòng lúc một máy khác đang phát sẽ hỏi máy đó nên làm gì.
+- Sao lưu và đồng bộ mang theo cả bài đã tải, và liên kết đồng bộ hỏi trước khi đổi thư viện.

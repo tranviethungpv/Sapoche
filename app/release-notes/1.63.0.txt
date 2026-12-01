@@ -1,0 +1,4 @@
+Your devices and rooms work together
+- Your other devices show the room you are in: join it with one tap, or invite a device into your room from the list of devices.
+- Going into a room while another device plays asks what that device should do.
+- Backup and sync now carry downloaded songs, and a sync link asks before it switches your library.
