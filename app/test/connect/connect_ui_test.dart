@@ -511,7 +511,7 @@ void main() {
       expect(find.text(S.onDevice('Living room')), findsOneWidget);
     });
 
-    uiTest('a device with a song of its own has no such offer in the bar; the sheet has the room', (tester) async {
+    uiTest('a device that plays a song of its own has no such offer in the bar; the sheet has the room', (tester) async {
       final (backend, remote) = await pair(tester);
       backend.emit(StateEvent(sampleRoom(local: true, members: const [])));
       backend.emit(const PositionEvent(PlayerPosition(playing: true, positionMs: 4000, durationMs: 200000)));
@@ -526,6 +526,55 @@ void main() {
       await tester.pumpAndSettle();
       await waitReal(tester, () => backend.calls.contains('join ABC234 Anna'), why: 'a tap on the device goes into its room');
       expect(remote.backend.calls.where((c) => c.startsWith('queueImport')), isEmpty, reason: 'nobody was made to play on its own');
+    });
+
+    uiTest('a song kept from the last time, or paused, gives its place to the room; one that plays keeps it', (tester) async {
+      final (backend, remote) = await pair(tester);
+      // What the app was left with: a song and its queue, paused (nothing plays until the person says)
+      backend.emit(StateEvent(sampleRoom(local: true, members: const [])));
+      backend.emit(const PositionEvent(PlayerPosition(positionMs: 4000, durationMs: 200000)));
+      remote.backend.emit(StateEvent(inRoom()));
+      await tester.pump();
+      await waitReal(tester, () => mine!.roomNearby != null, why: 'the room is told');
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.byKey(const ValueKey('room-nearby-join')), findsOneWidget, reason: 'the room is offered with a paused song kept');
+      expect(find.byType(MiniPlayerCapsule), findsNothing);
+      // The person plays the song: it takes the place back
+      backend.emit(const PositionEvent(PlayerPosition(playing: true, positionMs: 4000, durationMs: 200000)));
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.byKey(const ValueKey('room-nearby-join')), findsNothing);
+      expect(find.byType(MiniPlayerCapsule), findsOneWidget);
+      // Paused again: the room is offered again
+      backend.emit(const PositionEvent(PlayerPosition(positionMs: 9000, durationMs: 200000)));
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.byKey(const ValueKey('room-nearby-join')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    uiTest('in a wide window the player is not docked for a song that the room has taken the place of', (tester) async {
+      final (backend, remote) = await pair(tester);
+      await resize(tester, 1280, 800);
+      backend.emit(StateEvent(sampleRoom(local: true, members: const [])));
+      backend.emit(const PositionEvent(PlayerPosition(positionMs: 4000, durationMs: 200000)));
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.byType(NowPlayingPage), findsOneWidget, reason: 'a song of its own is docked beside the pages');
+      remote.backend.emit(StateEvent(inRoom()));
+      await tester.pump();
+      await waitReal(tester, () => mine!.roomNearby != null, why: 'the room is told');
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.byType(NowPlayingPage), findsNothing);
+      expect(find.byKey(const ValueKey('room-nearby-join')), findsOneWidget);
+      // It plays: the player is docked again, and the room is not in the way
+      backend.emit(const PositionEvent(PlayerPosition(playing: true, positionMs: 4000, durationMs: 200000)));
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.byType(NowPlayingPage), findsOneWidget);
+      expect(find.byKey(const ValueKey('room-nearby-join')), findsNothing);
+      expect(tester.takeException(), isNull);
     });
 
     uiTest('in a room, a tap on another device asks it into the room, and this device is not one to play on', (tester) async {

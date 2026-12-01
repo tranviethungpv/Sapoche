@@ -136,20 +136,57 @@ class _RoomNearbyCapsuleState extends State<RoomNearbyCapsule> {
                   opacity: fading,
                   child: Padding(
                     padding: const EdgeInsets.only(right: 6),
-                    child: FilledButton(
-                      key: const ValueKey('room-nearby-join'),
-                      onPressed: _busy ? null : () => unawaited(_join()),
-                      style: FilledButton.styleFrom(
-                        minimumSize: const Size(0, 40),
-                        padding: const EdgeInsets.symmetric(horizontal: 14),
-                        tapTargetSize: MaterialTapTargetSize.padded,
-                      ),
-                      child: Text(S.enterRoomHere),
-                    ),
+                    child: _JoinPill(key: const ValueKey('room-nearby-join'), height: height, busy: _busy, onPressed: _join),
                   ),
                 ),
               ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The button that goes in: the words of the app's accent on a faint wash of it, as the card of a room on the home page has its
+/// "Join", and not a solid block that outweighs the song beside it. The touch reaches past the wash, to the height of the bar.
+class _JoinPill extends StatelessWidget {
+  const _JoinPill({super.key, required this.height, required this.busy, required this.onPressed});
+
+  final double height;
+  final bool busy;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final hit = height.clamp(40.0, 48.0);
+    final pill = hit - 10;
+    return Semantics(
+      button: true,
+      enabled: !busy,
+      label: S.enterRoomHere,
+      child: InkWell(
+        customBorder: const StadiumBorder(),
+        onTap: busy ? null : onPressed,
+        child: ExcludeSemantics(
+          child: SizedBox(
+            height: hit,
+            child: Center(
+              child: Container(
+                height: pill,
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                alignment: Alignment.center,
+                decoration: ShapeDecoration(shape: const StadiumBorder(), color: p.primary.withValues(alpha: 0.16)),
+                child: busy
+                    ? SizedBox.square(dimension: 16, child: CircularProgressIndicator(strokeWidth: 2, color: p.primary))
+                    : Text(
+                        S.enterRoomHere,
+                        maxLines: 1,
+                        style: Theme.of(context).textTheme.labelLarge?.copyWith(color: p.primary, fontWeight: FontWeight.w600),
+                      ),
+              ),
+            ),
+          ),
         ),
       ),
     );

@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:package_info_plus/package_info_plus.dart';
 
+import '../data/connect/connect_controller.dart';
 import '../data/ios_update.dart';
 import '../data/page_reload.dart';
 import '../data/room_controller.dart';
@@ -26,7 +27,7 @@ import 'player/video_controls.dart' show VideoFullScreen, openVideoFullScreen;
 import 'player_sheet.dart';
 import 'room_page.dart';
 import 'rooms_sheet.dart';
-import 'connect_ui.dart' show RemoteVolumeKeys, connectOf, roomOffered;
+import 'connect_ui.dart' show RemoteVolumeKeys, connectOf, roomOffered, roomOfferedTo;
 import 'scope.dart';
 import 'setup_dialog.dart';
 import 'ios_update_sheet.dart';
@@ -356,6 +357,7 @@ class _HomeShellState extends State<HomeShell>
   ValueNotifier<int>? _dropped;
   ValueNotifier<String?>? _invited;
   RoomController? _watched;
+  ConnectController? _connectWatched;
   UpdateController? _update;
   Timer? _nudgeTimer;
   Timer? _versionTimer;
@@ -385,7 +387,7 @@ class _HomeShellState extends State<HomeShell>
     super.didChangeDependencies();
     if (_messages != null) return;
     final room = _watched = AppScope.roomOf(context);
-    _hasSong = room.snapshot.current != null;
+    _hasSong = _songDocked(room);
     _messages = room.messages.listen((text) {
       if (!mounted) return;
       ScaffoldMessenger.of(context)
@@ -451,6 +453,9 @@ class _HomeShellState extends State<HomeShell>
     room.syncLink.addListener(_onSyncLink);
     room.addListener(_precacheCover);
     room.addListener(_watchRoom);
+    // What takes the place of the song is the room of another device: that changes with it, and with the song's playing
+    room.playState.addListener(_watchRoom);
+    _connectWatched = AppScope.of(context).connect?..addListener(_watchRoom);
     room.addListener(_askForKey);
     WidgetsBinding.instance.addPostFrameCallback((_) => _precacheCover());
     WidgetsBinding.instance.addPostFrameCallback((_) => _askForKey());
@@ -601,6 +606,8 @@ class _HomeShellState extends State<HomeShell>
     _watched?.syncLink.removeListener(_onSyncLink);
     _watched?.removeListener(_precacheCover);
     _watched?.removeListener(_watchRoom);
+    _watched?.playState.removeListener(_watchRoom);
+    _connectWatched?.removeListener(_watchRoom);
     _watched?.removeListener(_askForKey);
     _messages?.cancel();
     _playProblems?.cancel();
@@ -643,13 +650,17 @@ class _HomeShellState extends State<HomeShell>
   /// or the last one gone brings the docked player or takes it away.
   void _watchRoom() {
     final now = _watched?.snapshot.inRoom ?? false;
-    final song = _watched?.snapshot.current != null;
+    final song = _watched != null && _songDocked(_watched!);
     if ((now == _inRoom && song == _hasSong) || !mounted) return;
     setState(() {
       _inRoom = now;
       _hasSong = song;
     });
   }
+
+  /// A song to dock the player for: one that the room of another device of the person has not taken the place of (see
+  /// [roomOfferedTo]), else the capsule that offers the room would have no bar to be in.
+  bool _songDocked(RoomController room) => room.snapshot.current != null && roomOfferedTo(connectOf(context), room) == null;
 
   var _askedForKey = false;
 

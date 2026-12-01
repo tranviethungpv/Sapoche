@@ -35,13 +35,17 @@ bool videoShown(BuildContext context, RoomController room) => connectOf(context)
 /// What a room is called where it is offered: its name, or its code when it has none.
 String roomLabel(RoomPresence room) => (room.name?.isNotEmpty ?? false) ? room.name! : room.code;
 
-/// The room of another device of the person that is offered in the place of the mini player: while this device has no song of
-/// its own and is in no room.
-({ConnectDevice device, RoomPresence room})? roomOffered(BuildContext context, RoomController room) {
-  final connect = connectOf(context);
-  if (connect == null || room.snapshot.current != null || room.snapshot.inRoom) return null;
+/// The room of another device of the person that is offered in the place of the mini player: while this device is in no room
+/// and plays nothing. A song that plays keeps the place; one that is paused, or only kept from the last time the app ran, gives
+/// it to the room, which is what a person who opens the app is looking for. Not while this device steers another one.
+({ConnectDevice device, RoomPresence room})? roomOfferedTo(ConnectController? connect, RoomController room) {
+  if (connect == null || connect.controlling || room.snapshot.inRoom) return null;
+  if (room.snapshot.current != null && (room.isPlaying || room.isStarting)) return null;
   return connect.roomNearby;
 }
+
+({ConnectDevice device, RoomPresence room})? roomOffered(BuildContext context, RoomController room) =>
+    roomOfferedTo(connectOf(context), room);
 
 /// Goes into the room [there] that another device of the person is in, with the secret of its chat when it has one and the
 /// name this device uses in rooms (the other's, when it has none yet).

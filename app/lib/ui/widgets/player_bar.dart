@@ -28,9 +28,9 @@ class PlayerBar extends StatelessWidget {
     final sheet = PlayerSheetScope.of(context);
     return ListenableBuilder(
       // Also the devices of the person: with no song here, a room of one of them takes the place of the bar
-      listenable: Listenable.merge([controller, connectOf(context)]),
+      listenable: Listenable.merge([controller, controller.playState, connectOf(context)]),
       builder: (context, _) {
-        final offered = controller.snapshot.current == null ? roomOffered(context, controller) : null;
+        final offered = roomOffered(context, controller);
         return AnimatedSwitcher(
         duration: Motion.of(context, 280),
         switchInCurve: Curves.easeOutCubic,
@@ -49,16 +49,16 @@ class PlayerBar extends StatelessWidget {
           ).animate(animation),
           child: FadeTransition(opacity: animation, child: child),
         ),
-        child: controller.snapshot.current == null
-            ? offered == null
-                  ? const SizedBox(key: ValueKey('none'), width: double.infinity)
-                  : RoomNearbyCapsule(
-                      key: const ValueKey('room'),
-                      controller: controller,
-                      device: offered.device,
-                      room: offered.room,
-                      height: PlayerBar.height,
-                    )
+        child: offered != null
+            ? RoomNearbyCapsule(
+                key: const ValueKey('room'),
+                controller: controller,
+                device: offered.device,
+                room: offered.room,
+                height: PlayerBar.height,
+              )
+            : controller.snapshot.current == null
+            ? const SizedBox(key: ValueKey('none'), width: double.infinity)
             : PlayerOpenDrag(
                 key: const ValueKey('player'),
                 child: KeyedSubtree(
