@@ -464,7 +464,6 @@ class _LogPageState extends State<LogPage> {
   );
 
   Widget _column(BuildContext context, bool wide) {
-    final p = context.palette;
     final model = _log;
     final errors = _errorRows;
     // A phone on its side: the summary and the filters scroll with the lines, or they would leave none of the screen
@@ -512,14 +511,16 @@ class _LogPageState extends State<LogPage> {
                   ],
                 ),
         ),
-        Material(
-          color: p.surface,
-          child: Padding(
+        // Fixed over the foot of the page, so it follows the bars: up with the open mini player, down with it folded. No
+        // colour of its own: the page's backdrop runs behind it, and a solid surface sat visibly off from it on a wide
+        // screen
+        Builder(
+          builder: (context) => Padding(
             padding: EdgeInsets.fromLTRB(
               16,
               8,
               16,
-              HomeShell.bottomInsetOf(context),
+              HomeShell.followBarsInsetOf(context),
             ),
             child: _actions(context),
           ),

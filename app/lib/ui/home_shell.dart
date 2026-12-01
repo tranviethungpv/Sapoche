@@ -88,6 +88,25 @@ class ShellWindow extends InheritedWidget {
       size != old.size || dock != old.dock;
 }
 
+/// How far a phone's bars are folded away, for a page that has something fixed over its foot and must follow the mini
+/// player down and up with them ([HomeShell.followBarsInsetOf]). Only what reads it is built again as they move.
+class BarsFold extends InheritedNotifier<Animation<double>> {
+  const BarsFold({
+    super.key,
+    required Animation<double> drop,
+    required super.child,
+  }) : super(notifier: drop);
+
+  /// 1 with the bars open (also where nothing folds them), 0 folded.
+  static double openOf(BuildContext context) =>
+      1 -
+      (context
+              .dependOnInheritedWidgetOfExactType<BarsFold>()
+              ?.notifier
+              ?.value ??
+          0);
+}
+
 /// Tabs plus the floating mini player. Lists scroll behind both bars, which blur them.
 class HomeShell extends StatefulWidget {
   const HomeShell({super.key});
@@ -193,6 +212,16 @@ class HomeShell extends StatefulWidget {
     ShellLayout.bars => bottomInsetOf(context) + MiniPlayer.heightOf(context),
     _ => bottomInsetOf(context),
   };
+
+  /// For a bar fixed over the foot of a page (it never scrolls, so the bars may be open or folded under it): the room under
+  /// it follows the mini player, with all of it open and the folded room with it folded, and moves with the fold, so that
+  /// the bar is never under the mini player nor leaves a gap under itself.
+  static double followBarsInsetOf(BuildContext context) {
+    final folded = bottomInsetOf(context);
+    final extra = openBottomInsetOf(context) - folded;
+    // The open mini player's height leaves no air above it: a little more
+    return folded + (extra > 0 ? extra + 12 : 0) * BarsFold.openOf(context);
+  }
 
   /// The system's own bar under the pages (the home indicator, the navigation bar). Read from the view: the bars are
   /// drawn by the scaffold around the pages, which takes that room off the media a page sees, so a page would find none.
@@ -995,33 +1024,36 @@ class _HomeShellState extends State<HomeShell>
               },
             },
           };
-    final pages = _zones.zone(
-      FocusZone.page,
-      NotificationListener<ScrollNotification>(
-        onNotification: _onScroll,
-        child: FadeTransition(
-          opacity: _pageFadeIn,
-          child: IndexedStack(
-            index: _tab,
-            // A tab that is not showing keeps its state but not its animations
-            children: [
-              for (final (i, page) in [
-                const HomePage(),
-                SearchPage(focusNode: _searchFocus, back: _searchBack),
-                LibraryPage(requests: _libraryRequests),
-                RoomPage(onAddSongs: _search),
-              ].indexed)
-                TickerMode(
-                  enabled: i == _tab,
-                  child: Navigator(
-                    key: _navigators[i],
-                    observers: [_watchers[i]],
-                    onGenerateRoute: (_) => MaterialPageRoute<void>(
-                      builder: (_) => PageWidth(child: page),
+    final pages = BarsFold(
+      drop: _drop,
+      child: _zones.zone(
+        FocusZone.page,
+        NotificationListener<ScrollNotification>(
+          onNotification: _onScroll,
+          child: FadeTransition(
+            opacity: _pageFadeIn,
+            child: IndexedStack(
+              index: _tab,
+              // A tab that is not showing keeps its state but not its animations
+              children: [
+                for (final (i, page) in [
+                  const HomePage(),
+                  SearchPage(focusNode: _searchFocus, back: _searchBack),
+                  LibraryPage(requests: _libraryRequests),
+                  RoomPage(onAddSongs: _search),
+                ].indexed)
+                  TickerMode(
+                    enabled: i == _tab,
+                    child: Navigator(
+                      key: _navigators[i],
+                      observers: [_watchers[i]],
+                      onGenerateRoute: (_) => MaterialPageRoute<void>(
+                        builder: (_) => PageWidth(child: page),
+                      ),
                     ),
                   ),
-                ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
