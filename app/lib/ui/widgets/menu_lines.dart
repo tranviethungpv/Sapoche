@@ -54,18 +54,84 @@ class MenuLabel extends StatelessWidget {
   }
 }
 
+/// The lines of [lines] that are done most ([MenuLine.short]), for the row of big buttons at the top of a menu: none if
+/// there is only one, as a row of one looks lost.
+List<MenuLine> quickLines(List<MenuLine> lines) {
+  final quick = [
+    for (final line in lines)
+      if (line.short != null) line,
+  ];
+  return quick.length < 2 ? const [] : quick;
+}
+
 /// The popup items of [lines], each with its icon: for a menu at the touch, where there is room for one. With [head], the
-/// song the menu is about comes first, as at the head of the sheet of a phone.
-List<PopupMenuEntry<String>> popupLines(List<MenuLine> lines, {Track? head}) =>
-    [
-      if (head != null) _SongHead(head),
-      for (final line in lines)
+/// song the menu is about comes first, as at the head of the sheet of a phone, and the lines done most are the row of big
+/// buttons under it, as there.
+List<PopupMenuEntry<String>> popupLines(List<MenuLine> lines, {Track? head}) {
+  final quick = quickLines(lines);
+  return [
+    if (head != null) _SongHead(head),
+    if (quick.isNotEmpty) _QuickRow(quick),
+    for (final line in lines)
+      if (!quick.contains(line))
         PopupMenuItem(
           value: line.value,
           enabled: line.enabled,
           child: MenuLabel(line.icon, line.label, enabled: line.enabled),
         ),
-    ];
+  ];
+}
+
+/// The row of big buttons of a popup: what is done most, as at the top of the sheet of a phone. Its width is the most a
+/// popup has, so that four buttons have room for their words.
+class _QuickRow extends PopupMenuEntry<String> {
+  const _QuickRow(this.lines);
+
+  final List<MenuLine> lines;
+
+  static const width = 280.0;
+  static const _padding = EdgeInsets.fromLTRB(4, 8, 4, 4);
+
+  /// What the menu adds to its height for it: the buttons and the space round them.
+  static const heightOf = 72.0 + 12;
+
+  @override
+  double get height => heightOf;
+
+  @override
+  bool represents(String? value) => false;
+
+  @override
+  State<_QuickRow> createState() => _QuickRowState();
+}
+
+class _QuickRowState extends State<_QuickRow> {
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: _QuickRow.width,
+    child: Padding(
+      padding: _QuickRow._padding,
+      child: IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final (i, line) in widget.lines.indexed) ...[
+              if (i > 0) const SizedBox(width: 4),
+              Expanded(
+                child: _QuickButton(
+                  key: ValueKey('menu-${line.value}'),
+                  line: line,
+                  compact: true,
+                  onTap: () => Navigator.of(context).pop(line.value),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    ),
+  );
+}
 
 /// The song a popup menu is about: its cover, title and artist, above the lines, like the head of a sheet. It cannot be chosen.
 class _SongHead extends PopupMenuEntry<String> {
@@ -145,6 +211,7 @@ RelativeRect Function(BuildContext, BoxConstraints) popupAbovePlayer(
   BuildContext button, {
   required int lines,
   bool head = false,
+  bool quick = false,
 }) {
   // The button's box as it is now: a button made over leaves it detached, and that is how to know it is gone
   final box = button.findRenderObject() as RenderBox;
@@ -157,7 +224,10 @@ RelativeRect Function(BuildContext, BoxConstraints) popupAbovePlayer(
     final at = box.localToGlobal(Offset.zero) & box.size;
     // A popup menu is padded 8 dp above and below its lines, and its lines are as tall as a thing to tap
     final height =
-        16 + lines * kMinInteractiveDimension + (head ? _SongHead.heightOf : 0);
+        16 +
+        lines * kMinInteractiveDimension +
+        (head ? _SongHead.heightOf : 0) +
+        (quick ? _QuickRow.heightOf : 0);
     final floor = size.height - HomeShell.bottomInsetOf(button);
     var top = at.top;
     if (top + height > floor) {
@@ -183,6 +253,7 @@ Future<String?> showPopup(
   final p = button.palette;
   final navigator = Navigator.of(button, rootNavigator: true);
   final watch = _ClosesOnResize(navigator, View.of(button))..start();
+  final quick = quickLines(lines);
   focusFirstOfNewRoute();
   return showMenu<String>(
     context: button,
@@ -194,8 +265,9 @@ Future<String?> showPopup(
     items: popupLines(lines, head: head),
     positionBuilder: popupAbovePlayer(
       button,
-      lines: lines.length,
+      lines: lines.length - quick.length,
       head: head != null,
+      quick: quick.isNotEmpty,
     ),
   ).whenComplete(watch.stop);
 }
@@ -441,11 +513,7 @@ class ActionSheet extends StatelessWidget {
       onTap: () => onSelected(line.value),
     );
     // Two or more things done most become a row of big buttons; one alone stays a line, as a row of one looks lost
-    final quick = [
-      for (final line in lines)
-        if (line.short != null) line,
-    ];
-    if (quick.length < 2) quick.clear();
+    final quick = quickLines(lines);
     final main = [
       for (final line in lines)
         if (!line.apart && !quick.contains(line)) line,
@@ -498,10 +566,19 @@ class ActionSheet extends StatelessWidget {
 
 /// A big button at the top of a sheet: the icon over a word or two, for what is done most.
 class _QuickButton extends StatelessWidget {
-  const _QuickButton({super.key, required this.line, required this.onTap});
+  const _QuickButton({
+    super.key,
+    required this.line,
+    required this.onTap,
+    this.compact = false,
+  });
 
   final MenuLine line;
   final VoidCallback onTap;
+
+  /// In a popup, where four buttons share 280 dp: smaller words and less room round them, so that "Download" is not
+  /// broken in two, and the icons start at the same height whatever the words take.
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -520,18 +597,30 @@ class _QuickButton extends StatelessWidget {
           child: ConstrainedBox(
             constraints: const BoxConstraints(minHeight: 72),
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 10),
+              padding: EdgeInsets.symmetric(
+                horizontal: compact ? 2 : 4,
+                vertical: 10,
+              ),
               child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
+                mainAxisAlignment: compact
+                    ? MainAxisAlignment.start
+                    : MainAxisAlignment.center,
                 children: [
-                  Icon(line.icon, color: line.enabled ? p.primary : p.textTertiary),
+                  Icon(
+                    line.icon,
+                    color: line.enabled ? p.primary : p.textTertiary,
+                  ),
                   const SizedBox(height: 6),
                   Text(
                     line.short!,
                     textAlign: TextAlign.center,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.labelMedium?.copyWith(color: color),
+                    style:
+                        (compact
+                                ? Theme.of(context).textTheme.labelSmall
+                                : Theme.of(context).textTheme.labelMedium)
+                            ?.copyWith(color: color),
                   ),
                 ],
               ),

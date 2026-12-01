@@ -10,6 +10,7 @@ import 'package:sapoche/data/models.dart';
 import 'package:sapoche/data/music_models.dart';
 import 'package:sapoche/strings.dart';
 import 'package:sapoche/ui/home_shell.dart';
+import 'package:sapoche/ui/widgets/menu_lines.dart' show ActionSheet;
 import 'package:sapoche/ui/now_playing_page.dart';
 import 'package:sapoche/ui/setup_dialog.dart';
 import 'package:sapoche/ui/widgets/play_problem_note.dart';
@@ -21,6 +22,7 @@ import 'package:sapoche/ui/widgets/track_menu.dart';
 import 'package:sapoche/ui/widgets/track_tile.dart';
 
 import 'fake_backend.dart';
+import 'landscape_test.dart' show resize;
 import 'pump_app.dart';
 
 void main() {
@@ -2415,6 +2417,35 @@ void main() {
       for (final line in ['next', 'end', 'like', 'playlist', 'artist', 'album', 'share', 'info']) {
         expect(find.byKey(ValueKey('menu-$line')), findsOneWidget, reason: line);
       }
+    });
+
+    testWidgets('on a wide window the small menu has the same row of big buttons as the sheet of a phone', (
+      tester,
+    ) async {
+      final (backend, _) = await pumpApp(tester);
+      await resize(tester, 1280, 900);
+      backend.searchResults = [songA];
+      backend.emit(const StateEvent(RoomSnapshot()));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(S.tabSearch).first);
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'alpha');
+      await tester.testTextInput.receiveAction(TextInputAction.search);
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byType(TrackMenu).first);
+      await tester.pumpAndSettle();
+      expect(find.byType(ActionSheet), findsNothing);
+      for (final line in ['next', 'end', 'like', 'download']) {
+        expect(find.byKey(ValueKey('menu-$line')), findsOneWidget, reason: line);
+      }
+      // Only the lines that are not buttons stay lines
+      expect(find.text(S.addToPlaylist), findsOneWidget);
+      expect(find.text(S.like), findsOneWidget, reason: 'the button, not a line as well');
+
+      await tester.tap(find.byKey(const ValueKey('menu-like')));
+      await tester.pumpAndSettle();
+      expect(backend.calls, contains('like aaaaaaaaaaa true'));
     });
 
     testWidgets('the picker can start a new playlist for the song', (
