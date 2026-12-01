@@ -887,6 +887,36 @@ final class LibraryBackupTests: XCTestCase {
         XCTAssertEqual(json.at("songs").object?.count, 5)
     }
 
+    func testTheSwitchesThatKeepPlaylistsAndTheSongsOnThePhoneGoWithTheLibrary() async throws {
+        try await fill()
+        _ = try await from.setPlaylistOffline(try await from.playlists().first { $0.name == "Empty" }!.id, true)
+        _ = try await from.setFolderOffline(try await from.folders().first!.id, true)
+        try await from.requestDownloads([song("a"), song("z")])
+        try await from.finishDownload("a", bytes: 1000, at: 40)
+        // z is still on its way, and a is on the phone: only what is whole is listed
+        let snapshot = try await from.snapshot()
+        XCTAssertEqual(snapshot.downloads.map(\.track.videoId), ["a"])
+        XCTAssertEqual(snapshot.downloads.map(\.at), [40])
+        XCTAssertEqual(Set(snapshot.playlists.filter(\.offline).map(\.name)), ["Empty"])
+        XCTAssertEqual(snapshot.folders.map(\.offline), [true])
+        let json = try XCTUnwrap(JSON.parse(LibraryBackup.snapshotJson(snapshot)))
+        XCTAssertEqual(json.at("downloads").array.count, 1)
+        XCTAssertEqual(json.at("folders").array.first?.at("offline").bool, true)
+
+        let text = LibraryBackup.toJson(try await from.backup(), at: 1)
+        let restored = try await to.restore(try LibraryBackup.fromJson(text))
+        XCTAssertEqual(restored.downloads, 1)
+        // The song is on the list again as one to fetch, and the switches are as they were
+        let listed = try await to.downloads()
+        let playlists = try await to.playlists()
+        let folders = try await to.folders()
+        XCTAssertEqual(listed.map(\.state), ["queued"])
+        XCTAssertEqual(Set(playlists.filter(\.offline).map(\.name)), ["Empty"])
+        XCTAssertEqual(folders.map(\.offline), [true])
+        let again = try await to.restore(try LibraryBackup.fromJson(text))
+        XCTAssertEqual(again.downloads, 0)
+    }
+
     func testMergingAddsBlocksAndMarksAndKeepsTheTimesWithoutTouchingWhatIsHere() async throws {
         try await to.block(kind: "song", key: "mine", label: "Mine", at: 1)
         let text = #"{"app":"sapoche","version":1,"songs":{"a":{"title":"A","artist":"x","thumb":null,"durMs":5}},"liked":[{"id":"a","at":7}],"blocked":[{"kind":"song","key":"x","label":"X","at":5},{"kind":"song","key":"mine","label":"Other","at":9}],"marks":[{"kind":"starter","key":"k","label":"K","at":6},{"kind":"","key":"bad","label":"","at":1}]}"#

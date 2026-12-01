@@ -11,11 +11,16 @@ import 'sync_local.dart';
 ///
 /// It can be run again after it stopped half way: each step looks at what is there and does what is still to do.
 /// [clearHistory] is set when someone else cleared the history, which then goes before the listens are put back.
-Future<void> applyMerged({
+///
+/// A phone that downloads also takes up the switches that keep playlists and folders on it, and fetches the songs downloaded
+/// elsewhere that it has not been told of before ([base] is what the last run knew): a song it took off by hand is not fetched
+/// again. Gives back the songs it could not ask for (the phone was on mobile data), which the next run asks for again.
+Future<Set<String>> applyMerged({
   required SyncLibrary library,
   required LocalLibrary local,
   required SyncDoc merged,
   required UidMap map,
+  SyncDoc? base,
   bool clearHistory = false,
   Future<void> Function()? saveMap,
 }) async {
@@ -64,6 +69,23 @@ Future<void> applyMerged({
     if (uid == null || !merged.folders.containsKey(uid)) await library.deleteFolder(f.id);
   }
 
+  // What to keep on the phone goes last, when the playlists hold their songs: switching on is what starts the fetching
+  if (library.canDownload) {
+    for (final entry in merged.folders.entries) {
+      final id = map.folders[entry.key];
+      if (id != null && (hereFolders[id]?.offline ?? false) != entry.value.offline) {
+        await library.setFolderOffline(id, entry.value.offline);
+      }
+    }
+    for (final entry in merged.playlists.entries) {
+      final id = map.playlists[entry.key];
+      if (id != null && (here[id]?.offline ?? false) != entry.value.offline) {
+        await library.setPlaylistOffline(id, entry.value.offline);
+      }
+    }
+  }
+  final unasked = library.canDownload ? await _fetchNew(library, local, merged, base, track) : <String>{};
+
   // Likes, listens, blocks and marks that are new here come in one go, with the times they had
   for (final id in local.liked.keys) {
     if (!merged.likes.containsKey(id)) await library.setLiked(track(id), false);
@@ -80,7 +102,7 @@ Future<void> applyMerged({
   final newListens = merged.history.difference(heard);
   final newBlocked = {for (final e in merged.blocked.entries) if (!local.blocked.containsKey(e.key)) e.key: e.value};
   final newMarks = {for (final e in merged.marks.entries) if (!local.marks.containsKey(e.key)) e.key: e.value};
-  if (newLikes.isEmpty && newListens.isEmpty && newBlocked.isEmpty && newMarks.isEmpty) return;
+  if (newLikes.isEmpty && newListens.isEmpty && newBlocked.isEmpty && newMarks.isEmpty) return unasked;
   final ids = {...newLikes.keys, for (final (id, _) in newListens) id};
   await library.merge(
     jsonEncode({
@@ -97,6 +119,23 @@ Future<void> applyMerged({
       'marks': _marks(newMarks),
     }),
   );
+  return unasked;
+}
+
+/// Asks for the songs downloaded on another phone that this one has not got and was not told of by the last run.
+Future<Set<String>> _fetchNew(
+  SyncLibrary library,
+  LocalLibrary local,
+  SyncDoc merged,
+  SyncDoc? base,
+  Track Function(String) track,
+) async {
+  final ids = [
+    for (final id in merged.downloads.keys)
+      if (!local.downloads.containsKey(id) && !(base?.downloads.containsKey(id) ?? false)) id,
+  ];
+  if (ids.isEmpty) return {};
+  return await library.download([for (final id in ids) track(id)]) ? {} : ids.toSet();
 }
 
 BlockedItem _item(String key, SyncMark mark) {

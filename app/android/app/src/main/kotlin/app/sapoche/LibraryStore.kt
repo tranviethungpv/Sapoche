@@ -70,7 +70,15 @@ class LibraryStore(context: Context, name: String? = "library.db") : SQLiteOpenH
     data class Folder(val id: Long, val name: String, val updatedAt: Long, val offline: Boolean = false)
 
     /** A playlist as kept in a backup: what it is called, when, its songs in order, and the folder it was in by name. */
-    data class SavedPlaylist(val name: String, val createdAt: Long, val updatedAt: Long, val tracks: List<TrackRef>, val folder: String? = null)
+    data class SavedPlaylist(
+        val name: String,
+        val createdAt: Long,
+        val updatedAt: Long,
+        val tracks: List<TrackRef>,
+        val folder: String? = null,
+        /** Its songs are kept on the phone (the switch of the playlist). */
+        val offline: Boolean = false,
+    )
 
     /** A block or a mark on the taste with the time it was made, as the sync carries them. */
     data class Marked(val kind: String, val key: String, val label: String, val at: Long)
@@ -83,13 +91,17 @@ class LibraryStore(context: Context, name: String? = "library.db") : SQLiteOpenH
         val skippedLocal: Int = 0,
         val blocked: List<Marked> = emptyList(),
         val marks: List<Marked> = emptyList(),
+        /** The songs that were on the phone, whole, with the time each was fetched; put back they are fetched again. */
+        val downloads: List<Entry> = emptyList(),
+        /** The names of the folders whose playlists are kept on the phone. */
+        val offlineFolders: List<String> = emptyList(),
     )
 
     /** A playlist with the id it has on this phone, and the folder's. */
-    data class SnapshotPlaylist(val id: Long, val name: String, val folderId: Long?, val createdAt: Long, val updatedAt: Long, val tracks: List<TrackRef>)
+    data class SnapshotPlaylist(val id: Long, val name: String, val folderId: Long?, val createdAt: Long, val updatedAt: Long, val tracks: List<TrackRef>, val offline: Boolean = false)
 
     /** A folder with its id on this phone. */
-    data class SnapshotFolder(val id: Long, val name: String, val createdAt: Long, val updatedAt: Long)
+    data class SnapshotFolder(val id: Long, val name: String, val createdAt: Long, val updatedAt: Long, val offline: Boolean = false)
 
     /** The library as the sync reads it: [Backup] with the ids of this phone. Songs from files on the phone are not in it. */
     data class Snapshot(
@@ -99,10 +111,11 @@ class LibraryStore(context: Context, name: String? = "library.db") : SQLiteOpenH
         val listens: List<Entry>,
         val blocked: List<Marked>,
         val marks: List<Marked>,
+        val downloads: List<Entry> = emptyList(),
     )
 
     /** How much of a backup was new to this phone. */
-    data class Restored(val liked: Int, val playlists: Int, val listens: Int, val skippedLocal: Int = 0)
+    data class Restored(val liked: Int, val playlists: Int, val listens: Int, val skippedLocal: Int = 0, val downloads: Int = 0)
 
     private val io = Executors.newSingleThreadExecutor { Thread(it, "library").apply { isDaemon = true } }.asCoroutineDispatcher()
 
@@ -592,8 +605,8 @@ class LibraryStore(context: Context, name: String? = "library.db") : SQLiteOpenH
     // ------------------------------------------------------------------ backup
 
     /**
-     * Everything that [restore] can put back. Downloads are not in it: they are the audio itself, and can be fetched again.
-     * Nor are songs from files on this phone: a file is not on another phone, and its path means nothing there.
+     * Everything that [restore] can put back. Downloads are in it as a list of songs, not as the audio, which is fetched again.
+     * Songs from files on this phone are not: a file is not on another phone, and its path means nothing there.
      */
     suspend fun backup(): Backup = withContext(io) {
         val db = readableDatabase
@@ -601,13 +614,13 @@ class LibraryStore(context: Context, name: String? = "library.db") : SQLiteOpenH
         val listens = listensForBackup(db)
         val playlists = ArrayList<SavedPlaylist>()
         db.rawQuery(
-            "SELECT p.id, p.name, p.created_at, p.updated_at, f.name FROM playlists p LEFT JOIN folders f ON f.id = p.folder_id ORDER BY p.id",
+            "SELECT p.id, p.name, p.created_at, p.updated_at, f.name, p.offline FROM playlists p LEFT JOIN folders f ON f.id = p.folder_id ORDER BY p.id",
             null,
         ).use { c ->
             while (c.moveToNext()) {
                 val id = c.getLong(0)
                 val songs = playlistSongs(db, id)
-                playlists += SavedPlaylist(c.getString(1), c.getLong(2), c.getLong(3), songs, c.getString(4))
+                playlists += SavedPlaylist(c.getString(1), c.getLong(2), c.getLong(3), songs, c.getString(4), c.getInt(5) != 0)
             }
         }
         val skipped = db.rawQuery(
@@ -615,8 +628,18 @@ class LibraryStore(context: Context, name: String? = "library.db") : SQLiteOpenH
                 "WHERE video_id LIKE '${LocalMusic.PREFIX}%'",
             null,
         ).use { it.moveToFirst(); it.getInt(0) }
-        Backup(liked, playlists, listens, skipped)
+        val offlineFolders = db.rawQuery("SELECT name FROM folders WHERE offline = 1 ORDER BY id", null).use { c ->
+            buildList { while (c.moveToNext()) add(c.getString(0)) }
+        }
+        Backup(liked, playlists, listens, skipped, downloads = downloadedForBackup(db), offlineFolders = offlineFolders)
     }
+
+    private fun downloadedForBackup(db: SQLiteDatabase): List<Entry> = db.rawQuery(
+        "SELECT t.video_id, t.title, t.artist, t.thumb, t.dur_ms, t.explicit, t.year, d.at, 0 " +
+            "FROM downloads d JOIN tracks t ON t.video_id = d.video_id WHERE d.state = '$DONE' AND t.video_id NOT LIKE '${LocalMusic.PREFIX}%' " +
+            "ORDER BY d.at, t.video_id",
+        null,
+    ).use(::entries)
 
     private fun likedForBackup(db: SQLiteDatabase): List<Entry> = db.rawQuery(
         "SELECT t.video_id, t.title, t.artist, t.thumb, t.dur_ms, t.explicit, t.year, l.liked_at, 0 " +
@@ -647,17 +670,22 @@ class LibraryStore(context: Context, name: String? = "library.db") : SQLiteOpenH
     /** What the sync reads, in one go: [backup] with the ids of the playlists and folders, what was blocked and the marks on the taste. */
     suspend fun snapshot(): Snapshot = withContext(io) {
         val db = readableDatabase
-        val playlists = db.rawQuery("SELECT id, name, folder_id, created_at, updated_at FROM playlists ORDER BY id", null).use { c ->
+        val playlists = db.rawQuery("SELECT id, name, folder_id, created_at, updated_at, offline FROM playlists ORDER BY id", null).use { c ->
             buildList {
                 while (c.moveToNext()) {
-                    add(SnapshotPlaylist(c.getLong(0), c.getString(1), if (c.isNull(2)) null else c.getLong(2), c.getLong(3), c.getLong(4), playlistSongs(db, c.getLong(0))))
+                    add(
+                        SnapshotPlaylist(
+                            c.getLong(0), c.getString(1), if (c.isNull(2)) null else c.getLong(2), c.getLong(3), c.getLong(4),
+                            playlistSongs(db, c.getLong(0)), c.getInt(5) != 0,
+                        ),
+                    )
                 }
             }
         }
-        val folders = db.rawQuery("SELECT id, name, created_at, updated_at FROM folders ORDER BY id", null).use { c ->
-            buildList { while (c.moveToNext()) add(SnapshotFolder(c.getLong(0), c.getString(1), c.getLong(2), c.getLong(3))) }
+        val folders = db.rawQuery("SELECT id, name, created_at, updated_at, offline FROM folders ORDER BY id", null).use { c ->
+            buildList { while (c.moveToNext()) add(SnapshotFolder(c.getLong(0), c.getString(1), c.getLong(2), c.getLong(3), c.getInt(4) != 0)) }
         }
-        Snapshot(likedForBackup(db), playlists, folders, listensForBackup(db), marked(db, "blocked"), marked(db, "taste_marks"))
+        Snapshot(likedForBackup(db), playlists, folders, listensForBackup(db), marked(db, "blocked"), marked(db, "taste_marks"), downloadedForBackup(db))
     }
 
     /**
@@ -669,6 +697,7 @@ class LibraryStore(context: Context, name: String? = "library.db") : SQLiteOpenH
         var liked = 0
         var playlists = 0
         var listens = 0
+        var downloads = 0
         db.transaction {
             for (entry in backup.liked) {
                 upsertTrack(entry.track)
@@ -689,6 +718,7 @@ class LibraryStore(context: Context, name: String? = "library.db") : SQLiteOpenH
             // The folders there are, by name; one a playlist of the backup was in is made when it is not here
             val folders = HashMap<String, Long>()
             rawQuery("SELECT name, id FROM folders ORDER BY id DESC", null).use { while (it.moveToNext()) folders[it.getString(0)] = it.getLong(1) }
+            val offlineFolders = backup.offlineFolders.map(::cleanName).toSet()
             for (playlist in backup.playlists) {
                 val name = cleanName(playlist.name)
                 val id = here[name]
@@ -702,6 +732,7 @@ class LibraryStore(context: Context, name: String? = "library.db") : SQLiteOpenH
                                     put("name", folderName)
                                     put("created_at", playlist.createdAt)
                                     put("updated_at", playlist.updatedAt)
+                                    if (folderName in offlineFolders) put("offline", 1)
                                 },
                             )
                         }
@@ -714,6 +745,7 @@ class LibraryStore(context: Context, name: String? = "library.db") : SQLiteOpenH
                             put("created_at", playlist.createdAt)
                             put("updated_at", playlist.updatedAt)
                             put("folder_id", folder)
+                            if (playlist.offline) put("offline", 1)
                         },
                     )
                     appendTracks(created, playlist.tracks)
@@ -736,6 +768,21 @@ class LibraryStore(context: Context, name: String? = "library.db") : SQLiteOpenH
                 })
                 listens++
             }
+            for (entry in backup.downloads) {
+                upsertTrack(entry.track)
+                // A song already on the list stays as it is; the rest is fetched, as if asked for
+                val row = insertWithOnConflict(
+                    "downloads",
+                    null,
+                    ContentValues().apply {
+                        put("video_id", entry.track.videoId)
+                        put("state", QUEUED)
+                        put("at", entry.at)
+                    },
+                    SQLiteDatabase.CONFLICT_IGNORE,
+                )
+                if (row != -1L) downloads++
+            }
             for (b in backup.blocked) {
                 execSQL("INSERT OR IGNORE INTO blocked(kind, key, label, at) VALUES(?, ?, ?, ?)", arrayOf<Any>(b.kind, b.key, b.label, b.at))
             }
@@ -749,7 +796,7 @@ class LibraryStore(context: Context, name: String? = "library.db") : SQLiteOpenH
             dropUnusedTracks()
         }
         _changes.tryEmit(Unit)
-        Restored(liked, playlists, listens)
+        Restored(liked, playlists, listens, downloads = downloads)
     }
 
     // ------------------------------------------------------------------ suggestions

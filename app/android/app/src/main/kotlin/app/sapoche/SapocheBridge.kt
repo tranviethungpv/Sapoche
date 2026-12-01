@@ -865,6 +865,8 @@ class SapocheBridge(
                     throw IllegalArgumentException(e.message)
                 } ?: return null
                 if (restored.liked > 0 && autoDownload) DownloadWorker.enqueue(activity, waiting = true)
+                // Downloads the file listed are asked for the plain way, but not on mobile data: they wait on the page of downloads
+                if (restored.downloads > 0 && !isMetered()) DownloadWorker.enqueueAsked(activity)
                 kickOffline()
                 return restored.toMap()
             }

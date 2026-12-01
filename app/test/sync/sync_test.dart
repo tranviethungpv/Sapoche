@@ -522,4 +522,85 @@ void main() {
       expect(a.keys.code, isNull);
     });
   });
+
+  group('downloads and what is kept on the phone', () {
+    late FakeServer server;
+    late Clock clock;
+    late Phone a;
+    late Phone b;
+
+    setUp(() {
+      server = FakeServer();
+      clock = Clock();
+      a = Phone('A', server, clock);
+      b = Phone('B', server, clock);
+      a.library.canDownload = true;
+      b.library.canDownload = true;
+    });
+
+    Future<void> connect() async {
+      expect(await a.sync.enable(), isNull);
+      expect(await b.sync.join(a.sync.key!), isNull);
+    }
+
+    test('a switch kept on one phone is switched on the other, and off again', () async {
+      a.store.createPlaylist('Road', [song('x')]);
+      a.store.createFolder('Trips');
+      a.library.offlinePlaylists.add(a.store.playlists().single.id);
+      a.library.offlineFolders.add(a.store.folders().single.id);
+      await connect();
+      expect(b.library.offlinePlaylists, {b.store.playlists().single.id});
+      expect(b.library.offlineFolders, {b.store.folders().single.id});
+      a.library.offlinePlaylists.clear();
+      await a.syncNow();
+      await b.syncNow();
+      expect(b.library.offlinePlaylists, isEmpty);
+      expect(b.library.offlineFolders, isNotEmpty, reason: 'only what changed is carried');
+    });
+
+    test('a phone that cannot download carries the switches by and does not undo them', () async {
+      a.store.createPlaylist('Road', [song('x')]);
+      a.library.offlinePlaylists.add(a.store.playlists().single.id);
+      b.library.canDownload = false;
+      await connect();
+      expect(b.library.offlinePlaylists, isEmpty);
+      b.store.createPlaylist('Web only', [song('y')]);
+      await b.syncNow();
+      await a.syncNow();
+      expect(a.library.offlinePlaylists, {a.store.playlists().firstWhere((p) => p.name == 'Road').id});
+    });
+
+    test('a song downloaded on one phone is asked for on the other once, and not again after it was taken off', () async {
+      a.library.downloaded['x'] = 5;
+      a.library.downloaded['y'] = 6;
+      await connect();
+      expect(b.library.asked, ['x', 'y']);
+      b.library.downloaded.remove('x');
+      await b.syncNow();
+      await a.syncNow();
+      await b.syncNow();
+      expect(b.library.asked, ['x', 'y'], reason: 'taken off by hand: not fetched again');
+      expect(a.library.downloaded.keys, {'x', 'y'}, reason: 'and not taken off the other phone');
+    });
+
+    test('downloads wait for a phone that is on mobile data, and are asked for at the next sync', () async {
+      a.library.downloaded['x'] = 5;
+      b.library.metered = true;
+      await connect();
+      expect(b.library.asked, isEmpty);
+      b.library.metered = false;
+      await b.syncNow();
+      expect(b.library.asked, ['x']);
+    });
+
+    test('a browser keeps the downloads of the others in the library and asks for none', () async {
+      a.library.downloaded['x'] = 5;
+      b.library.canDownload = false;
+      await connect();
+      expect(b.library.asked, isEmpty);
+      final c = Phone('C', server, clock)..library.canDownload = true;
+      expect(await c.sync.join(a.sync.key!), isNull);
+      expect(c.library.asked, ['x']);
+    });
+  });
 }

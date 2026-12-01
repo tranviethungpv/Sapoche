@@ -28,6 +28,7 @@ SyncDoc mergeDocs({
       name: _pick(bf?.name, l.name, r.name, localNewer),
       createdAt: l.createdAt < r.createdAt ? l.createdAt : r.createdAt,
       updatedAt: localNewer ? l.updatedAt : r.updatedAt,
+      offline: _pick(bf?.offline, l.offline, r.offline, localNewer),
     );
   });
   final playlists = _mergeKeyed<SyncPlaylist>(b.playlists, local.playlists, remote.playlists, _bothPlaylists);
@@ -54,6 +55,8 @@ SyncDoc mergeDocs({
     historyClearedAt: clearedAt,
     blocked: blocked,
     marks: marks,
+    // Downloads are only added: a song one phone took off is still on the others, and a phone that never had it fetches it
+    downloads: {...local.downloads, ...remote.downloads},
     devices: {...remote.devices},
   );
   doc.songs.addAll(SyncDoc.songsOf(doc.referenced, [remote.songs, local.songs]));
@@ -136,6 +139,7 @@ SyncPlaylist _bothPlaylists(SyncPlaylist? base, SyncPlaylist l, SyncPlaylist r) 
     createdAt: l.createdAt < r.createdAt ? l.createdAt : r.createdAt,
     updatedAt: localNewer ? l.updatedAt : r.updatedAt,
     songs: songs,
+    offline: _pick(base?.offline, l.offline, r.offline, localNewer),
   );
 }
 

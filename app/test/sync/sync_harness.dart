@@ -17,9 +17,54 @@ class StoreLibrary implements SyncLibrary {
 
   final LibraryStore store;
 
-  /// Makes [libraryChanged] of a controller hear every change, as the app does.
+  /// A phone that downloads, as the app's native side does it: what is kept and what is on the phone live beside the store,
+  /// which is a browser's and has neither.
   @override
-  Future<String> snapshot() async => store.snapshot();
+  bool canDownload = false;
+  final offlinePlaylists = <int>{};
+  final offlineFolders = <int>{};
+  final downloaded = <String, int>{};
+
+  /// What was asked for, in order; with [metered] nothing is.
+  final asked = <String>[];
+  var metered = false;
+
+  @override
+  Future<bool> download(List<Track> tracks) async {
+    if (metered) return false;
+    for (final t in tracks) {
+      asked.add(t.videoId);
+      downloaded[t.videoId] = 1;
+    }
+    return true;
+  }
+
+  @override
+  Future<void> setPlaylistOffline(int id, bool on) async => (on ? offlinePlaylists.add(id) : offlinePlaylists.remove(id));
+
+  @override
+  Future<void> setFolderOffline(int id, bool on) async => (on ? offlineFolders.add(id) : offlineFolders.remove(id));
+
+  @override
+  Future<String> snapshot() async {
+    final json = (jsonDecode(store.snapshot()) as Map).cast<String, Object?>();
+    if (canDownload) {
+      for (final p in json['playlists'] as List) {
+        (p as Map)['offline'] = offlinePlaylists.contains(p['id']);
+      }
+      for (final f in json['folders'] as List) {
+        (f as Map)['offline'] = offlineFolders.contains(f['id']);
+      }
+      json['downloads'] = [
+        for (final e in downloaded.entries) {'id': e.key, 'at': e.value},
+      ];
+      final songs = (json['songs'] as Map).cast<String, Object?>();
+      for (final id in downloaded.keys) {
+        songs.putIfAbsent(id, () => {'title': 'Song $id', 'artist': 'Artist', 'durMs': 180000});
+      }
+    }
+    return jsonEncode(json);
+  }
 
   @override
   Future<void> merge(String json) async => store.merge(json);

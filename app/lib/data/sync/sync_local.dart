@@ -29,6 +29,14 @@ abstract interface class SyncLibrary {
   Future<int> addToPlaylist(int id, List<Track> tracks);
   Future<void> removeFromPlaylist(int id, String videoId);
   Future<void> movePlaylistItem(int id, String videoId, int toIndex);
+
+  /// This phone fetches songs (a browser does not): the downloads and the switches that keep playlists on it are for such a phone.
+  bool get canDownload;
+
+  /// Asks for [tracks] to be downloaded; false, having done nothing, when the phone is on mobile data.
+  Future<bool> download(List<Track> tracks);
+  Future<void> setPlaylistOffline(int id, bool on);
+  Future<void> setFolderOffline(int id, bool on);
 }
 
 class LocalPlaylist {
@@ -39,6 +47,7 @@ class LocalPlaylist {
     required this.updatedAt,
     this.folderId,
     this.songs = const [],
+    this.offline = false,
   });
 
   final int id;
@@ -47,15 +56,25 @@ class LocalPlaylist {
   final int createdAt;
   final int updatedAt;
   final List<String> songs;
+
+  /// Its songs are kept on this phone.
+  final bool offline;
 }
 
 class LocalFolder {
-  const LocalFolder({required this.id, required this.name, required this.createdAt, required this.updatedAt});
+  const LocalFolder({
+    required this.id,
+    required this.name,
+    required this.createdAt,
+    required this.updatedAt,
+    this.offline = false,
+  });
 
   final int id;
   final String name;
   final int createdAt;
   final int updatedAt;
+  final bool offline;
 }
 
 /// The library of this phone as its database holds it, with the ids that mean something here only.
@@ -68,6 +87,7 @@ class LocalLibrary {
     this.history = const {},
     this.blocked = const {},
     this.marks = const {},
+    this.downloads = const {},
   });
 
   final Map<String, Map<String, Object?>> songs;
@@ -77,6 +97,9 @@ class LocalLibrary {
   final Set<Listen> history;
   final Map<String, SyncMark> blocked;
   final Map<String, SyncMark> marks;
+
+  /// The songs that are on this phone, whole, with the time they were fetched.
+  final Map<String, int> downloads;
 
   /// Reads what the native side (or the browser's store) gives; throws [FormatException] when it is not that.
   factory LocalLibrary.fromJson(String text) {
@@ -107,6 +130,7 @@ class LocalLibrary {
             createdAt: number(p['createdAt']),
             updatedAt: number(p['updatedAt']),
             songs: [for (final id in p['songs'] as List? ?? const []) id as String],
+            offline: p['offline'] as bool? ?? false,
           ),
       ],
       folders: [
@@ -116,11 +140,13 @@ class LocalLibrary {
             name: f['name'] as String? ?? '',
             createdAt: number(f['createdAt']),
             updatedAt: number(f['updatedAt']),
+            offline: f['offline'] as bool? ?? false,
           ),
       ],
       history: {for (final h in list('history')) (h['id'] as String, number(h['at']))},
       blocked: marks('blocked'),
       marks: marks('marks'),
+      downloads: {for (final d in list('downloads')) d['id'] as String: number(d['at'])},
     );
   }
 }
@@ -158,7 +184,8 @@ class UidMap {
     folders.removeWhere((_, id) => !folderIds.contains(id));
     playlists.removeWhere((_, id) => !playlistIds.contains(id));
     final syncedFolders = {
-      for (final f in local.folders) _uid(folders, f.id): SyncFolder(name: f.name, createdAt: f.createdAt, updatedAt: f.updatedAt),
+      for (final f in local.folders)
+        _uid(folders, f.id): SyncFolder(name: f.name, createdAt: f.createdAt, updatedAt: f.updatedAt, offline: f.offline),
     };
     final syncedPlaylists = {
       for (final p in local.playlists)
@@ -168,6 +195,7 @@ class UidMap {
           createdAt: p.createdAt,
           updatedAt: p.updatedAt,
           songs: p.songs,
+          offline: p.offline,
         ),
     };
     return SyncDoc(
@@ -178,6 +206,7 @@ class UidMap {
       history: local.history,
       blocked: local.blocked,
       marks: local.marks,
+      downloads: local.downloads,
     );
   }
 

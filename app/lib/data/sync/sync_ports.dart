@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../backend.dart';
@@ -60,6 +61,18 @@ class BackendLibrary implements SyncLibrary {
 
   @override
   Future<void> movePlaylistItem(int id, String videoId, int toIndex) => _backend.movePlaylistItem(id, videoId, toIndex);
+
+  @override
+  bool get canDownload => !kIsWeb;
+
+  @override
+  Future<bool> download(List<Track> tracks) => _backend.download(tracks);
+
+  @override
+  Future<void> setPlaylistOffline(int id, bool on) => _backend.setPlaylistOffline(id, on);
+
+  @override
+  Future<void> setFolderOffline(int id, bool on) => _backend.setFolderOffline(id, on);
 }
 
 class BackendKeyStore implements SyncKeyStore {

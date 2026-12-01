@@ -309,6 +309,7 @@ class SyncController extends ChangeNotifier {
     final base = remote == null ? null : _base;
     if (base == null && remote != null) _adoptByName(localLib, remote);
     final local = _map.toDoc(localLib);
+    if (!_library.canDownload) _leaveOffline(local, base ?? remote);
 
     if (base != null && !force) {
       final loss = SyncLoss.between(base, local);
@@ -325,16 +326,32 @@ class SyncController extends ChangeNotifier {
     }
     final othersCleared = base != null && _pendingClear == 0 && merged.historyClearedAt > base.historyClearedAt;
     _quietUntil = _now() + 4000;
-    await applyMerged(
+    final unasked = await applyMerged(
       library: _library,
       local: localLib,
       merged: merged,
       map: _map,
+      base: base,
       clearHistory: othersCleared,
       saveMap: _save,
     );
     _quietUntil = _now() + 4000;
-    await _remember(merged, etag);
+    await _remember(merged, etag, unasked);
+  }
+
+  /// A phone that cannot download has no say in what is kept on phones: what it reads of the switches is taken as it was.
+  void _leaveOffline(SyncDoc local, SyncDoc? known) {
+    for (final e in local.playlists.entries.toList()) {
+      local.playlists[e.key] = e.value.copyWith(offline: known?.playlists[e.key]?.offline ?? false);
+    }
+    for (final e in local.folders.entries.toList()) {
+      local.folders[e.key] = SyncFolder(
+        name: e.value.name,
+        createdAt: e.value.createdAt,
+        updatedAt: e.value.updatedAt,
+        offline: known?.folders[e.key]?.offline ?? false,
+      );
+    }
   }
 
   /// The first time this phone meets a library, a playlist or folder of the same name on both sides is taken for one (as a
@@ -371,7 +388,8 @@ class SyncController extends ChangeNotifier {
   bool _sameContent(SyncDoc a, SyncDoc b) =>
       jsonEncode((a.toJson()..remove('devices'))) == jsonEncode((b.toJson()..remove('devices')));
 
-  Future<void> _remember(SyncDoc merged, String etag) async {
+  /// [unasked] are the downloads this phone could not ask for yet: they stay out of the copy, so the next run asks again.
+  Future<void> _remember(SyncDoc merged, String etag, [Set<String> unasked = const {}]) async {
     _base = SyncDoc(
       likes: merged.likes,
       folders: merged.folders,
@@ -380,6 +398,7 @@ class SyncController extends ChangeNotifier {
       historyClearedAt: merged.historyClearedAt,
       blocked: merged.blocked,
       marks: merged.marks,
+      downloads: {for (final e in merged.downloads.entries) if (!unasked.contains(e.key)) e.key: e.value},
     );
     _etag = etag;
     _lastSync = _now();
@@ -414,8 +433,8 @@ class SyncController extends ChangeNotifier {
       old.devices[_deviceId] = SyncDevice(label: _label(), seenAt: _now());
       final etag = await _transport.put(secrets.docId, secrets.token, await SyncSeal.seal(old, secrets, offload: offload), ifMatch: current?.etag);
       _quietUntil = _now() + 4000;
-      await applyMerged(library: _library, local: localLib, merged: old, map: _map, clearHistory: true, saveMap: _save);
-      await _remember(old, etag);
+      final unasked = await applyMerged(library: _library, local: localLib, merged: old, map: _map, clearHistory: true, saveMap: _save);
+      await _remember(old, etag, unasked);
       _phase = SyncPhase.idle;
       notifyListeners();
       return null;

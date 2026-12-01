@@ -69,6 +69,32 @@ class LibraryBackupTest {
     }
 
     @Test
+    fun theSwitchesThatKeepPlaylistsAndTheSongsOnThePhoneGoWithTheLibrary() = runTest {
+        fill()
+        from.setPlaylistOffline(from.playlists().first { it.name == "Empty" }.id, true)
+        from.setFolderOffline(from.folders().single().id, true)
+        from.requestDownloads(listOf(song("a"), song("z")))
+        from.finishDownload("a", 1000, at = 40)
+        // z is still on its way, and a is on the phone: only what is whole is listed
+        val snapshot = from.snapshot()
+        assertEquals(listOf("a"), snapshot.downloads.map { it.track.videoId })
+        assertEquals(listOf(40L), snapshot.downloads.map { it.at })
+        assertEquals(setOf("Empty"), snapshot.playlists.filter { it.offline }.map { it.name }.toSet())
+        assertEquals(listOf(true), snapshot.folders.map { it.offline })
+        val json = org.json.JSONObject(LibraryBackup.snapshotJson(snapshot))
+        assertEquals(1, json.getJSONArray("downloads").length())
+        assertTrue(json.getJSONArray("folders").getJSONObject(0).getBoolean("offline"))
+
+        val restored = to.restore(LibraryBackup.fromJson(LibraryBackup.toJson(from.backup(), at = 1)))
+        assertEquals(1, restored.downloads)
+        // The song is on the list again as one to fetch, and the switches are as they were
+        assertEquals(listOf("queued"), to.downloads().map { it.state })
+        assertEquals(setOf("Empty"), to.playlists().filter { it.offline }.map { it.name }.toSet())
+        assertEquals(listOf(true), to.folders().map { it.offline })
+        assertEquals(0, to.restore(LibraryBackup.fromJson(LibraryBackup.toJson(from.backup(), at = 1))).downloads)
+    }
+
+    @Test
     fun mergingAddsBlocksAndMarksAndKeepsTheTimesWithoutTouchingWhatIsHere() = runTest {
         to.block("song", "mine", "Mine", at = 1)
         val text = """{"app":"sapoche","version":1,"songs":{"a":{"title":"A","artist":"x","thumb":null,"durMs":5}},"liked":[{"id":"a","at":7}],"blocked":[{"kind":"song","key":"x","label":"X","at":5},{"kind":"song","key":"mine","label":"Other","at":9}],"marks":[{"kind":"starter","key":"k","label":"K","at":6},{"kind":"","key":"bad","label":"","at":1}]}"""

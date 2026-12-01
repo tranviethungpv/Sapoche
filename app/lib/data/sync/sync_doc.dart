@@ -10,6 +10,7 @@ class SyncPlaylist {
     required this.updatedAt,
     this.folder,
     this.songs = const [],
+    this.offline = false,
   });
 
   final String name;
@@ -20,12 +21,16 @@ class SyncPlaylist {
   final int updatedAt;
   final List<String> songs;
 
+  /// Its songs are kept on the phone (the switch of the playlist); a phone that cannot download keeps the flag all the same.
+  final bool offline;
+
   factory SyncPlaylist.fromJson(Map<String, Object?> json) => SyncPlaylist(
     name: json['name'] as String? ?? '',
     folder: json['folder'] as String?,
     createdAt: (json['createdAt'] as num?)?.toInt() ?? 0,
     updatedAt: (json['updatedAt'] as num?)?.toInt() ?? 0,
     songs: [for (final id in json['songs'] as List? ?? const []) id as String],
+    offline: json['offline'] as bool? ?? false,
   );
 
   Map<String, Object?> toJson() => {
@@ -34,6 +39,7 @@ class SyncPlaylist {
     'createdAt': createdAt,
     'updatedAt': updatedAt,
     'songs': songs,
+    if (offline) 'offline': true,
   };
 
   SyncPlaylist copyWith({
@@ -42,46 +48,61 @@ class SyncPlaylist {
     int? createdAt,
     int? updatedAt,
     List<String>? songs,
+    bool? offline,
   }) => SyncPlaylist(
     name: name ?? this.name,
     folder: identical(folder, _keep) ? this.folder : folder as String?,
     createdAt: createdAt ?? this.createdAt,
     updatedAt: updatedAt ?? this.updatedAt,
     songs: songs ?? this.songs,
+    offline: offline ?? this.offline,
   );
 
   /// What a person can see of it: times do not count, so a rename and back is no change.
   @override
   bool operator ==(Object other) =>
-      other is SyncPlaylist && other.name == name && other.folder == folder && listEquals(other.songs, songs);
+      other is SyncPlaylist &&
+      other.name == name &&
+      other.folder == folder &&
+      other.offline == offline &&
+      listEquals(other.songs, songs);
 
   @override
-  int get hashCode => Object.hash(name, folder, Object.hashAll(songs));
+  int get hashCode => Object.hash(name, folder, offline, Object.hashAll(songs));
 }
 
 const Object _keep = Object();
 
 @immutable
 class SyncFolder {
-  const SyncFolder({required this.name, required this.createdAt, required this.updatedAt});
+  const SyncFolder({required this.name, required this.createdAt, required this.updatedAt, this.offline = false});
 
   final String name;
   final int createdAt;
   final int updatedAt;
 
+  /// The songs of its playlists are kept on the phone.
+  final bool offline;
+
   factory SyncFolder.fromJson(Map<String, Object?> json) => SyncFolder(
     name: json['name'] as String? ?? '',
     createdAt: (json['createdAt'] as num?)?.toInt() ?? 0,
     updatedAt: (json['updatedAt'] as num?)?.toInt() ?? 0,
+    offline: json['offline'] as bool? ?? false,
   );
 
-  Map<String, Object?> toJson() => {'name': name, 'createdAt': createdAt, 'updatedAt': updatedAt};
+  Map<String, Object?> toJson() => {
+    'name': name,
+    'createdAt': createdAt,
+    'updatedAt': updatedAt,
+    if (offline) 'offline': true,
+  };
 
   @override
-  bool operator ==(Object other) => other is SyncFolder && other.name == name;
+  bool operator ==(Object other) => other is SyncFolder && other.name == name && other.offline == offline;
 
   @override
-  int get hashCode => name.hashCode;
+  int get hashCode => Object.hash(name, offline);
 }
 
 /// A song or artist the person blocked, or a mark they put on the taste: [label] is what the screen shows.
@@ -124,6 +145,7 @@ class SyncDoc {
     this.historyClearedAt = 0,
     Map<String, SyncMark>? blocked,
     Map<String, SyncMark>? marks,
+    Map<String, int>? downloads,
     Map<String, SyncDevice>? devices,
   }) : songs = songs ?? {},
        likes = likes ?? {},
@@ -132,6 +154,7 @@ class SyncDoc {
        history = history ?? {},
        blocked = blocked ?? {},
        marks = marks ?? {},
+       downloads = downloads ?? {},
        devices = devices ?? {};
 
   static const version = 1;
@@ -151,14 +174,25 @@ class SyncDoc {
   /// Blocked songs and artists, and marks on the taste, by `kind|key`.
   final Map<String, SyncMark> blocked;
   final Map<String, SyncMark> marks;
+
+  /// Songs that were downloaded on some phone, by video id, with the time. Only ever added to: a phone that takes one off does
+  /// not take it off the others, and one that never had it fetches it once (see `applyMerged`).
+  final Map<String, int> downloads;
   final Map<String, SyncDevice> devices;
 
   bool get isEmpty =>
-      likes.isEmpty && playlists.isEmpty && folders.isEmpty && history.isEmpty && blocked.isEmpty && marks.isEmpty;
+      likes.isEmpty &&
+      playlists.isEmpty &&
+      folders.isEmpty &&
+      history.isEmpty &&
+      blocked.isEmpty &&
+      marks.isEmpty &&
+      downloads.isEmpty;
 
   /// The video ids something in the document points to.
   Set<String> get referenced => {
     ...likes.keys,
+    ...downloads.keys,
     for (final p in playlists.values) ...p.songs,
     for (final (id, _) in history) id,
   };
@@ -175,6 +209,7 @@ class SyncDoc {
     'historyClearedAt': historyClearedAt,
     'blocked': _marksJson(blocked),
     'marks': _marksJson(marks),
+    if (downloads.isNotEmpty) 'downloads': downloads,
     'devices': {
       for (final e in devices.entries) e.key: {'label': e.value.label, 'seenAt': e.value.seenAt},
     },
@@ -197,6 +232,7 @@ class SyncDoc {
       historyClearedAt: (json['historyClearedAt'] as num?)?.toInt() ?? 0,
       blocked: _marksFrom(json['blocked']),
       marks: _marksFrom(json['marks']),
+      downloads: {for (final e in map(json['downloads']).entries) e.key: (e.value as num).toInt()},
       devices: {
         for (final e in map(json['devices']).entries)
           e.key: SyncDevice(

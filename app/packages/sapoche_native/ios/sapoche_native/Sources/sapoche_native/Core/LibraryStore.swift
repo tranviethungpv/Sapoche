@@ -87,6 +87,8 @@ actor LibraryStore {
         let updatedAt: Int64
         let tracks: [TrackRef]
         var folder: String?
+        /// Its songs are kept on the phone (the switch of the playlist).
+        var offline = false
     }
 
     /// A block or a mark on the taste with the time it was made, as the sync carries them.
@@ -106,6 +108,10 @@ actor LibraryStore {
         var skippedLocal = 0
         var blocked: [Marked] = []
         var marks: [Marked] = []
+        /// The songs that were on the phone, whole, with the time each was fetched; put back they are fetched again.
+        var downloads: [Entry] = []
+        /// The names of the folders whose playlists are kept on the phone.
+        var offlineFolders: [String] = []
     }
 
     /// A playlist with the id it has on this phone, and the folder's.
@@ -116,6 +122,7 @@ actor LibraryStore {
         let createdAt: Int64
         let updatedAt: Int64
         let tracks: [TrackRef]
+        var offline = false
     }
 
     /// A folder with its id on this phone.
@@ -124,6 +131,7 @@ actor LibraryStore {
         let name: String
         let createdAt: Int64
         let updatedAt: Int64
+        var offline = false
     }
 
     /// The library as the sync reads it: `Backup` with the ids of this phone. Songs from files on the phone are not in it.
@@ -134,6 +142,7 @@ actor LibraryStore {
         let listens: [Entry]
         let blocked: [Marked]
         let marks: [Marked]
+        var downloads: [Entry] = []
     }
 
     /// How much of a backup was new to this phone.
@@ -142,6 +151,7 @@ actor LibraryStore {
         let playlists: Int
         let listens: Int
         var skippedLocal = 0
+        var downloads = 0
     }
 
     static let recentLimit = 100
@@ -523,21 +533,32 @@ actor LibraryStore {
 
     // ------------------------------------------------------------------ backup
 
-    /// Everything that [restore] can put back. Downloads are not in it: they are the audio itself, and can be fetched again.
-    /// Nor are songs from files on this phone: a file is not on another phone, and its path means nothing there.
+    /// Everything that [restore] can put back. Downloads are in it as a list of songs, not as the audio, which is fetched again.
+    /// Songs from files on this phone are not: a file is not on another phone, and its path means nothing there.
     func backup() throws -> Backup {
         let liked = try likedForBackup()
         let listens = try listensForBackup()
         var playlists: [SavedPlaylist] = []
-        for row in try db.rows("SELECT p.id, p.name, p.created_at, p.updated_at, f.name FROM playlists p LEFT JOIN folders f ON f.id = p.folder_id ORDER BY p.id") {
+        for row in try db.rows("SELECT p.id, p.name, p.created_at, p.updated_at, f.name, p.offline FROM playlists p LEFT JOIN folders f ON f.id = p.folder_id ORDER BY p.id") {
             let songs = try playlistSongs(row[0].int)
-            playlists.append(SavedPlaylist(name: row[1].text ?? "", createdAt: row[2].int, updatedAt: row[3].int, tracks: songs, folder: row[4].text))
+            playlists.append(SavedPlaylist(name: row[1].text ?? "", createdAt: row[2].int, updatedAt: row[3].int, tracks: songs, folder: row[4].text, offline: row[5].int != 0))
         }
         let skipped = try db.rows("""
             SELECT COUNT(*) FROM (SELECT video_id FROM likes UNION SELECT video_id FROM history UNION SELECT video_id FROM playlist_items)
             WHERE video_id LIKE '\(LocalMusic.prefix)%'
             """)[0][0].int
-        return Backup(liked: liked, playlists: playlists, listens: listens, skippedLocal: Int(skipped))
+        let offlineFolders = try db.rows("SELECT name FROM folders WHERE offline = 1 ORDER BY id").compactMap { $0[0].text }
+        return Backup(liked: liked, playlists: playlists, listens: listens, skippedLocal: Int(skipped),
+                      downloads: try downloadedForBackup(), offlineFolders: offlineFolders)
+    }
+
+    private func downloadedForBackup() throws -> [Entry] {
+        try entries(db.rows("""
+            SELECT t.video_id, t.title, t.artist, t.thumb, t.dur_ms, t.explicit, t.year, d.at, 0
+            FROM downloads d JOIN tracks t ON t.video_id = d.video_id
+            WHERE d.state = '\(Self.done)' AND t.video_id NOT LIKE '\(LocalMusic.prefix)%'
+            ORDER BY d.at, t.video_id
+            """))
     }
 
     private func likedForBackup() throws -> [Entry] {
@@ -572,15 +593,15 @@ actor LibraryStore {
 
     /// What the sync reads: `backup()` with the ids of the playlists and folders, what was blocked and the marks on the taste.
     func snapshot() throws -> Snapshot {
-        let playlists = try db.rows("SELECT id, name, folder_id, created_at, updated_at FROM playlists ORDER BY id").map { row in
+        let playlists = try db.rows("SELECT id, name, folder_id, created_at, updated_at, offline FROM playlists ORDER BY id").map { row in
             SnapshotPlaylist(id: row[0].int, name: row[1].text ?? "", folderId: row[2] == .null ? nil : row[2].int,
-                             createdAt: row[3].int, updatedAt: row[4].int, tracks: try playlistSongs(row[0].int))
+                             createdAt: row[3].int, updatedAt: row[4].int, tracks: try playlistSongs(row[0].int), offline: row[5].int != 0)
         }
-        let folders = try db.rows("SELECT id, name, created_at, updated_at FROM folders ORDER BY id").map {
-            SnapshotFolder(id: $0[0].int, name: $0[1].text ?? "", createdAt: $0[2].int, updatedAt: $0[3].int)
+        let folders = try db.rows("SELECT id, name, created_at, updated_at, offline FROM folders ORDER BY id").map {
+            SnapshotFolder(id: $0[0].int, name: $0[1].text ?? "", createdAt: $0[2].int, updatedAt: $0[3].int, offline: $0[4].int != 0)
         }
         return Snapshot(liked: try likedForBackup(), playlists: playlists, folders: folders, listens: try listensForBackup(),
-                        blocked: try marked("blocked"), marks: try marked("taste_marks"))
+                        blocked: try marked("blocked"), marks: try marked("taste_marks"), downloads: try downloadedForBackup())
     }
 
     /// Adds what [backup] holds to what is here; nothing is removed or overwritten, so restoring twice, or on the phone
@@ -589,6 +610,7 @@ actor LibraryStore {
         var liked = 0
         var playlists = 0
         var listens = 0
+        var downloads = 0
         try db.transaction {
             for entry in backup.liked {
                 try upsertTrack(entry.track)
@@ -605,6 +627,7 @@ actor LibraryStore {
             for row in try db.rows("SELECT name, id FROM folders ORDER BY id DESC") {
                 if let name = row[0].text { folders[name] = row[1].int }
             }
+            let offlineFolders = Set(backup.offlineFolders.map(cleanName))
             for playlist in backup.playlists {
                 let name = cleanName(playlist.name)
                 if let id = here[name] {
@@ -617,13 +640,15 @@ actor LibraryStore {
                         if let known = folders[folderName] {
                             folder = known
                         } else {
-                            try db.run("INSERT INTO folders(name, created_at, updated_at) VALUES(?, ?, ?)", [.text(folderName), .int(playlist.createdAt), .int(playlist.updatedAt)])
+                            try db.run("INSERT INTO folders(name, created_at, updated_at, offline) VALUES(?, ?, ?, ?)",
+                                       [.text(folderName), .int(playlist.createdAt), .int(playlist.updatedAt), .int(offlineFolders.contains(folderName) ? 1 : 0)])
                             folder = db.lastInsertRowId
                             folders[folderName] = db.lastInsertRowId
                         }
                     }
-                    try db.run("INSERT INTO playlists(name, created_at, updated_at, folder_id) VALUES(?, ?, ?, ?)",
-                               [.text(name), .int(playlist.createdAt), .int(playlist.updatedAt), folder.map { SQLValue.int($0) } ?? SQLValue.null])
+                    try db.run("INSERT INTO playlists(name, created_at, updated_at, folder_id, offline) VALUES(?, ?, ?, ?, ?)",
+                               [.text(name), .int(playlist.createdAt), .int(playlist.updatedAt), folder.map { SQLValue.int($0) } ?? SQLValue.null,
+                                .int(playlist.offline ? 1 : 0)])
                     _ = try appendTracks(db.lastInsertRowId, playlist.tracks)
                     playlists += 1
                 }
@@ -634,6 +659,12 @@ actor LibraryStore {
                 try upsertTrack(entry.track)
                 try db.run("INSERT INTO history(video_id, played_at) VALUES(?, ?)", [.text(entry.track.videoId), .int(entry.at)])
                 listens += 1
+            }
+            for entry in backup.downloads {
+                try upsertTrack(entry.track)
+                // A song already on the list stays as it is; the rest is fetched, as if asked for
+                try db.run("INSERT OR IGNORE INTO downloads(video_id, state, at) VALUES(?, ?, ?)", [.text(entry.track.videoId), .text(Self.queued), .int(entry.at)])
+                if db.changes > 0 { downloads += 1 }
             }
             for mark in backup.blocked {
                 try db.run("INSERT OR IGNORE INTO blocked(kind, key, label, at) VALUES(?, ?, ?, ?)", [.text(mark.kind), .text(mark.key), .text(mark.label), .int(mark.at)])
@@ -646,7 +677,7 @@ actor LibraryStore {
             try dropUnusedTracks()
         }
         onChange()
-        return Restored(liked: liked, playlists: playlists, listens: listens)
+        return Restored(liked: liked, playlists: playlists, listens: listens, downloads: downloads)
     }
 
     // ------------------------------------------------------------------ suggestions

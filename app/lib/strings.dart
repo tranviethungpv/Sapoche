@@ -702,8 +702,8 @@ abstract final class S {
     'Lưu bài đã thích, danh sách phát và lịch sử nghe vào một tệp.',
   );
   static String get backupMore => _t(
-    'Keep the file anywhere. Adding one never removes anything. Downloaded songs are not in it.',
-    'Bạn cất tệp ở đâu cũng được. Thêm từ tệp sao lưu không bao giờ xoá gì. Bài đã tải không nằm trong đó.',
+    'Keep the file anywhere. Adding one never removes anything. It lists your downloaded songs, and they are fetched again.',
+    'Bạn cất tệp ở đâu cũng được. Thêm từ tệp sao lưu không bao giờ xoá gì. Tệp ghi danh sách bài đã tải, và chúng được tải lại.',
   );
   static String _backupParts(int liked, int playlists, int listens) => [
     if (liked > 0) _t('$liked liked', '$liked bài đã thích'),

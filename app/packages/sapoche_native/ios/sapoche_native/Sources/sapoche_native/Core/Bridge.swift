@@ -1254,6 +1254,8 @@ final class Bridge {
         let restored = try await store.restore(backup)
         // Liked songs, and songs added to kept playlists
         kickDownloads(waiting: true)
+        // Downloads the file listed are asked for the plain way, but not on mobile data: they wait on the page of downloads
+        if restored.downloads > 0 && !platform.isMetered { kickDownloads(waiting: false) }
         return ["liked": restored.liked, "playlists": restored.playlists, "listens": restored.listens]
     }
 

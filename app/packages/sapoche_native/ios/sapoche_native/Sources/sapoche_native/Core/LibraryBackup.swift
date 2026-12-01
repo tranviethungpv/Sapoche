@@ -23,17 +23,22 @@ enum LibraryBackup {
         backup.liked.forEach { note($0.track, into: &songs) }
         backup.listens.forEach { note($0.track, into: &songs) }
         backup.playlists.forEach { $0.tracks.forEach { note($0, into: &songs) } }
-        let root: [String: Any] = [
+        backup.downloads.forEach { note($0.track, into: &songs) }
+        var root: [String: Any] = [
             "app": app,
             "version": version,
             "exportedAt": at,
             "songs": songs,
             "liked": backup.liked.map { ["id": $0.track.videoId, "at": $0.at] as [String: Any] },
             "playlists": backup.playlists.map {
-                ["name": $0.name, "createdAt": $0.createdAt, "updatedAt": $0.updatedAt, "folder": $0.folder ?? NSNull(), "songs": $0.tracks.map(\.videoId)] as [String: Any]
+                var obj: [String: Any] = ["name": $0.name, "createdAt": $0.createdAt, "updatedAt": $0.updatedAt, "folder": $0.folder ?? NSNull(), "songs": $0.tracks.map(\.videoId)]
+                if $0.offline { obj["offline"] = true }
+                return obj
             },
             "history": backup.listens.map { ["id": $0.track.videoId, "at": $0.at] as [String: Any] },
         ]
+        if !backup.downloads.isEmpty { root["downloads"] = backup.downloads.map { ["id": $0.track.videoId, "at": $0.at] as [String: Any] } }
+        if !backup.offlineFolders.isEmpty { root["offlineFolders"] = backup.offlineFolders }
         return JSONText.encode(root)
     }
 
@@ -51,6 +56,7 @@ enum LibraryBackup {
         snapshot.liked.forEach { note($0.track, into: &songs) }
         snapshot.listens.forEach { note($0.track, into: &songs) }
         snapshot.playlists.forEach { $0.tracks.forEach { note($0, into: &songs) } }
+        snapshot.downloads.forEach { note($0.track, into: &songs) }
         func marked(_ list: [LibraryStore.Marked]) -> [[String: Any]] {
             list.map { ["kind": $0.kind, "key": $0.key, "label": $0.label, "at": $0.at] }
         }
@@ -59,12 +65,15 @@ enum LibraryBackup {
             "liked": snapshot.liked.map { ["id": $0.track.videoId, "at": $0.at] as [String: Any] },
             "playlists": snapshot.playlists.map {
                 ["id": $0.id, "name": $0.name, "folderId": $0.folderId ?? NSNull(), "createdAt": $0.createdAt, "updatedAt": $0.updatedAt,
-                 "songs": $0.tracks.map(\.videoId)] as [String: Any]
+                 "offline": $0.offline, "songs": $0.tracks.map(\.videoId)] as [String: Any]
             },
-            "folders": snapshot.folders.map { ["id": $0.id, "name": $0.name, "createdAt": $0.createdAt, "updatedAt": $0.updatedAt] as [String: Any] },
+            "folders": snapshot.folders.map {
+                ["id": $0.id, "name": $0.name, "createdAt": $0.createdAt, "updatedAt": $0.updatedAt, "offline": $0.offline] as [String: Any]
+            },
             "history": snapshot.listens.map { ["id": $0.track.videoId, "at": $0.at] as [String: Any] },
             "blocked": marked(snapshot.blocked),
             "marks": marked(snapshot.marks),
+            "downloads": snapshot.downloads.map { ["id": $0.track.videoId, "at": $0.at] as [String: Any] },
         ]
         return JSONText.encode(root)
     }
@@ -96,7 +105,8 @@ enum LibraryBackup {
                 createdAt: playlist.at("createdAt").int64 ?? 0,
                 updatedAt: playlist.at("updatedAt").int64 ?? 0,
                 tracks: playlist.at("songs").array.compactMap { songs[$0.string ?? ""] },
-                folder: playlist.at("folder").string.flatMap { $0.trimmingCharacters(in: .whitespaces).isEmpty ? nil : String($0.prefix(maxText)) }
+                folder: playlist.at("folder").string.flatMap { $0.trimmingCharacters(in: .whitespaces).isEmpty ? nil : String($0.prefix(maxText)) },
+                offline: playlist.at("offline").bool ?? false
             )
         }
         /// The blocks or marks of the sync (a file a person keeps has none); an entry without a kind or key is skipped.
@@ -109,6 +119,9 @@ enum LibraryBackup {
             }
         }
         return LibraryStore.Backup(liked: entries(root.at("liked")), playlists: playlists, listens: entries(root.at("history")),
-                                   blocked: marked(root.at("blocked")), marks: marked(root.at("marks")))
+                                   blocked: marked(root.at("blocked")), marks: marked(root.at("marks")),
+                                   downloads: entries(root.at("downloads")),
+                                   offlineFolders: root.at("offlineFolders").array.compactMap { $0.string.map { String($0.prefix(maxText)) } }
+                                       .filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty })
     }
 }

@@ -19,6 +19,7 @@ object LibraryBackup {
         backup.liked.forEach { songs[it.track.videoId] = it.track }
         backup.listens.forEach { songs[it.track.videoId] = it.track }
         backup.playlists.forEach { p -> p.tracks.forEach { songs[it.videoId] = it } }
+        backup.downloads.forEach { songs[it.track.videoId] = it.track }
         return JSONObject()
             .put("app", APP)
             .put("version", VERSION)
@@ -32,14 +33,22 @@ object LibraryBackup {
                         a.put(
                             JSONObject().put("name", p.name).put("createdAt", p.createdAt).put("updatedAt", p.updatedAt)
                                 .put("folder", p.folder ?: JSONObject.NULL)
+                                .apply { if (p.offline) put("offline", true) }
                                 .put("songs", JSONArray().also { ids -> p.tracks.forEach { ids.put(it.videoId) } }),
                         )
                     }
                 },
             )
             .put("history", JSONArray().also { a -> backup.listens.forEach { a.put(JSONObject().put("id", it.track.videoId).put("at", it.at)) } })
+            .apply {
+                if (backup.downloads.isNotEmpty()) put("downloads", entriesJson(backup.downloads))
+                if (backup.offlineFolders.isNotEmpty()) put("offlineFolders", JSONArray(backup.offlineFolders))
+            }
             .toString()
     }
+
+    private fun entriesJson(entries: List<LibraryStore.Entry>) =
+        JSONArray().also { a -> entries.forEach { a.put(JSONObject().put("id", it.track.videoId).put("at", it.at)) } }
 
     private fun songsJson(songs: Collection<TrackRef>) = JSONObject().also { o ->
         songs.forEach {
@@ -63,6 +72,7 @@ object LibraryBackup {
         snapshot.liked.forEach { songs[it.track.videoId] = it.track }
         snapshot.listens.forEach { songs[it.track.videoId] = it.track }
         snapshot.playlists.forEach { p -> p.tracks.forEach { songs[it.videoId] = it } }
+        snapshot.downloads.forEach { songs[it.track.videoId] = it.track }
         fun marked(list: List<LibraryStore.Marked>) = JSONArray().also { a ->
             list.forEach { a.put(JSONObject().put("kind", it.kind).put("key", it.key).put("label", it.label).put("at", it.at)) }
         }
@@ -75,7 +85,7 @@ object LibraryBackup {
                     snapshot.playlists.forEach { p ->
                         a.put(
                             JSONObject().put("id", p.id).put("name", p.name).put("folderId", p.folderId ?: JSONObject.NULL)
-                                .put("createdAt", p.createdAt).put("updatedAt", p.updatedAt)
+                                .put("createdAt", p.createdAt).put("updatedAt", p.updatedAt).put("offline", p.offline)
                                 .put("songs", JSONArray().also { ids -> p.tracks.forEach { ids.put(it.videoId) } }),
                         )
                     }
@@ -84,12 +94,15 @@ object LibraryBackup {
             .put(
                 "folders",
                 JSONArray().also { a ->
-                    snapshot.folders.forEach { a.put(JSONObject().put("id", it.id).put("name", it.name).put("createdAt", it.createdAt).put("updatedAt", it.updatedAt)) }
+                    snapshot.folders.forEach {
+                        a.put(JSONObject().put("id", it.id).put("name", it.name).put("createdAt", it.createdAt).put("updatedAt", it.updatedAt).put("offline", it.offline))
+                    }
                 },
             )
             .put("history", JSONArray().also { a -> snapshot.listens.forEach { a.put(JSONObject().put("id", it.track.videoId).put("at", it.at)) } })
             .put("blocked", marked(snapshot.blocked))
             .put("marks", marked(snapshot.marks))
+            .put("downloads", entriesJson(snapshot.downloads))
             .toString()
     }
 
@@ -128,11 +141,16 @@ object LibraryBackup {
                         updatedAt = p.optLong("updatedAt"),
                         folder = p.optString("folder").takeIf { it.isNotBlank() && !p.isNull("folder") }?.take(MAX_TEXT),
                         tracks = p.optJSONArray("songs")?.let { ids -> (0 until ids.length()).mapNotNull { songs[ids.optString(it)] } }.orEmpty(),
+                        offline = p.optBoolean("offline", false),
                     )
                 },
                 listens = entries(root.optJSONArray("history")),
                 blocked = marked(root.optJSONArray("blocked")),
                 marks = marked(root.optJSONArray("marks")),
+                downloads = entries(root.optJSONArray("downloads")),
+                offlineFolders = root.optJSONArray("offlineFolders")?.let { names ->
+                    (0 until names.length()).map { names.optString(it).take(MAX_TEXT) }.filter { it.isNotBlank() }
+                }.orEmpty(),
             )
         } catch (e: JSONException) {
             throw FormatException("Not a Sapoche backup")
