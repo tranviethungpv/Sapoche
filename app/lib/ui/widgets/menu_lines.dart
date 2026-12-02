@@ -82,18 +82,20 @@ List<PopupMenuEntry<String>> popupLines(List<MenuLine> lines, {Track? head}) {
   ];
 }
 
-/// The row of big buttons of a popup: what is done most, as at the top of the sheet of a phone. Its width is the most a
-/// popup has, so that four buttons have room for their words.
+/// The row of big buttons of a popup: what is done most, as at the top of the sheet of a phone, with room round it and
+/// between the buttons like there. Its width is the most the popup is given ([maxWidth] in [showPopup]), so that four
+/// buttons have room for their words.
 class _QuickRow extends PopupMenuEntry<String> {
   const _QuickRow(this.lines);
 
   final List<MenuLine> lines;
 
-  static const width = 280.0;
-  static const _padding = EdgeInsets.fromLTRB(4, 8, 4, 4);
+  static const width = 336.0;
+  static const _padding = EdgeInsets.fromLTRB(16, 8, 16, 8);
+  static const _gap = 8.0;
 
   /// What the menu adds to its height for it: the buttons and the space round them.
-  static const heightOf = 72.0 + 12;
+  static const heightOf = 72.0 + 16;
 
   @override
   double get height => heightOf;
@@ -116,7 +118,7 @@ class _QuickRowState extends State<_QuickRow> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             for (final (i, line) in widget.lines.indexed) ...[
-              if (i > 0) const SizedBox(width: 4),
+              if (i > 0) const SizedBox(width: _QuickRow._gap),
               Expanded(
                 child: _QuickButton(
                   key: ValueKey('menu-${line.value}'),
@@ -262,6 +264,13 @@ Future<String?> showPopup(
     color: p.menu,
     surfaceTintColor: Colors.transparent,
     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+    // The row of big buttons needs more than the 280 dp a popup has by default
+    constraints: quick.isEmpty
+        ? null
+        : const BoxConstraints(
+            minWidth: _QuickRow.width,
+            maxWidth: _QuickRow.width,
+          ),
     items: popupLines(lines, head: head),
     positionBuilder: popupAbovePlayer(
       button,

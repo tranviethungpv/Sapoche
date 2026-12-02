@@ -249,6 +249,9 @@ class GroupSession {
 
   /// The connection came back and the room's state has not been read since.
   bool _rejoined = false;
+
+  /// The room was playing for this device when the connection went: see [_onState].
+  bool _playedBeforeDrop = false;
   Job? _advanceJob;
 
   /// Per-device correction in ms for output latency the player does not know about. Positive means this device is
@@ -389,6 +392,7 @@ class GroupSession {
   /// The connection came back: the server forgot that this device listens alone.
   void onReconnected() {
     _rejoined = true;
+    _playedBeforeDrop = !_solo && !_held && _state?.phase == 'playing';
     if (_solo) send(Wire.solo(true));
     // The server forgot this device's network too
     if (_netSent && _state?.waitWeak != null) send(Wire.net(true));
@@ -550,12 +554,21 @@ class GroupSession {
   void _onState(StateMessage msg) {
     final reconnected = _rejoined;
     _rejoined = false;
+    final played = _playedBeforeDrop;
+    _playedBeforeDrop = false;
     _state = msg.state;
     _update((s) => s.copyWith(state: msg.state, members: msg.members, you: msg.you));
     if (_solo) {
       _soloCarryOn();
       _soloPreload(); // the queue may have changed under us
       return;
+    }
+
+    // Alone in the room, the connection that went (a change of network) left it empty and the server paused it: nobody
+    // chose that, so the music goes on where it stopped rather than wait for a press on play
+    if (reconnected && played && msg.state.phase == 'paused' && !msg.members.any((m) => m.id != msg.you)) {
+      log('the room paused while this device was away and nobody else is in it: playing again');
+      send(Wire.play());
     }
 
     // The start came while the connection was down (the barrier shares its epoch with the start): nothing else will tell

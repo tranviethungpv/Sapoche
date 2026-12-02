@@ -1,0 +1,3 @@
+Sửa lỗi nhỏ
+- Menu bài hát rộng rãi hơn trên máy tính bảng và web.
+- Một mình trong phòng, nhạc vẫn phát tiếp khi đổi mạng.

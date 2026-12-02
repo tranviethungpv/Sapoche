@@ -216,6 +216,9 @@ final class GroupSession {
 
     /// The connection came back and the room's state has not been read since.
     private var rejoined = false
+
+    /// The room was playing for this device when the connection went: see `onState`.
+    private var playedBeforeDrop = false
     private var advanceJob: Job?
 
     /// Per-device correction in ms for output latency the player does not know about, e.g. a Bluetooth speaker.
@@ -402,6 +405,7 @@ final class GroupSession {
         scope.launch { [weak self] in
             guard let self else { return }
             self.rejoined = true
+            self.playedBeforeDrop = !self.solo && !self.held && self.state?.phase == "playing"
             if self.solo { self.send(Wire.solo(true)) }
             // The server forgot this device's network too
             if self.netSent && self.state?.waitWeak != nil { self.send(Wire.net(weak: true)) }
@@ -574,12 +578,21 @@ final class GroupSession {
     private func onState(state newState: RoomState, members: [Member], you: String) {
         let reconnected = rejoined
         rejoined = false
+        let played = playedBeforeDrop
+        playedBeforeDrop = false
         state = newState
         snapshot.update { $0.state = newState; $0.members = members; $0.you = you }
         if solo {
             soloCarryOn()
             soloPreload() // the queue may have changed under us
             return
+        }
+
+        // Alone in the room, the connection that went (a change of network) left it empty and the server paused it: nobody
+        // chose that, so the music goes on where it stopped rather than wait for a press on play
+        if reconnected && played && newState.phase == "paused" && !members.contains(where: { $0.id != you }) {
+            log("the room paused while this device was away and nobody else is in it: playing again")
+            send(Wire.play())
         }
 
         // The start came while the connection was down (the barrier shares its epoch with the start): nothing else will tell

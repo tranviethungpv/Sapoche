@@ -461,6 +461,44 @@ void main() {
     });
   });
 
+  test('alone in a room the server paused while the connection was down, the music goes on after reconnecting', () {
+    run(() {
+      session.onMessage(stateOf(room(phase: 'playing', startedAt: 10000)));
+      async.elapse(const Duration(seconds: 3));
+      session.onReconnected();
+      session.onMessage(stateOf(room(phase: 'paused', epoch: 2)));
+      async.elapse(const Duration(milliseconds: 10));
+      expect(types().where((t) => t == 'play'), hasLength(1));
+    });
+  });
+
+  test('a room paused while the connection was down is left paused when someone else is in it', () {
+    run(() {
+      session.onMessage(stateOf(room(phase: 'playing', startedAt: 10000)));
+      async.elapse(const Duration(seconds: 3));
+      session.onReconnected();
+      session.onMessage(StateMessage(
+        serverNow: 0,
+        you: 'me',
+        state: room(phase: 'paused', epoch: 2),
+        members: const [Member(id: 'other', name: 'B', ready: true)],
+        protocol: 12,
+      ));
+      async.elapse(const Duration(milliseconds: 10));
+      expect(types().where((t) => t == 'play'), isEmpty);
+    });
+  });
+
+  test('a room that was paused before the connection went is left paused after reconnecting', () {
+    run(() {
+      session.onMessage(stateOf(room(phase: 'paused')));
+      session.onReconnected();
+      session.onMessage(stateOf(room(phase: 'paused')));
+      async.elapse(const Duration(milliseconds: 10));
+      expect(types().where((t) => t == 'play'), isEmpty);
+    });
+  });
+
   test('a drift beyond the threshold is corrected by one seek', () {
     run(() {
       session.onMessage(stateOf(room(phase: 'playing', startedAt: 10000)));

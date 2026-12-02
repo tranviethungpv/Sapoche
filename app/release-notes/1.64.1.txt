@@ -1,0 +1,3 @@
+Small fixes
+- The song menu has more room on tablets and the web.
+- Alone in a room, your music carries on when the network changes.

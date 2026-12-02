@@ -543,6 +543,46 @@ final class GroupSessionTests: XCTestCase {
         XCTAssertEqual(h.player.prepareCount, 1, "the item must stay loaded")
     }
 
+    func testAloneInARoomTheServerPausedWhileTheConnectionWasDownTheMusicGoesOnAfterReconnecting() async {
+        let h = harness()
+        h.message(state("preparing", epoch: 1))
+        h.message(prepare(1, item))
+        await h.run()
+        h.message(start(1, h.serverNow() + 1500))
+        await h.step(3000)
+        h.session.onReconnected()
+        await h.run()
+        h.message(state("paused", epoch: 2, positionMs: 4500))
+        await h.run()
+        XCTAssertEqual(h.sent.filter { $0 == Wire.play() }.count, 1)
+    }
+
+    func testARoomPausedWhileTheConnectionWasDownIsLeftPausedWhenSomeoneElseIsInIt() async {
+        let h = harness()
+        h.message(state("preparing", epoch: 1))
+        h.message(prepare(1, item))
+        await h.run()
+        h.message(start(1, h.serverNow() + 1500))
+        await h.step(3000)
+        h.session.onReconnected()
+        await h.run()
+        let other = ServerMessage.state(serverNow: 0, you: "dev-a", state: RoomState(queue: [item], index: 0, phase: "paused", startedAt: 0, positionMs: 4500, epoch: 2), members: [Member(id: "dev-b", name: "B", ready: true)], protocolVersion: 0)
+        h.message(other)
+        await h.run()
+        XCTAssertTrue(h.sent.filter { $0 == Wire.play() }.isEmpty)
+    }
+
+    func testARoomThatWasPausedBeforeTheConnectionWentIsLeftPausedAfterReconnecting() async {
+        let h = harness()
+        h.message(state("paused", epoch: 1, positionMs: 1000))
+        await h.run()
+        h.session.onReconnected()
+        await h.run()
+        h.message(state("paused", epoch: 1, positionMs: 1000))
+        await h.run()
+        XCTAssertTrue(h.sent.filter { $0 == Wire.play() }.isEmpty)
+    }
+
     func testReportsTheEndOfAnItemOnce() async {
         let h = harness()
         h.message(prepare(1, item))
