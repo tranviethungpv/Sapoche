@@ -1,0 +1,3 @@
+Small fixes
+- The Cards player is better balanced on tall screens.
+- On iPhone, signing in now tells you what to do when Sapoche isn’t connected to a server yet.

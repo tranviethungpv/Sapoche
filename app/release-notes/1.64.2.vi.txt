@@ -1,0 +1,3 @@
+Sửa lỗi nhỏ
+- Màn phát nhạc kiểu Thẻ cân đối hơn trên màn hình cao.
+- Trên iPhone, khi đăng nhập mà Sapoche chưa kết nối máy chủ, app nay chỉ rõ cần làm gì.
