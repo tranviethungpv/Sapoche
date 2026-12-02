@@ -347,19 +347,40 @@ class PlayerCoverStage extends StatelessWidget {
           artSize,
           max(0.0, box.maxHeight - _titleHeight - gap - bottom),
         );
-        // A lowered block has what room is over above it; half of that goes between the cover and what is under it
-        // instead, so that the cover is not left far from the top of its place. The lines the title can take are counted
+        // The lines the title can take are counted
         final twoLines =
             side >= artSize &&
             box.maxHeight - side - gap - _titleHeight - bottom >= 32;
-        final slack =
-            box.maxHeight -
-            side -
-            gap -
-            _titleHeight -
-            bottom -
-            (twoLines ? 32 : 0);
-        final lift = lowered && side >= artSize ? max(0.0, slack) / 2 : 0.0;
+        // A lowered block fills the place, and what room is left is shared by three gaps so that no one looks too wide (all of
+        // it above the cover left the cover far from the head): above the cover, between the cover and what is under it, and
+        // under the title. The song stays near the seek bar, and the cover near the head
+        if (lowered && side >= artSize) {
+          return SizedBox(
+            width: box.maxWidth,
+            height: box.maxHeight,
+            child: Padding(
+              padding: EdgeInsets.symmetric(horizontal: margin),
+              child: Column(
+                children: [
+                  const Spacer(flex: _roomAbove),
+                  Center(
+                    child: PlayerCoverArt(controller: controller, current: current, size: side),
+                  ),
+                  SizedBox(height: gap),
+                  const Spacer(flex: _roomBetween),
+                  if (between != null) ...[between!, SizedBox(height: betweenGap)],
+                  PlayerTitleRow(
+                    controller: controller,
+                    current: current,
+                    showMore: showMore,
+                    wrapLines: twoLines ? 2 : 1,
+                  ),
+                  const Spacer(flex: _roomBelow),
+                ],
+              ),
+            ),
+          );
+        }
         // When even the title is a little too tall for the place (the keyboard is up), the block shrinks to fit
         return Align(
           alignment: lowered ? Alignment.bottomCenter : Alignment.center,
@@ -378,7 +399,7 @@ class PlayerCoverStage extends StatelessWidget {
                     ),
                   ),
                   // With no room left for the cover the title is all there is
-                  SizedBox(height: side > 0 ? gap + lift : 0),
+                  SizedBox(height: side > 0 ? gap : 0),
                   if (between != null) ...[
                     between!,
                     SizedBox(height: betweenGap),
@@ -400,6 +421,11 @@ class PlayerCoverStage extends StatelessWidget {
     );
   }
 }
+
+/// How a lowered block shares the room that is left: above the cover, between the cover and what is under it, under the title.
+const _roomAbove = 5;
+const _roomBetween = 6;
+const _roomBelow = 1;
 
 /// About the height of the title, the artist and the heart under the cover.
 const _titleHeight = 64.0;
