@@ -815,6 +815,12 @@ List<ShotScreen> _playerStyleScreens(PlayerStyle style, String suffix) {
       await _playing(t, b);
       await _openPlayer(t);
     }),
+    // A song with no lyrics has no running line between the cover and the title
+    if (style == PlayerStyle.spotify)
+      ShotScreen('player-$suffix-nolyrics', style: style, listen: true, (t, b) async {
+        await _playing(t, b);
+        await _openPlayer(t);
+      }),
     if (style == PlayerStyle.spotify)
       ShotScreen('player-$suffix-cards', style: style, prepare: (b) => b.lyricsResult = lyricsData, listen: true, (t, b) async {
         await _playing(t, b);

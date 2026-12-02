@@ -423,9 +423,9 @@ class PlayerCoverStage extends StatelessWidget {
 }
 
 /// How a lowered block shares the room that is left: above the cover, between the cover and what is under it, under the title.
-const _roomAbove = 5;
-const _roomBetween = 6;
-const _roomBelow = 1;
+const _roomAbove = 11;
+const _roomBetween = 5;
+const _roomBelow = 4;
 
 /// About the height of the title, the artist and the heart under the cover.
 const _titleHeight = 64.0;

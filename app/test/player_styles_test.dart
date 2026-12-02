@@ -773,13 +773,14 @@ void main() {
         );
         final header = tester.getRect(find.text(S.nowPlaying.toUpperCase()));
         final line = tester.getRect(find.byType(LyricsTicker));
-        // The room left over is shared: some above the cover and some between it and the line of the lyrics
+        // The room left over is shared: most above the cover (the owner wants it lowered, 2026-12-02) and some between it and
+        // the line of the lyrics
         final above = cover.top - header.bottom;
         final between = line.top - cover.bottom;
         expect(between, greaterThan(14), reason: 'more than the least gap');
         expect(
           above,
-          lessThanOrEqualTo((above + between) * 0.65),
+          lessThanOrEqualTo((above + between) * 0.75),
           reason: 'not all of the room is above',
         );
       },
@@ -793,7 +794,8 @@ void main() {
       final artist = tester.getRect(find.text('Artist 0').first);
       final bar = tester.getRect(find.bySemanticsLabel(S.songPosition).first);
       // Not floating half way up the place above the bar: what is between them is a little more than the bar's own room
-      expect(bar.top - artist.bottom, lessThan(40));
+      // (a part of the spare room is under the song, so that the cover is not left near the head)
+      expect(bar.top - artist.bottom, lessThan(64));
     });
 
     testWidgets('on the cards the line is between the cover and the title', (
@@ -810,8 +812,9 @@ void main() {
       final ticker = tester.getRect(find.byType(LyricsTicker));
       final title = tester.getRect(find.text('Song 0').first);
       expect(ticker.top, greaterThanOrEqualTo(cover.bottom));
-      // The title is not hard under the line of the lyrics: it has room of its own
-      expect(title.top - ticker.bottom, greaterThanOrEqualTo(16));
+      // The title is not hard under the line of the lyrics: the room under the line is a part of the ticker
+      expect(ticker.height, greaterThanOrEqualTo(28 + 16));
+      expect(title.top, greaterThanOrEqualTo(ticker.bottom));
     });
 
     testWidgets('a song whose lyrics have no times has no lines to run', (

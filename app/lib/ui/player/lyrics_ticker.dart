@@ -23,6 +23,7 @@ class LyricsTicker extends StatefulWidget {
     required this.controller,
     required this.track,
     this.height = 28,
+    this.gap = 0,
   });
 
   final RoomController controller;
@@ -30,6 +31,9 @@ class LyricsTicker extends StatefulWidget {
 
   /// The height of the line, which the place keeps while there are lines to show.
   final double height;
+
+  /// The space under the line, kept only while there is a line: a song with no lyrics leaves no gap behind.
+  final double gap;
 
   @override
   State<LyricsTicker> createState() => _LyricsTickerState();
@@ -136,8 +140,9 @@ class _LyricsTickerState extends State<LyricsTicker> {
                     button: true,
                     label: S.lyrics,
                     excludeSemantics: true,
-                    child: SizedBox(
-                      height: widget.height,
+                    child: Container(
+                      height: widget.height + widget.gap,
+                      padding: EdgeInsets.only(bottom: widget.gap),
                       child: Align(
                         alignment: Alignment.centerLeft,
                         child: _Lines(

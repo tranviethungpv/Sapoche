@@ -277,11 +277,11 @@ class _TallState extends State<_Tall> {
                     gap: docked ? 10 : 14,
                     // The running line of the lyrics stands between the cover and the title, and costs its height
                     bottom: _c.snapshot.video ? 4 : 4 + 28 + 24,
-                    betweenGap: 24,
                     lowered: true,
+                    // The gap under the line goes with the line, so a song with no lyrics has the title close to the cover
                     between: _c.snapshot.video
                         ? null
-                        : LyricsTicker(controller: _c, track: current),
+                        : LyricsTicker(controller: _c, track: current, gap: 24),
                   ),
                   _ => PlayerPanelStage(
                     key: ValueKey(panel),
