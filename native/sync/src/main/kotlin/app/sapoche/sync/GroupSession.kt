@@ -247,6 +247,9 @@ class GroupSession(
 
     /** The connection came back and the room's state has not been read since. */
     private var rejoined = false
+
+    /** The room was playing for this device when the connection went: see [onState]. */
+    private var playedBeforeDrop = false
     private var advanceJob: Job? = null
 
     /**
@@ -430,6 +433,7 @@ class GroupSession(
     fun onReconnected() {
         scope.launch {
             rejoined = true
+            playedBeforeDrop = !solo && !held && state?.phase == "playing"
             if (solo) send(Protocol.solo(true))
             // The server forgot this device's network too
             if (netSent && state?.waitWeak != null) send(Protocol.net(true))
@@ -587,12 +591,21 @@ class GroupSession(
     private fun onState(msg: ServerMessage.State) {
         val reconnected = rejoined
         rejoined = false
+        val played = playedBeforeDrop
+        playedBeforeDrop = false
         state = msg.state
         _snapshot.update { it.copy(state = msg.state, members = msg.members, you = msg.you) }
         if (solo) {
             soloCarryOn()
             soloPreload() // the queue may have changed under us
             return
+        }
+
+        // Alone in the room, the connection that went (a change of network) left it empty and the server paused it: nobody
+        // chose that, so the music goes on where it stopped rather than wait for a press on play
+        if (reconnected && played && msg.state.phase == "paused" && msg.members.none { it.id != msg.you }) {
+            log("the room paused while this device was away and nobody else is in it: playing again")
+            send(Protocol.play())
         }
 
         // The start came while the connection was down (the barrier shares its epoch with the start): nothing else will tell

@@ -923,6 +923,40 @@ class GroupSessionTest {
     }
 
     @Test
+    fun `alone in a room the server paused while the connection was down, the music goes on after reconnecting`() = runTest {
+        val h = playingFirstOfTwo()
+        step(3000)
+        h.session.onReconnected()
+        runCurrent()
+        h.session.onMessage(state("paused", epoch = 2, positionMs = 4500))
+        runCurrent()
+        assertEquals(1, h.sent.count { it == Protocol.play() })
+    }
+
+    @Test
+    fun `a room paused while the connection was down is left paused when someone else is in it`() = runTest {
+        val h = playingFirstOfTwo()
+        step(3000)
+        h.session.onReconnected()
+        runCurrent()
+        h.session.onMessage(ServerMessage.State(0, "dev-a", RoomState(listOf(item), 0, "paused", 0, 4500, 2), listOf(Member("dev-b", "B", true))))
+        runCurrent()
+        assertTrue(h.sent.none { it == Protocol.play() })
+    }
+
+    @Test
+    fun `a room that was paused before the connection went is left paused after reconnecting`() = runTest {
+        val h = harness()
+        h.session.onMessage(state("paused", epoch = 1, positionMs = 1000))
+        runCurrent()
+        h.session.onReconnected()
+        runCurrent()
+        h.session.onMessage(state("paused", epoch = 1, positionMs = 1000))
+        runCurrent()
+        assertTrue(h.sent.none { it == Protocol.play() })
+    }
+
+    @Test
     fun `the room's advance is adopted and drift correction carries on`() = runTest {
         val h = playingFirstOfTwo()
         step(5000)
