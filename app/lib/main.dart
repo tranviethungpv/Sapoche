@@ -11,6 +11,7 @@ import 'data/account/account_controller.dart';
 import 'data/account/account_profile.dart';
 import 'data/account/account_ports.dart';
 import 'data/account/google_auth.dart';
+import 'data/app_log.dart';
 import 'data/app_settings.dart';
 import 'data/backend.dart';
 import 'data/backend_factory.dart';
@@ -49,6 +50,8 @@ Future<void> main() async {
   final Backend backend = await createBackend();
   // A widget that throws in a release build leaves nothing behind; this puts it in the log of the app
   ErrorLog(backend.note).install();
+  // The controllers of this side write what they saw fail or get done into the same log
+  AppLog.attach(backend.note);
   // Before the first cover is asked for; without the folder the covers are only fetched
   CoverFiles.useFolder(
     await backend.cacheFolder().catchError((Object _) => null),
@@ -111,6 +114,22 @@ Future<void> main() async {
   // The native side keeps the picture too, but it is the person's choice that counts when the app opens
   room.shareAvatar(settings.avatar);
   final library = LibraryController(backend)..start();
+  // What the controllers of this side know goes into the head of an exported log: whether, never who or which key
+  AppLog.head(() => 'account: ${account.signedIn ? 'signed in${account.serverHoldsKey ? ', the server holds the key' : ''}' : 'signed out'}');
+  AppLog.head(() {
+    if (!sync.enabled) return 'library sync: off';
+    final last = sync.lastSync;
+    return 'library sync: ${sync.phase.name}${sync.failure == null ? '' : ' (${sync.failure!.name})'}, '
+        '${sync.deviceCount} devices, last ${last == null ? 'never' : AppLog.stamp(last)}';
+  });
+  AppLog.head(
+    () => connect.enabled
+        ? 'devices: ${connect.link.name}, ${connect.devices.length} known, playing on '
+              '${connect.activeId == null ? 'none' : (connect.playingHere ? 'this one' : 'another')}'
+        : 'devices: off',
+  );
+  AppLog.head(() => 'tv layout: ${Tv.on.value ? 'on' : 'off'}');
+  AppLog.head(() => 'downloads: ${library.downloaded.length} songs, ${library.downloadedBytes >> 20} MB');
   registerStickerLicenses();
   // The packs are files of the room server, which the room controller knows the address of
   final stickers = await StickerStore.load(server: () => room.profile.server, cacheFolder: backend.cacheFolder);

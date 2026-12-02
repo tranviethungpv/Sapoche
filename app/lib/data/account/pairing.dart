@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
+import '../app_log.dart';
 import 'account_client.dart';
 import 'account_controller.dart';
 
@@ -59,6 +60,7 @@ class Pairing extends ChangeNotifier {
   }
 
   void _end(PairPhase phase) {
+    AppLog.i('account', 'pairing ended: ${phase.name}');
     _phase = phase;
     _timer?.cancel();
     notifyListeners();

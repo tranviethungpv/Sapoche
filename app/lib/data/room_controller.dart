@@ -5,6 +5,7 @@ import 'dart:math';
 import 'package:flutter/foundation.dart';
 
 import '../strings.dart';
+import 'app_log.dart';
 import 'backend.dart';
 import 'calm.dart';
 import 'chat_extra.dart';
@@ -1605,6 +1606,7 @@ class RoomController extends ChangeNotifier {
       'audio quality: ${_profile.audioQuality.name}',
       'effects: ${Calm.level.value.name}',
       if (song != null) 'playing: ${song.videoId}',
+      ...AppLog.heads(),
     ].map(_hideSecrets).toList();
   }
 
@@ -1620,7 +1622,7 @@ class RoomController extends ChangeNotifier {
     final lines = await log();
     final body = short ? shortLog(lines) : lines;
     return [
-      '# Sapoche log, exported ${DateTime.now().toIso8601String()}',
+      '# Sapoche log, exported ${AppLog.stamp(DateTime.now())}',
       ...info,
       '',
       ...body,

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../strings.dart';
+import 'app_log.dart';
 import 'backend.dart';
 import 'models.dart';
 import 'music_models.dart';
@@ -188,6 +189,14 @@ class LibraryController extends ChangeNotifier {
   /// Things that went wrong, for a snackbar.
   Stream<String> get messages => _messages.stream;
 
+  /// Something the person asked for failed: they are told, and the log keeps it.
+  void _failed(String what, Object error, [String? message]) {
+    AppLog.w('library', '$what failed: ${AppLog.describe(error)}');
+    _messages.add(message ?? '$error');
+  }
+
+  String? _refreshFailure;
+
   Future<void> start() async {
     // What changes by itself comes in bursts (a fetch of suggestions writes one seed after another and says so each time,
     // and every read builds the home page again): it is read at most once in [quiet]. What the person does is read at
@@ -321,8 +330,12 @@ class LibraryController extends ChangeNotifier {
       }
       if (changed) notifyListeners();
       unawaited(_refreshContext());
-    } on Object {
-      // Nothing to show is better than an error on every screen
+      _refreshFailure = null;
+    } on Object catch (e) {
+      // Nothing to show is better than an error on every screen. The log has it once, not at every read that fails the same way
+      final text = AppLog.describe(e);
+      if (text != _refreshFailure) AppLog.w('library', 'reading the library failed: $text');
+      _refreshFailure = text;
     }
   }
 
@@ -438,7 +451,7 @@ class LibraryController extends ChangeNotifier {
     try {
       _lastScan = await _backend.localScan();
     } on Object catch (e) {
-      _messages.add('$e');
+      _failed('scanning the music on this phone', e);
     }
     // The native side tells the library when a scan changed something, which reads everything again; a scan that found
     // the same files says nothing, and costs the screens nothing
@@ -450,7 +463,7 @@ class LibraryController extends ChangeNotifier {
     try {
       await _backend.localAccess();
     } on Object catch (e) {
-      _messages.add('$e');
+      _failed('asking for the music on this phone', e);
     }
     await _loadLocal();
     await scanLocal();
@@ -463,7 +476,7 @@ class LibraryController extends ChangeNotifier {
       if (copied != null && copied > 0) await scanLocal();
       return copied;
     } on Object catch (e) {
-      _messages.add('$e');
+      _failed('importing music files', e);
       return null;
     }
   }
@@ -542,7 +555,7 @@ class LibraryController extends ChangeNotifier {
     } on Object catch (e) {
       _setLiked(before);
       notifyListeners();
-      _messages.add('$e');
+      _failed('liking a song', e);
     }
   }
 
@@ -556,7 +569,7 @@ class LibraryController extends ChangeNotifier {
     } on Object catch (e) {
       _recent = before;
       notifyListeners();
-      _messages.add('$e');
+      _failed('clearing the history', e);
     }
   }
 
@@ -571,7 +584,7 @@ class LibraryController extends ChangeNotifier {
       if (started) await refresh();
       return started;
     } on Object catch (e) {
-      _messages.add('$e');
+      _failed('starting downloads', e);
       return true; // there is nothing to ask about
     }
   }
@@ -625,18 +638,27 @@ class LibraryController extends ChangeNotifier {
   bool isKept(SavedPlaylist playlist) => playlist.offline || keepingFolder(playlist) != null;
 
   /// Saves the library to a file the person picks. Null when they backed out or it failed, which is said in [messages].
-  Future<BackupCounts?> exportBackup() => _file(_backend.exportBackup);
+  Future<BackupCounts?> exportBackup() => _file('saved', _backend.exportBackup);
 
   /// Adds what a file the person picks holds; gives back how much was new.
-  Future<BackupCounts?> importBackup() => _file(_backend.importBackup);
+  Future<BackupCounts?> importBackup() => _file('added', _backend.importBackup);
 
-  Future<BackupCounts?> _file(Future<BackupCounts?> Function() action) async {
+  Future<BackupCounts?> _file(String did, Future<BackupCounts?> Function() action) async {
     try {
-      return await action();
+      final counts = await action();
+      // Counts alone: nothing of what is in the library
+      AppLog.k(
+        'backup',
+        counts == null
+            ? 'the person backed out of the file picker'
+            : '$did a backup file: ${counts.liked} liked, ${counts.playlists} playlists, ${counts.listens} listens'
+                  '${counts.local > 0 ? ', ${counts.local} songs of this phone left out' : ''}',
+      );
+      return counts;
     } on BackendException catch (e) {
-      _messages.add(e.message);
+      _failed('a backup file', e, e.message);
     } on Object catch (e) {
-      _messages.add('$e');
+      _failed('a backup file', e);
     }
     return null;
   }
@@ -645,7 +667,7 @@ class LibraryController extends ChangeNotifier {
     try {
       await action();
     } on Object catch (e) {
-      _messages.add('$e');
+      _failed('a change of the library', e);
     }
   }
 
@@ -672,7 +694,7 @@ class LibraryController extends ChangeNotifier {
       _items[id] = await _backend.playlistTracks(id);
       notifyListeners();
     } on Object catch (e) {
-      _messages.add('$e');
+      _failed('opening a playlist', e);
     }
   }
 
@@ -686,7 +708,7 @@ class LibraryController extends ChangeNotifier {
       await refresh();
       return id;
     } on Object catch (e) {
-      _messages.add('$e');
+      _failed('making a playlist', e);
       return null;
     }
   }
@@ -703,7 +725,7 @@ class LibraryController extends ChangeNotifier {
       await refresh();
       return id;
     } on Object catch (e) {
-      _messages.add('$e');
+      _failed('making a folder', e);
       return null;
     }
   }
@@ -725,7 +747,7 @@ class LibraryController extends ChangeNotifier {
       await refresh();
       return added;
     } on Object catch (e) {
-      _messages.add('$e');
+      _failed('adding to a playlist', e);
       return 0;
     }
   }
@@ -769,7 +791,7 @@ class LibraryController extends ChangeNotifier {
     try {
       await write();
     } on Object catch (e) {
-      _messages.add('$e');
+      _failed('a change of the library', e);
     }
     await refresh();
   }

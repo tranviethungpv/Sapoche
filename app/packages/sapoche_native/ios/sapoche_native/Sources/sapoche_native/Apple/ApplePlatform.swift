@@ -96,8 +96,46 @@ final class ApplePlatform: NSObject, PlatformServices, UIDocumentPickerDelegate,
             "abi: arm64 (64-bit process)",
             "locale: \(Locale.current.identifier)",
             "low power mode: \(ProcessInfo.processInfo.isLowPowerModeEnabled ? "on" : "off")",
+            "background app refresh: \(Self.name(of: UIApplication.shared.backgroundRefreshStatus))",
+            "thermal state: \(Self.name(of: ProcessInfo.processInfo.thermalState))",
+            "widgets: \(WidgetStorage.shared() == nil ? "no shared folder (App Group), they cannot be fed" : "fed through the shared folder")",
             "notifications: \(await noticePermission())",
+            "network: \(satisfied ? "\(Self.kind(interfaces)), \(metered ? "metered or low data" : "not metered")" : "none")",
+            "storage free: \(Self.freeMegabytes().map { "\($0) MB" } ?? "unknown")",
         ]
+    }
+
+    private static func name(of status: UIBackgroundRefreshStatus) -> String {
+        switch status {
+        case .available: return "on"
+        case .denied: return "off"
+        case .restricted: return "restricted"
+        @unknown default: return "unknown"
+        }
+    }
+
+    private static func name(of state: ProcessInfo.ThermalState) -> String {
+        switch state {
+        case .nominal: return "nominal"
+        case .fair: return "fair"
+        case .serious: return "serious"
+        case .critical: return "critical"
+        @unknown default: return "unknown"
+        }
+    }
+
+    private static func freeMegabytes() -> Int64? {
+        let home = URL(fileURLWithPath: NSHomeDirectory())
+        guard let bytes = try? home.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]).volumeAvailableCapacityForImportantUsage else { return nil }
+        return bytes >> 20
+    }
+
+    /// What the interfaces of a network are, as a reader names them.
+    private static func kind(_ types: Set<NWInterface.InterfaceType>) -> String {
+        let names = [(NWInterface.InterfaceType.wifi, "Wi-Fi"), (.cellular, "mobile data"), (.wiredEthernet, "ethernet")]
+            .filter { types.contains($0.0) }
+            .map(\.1)
+        return names.isEmpty ? "other" : names.joined(separator: " + ")
     }
 
     var isMetered: Bool { metered }
@@ -442,6 +480,12 @@ final class ApplePlatform: NSObject, PlatformServices, UIDocumentPickerDelegate,
     private func pathChanged(metered newMetered: Bool, satisfied newSatisfied: Bool, interfaces newInterfaces: Set<NWInterface.InterfaceType>) {
         let changed = !interfaces.isEmpty && newSatisfied && newInterfaces != interfaces
         let cameBack = newSatisfied && !satisfied
+        // The log has a line when the phone moves from one kind of network to another or loses it, not at every update
+        if cameBack || (newSatisfied && newInterfaces != interfaces) {
+            EventLog.k("net", "network: \(Self.kind(newInterfaces))\(newMetered ? ", metered or low data" : "")")
+        } else if satisfied && !newSatisfied {
+            EventLog.w("net", "network lost")
+        }
         NetworkState.shared.online = newSatisfied
         metered = newMetered
         satisfied = newSatisfied

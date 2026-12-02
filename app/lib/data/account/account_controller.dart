@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
+import '../app_log.dart';
 import '../sync/sync_client.dart';
 import '../sync/sync_controller.dart';
 import '../sync/sync_crypto.dart';
@@ -151,6 +152,7 @@ class AccountController extends ChangeNotifier {
       _session = null;
     }
     if (_session == null) return;
+    AppLog.i('account', 'signed in since an earlier run, server holds the key: $_holdsKey');
     _phase = AccountPhase.signedIn;
     notifyListeners();
     // The server is asked every time the app opens: whether it still holds the key may have changed from another phone, and a session
@@ -165,8 +167,10 @@ class AccountController extends ChangeNotifier {
       final renewed = await _client.signIn(session: session);
       _holdsKey = renewed.hasKey;
       await _keep(renewed);
+      AppLog.i('account', 'session renewed, server holds the key: ${renewed.hasKey}, key opt-out: ${renewed.keyOptOut}');
       notifyListeners();
     } on AccountException catch (e) {
+      AppLog.w('account', 'session not renewed: ${e.failure.name}');
       // Only the server saying that the session is no good ends it; a phone with no network keeps it
       if (e.failure == AccountFailure.badSession ||
           e.failure == AccountFailure.badToken) {
@@ -185,6 +189,7 @@ class AccountController extends ChangeNotifier {
     try {
       final identity = await _google.signIn();
       if (identity == null) {
+        AppLog.i('account', 'the Google window was closed');
         _phase = _session == null
             ? AccountPhase.signedOut
             : AccountPhase.signedIn;
@@ -192,6 +197,7 @@ class AccountController extends ChangeNotifier {
       }
       return await _complete(identity);
     } on AccountException catch (e) {
+      AppLog.w('account', 'sign-in failed: $e');
       _failure = e.failure;
       _phase = _session == null
           ? AccountPhase.signedOut
@@ -223,6 +229,7 @@ class AccountController extends ChangeNotifier {
     if (adopt != null) {
       unawaited(adopt(left.name, left.photo).catchError((Object _) {}));
     }
+    AppLog.k('account', 'signed in by another device');
     final result = await _reconcile(granted);
     final held = result.accountKey;
     // A device that is signed in from another takes the library of the account, with its own songs added to it
@@ -240,8 +247,10 @@ class AccountController extends ChangeNotifier {
     final clean = code.toUpperCase().replaceAll(RegExp(r'[\s-]'), '');
     try {
       await _client.pairLeave(session, clean, name: _name, email: _email, photo: _photoUrl);
+      AppLog.k('account', 'signed another device in');
       return true;
     } on AccountException catch (e) {
+      AppLog.w('account', 'signing another device in failed: ${e.failure.name}');
       _failure = e.failure;
       if (e.failure == AccountFailure.badSession) await _forget();
       notifyListeners();
@@ -258,6 +267,7 @@ class AccountController extends ChangeNotifier {
     _holdsKey = granted.hasKey;
     await _keep(granted);
     _phase = AccountPhase.signedIn;
+    AppLog.k('account', 'signed in with Google, server holds the key: ${granted.hasKey}, key opt-out: ${granted.keyOptOut}');
     notifyListeners();
     final adopt = onProfile;
     if (adopt != null) {
@@ -283,6 +293,7 @@ class AccountController extends ChangeNotifier {
         await useAccountLibrary(held);
       }
     } on AccountException catch (e) {
+      AppLog.w('account', 'sign-in by the Google button failed: $e');
       _failure = e.failure;
       _phase = _session == null
           ? AccountPhase.signedOut
@@ -308,19 +319,23 @@ class AccountController extends ChangeNotifier {
     final mine = _sync.key;
     if (held != null) {
       if (mine == null) {
+        AppLog.i('account', "this device takes the account's library");
         await _adopt(held);
       } else if (mine.code != held.code) {
         // The library this phone syncs was replaced when the person signed out of every device: the account's is the same library
         // under a new key, and there is nothing to ask
         if (await _sync.keyRetired()) {
+          AppLog.i('account', "this device's library key was retired: it moves to the account's");
           await useAccountLibrary(held);
           return const SignInResult(AccountOutcome.done);
         }
+        AppLog.i('account', "this device syncs another library than the account's: the person decides");
         return SignInResult(AccountOutcome.otherLibrary, accountKey: held);
       }
       return const SignInResult(AccountOutcome.done);
     }
     var key = mine;
+    AppLog.i('account', key == null ? 'a new library is made for the account' : "this device's library becomes the account's");
     if (key == null) {
       await _sync.enable();
       key = _sync.key;
@@ -336,6 +351,7 @@ class AccountController extends ChangeNotifier {
   Future<void> _adopt(SyncKey key) async {
     // The account's key may name a library that is not there (it was deleted): then it is started again under the same key
     final failure = await _sync.join(key);
+    if (failure != null) AppLog.w('account', "joining the account's library: ${failure.name}");
     if (failure == SyncFailure.missing) await _sync.start(key);
     await _sync.markSaved();
   }
@@ -348,6 +364,7 @@ class AccountController extends ChangeNotifier {
       _holdsKey = true;
       await _store.writeProfile(_writeProfile());
     } on AccountException catch (e) {
+      AppLog.w('account', 'giving the key to the server failed: ${e.failure.name}');
       // Another phone gave a key while this one did: the next sign-in finds them out
       if (e.failure != AccountFailure.otherKey) _failure = e.failure;
     }
@@ -357,7 +374,12 @@ class AccountController extends ChangeNotifier {
   /// own library is merged into it, nothing is removed.
   Future<SyncFailure?> useAccountLibrary(SyncKey key) async {
     final failure = await _sync.join(key);
-    if (failure == null) await _sync.markSaved();
+    if (failure == null) {
+      await _sync.markSaved();
+      AppLog.k('account', "this device now syncs the account's library");
+    } else {
+      AppLog.w('account', "moving to the account's library failed: ${failure.name}");
+    }
     return failure;
   }
 
@@ -370,7 +392,9 @@ class AccountController extends ChangeNotifier {
       await _client.putKey(session, key.code, replace: true);
       _holdsKey = true;
       await _store.writeProfile(_writeProfile());
+      AppLog.k('account', "this device's library is now the account's");
     } on AccountException catch (e) {
+      AppLog.w('account', "making this library the account's failed: ${e.failure.name}");
       _failure = e.failure;
     }
     notifyListeners();
@@ -388,6 +412,7 @@ class AccountController extends ChangeNotifier {
         if (_sync.key == null) {
           final failure = await _sync.enable();
           if (failure != null) {
+            AppLog.w('account', 'starting a library for the server to hold failed: ${failure.name}');
             _failure = AccountFailure.server;
             notifyListeners();
             return;
@@ -402,7 +427,9 @@ class AccountController extends ChangeNotifier {
       }
       _holdsKey = hold;
       await _store.writeProfile(_writeProfile());
+      AppLog.k('account', 'the server holds the key: $hold');
     } on AccountException catch (e) {
+      AppLog.w('account', '${hold ? 'giving' : 'taking'} the key ${hold ? 'to' : 'from'} the server failed: ${e.failure.name}');
       _failure = e.failure;
       if (e.failure == AccountFailure.badSession) await _forget();
     }
@@ -412,6 +439,7 @@ class AccountController extends ChangeNotifier {
   /// Signs out of this phone: the library stays, the sync stops, and the server keeps everything. Rooms are left by the native side
   /// when it finds no session.
   Future<void> signOut() async {
+    AppLog.k('account', 'the person signs out');
     await _sync.disable();
     await _forget();
     try {
@@ -432,7 +460,9 @@ class AccountController extends ChangeNotifier {
     _newRecoveryCode = false;
     try {
       await _keep(await _client.revoke(session));
+      AppLog.k('account', 'every other device was signed out');
     } on AccountException catch (e) {
+      AppLog.w('account', 'signing out everywhere failed: ${e.failure.name}');
       _failure = e.failure;
       notifyListeners();
       return false;
@@ -440,6 +470,7 @@ class AccountController extends ChangeNotifier {
     if (_sync.key == null) return true;
     final rotated = await _sync.rekey();
     if (rotated == null) {
+      AppLog.w('account', 'the library got no new key');
       _failure = AccountFailure.keyNotChanged;
       notifyListeners();
       return false;
@@ -451,6 +482,7 @@ class AccountController extends ChangeNotifier {
         await _client.putKey(_session!, fresh.code, replace: true, rotate: true);
         await _sync.markSaved();
       } on AccountException catch (e) {
+        AppLog.w('account', 'the server did not take the new key: ${e.failure.name}; the old one is kept');
         await _sync.undoRekey(old, fresh);
         _failure = e.failure == AccountFailure.badSession ? e.failure : AccountFailure.keyNotChanged;
         notifyListeners();
@@ -461,6 +493,7 @@ class AccountController extends ChangeNotifier {
       await _sync.retire(old);
       _newRecoveryCode = true;
     }
+    AppLog.k('account', 'the library has a new key');
     notifyListeners();
     return true;
   }
@@ -480,7 +513,9 @@ class AccountController extends ChangeNotifier {
     if (session == null) return false;
     try {
       await _client.delete(session);
+      AppLog.k('account', 'what the server held of the person was deleted');
     } on AccountException catch (e) {
+      AppLog.w('account', 'deleting the data on the server failed: ${e.failure.name}');
       _failure = e.failure;
       notifyListeners();
       return false;
@@ -503,6 +538,7 @@ class AccountController extends ChangeNotifier {
   }
 
   Future<void> _forget() async {
+    AppLog.k('account', 'signed out on this device');
     _session = null;
     _expires = 0;
     _name = _email = _photoUrl = null;

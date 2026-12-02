@@ -404,6 +404,13 @@ actor StreamCache {
         loudnessHeard = heard
     }
 
+    private var log: (@Sendable (String) -> Void)?
+
+    /// [line] is told how each resolve went: how long it took and what it found, or why it failed (as Android's `[resolve]`).
+    func onLog(_ line: @escaping @Sendable (String) -> Void) {
+        log = line
+    }
+
     init(resolver: StreamResolver, quality: @escaping () -> AudioQuality = { .max }) {
         self.resolver = resolver
         self.quality = quality
@@ -461,6 +468,8 @@ actor StreamCache {
         warming = false
     }
 
+    private static func msSince(_ start: Date) -> Int { Int(Date().timeIntervalSince(start) * 1000) }
+
     /// Drops the kept address so the next [audio] resolves again.
     func invalidate(_ videoId: String) {
         entries[videoId] = nil
@@ -472,7 +481,18 @@ actor StreamCache {
         let task = Task { try await resolver.resolve(videoId) }
         pending[videoId] = task
         defer { pending[videoId] = nil }
-        let found = try await task.value
+        let started = Date()
+        let found: Resolved
+        do {
+            found = try await task.value
+        } catch {
+            if !(error is CancellationError) {
+                log?("\(videoId) resolve failed after \(Self.msSince(started))ms: \(error.localizedDescription)")
+            }
+            throw error
+        }
+        let client = found.userAgent.split(separator: " ").first.map(String.init) ?? "?"
+        log?("\(videoId) resolved in \(Self.msSince(started))ms: itag \(found.best.itag), \(found.all.count) audio, \(found.videos.count) picture, \(client)")
         entries[videoId] = Entry(resolved: found, at: Date())
         if let db = found.best.loudnessDb { loudnessHeard?(videoId, db) }
         return found

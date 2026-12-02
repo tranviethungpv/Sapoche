@@ -3,6 +3,8 @@ import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
+import '../app_log.dart';
+
 /// Why the server could not be asked, or what it said that stops a sync.
 enum SyncFailure {
   /// No network, or the server did not answer in time.
@@ -102,9 +104,12 @@ class HttpSyncTransport implements SyncTransport {
       reply = await http.Response.fromStream(await _client.send(request).timeout(_timeout));
     } on SyncException {
       rethrow;
-    } on Object {
+    } on Object catch (e) {
+      // The address holds the id of the library: the log has the method alone
+      AppLog.w('cloud', '$method failed: ${AppLog.describe(e)}');
       throw const SyncException(SyncFailure.offline);
     }
+    if (reply.statusCode >= 400) AppLog.i('cloud', '$method answered ${reply.statusCode}');
     return reply;
   }
 

@@ -282,6 +282,7 @@ final class Scrobbler {
                 case .sent:
                     self.listens.removeFirst(batch.count)
                     self.save()
+                    self.log("scrobble: sent \(batch.count), \(self.listens.count) waiting")
                     wait = Self.retryMinMs
                 case .reauth:
                     self.reconnect = true
@@ -293,6 +294,7 @@ final class Scrobbler {
                     self.log("scrobble: the service takes nothing for now")
                     return
                 case .wait:
+                    self.log("scrobble: the service asks to wait \(sent.waitSec)s")
                     try await self.time.sleep(ms: Int64(sent.waitSec) * 1000 + 1000)
                 case .refused:
                     if batch.count > 1 {
@@ -304,6 +306,7 @@ final class Scrobbler {
                         self.save()
                     }
                 case .retry:
+                    self.log("scrobble: the service could not be reached, trying again in \(wait / 1000)s")
                     try await self.time.sleep(ms: wait)
                     wait = min(wait * 2, Self.retryMaxMs)
                 }

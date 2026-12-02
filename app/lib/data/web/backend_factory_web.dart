@@ -8,6 +8,7 @@ import 'package:web/web.dart' as web;
 
 import '../backend.dart';
 import '../comments.dart';
+import '../log_line.dart';
 import 'library_disk_web.dart';
 import 'library_store.dart';
 import 'media_controls_web.dart';
@@ -38,12 +39,14 @@ Future<Backend> createBackend() async {
   final disk = IndexedDbDisk();
   String? stored;
   var keeping = true;
+  String? unread;
   try {
     // A browser that never answers (IndexedDB can hang, in a private window or in Safari) must not keep the app waiting
     stored = await disk.read().timeout(const Duration(seconds: 4));
   } on Object catch (e) {
     // The library then lasts until the page closes: it is not written over what the browser may still hold
     keeping = false;
+    unread = '$e';
     web.console.log('library: could not read the stored library: $e'.toJS);
   }
   // Read from the build the page came from; a page that cannot say still opens, it just does not tell its version
@@ -70,15 +73,38 @@ Future<Backend> createBackend() async {
     'platform: ${web.window.navigator.platform}',
     'browser: ${web.window.navigator.userAgent}',
     'locale: ${web.window.navigator.language}',
+    'installed: ${web.window.matchMedia('(display-mode: standalone)').matches ? 'yes, as an app' : 'no, a tab'}',
+    'network: ${web.window.navigator.onLine ? 'online' : 'offline'}${_connection()}',
+    'library kept by the browser: ${keeping ? 'yes' : 'no, for this page only'}',
+    'page: ${web.document.visibilityState}',
   ],
 );
+  if (unread != null) backend.note('could not read the stored library: $unread', tag: 'library', level: LogLevel.warn).ignore();
   // A page that goes away does not wait for the pause before a write
   web.document.addEventListener('visibilitychange', ((web.Event _) {
-    if (web.document.visibilityState == 'hidden') backend.flush().ignore();
+    final hidden = web.document.visibilityState == 'hidden';
+    backend.note(hidden ? 'the page went to the background' : 'the page is on the screen', tag: 'app', level: LogLevel.main).ignore();
+    if (hidden) backend.flush().ignore();
   }).toJS);
   // A page that is online again looks once more for the songs autoplay could not find
-  web.window.addEventListener('online', ((web.Event _) => backend.networkBack()).toJS);
+  web.window.addEventListener('online', ((web.Event _) {
+    backend.note('network: online${_connection()}', tag: 'net', level: LogLevel.main).ignore();
+    backend.networkBack();
+  }).toJS);
+  web.window.addEventListener('offline', ((web.Event _) => backend.note('network lost', tag: 'net', level: LogLevel.warn).ignore()).toJS);
   return backend;
+}
+
+/// What the browser says of its network (Chrome and Edge do, Safari and Firefox do not), as `, 4g, 10 Mbps`.
+String _connection() {
+  final navigator = web.window.navigator as JSObject;
+  if (!navigator.has('connection')) return '';
+  final connection = navigator['connection'] as JSObject?;
+  if (connection == null) return '';
+  final type = (connection['effectiveType'] as JSString?)?.toDart;
+  final mbps = (connection['downlink'] as JSNumber?)?.toDartDouble;
+  final saveData = (connection['saveData'] as JSBoolean?)?.toDart == true;
+  return '${type == null ? '' : ', $type'}${mbps == null ? '' : ', ${mbps.toStringAsFixed(1)} Mbps'}${saveData ? ', data saver on' : ''}';
 }
 
 /// A page cannot ask YouTube for comments itself (no CORS): the room server does, as it does for YouTube Music.

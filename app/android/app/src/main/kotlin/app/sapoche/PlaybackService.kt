@@ -179,6 +179,9 @@ class PlaybackService : MediaLibraryService() {
                 mediaSession: MediaSession,
                 controller: MediaSession.ControllerInfo,
             ): MediaSession.ConnectionResult {
+                // Who is on the line tells whether a car screen came (Android Auto), a Bluetooth head unit, the system or an assistant
+                val line = "a controller connected: ${controller.packageName}"
+                if (controller.packageName.contains("gearhead") || controller.packageName.contains("projection")) EventLog.k("session", line) else EventLog.d("session", line)
                 val commands = MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS.buildUpon()
                     .add(SessionCommand(CMD_SHUFFLE, Bundle.EMPTY))
                     .add(SessionCommand(CMD_REPEAT, Bundle.EMPTY))
@@ -196,6 +199,7 @@ class PlaybackService : MediaLibraryService() {
                 customCommand: SessionCommand,
                 args: Bundle,
             ): ListenableFuture<SessionResult> {
+                EventLog.d("session", "a controller sent ${customCommand.customAction}")
                 when (customCommand.customAction) {
                     CMD_SHUFFLE -> group.requestShuffleMode(!shuffleOn)
                     CMD_REPEAT -> group.requestRepeat(nextRepeat(repeatMode))
@@ -230,7 +234,12 @@ class PlaybackService : MediaLibraryService() {
                 pageSize: Int,
                 params: LibraryParams?,
             ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> = answer {
-                car.children(parentId)?.let { LibraryResult.ofItemList(ImmutableList.copyOf(it.drop(page * pageSize).take(pageSize)), params) }
+                // The folder's name is a fixed word or the number of a playlist: nothing of the person's
+                val folder = parentId.take(12)
+                val items = car.children(parentId)
+                if (items == null) EventLog.w("session", "a controller asked for a folder that is not there: $folder")
+                else EventLog.d("session", "a controller opened $folder: ${items.size} items")
+                items?.let { LibraryResult.ofItemList(ImmutableList.copyOf(it.drop(page * pageSize).take(pageSize)), params) }
                     ?: LibraryResult.ofError(LibraryResult.RESULT_ERROR_BAD_VALUE)
             }
 
@@ -248,7 +257,12 @@ class PlaybackService : MediaLibraryService() {
                 query: String,
                 params: LibraryParams?,
             ): ListenableFuture<LibraryResult<Void>> {
-                scope.launch { session.notifySearchResultChanged(browser, query, car.find(query).size, params) }
+                scope.launch {
+                    val found = car.find(query).size
+                    // What was searched for stays out of the log
+                    EventLog.d("session", "a controller searched: $found found")
+                    session.notifySearchResultChanged(browser, query, found, params)
+                }
                 return Futures.immediateFuture(LibraryResult.ofVoid())
             }
 
@@ -277,7 +291,9 @@ class PlaybackService : MediaLibraryService() {
                     return Futures.immediateFuture(MediaSession.MediaItemsWithStartPosition(emptyList(), C.INDEX_UNSET, C.TIME_UNSET))
                 }
                 scope.launch {
-                    val expanded = runCatching { car.expand(mediaItems, startIndex) }.getOrNull()
+                    val expanded = runCatching { car.expand(mediaItems, startIndex) }
+                        .onFailure { EventLog.w("session", "a controller's pick could not be expanded: ${it.javaClass.simpleName}") }
+                        .getOrNull()
                     val (items, at) = expanded ?: (mediaItems.map { it.buildUpon().setUri("$SCHEME:${it.mediaId}").build() } to startIndex)
                     future.set(MediaSession.MediaItemsWithStartPosition(items, at, startPositionMs))
                 }
@@ -413,7 +429,15 @@ class PlaybackService : MediaLibraryService() {
     /** Runs [work] and gives its result as the answer to a controller's question. */
     private fun <T : Any> answer(work: suspend () -> LibraryResult<T>): ListenableFuture<LibraryResult<T>> {
         val future = SettableFuture.create<LibraryResult<T>>()
-        scope.launch { future.set(runCatching { work() }.getOrElse { LibraryResult.ofError(LibraryResult.RESULT_ERROR_UNKNOWN) }) }
+        scope.launch {
+            future.set(
+                runCatching { work() }.getOrElse {
+                    // Without this the car shows an empty list and the log shows nothing
+                    EventLog.e("session", "a controller's question failed: ${it.javaClass.simpleName}: ${it.message}")
+                    LibraryResult.ofError(LibraryResult.RESULT_ERROR_UNKNOWN)
+                },
+            )
+        }
         return future
     }
 

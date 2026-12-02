@@ -258,9 +258,15 @@ final class GroupController {
     /// [messages] as the room sent them, with the words of sealed ones read when this device has the room's secret.
     private func open(_ room: String, _ messages: [ChatMessage]) -> [ChatMessage] { messages.map { open(room, $0) } }
 
+    private var lockedNoted = Set<String>()
+
     private func open(_ room: String, _ message: ChatMessage) -> ChatMessage {
         guard message.ct != nil else { return message }
-        if let secret = secrets.secret(for: room), let opened = ChatCipher.openMessage(secret: secret, room: room, message: message) { return opened }
+        let secret = secrets.secret(for: room)
+        if let secret, let opened = ChatCipher.openMessage(secret: secret, room: room, message: message) { return opened }
+        // Once for a room and a reason, not for every message: a screen that comes back opens the whole chat again
+        let why = secret == nil ? "this device has no secret for the room" : "the secret of the room does not open it"
+        if lockedNoted.insert("\(room)/\(why)").inserted { EventLog.w("chat", "a sealed message cannot be read: \(why)") }
         var locked = message
         locked.text = ""
         locked.re = nil
@@ -271,6 +277,8 @@ final class GroupController {
     /// A secret for room [code] came (from an invitation link, or this device made it): the chat is shown again, now that
     /// it can be read.
     func roomSecretChanged(_ code: String) {
+        EventLog.k("chat", "a secret for the room was kept on this device")
+        lockedNoted.removeAll()
         guard code.uppercased() == roomCode else { return }
         publish()
         if let seen = chatSeen() { chat.emit(seen) }
@@ -304,13 +312,21 @@ final class GroupController {
 
     /// Sends a chat message, as an answer to message number [reply] when it has one; false when there is no connection to send it on.
     func sendChat(_ text: String, cid: String, reply: Int64? = nil, quote: ChatQuote? = nil, extra: [String: Any]? = nil) -> Bool {
-        guard let client, let code = roomCode else { return false }
+        guard let client else { return notSent("there is no connection to the room") }
+        guard let code = roomCode else { return notSent("this device is not in a room") }
         let snapshot = session?.snapshot.value
-        if snapshot?.state?.enc != true { return client.send(Wire.chat(text, cid: cid, reply: reply, x: extra)) }
+        if snapshot?.state?.enc != true { return client.send(Wire.chat(text, cid: cid, reply: reply, x: extra)) || notSent("the connection did not take it") }
         // A sealed room: the words go sealed, with what they answer and what they carry inside; without the secret there is nothing to send
-        guard let secret = secrets.secret(for: code), let you = snapshot?.you,
-              let sealed = ChatCipher.sealMessage(secret: secret, room: code, by: you, text: text, quote: quote, x: extra) else { return false }
-        return client.send(Wire.chatSealed(ct: sealed.ct, pv: sealed.pv, cid: cid, reply: reply))
+        guard let secret = secrets.secret(for: code) else { return notSent("the room is sealed and this device has no secret for it") }
+        guard let you = snapshot?.you else { return notSent("this device has no place in the room yet") }
+        guard let sealed = ChatCipher.sealMessage(secret: secret, room: code, by: you, text: text, quote: quote, x: extra) else { return notSent("the message could not be sealed") }
+        return client.send(Wire.chatSealed(ct: sealed.ct, pv: sealed.pv, cid: cid, reply: reply)) || notSent("the connection did not take it")
+    }
+
+    /// A message the person wrote was not sent: said in the log, never what it said. Always false.
+    private func notSent(_ why: String) -> Bool {
+        EventLog.w("chat", "a message was not sent: \(why)")
+        return false
     }
 
     /// Gives chat message [id] this device's reaction [e] (a name of the room's reactions or an emoji); nil takes it away.

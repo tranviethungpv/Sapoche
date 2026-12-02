@@ -1940,6 +1940,7 @@ abstract final class S {
   static String get logModeDetail => _t('Detail', 'Chi tiết');
   static String get logGroupPlay => _t('Playback', 'Phát nhạc');
   static String get logGroupRoom => _t('Room', 'Phòng');
+  static String get logGroupAccount => _t('Account', 'Tài khoản');
   static String get logGroupNetwork => _t('Network', 'Mạng');
   static String get logGroupSystem => _t('System', 'Hệ thống');
   static String get logGroupUpdate => _t('Updates', 'Cập nhật');

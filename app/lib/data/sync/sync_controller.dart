@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:archive/archive.dart';
 import 'package:flutter/foundation.dart';
 
+import '../app_log.dart';
 import 'sync_apply.dart';
 import 'sync_client.dart';
 import 'sync_crypto.dart';
@@ -142,7 +143,8 @@ class SyncController extends ChangeNotifier {
       _secrets = await _key?.derive();
       final text = await _state.read();
       if (text != null) _readState(jsonDecode(text) as Map<String, Object?>);
-    } on Object {
+    } on Object catch (e) {
+      AppLog.w('cloud', 'the sync state could not be read: ${AppLog.describe(e)}');
       // What cannot be read is as if it were not there: the next sync makes it again from the server
     }
     if (_deviceId.isEmpty) _deviceId = UidMap.newUid();
@@ -166,11 +168,16 @@ class SyncController extends ChangeNotifier {
     final secrets = await key.derive();
     if (mustExist) {
       try {
-        if (await _transport.get(secrets.docId) == null) return SyncFailure.missing;
+        if (await _transport.get(secrets.docId) == null) {
+          AppLog.w('cloud', 'no library on the server under the key to join');
+          return SyncFailure.missing;
+        }
       } on SyncException catch (e) {
+        AppLog.w('cloud', 'joining a library failed: ${e.failure.name}');
         return e.failure;
       }
     }
+    AppLog.k('cloud', mustExist ? 'sync joins a library' : 'sync starts under a key');
     _key = key;
     _secrets = secrets;
     _base = null;
@@ -195,12 +202,14 @@ class SyncController extends ChangeNotifier {
       try {
         await _transport.delete(secrets.docId, secrets.token);
       } on SyncException catch (e) {
+        AppLog.w('cloud', 'deleting the library from the server failed: ${e.failure.name}');
         _failure = e.failure;
         _phase = SyncPhase.failed;
         notifyListeners();
         return;
       }
     }
+    if (_key != null) AppLog.k('cloud', 'sync turned off${deleteRemote ? ', the library was deleted from the server' : ''}');
     _key = null;
     _secrets = null;
     _base = null;
@@ -256,7 +265,7 @@ class SyncController extends ChangeNotifier {
     try {
       await _transport.delete(secrets.docId, secrets.token, retire: true);
     } on SyncException catch (e) {
-      debugPrint('[sync] retire: ${e.failure.name}');
+      AppLog.w('cloud', 'giving up the old library failed: ${e.failure.name}');
     }
   }
 
@@ -267,7 +276,7 @@ class SyncController extends ChangeNotifier {
     try {
       await _transport.delete(secrets.docId, secrets.token);
     } on SyncException catch (e) {
-      debugPrint('[sync] undo: ${e.failure.name}');
+      AppLog.w('cloud', 'taking the new library off the server failed: ${e.failure.name}');
     }
     await _begin(old, mustExist: false);
     _saved = saved;
@@ -352,19 +361,19 @@ class SyncController extends ChangeNotifier {
     } on SyncRefused catch (e) {
       _refused = e;
       _phase = SyncPhase.refused;
-      debugPrint('[sync] refused: $e');
+      AppLog.w('cloud', 'refused: $e');
     } on SyncException catch (e) {
       _failure = e.failure;
       _phase = SyncPhase.failed;
-      debugPrint('[sync] failed: ${e.failure.name}');
+      AppLog.w('cloud', 'failed: ${e.failure.name}');
     } on FormatException catch (e) {
       _failure = SyncFailure.server;
       _phase = SyncPhase.failed;
-      debugPrint('[sync] failed: ${e.message}');
+      AppLog.w('cloud', 'failed: unreadable library: ${e.message}');
     } on Object catch (e) {
       _failure = SyncFailure.server;
       _phase = SyncPhase.failed;
-      debugPrint('[sync] failed: ${e.runtimeType}');
+      AppLog.e('cloud', 'failed: ${AppLog.describe(e)}');
     }
     notifyListeners();
   }
@@ -387,6 +396,7 @@ class SyncController extends ChangeNotifier {
     if (base == null && !local.isEmpty) await _keepCopy('first', local);
 
     final merged = mergeDocs(base: base, local: local, remote: remote ?? SyncDoc(), now: _now(), localClearedAt: _pendingClear);
+    _summarise(base == null ? (remote == null ? 'first, no library on the server' : 'first, joined the library there') : 'regular', local, remote, merged, force);
     final etag = await _publish(secrets, merged, remote, blob?.etag);
 
     if (base != null && !force) {
@@ -394,6 +404,7 @@ class SyncController extends ChangeNotifier {
       if (loss.tooMuch(local)) throw SyncRefused(loss, fromHere: false);
     }
     final othersCleared = base != null && _pendingClear == 0 && merged.historyClearedAt > base.historyClearedAt;
+    if (othersCleared) AppLog.k('cloud', 'the history was cleared on another device: cleared here too');
     _quietUntil = _now() + 4000;
     final unasked = await applyMerged(
       library: _library,
@@ -406,6 +417,25 @@ class SyncController extends ChangeNotifier {
     );
     _quietUntil = _now() + 4000;
     await _remember(merged, etag, unasked);
+  }
+
+  /// One line for a run: what this phone had, what the server had and what came of the two, as counts. A run that changes nothing
+  /// is detail (it comes every few minutes); a first run, a forced one and any run that moved something is a milestone.
+  void _summarise(String kind, SyncDoc local, SyncDoc? remote, SyncDoc merged, bool force) {
+    String counts(SyncDoc? d) => d == null
+        ? 'none'
+        : '${d.likes.length} liked, ${d.playlists.length} playlists, ${d.history.length} listens, ${d.blocked.length} blocked';
+    final line = 'sync ($kind${force ? ', forced' : ''}): this phone ${counts(local)}; server ${counts(remote)}; result ${counts(merged)}';
+    final moved = remote == null ||
+        counts(local) != counts(merged) ||
+        counts(remote) != counts(merged) ||
+        kind.startsWith('first') ||
+        force;
+    if (moved) {
+      AppLog.k('cloud', line);
+    } else {
+      AppLog.d('cloud', line);
+    }
   }
 
   /// A phone that cannot download has no say in what is kept on phones: what it reads of the switches is taken as it was.
@@ -450,7 +480,11 @@ class SyncController extends ChangeNotifier {
     merged.devices[_deviceId] = SyncDevice(label: _label(), seenAt: now);
     merged.devices.removeWhere((_, d) => now - d.seenAt > _deviceStale.inMilliseconds);
     final sealed = await SyncSeal.seal(merged, secrets, offload: offload);
-    debugPrint('[sync] put ${sealed.length} bytes: likes ${merged.likes.length}, playlists ${merged.playlists.length}');
+    AppLog.i(
+      'cloud',
+      'put ${sealed.length} bytes: likes ${merged.likes.length}, playlists ${merged.playlists.length}, '
+          'downloads ${merged.downloads.length}, devices ${merged.devices.length}',
+    );
     return _transport.put(secrets.docId, secrets.token, sealed, ifMatch: etag);
   }
 
@@ -505,9 +539,11 @@ class SyncController extends ChangeNotifier {
       final unasked = await applyMerged(library: _library, local: localLib, merged: old, map: _map, clearHistory: true, saveMap: _save);
       await _remember(old, etag, unasked);
       _phase = SyncPhase.idle;
+      AppLog.k('cloud', 'an older library was put back');
       notifyListeners();
       return null;
     } on SyncException catch (e) {
+      AppLog.w('cloud', 'putting an older library back failed: ${e.failure.name}');
       _failure = e.failure;
       _phase = SyncPhase.failed;
       notifyListeners();
@@ -523,6 +559,7 @@ class SyncController extends ChangeNotifier {
     final localLib = LocalLibrary.fromJson(await _library.snapshot());
     _quietUntil = _now() + 4000;
     await applyMerged(library: _library, local: localLib, merged: doc, map: _map, clearHistory: true, saveMap: _save);
+    AppLog.k('cloud', 'the first merge was undone');
     await disable();
   }
 

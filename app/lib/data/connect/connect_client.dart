@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import '../app_log.dart';
 import '../web/room_socket.dart';
 import 'connect_keys.dart';
 
@@ -174,6 +175,7 @@ class ConnectClient {
         if (generation != _generation) return;
         _pingTimer?.cancel();
         _socket = null;
+        AppLog.i('connect', 'line closed: code $code${wasOpen ? '' : ', never opened'}');
         // 4001: not let in; 4000: the same device came by another line, which keeps the place
         if (code == 4001 || code == 4000 || _stopped) {
           _set(code == 4001 ? ConnectLink.refused : ConnectLink.off);

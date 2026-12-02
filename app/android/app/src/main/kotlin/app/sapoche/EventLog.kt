@@ -52,8 +52,9 @@ object EventLog {
     /** Noise: kept in the file, hidden in the viewer. */
     fun v(tag: String, message: String) = add(LogLevel.DETAIL, tag, message)
 
+    /** A line of the given [level], or of the level its words say when there is none. */
     @Synchronized
-    private fun add(level: LogLevel?, tag: String, message: String) {
+    fun add(level: LogLevel?, tag: String, message: String) {
         val line = Diary.line(format.format(Date()), level ?: Diary.infer(tag, message), tag, message)
         Log.i("Sapoche", line)
         unwritten.add(line)

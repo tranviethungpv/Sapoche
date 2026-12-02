@@ -5,7 +5,9 @@ import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../app_log.dart';
 import '../backend.dart';
+import '../log_line.dart' show LogLevel;
 import '../models.dart';
 import '../sync/sync_crypto.dart';
 import '../web/room_socket.dart';
@@ -232,7 +234,8 @@ class ConnectController extends ChangeNotifier {
   final _sealedInfo = <String, DeviceInfo?>{};
 
   /// One short line in the log of the app, with no name and no content: what a person looking into a lost line needs.
-  void _log(String line) => unawaited(inner.note('[connect] $line').catchError((Object _) {}));
+  void _log(String line, [LogLevel? level]) =>
+      unawaited(inner.note(line, tag: 'connect', level: level).catchError((Object _) {}));
 
   // ------------------------------------------------------------------ life
 
@@ -338,7 +341,11 @@ class ConnectController extends ChangeNotifier {
   void _setLink(ConnectLink link) {
     if (_link == link) return;
     _link = link;
-    _log('line ${link.name}');
+    _log('line ${link.name}', switch (link) {
+      ConnectLink.online => LogLevel.main,
+      ConnectLink.offline || ConnectLink.refused => LogLevel.warn,
+      _ => LogLevel.info,
+    });
     if (link != ConnectLink.online) {
       // The line is gone: what was said of the others is not known to be true any more
       _devices = const [];
@@ -421,7 +428,7 @@ class ConnectController extends ChangeNotifier {
     _tells = (_tells ?? Future<void>.value()).then((_) async {
       client.send({'t': 'cmd', 'to': id, 'blob': await ConnectSeal.seal(jsonEncode(command.toJson()), secrets)});
     }).catchError((Object e) {
-      unawaited(inner.note('[connect] tell failed: $e').catchError((Object _) {}));
+      _log('tell failed: ${AppLog.describe(e)}', LogLevel.warn);
     });
     return true;
   }
@@ -490,14 +497,14 @@ class ConnectController extends ChangeNotifier {
 
   void _enqueue(ConnectMessage message) {
     _chain = (_chain ?? Future<void>.value()).then((_) => _handle(message)).catchError((Object e) {
-      unawaited(inner.note('[connect] ${message['t']} failed: $e').catchError((Object _) {}));
+      _log('${message['t']} failed: ${AppLog.describe(e)}', LogLevel.warn);
     });
   }
 
   Future<void> _handle(ConnectMessage m) async {
     switch (m['t']) {
       case 'welcome':
-        _log('welcome devices=${(m['devices'] as List?)?.length} active=${m['active'] == null ? 'none' : (m['active'] == m['you'] ? 'me' : 'other')} state=${m['state'] != null} queue=${m['queue'] != null}');
+        _log('welcome devices=${(m['devices'] as List?)?.length} active=${m['active'] == null ? 'none' : (m['active'] == m['you'] ? 'me' : 'other')} state=${m['state'] != null} queue=${m['queue'] != null}', LogLevel.main);
         _youId = m['you'] as String?;
         await _setDevices(m['devices'], m['recent']);
         _activeId = m['active'] as String?;
@@ -521,7 +528,7 @@ class ConnectController extends ChangeNotifier {
         _announceRoom();
       case 'active':
         final wasMine = _activeId != null && _activeId == _youId;
-        _log('active ${m['device'] == null ? 'none' : (m['device'] == _youId ? 'me' : 'other')}');
+        _log('active ${m['device'] == null ? 'none' : (m['device'] == _youId ? 'me' : 'other')}', LogLevel.main);
         _activeId = m['device'] as String?;
         _claiming = false;
         if (_activeId != _youId) {
@@ -550,13 +557,13 @@ class ConnectController extends ChangeNotifier {
       case 'handoff':
         await _takeOver(m['blob']);
       case 'deposed':
-        _log('deposed');
+        _log('deposed', LogLevel.main);
         // Somebody else began to play: this one stops where it is
         _handedOverAt = _now();
         await inner.pause();
         await _letGo();
       case 'error':
-        unawaited(inner.note('[connect] error ${m['code']}').catchError((Object _) {}));
+        _log('error ${m['code']}', LogLevel.warn);
     }
   }
 
@@ -1078,7 +1085,7 @@ class ConnectController extends ChangeNotifier {
       await inner.join(room.code, name);
       invited.value = _devices.where((d) => d.id == from).firstOrNull?.info?.name ?? '';
     } on Object catch (e) {
-      _log('invited failed: $e');
+      _log('invited failed: ${AppLog.describe(e)}', LogLevel.warn);
     }
   }
 

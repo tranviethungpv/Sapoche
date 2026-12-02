@@ -88,8 +88,13 @@ enum class NowPlayingSize(val layout: Int, val defaultWidthDp: Int, val defaultH
 open class NowPlayingProvider(private val size: NowPlayingSize) : AppWidgetProvider() {
 
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
+        EventLog.v("widget", "now playing ${size.name.lowercase()}: ${ids.size} drawn")
         Widgets.render(context, manager, size, ids)
     }
+
+    override fun onEnabled(context: Context) = EventLog.k("widget", "a now-playing widget (${size.name.lowercase()}) was placed")
+
+    override fun onDisabled(context: Context) = EventLog.k("widget", "the last now-playing widget (${size.name.lowercase()}) was removed")
 
     override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, id: Int, newOptions: Bundle) {
         Widgets.render(context, manager, size, intArrayOf(id))

@@ -45,10 +45,14 @@ class ScrobblerTest {
     private val http = Http(mutableListOf(ok))
     private val song = TrackRef("vid1", "Song (Official Video)", "Artist - Topic", null, 200_000)
 
-    private fun TestScope.scrobbler(storage: Storage = this@ScrobblerTest.storage, http: Http = this@ScrobblerTest.http) = Scrobbler(
+    private fun TestScope.scrobbler(
+        storage: Storage = this@ScrobblerTest.storage,
+        http: Http = this@ScrobblerTest.http,
+        log: (String) -> Unit = {},
+    ) = Scrobbler(
         storage, ListenBrainzService(http, "1.50.0"), this,
         namer = { SongNamesStub.title(it) to SongNamesStub.artist(it) },
-        mono = { currentTime }, wall = { 1_700_000_000_000L + currentTime }, log = {},
+        mono = { currentTime }, wall = { 1_700_000_000_000L + currentTime }, log = log,
     )
 
     private object SongNamesStub {
@@ -160,7 +164,8 @@ class ScrobblerTest {
     fun `with no network the listens wait on the phone and go together when it is back`() = runTest {
         http.replies.clear()
         http.replies += null
-        val scrobbler = scrobbler()
+        val lines = mutableListOf<String>()
+        val scrobbler = scrobbler(log = { lines += it })
         scrobbler.setNowPlaying(false)
         scrobbler.watch(song, true, 200_000)
         advanceTimeBy(100_000)
@@ -176,6 +181,9 @@ class ScrobblerTest {
         val sent = http.submitted.last()
         assertEquals("import", sent["listen_type"]!!.jsonPrimitive.content)
         assertEquals(2, sent["payload"]!!.jsonArray.size)
+        // The log tells that the service was not reached and when it went through, in counts
+        assertTrue(lines.any { it.startsWith("scrobble: the service could not be reached, trying again in") }, lines.toString())
+        assertTrue("scrobble: sent 2, 0 waiting" in lines, lines.toString())
         scrobbler.disconnect()
     }
 

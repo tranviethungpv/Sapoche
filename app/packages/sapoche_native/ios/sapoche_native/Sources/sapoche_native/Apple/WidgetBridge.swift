@@ -41,7 +41,7 @@ final class WidgetBridge {
         if let storage {
             EventLog.d("widgets", "the shared folder is \(storage.group.isEmpty ? "found" : storage.group)")
         } else {
-            EventLog.d("widgets", "no shared folder (App Group): the widgets cannot be fed")
+            EventLog.w("widgets", "no shared folder (App Group): the widgets cannot be fed")
         }
         let pendingKey = Self.pendingCommandKey
         observer = NotificationCenter.default.addObserver(forName: Self.commandNotification, object: nil, queue: .main) { note in

@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'app_log.dart';
+
 /// A version of the app that the iPhone has not got, as its release page tells it.
 class ReleaseOffer {
   const ReleaseOffer({required this.version, required this.notes, required this.url});
@@ -31,6 +33,7 @@ class IosUpdateCheck {
     try {
       final body = await fetch();
       if (body == null) {
+        AppLog.w('update', 'check failed: no answer');
         return null;
       }
       final json = jsonDecode(body) as Map<String, dynamic>;
@@ -39,11 +42,14 @@ class IosUpdateCheck {
       }
       final tag = (json['tag_name'] as String? ?? '').replaceFirst(RegExp('^v'), '');
       final url = json['html_url'] as String?;
-      if (url == null || !isNewer(tag, installed)) {
+      final newer = url != null && isNewer(tag, installed);
+      AppLog.i('update', 'checked: latest $tag, installed $installed${newer ? ', offered' : ''}');
+      if (url == null || !newer) {
         return null;
       }
       return ReleaseOffer(version: tag, notes: (json['body'] as String? ?? '').trim(), url: url);
-    } on Object {
+    } on Object catch (e) {
+      AppLog.w('update', 'check failed: ${AppLog.describe(e)}');
       return null;
     }
   }

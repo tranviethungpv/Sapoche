@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import '../frame_boost.dart';
 
 import 'chat_media.dart' show PickedPhoto;
+import 'log_line.dart' show LogLevel;
 import 'models.dart';
 import 'music_models.dart';
 import 'update_info.dart';
@@ -628,8 +629,10 @@ abstract class Backend {
   /// Empties the diary.
   Future<void> logClear();
 
-  /// Writes a line in the diary the log shows, for what only the screen can tell (how fast it was drawn).
-  Future<void> note(String line);
+  /// Writes a line in the diary the log shows, for what only the Dart side can tell (how fast the screen was drawn, what an
+  /// account call answered). [tag] is the group the viewer files it under; without [level] the native side works it out
+  /// from the words, and a line of the `ui` tag that starts with `error: ` is an error (see `ErrorLog`).
+  Future<void> note(String line, {String tag = 'ui', LogLevel? level});
 
   /// Asks the display for its fastest refresh rate while someone moves the screen, its normal one while the screen moves
   /// by itself, and nothing when it is still.
@@ -1532,9 +1535,9 @@ class NativeBackend implements Backend {
   Future<void> logClear() => _call<void>('logClear');
 
   @override
-  Future<void> note(String line) async {
+  Future<void> note(String line, {String tag = 'ui', LogLevel? level}) async {
     try {
-      await _call<void>('note', {'line': line});
+      await _call<void>('note', {'line': line, 'tag': tag, 'level': ?level?.letter});
     } on Object {
       // A diary that cannot be written to must not break what is being measured
     }

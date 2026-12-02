@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import 'app_log.dart';
 import 'calm.dart';
 
 /// Whether the app draws for a TV: Automatic follows the device (Android says when it is a TV or a TV box), On and Off
@@ -33,6 +34,10 @@ abstract final class Tv {
       TvMode.auto => _device,
     };
     Calm.television = now;
-    if (now != on.value) on.value = now;
+    if (now != on.value) {
+      // Why the layout changed is what a report about a remote that does nothing or a phone drawn as a television needs
+      AppLog.k('ui', 'TV layout ${now ? 'on' : 'off'} (mode ${_mode.name}, this device ${_device ? 'is' : 'is not'} a television)');
+      on.value = now;
+    }
   }
 }

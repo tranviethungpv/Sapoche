@@ -363,6 +363,7 @@ class Scrobbler {
           case ScrobbleSent.sent:
             _listens.removeRange(0, sending.length);
             _save();
+            log?.call('scrobble: sent ${sending.length}, ${_listens.length} waiting');
             wait = retryMin;
           case ScrobbleSent.reauth:
             _reconnect = true;
@@ -374,6 +375,7 @@ class Scrobbler {
             log?.call('scrobble: the service takes nothing for now');
             return;
           case ScrobbleSent.wait:
+            log?.call('scrobble: the service asks to wait ${sent.waitSec}s');
             await job.delay(Duration(seconds: sent.waitSec + 1));
           case ScrobbleSent.refused:
             if (sending.length > 1) {
@@ -385,6 +387,7 @@ class Scrobbler {
               _save();
             }
           case ScrobbleSent.retry:
+            log?.call('scrobble: the service could not be reached, trying again in ${wait.inSeconds}s');
             await job.delay(wait);
             wait = wait * 2 > retryMax ? retryMax : wait * 2;
         }

@@ -1,4 +1,5 @@
 import '../format.dart';
+import 'app_log.dart';
 import 'backend.dart';
 import 'models.dart';
 import 'music_models.dart';
@@ -246,7 +247,10 @@ class MusicController {
       (value) {
         if (keep != null && !keep(value)) cache.remove(key);
       },
-      onError: (_) {
+      onError: (Object e) {
+        // What the person searched for stays out of the log
+        final what = identical(cache, _searches) || identical(cache, _searchPages) ? 'a search' : key;
+        AppLog.w('music', 'a page of YouTube Music for $what did not load: ${AppLog.describe(e)}');
         cache.remove(key);
       },
     );

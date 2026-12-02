@@ -139,12 +139,17 @@ class CarLibrary(
 
     /** What searching for [query] finds, as songs to play; the last search is what "found" songs belong to. */
     suspend fun find(query: String): List<MediaItem> {
-        found = runCatching { search(query) }.getOrDefault(emptyList()).take(SEARCH_LIMIT)
+        found = runCatching { search(query) }
+            // The class only: the message of a failed request may carry the words that were searched for
+            .onFailure { EventLog.w("session", "a search for a controller failed: ${it.javaClass.simpleName}") }
+            .getOrDefault(emptyList()).take(SEARCH_LIMIT)
         return songs(FOUND, found)
     }
 
     /** What is suggested now; it is what the "For you" songs are played from until it is asked again. */
-    private suspend fun forYou(): List<TrackRef> = runCatching { suggested() }.getOrDefault(emptyList()).also { offered = it }
+    private suspend fun forYou(): List<TrackRef> = runCatching { suggested() }
+        .onFailure { EventLog.w("session", "the suggestions for a controller could not be read: ${it.javaClass.simpleName}") }
+        .getOrDefault(emptyList()).also { offered = it }
 
     /** The songs of a list a song can be played from, or null when [where] is not one. */
     private suspend fun context(where: String): List<TrackRef>? = when {
@@ -164,13 +169,19 @@ class CarLibrary(
         val first = items.singleOrNull() ?: return null
         if (first.mediaId.isEmpty()) {
             val query = first.requestMetadata.searchQuery?.takeIf { it.isNotBlank() } ?: return null
-            return find(query).takeIf { it.isNotEmpty() }?.let { it to 0 }
+            val songs = find(query)
+            // A spoken request ("play X on Sapoche"): found nothing is what the person hears as silence
+            if (songs.isEmpty()) EventLog.w("session", "a spoken or typed request found nothing")
+            return songs.takeIf { it.isNotEmpty() }?.let { it to 0 }
         }
         val (where, what) = split(first.mediaId)
         if (what == null || where == NOW) return null
         val tracks = context(where) ?: return null
         val at = tracks.indexOfFirst { it.videoId == what }
-        if (at < 0) return null
+        if (at < 0) {
+            EventLog.w("session", "the song a controller picked is not in its list any more: $where")
+            return null
+        }
         return songs(where, tracks) to at
     }
 

@@ -7,6 +7,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:image/image.dart' as img;
 
+import 'app_log.dart';
 import 'backend.dart';
 import 'chat_extra.dart';
 import 'media_crypto.dart';
@@ -226,7 +227,8 @@ class AlbumUpload extends ChangeNotifier {
       MediaTickets answer;
       try {
         answer = await _backend.mediaTickets([for (final i in stale) _sealed[i]!.file.length]);
-      } on Object {
+      } on Object catch (e) {
+        AppLog.w('chat', 'asking to upload ${stale.length} files failed: ${AppLog.describe(e)}');
         answer = const MediaTickets.refused('offline');
       }
       if (_released) return const UploadOutcome.failed(fileFailed);
@@ -250,12 +252,15 @@ class AlbumUpload extends ChangeNotifier {
         _states[i] = FileState.uploading;
         notifyListeners();
         var ok = false;
+        Object? error;
         try {
           ok = await _backend.uploadMedia(_tickets[i]!, _sealed[i]!.file);
-        } on Object {
+        } on Object catch (e) {
           // The file is shown as failed, with the way to try again
+          error = e;
         }
         if (_released) return;
+        if (!ok) AppLog.w('chat', 'a file did not upload${error == null ? '' : ': ${AppLog.describe(error)}'}');
         _states[i] = ok ? FileState.done : FileState.failed;
         if (ok) {
           final sealed = _sealed[i]!;
@@ -285,6 +290,7 @@ class AlbumUpload extends ChangeNotifier {
   }
 
   UploadOutcome _stop(String error) {
+    AppLog.w('chat', 'upload refused: $error');
     _error = error;
     notifyListeners();
     return UploadOutcome.failed(error);
@@ -389,6 +395,7 @@ class ChatMedia {
       try {
         made = await _backend.prepareVideo(path, maxVideoBytes, mirror: mirror);
       } on BackendException catch (e) {
+        AppLog.w('chat', 'preparing a video failed: ${e.code}');
         throw switch (e.code) {
           'video_too_big' => VideoTooLarge(video.name),
           _ => VideoUnreadable(video.name),
@@ -508,11 +515,16 @@ class ChatMedia {
     Uint8List? file;
     try {
       file = await _backend.downloadMedia(room, item.m);
-    } on Object {
+    } on Object catch (e) {
+      AppLog.w('chat', 'downloading a file failed: ${AppLog.describe(e)}');
       return null;
     }
-    if (file == null) return null;
+    if (file == null) {
+      AppLog.w('chat', 'a file of the chat is not on the server');
+      return null;
+    }
     final bytes = await compute(_openAway, (file, item.key, item.sha));
+    if (bytes == null) AppLog.w('chat', 'a file of the chat could not be opened (key or checksum)');
     if (bytes != null) remember(item.m, bytes);
     return bytes;
   }

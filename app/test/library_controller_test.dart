@@ -1,5 +1,6 @@
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sapoche/data/app_log.dart';
 import 'package:sapoche/data/backend.dart';
 import 'package:sapoche/data/library_controller.dart';
 import 'package:sapoche/data/models.dart';
@@ -86,6 +87,18 @@ void main() {
     expect(await library.importBackup(), isNull);
     await settle();
     expect(messages, ['Not a Sapoche backup']);
+  });
+
+  test('a backup leaves a line of counts in the log, and one for a person who backed out', () async {
+    final lines = <String>[];
+    AppLog.attach((line, {tag = 'ui', level}) async => lines.add('${level?.letter} [$tag] $line'));
+    await library.start();
+    await library.exportBackup();
+    backend.backupCounts = null;
+    await library.importBackup();
+    await settle();
+    expect(lines, contains(allOf(startsWith('K [backup] saved a backup file: 2 liked'), contains('playlists'))));
+    expect(lines, contains('K [backup] the person backed out of the file picker'));
   });
 
   test('a change announced by the native side is read again', () async {

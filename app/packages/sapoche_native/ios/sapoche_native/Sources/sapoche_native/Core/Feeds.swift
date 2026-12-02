@@ -339,13 +339,16 @@ actor Downloader {
         // Songs that were put to failed at once without being tried (no room on the phone): they count as failed in the run
         var setAside = 0
         progress = .idle
+        log("run starts: \(try await store.pendingDownloads(state, skip: failedNow, keptOnly: keptOnly)) songs \(waiting ? "waiting" : "asked for")\(keptOnly ? ", kept playlists only" : "")")
         do {
             songs: while let videoId = try await store.nextDownload(state, skip: failedNow, keptOnly: keptOnly) {
                 progress = Batch(active: videoId, done: done,
                                  total: done + failedNow.count + setAside + (try await store.pendingDownloads(state, skip: failedNow, keptOnly: keptOnly)),
                                  failed: failedNow.count + setAside)
                 do {
-                    try await store.finishDownload(videoId, bytes: try await fetchPatiently(videoId))
+                    let bytes = try await fetchPatiently(videoId)
+                    try await store.finishDownload(videoId, bytes: bytes)
+                    log("downloaded \(videoId): \(bytes / 1024) KB")
                     // Taken off the list while it was on its way (its playlist was deleted, switched off...): nothing wants
                     // the file, and nothing would ever remove it
                     if try await store.isListed(videoId) { done += 1 } else { await discard(videoId) }
@@ -360,6 +363,7 @@ actor Downloader {
                     switch why(error) {
                     case .unavailable:
                         // A video YouTube will not give out is the same on every try: it says so now instead of after three
+                        log("\(videoId) is not available from YouTube: marked, not tried again")
                         failedNow.insert(videoId)
                         try await store.markUnavailable(videoId)
                     case .offline:

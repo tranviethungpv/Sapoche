@@ -974,6 +974,9 @@ actor LibraryStore {
             }
             onChange()
         }
+        // Counts alone: no name of a song or a folder of the person's
+        let line = "scan: \(found.count) listed, \(plan.files.count) kept, \(changed.count) new or changed, \(newlyGone.count) gone, \(plan.forget.count) forgotten"
+        if !changed.isEmpty || !newlyGone.isEmpty || !plan.forget.isEmpty { EventLog.k("files", line) } else { EventLog.v("files", line) }
         return plan.files.count
     }
 

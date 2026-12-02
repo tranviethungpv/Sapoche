@@ -22,13 +22,20 @@ enum class QuickSize(val defaultWidthDp: Int, val defaultHeightDp: Int) {
 @UnstableApi
 open class QuickProvider(private val size: QuickSize) : AppWidgetProvider() {
 
+    override fun onEnabled(context: Context) = EventLog.k("widget", "a quick widget (${size.name.lowercase()}) was placed")
+
+    override fun onDisabled(context: Context) = EventLog.k("widget", "the last quick widget (${size.name.lowercase()}) was removed")
+
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
+        EventLog.v("widget", "quick ${size.name.lowercase()}: ${ids.size} drawn")
         val pending = goAsync()
         val app = context.applicationContext
         scope.launch {
             try {
                 // The playlist touched last; the library is the app's own, in this process
-                val playlist = runCatching { SapocheApp.library.playlists().firstOrNull() }.getOrNull()
+                val playlist = runCatching { SapocheApp.library.playlists().firstOrNull() }
+                    .onFailure { EventLog.w("widget", "the latest playlist could not be read for the quick widget: ${it.javaClass.simpleName}") }
+                    .getOrNull()
                 for (id in ids) {
                     val (width, height) = Widgets.cellSize(app, manager.getAppWidgetOptions(id), size.defaultWidthDp, size.defaultHeightDp)
                     manager.updateAppWidget(id, views(app, width, height, playlist, square = size == QuickSize.GRID))

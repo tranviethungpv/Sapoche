@@ -1189,6 +1189,10 @@ class LibraryStore(context: Context, name: String? = "library.db") : SQLiteOpenH
             }
             _changes.tryEmit(Unit)
         }
+        // Counts alone: no name of a song or a folder of the person's
+        val news = changed.size + newlyGone.size + plan.forget.size
+        val line = "scan: ${found.size} listed, ${plan.files.size} kept, ${changed.size} new or changed, ${newlyGone.size} gone, ${plan.forget.size} forgotten"
+        if (news > 0) EventLog.k("files", line) else EventLog.v("files", line)
         plan.files.size
     }
 

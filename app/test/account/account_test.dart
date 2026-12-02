@@ -7,6 +7,7 @@ import 'package:http/testing.dart';
 import 'package:sapoche/data/account/account_client.dart';
 import 'package:sapoche/data/account/account_controller.dart';
 import 'package:sapoche/data/account/pairing.dart';
+import 'package:sapoche/data/app_log.dart';
 import 'package:sapoche/data/sync/sync_client.dart';
 import 'package:sapoche/data/sync/sync_crypto.dart';
 
@@ -327,6 +328,25 @@ void main() {
     expect(account.failure, AccountFailure.offline);
     expect(account.signedIn, isFalse);
     expect(store.session, isNull);
+  });
+
+  test('the log tells what the account did and what failed, and never names the person or holds a session or token', () async {
+    final lines = <String>[];
+    AppLog.attach((line, {tag = 'ui', level}) async => lines.add('${level?.letter} [$tag] $line'));
+    final (_, account, _) = phone('A');
+    await account.signIn();
+    await account.signOut();
+    accounts.down = true;
+    await account.signIn();
+    await Future<void>.delayed(Duration.zero);
+    expect(lines, contains(startsWith('K [account] signed in with Google')));
+    expect(lines, contains('K [account] signed out on this device'));
+    expect(lines, contains(allOf(startsWith('W [account] sign-in failed'), contains('offline'))));
+    for (final line in lines) {
+      expect(line, isNot(contains('ann')), reason: line);
+      expect(line, isNot(contains('session:')), reason: line);
+      expect(line, isNot(contains('token:')), reason: line);
+    }
   });
 
   test('signing out keeps the library on the phone, stops the sync and forgets the session', () async {

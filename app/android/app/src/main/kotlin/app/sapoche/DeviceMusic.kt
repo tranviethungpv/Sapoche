@@ -41,7 +41,16 @@ class DeviceMusic(private val context: Context, private val library: LibraryStor
      * `granted`; `ask` (not asked yet, or asked and not refused for good); `blocked` (refused for good: only the phone's
      * settings can change that).
      */
-    fun access(activity: Activity?): String = when {
+    fun access(activity: Activity?): String = accessNow(activity).also {
+        if (it != lastAccess) {
+            lastAccess = it
+            EventLog.k("files", "access to the music on this phone: $it")
+        }
+    }
+
+    private var lastAccess: String? = null
+
+    private fun accessNow(activity: Activity?): String = when {
         context.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED -> "granted"
         !prefs.getBoolean(KEY_ASKED, false) -> "ask"
         activity?.shouldShowRequestPermissionRationale(permission) == true -> "ask"
@@ -55,9 +64,10 @@ class DeviceMusic(private val context: Context, private val library: LibraryStor
         waiting?.complete(Unit)
         waiting = answer
         prefs.edit().putBoolean(KEY_ASKED, true).apply()
+        EventLog.k("files", "asking the person to allow reading their music")
         activity.requestPermissions(arrayOf(permission), REQUEST)
         answer.await()
-        return access(activity)
+        return access(activity).also { EventLog.k("files", "the person answered: access is now $it") }
     }
 
     /** The permission dialog closed; called by the activity. */
@@ -69,6 +79,7 @@ class DeviceMusic(private val context: Context, private val library: LibraryStor
 
     /** Opens the phone's settings page of this app, where a refusal for good can be undone. */
     fun openSettings(activity: Activity) {
+        EventLog.k("files", "the person is sent to the phone's settings to allow reading their music")
         activity.startActivity(
             Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
@@ -81,12 +92,15 @@ class DeviceMusic(private val context: Context, private val library: LibraryStor
         val found = withContext(Dispatchers.IO) { query() }
         val read = android.os.SystemClock.elapsedRealtime()
         val total = library.applyLocalScan(found)
-        EventLog.d("local", "scan: ${found.size} files read in ${read - started} ms, stored in ${android.os.SystemClock.elapsedRealtime() - read} ms")
+        EventLog.v("files", "scan: ${found.size} files read in ${read - started} ms, stored in ${android.os.SystemClock.elapsedRealtime() - read} ms")
         return total
     }
 
     private fun query(): List<LocalFile> {
-        if (context.checkSelfPermission(permission) != PackageManager.PERMISSION_GRANTED) return emptyList()
+        if (context.checkSelfPermission(permission) != PackageManager.PERMISSION_GRANTED) {
+            EventLog.w("files", "scan: no access to the music on this phone, so none is listed")
+            return emptyList()
+        }
         val q = Build.VERSION.SDK_INT >= 29
         val projection = arrayOf(
             MediaStore.Audio.Media._ID,

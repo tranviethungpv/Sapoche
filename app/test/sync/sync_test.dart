@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sapoche/data/app_log.dart';
 import 'package:sapoche/data/sync/sync_client.dart';
 import 'package:sapoche/data/sync/sync_controller.dart';
 import 'package:sapoche/data/sync/sync_crypto.dart';
@@ -201,6 +202,22 @@ void main() {
       expect(b.playlists, {'Road': ['x', 'z']});
       expect(b.store.liked().map((t) => t.videoId), a.store.liked().map((t) => t.videoId));
       expect(a.sync.deviceCount, greaterThanOrEqualTo(1));
+    });
+
+    test('the log says what each run came to, as counts, and never what the library holds', () async {
+      final lines = <String>[];
+      AppLog.attach((line, {tag = 'ui', level}) async => lines.add('${level?.letter} [$tag] $line'));
+      a.store.setLiked(song('x', 'A Very Distinct Title'), true);
+      await connect();
+      await Future<void>.delayed(Duration.zero);
+      expect(lines, contains(allOf(startsWith('K [cloud] sync (first'), contains('1 liked'))));
+      expect(lines, contains(allOf(startsWith('K [cloud] sync (first, joined the library there)'), contains('server 1 liked'))));
+      expect(lines.join('\n'), isNot(contains('Distinct')));
+      lines.clear();
+      await a.syncNow();
+      await Future<void>.delayed(Duration.zero);
+      // Nothing moved: a run of no news is detail, which the viewer hides
+      expect(lines, contains(startsWith('D [cloud] sync (regular)')));
     });
 
     test('the server holds nothing a person can read', () async {

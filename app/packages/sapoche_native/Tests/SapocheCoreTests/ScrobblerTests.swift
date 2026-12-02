@@ -47,10 +47,10 @@ final class ScrobblerTests: XCTestCase {
         scope.cancel()
     }
 
-    private func scrobbler(_ storage: Storage? = nil) -> Scrobbler {
+    private func scrobbler(_ storage: Storage? = nil, log: @escaping (String) -> Void = { _ in }) -> Scrobbler {
         Scrobbler(storage: storage ?? self.storage, service: ListenBrainzService(http: http, version: "1.50.0"), scope: scope, time: time,
                   namer: { ($0.title.replacingOccurrences(of: " (Official Video)", with: ""), $0.artist.replacingOccurrences(of: " - Topic", with: "")) },
-                  wall: { [unowned self] in 1_700_000_000_000 + self.time.now })
+                  wall: { [unowned self] in 1_700_000_000_000 + self.time.now }, log: log)
     }
 
     private func pending(_ storage: Storage) -> Int {
@@ -156,7 +156,8 @@ final class ScrobblerTests: XCTestCase {
 
     func testWithNoNetworkTheListensWaitOnThePhoneAndGoTogetherWhenItIsBack() async {
         http.replies = [nil]
-        let scrobbler = scrobbler()
+        var lines: [String] = []
+        let scrobbler = scrobbler(log: { lines.append($0) })
         scrobbler.setNowPlaying(false)
         scrobbler.watch(song, playing: true, durationMs: 200_000)
         await time.advance(100_000)
@@ -171,6 +172,9 @@ final class ScrobblerTests: XCTestCase {
         let sent = http.submitted.last!
         XCTAssertEqual(type(sent), "import")
         XCTAssertEqual(sent["payload"].array.count, 2)
+        // The log tells that the service was not reached and when it went through, in counts
+        XCTAssertTrue(lines.contains { $0.hasPrefix("scrobble: the service could not be reached, trying again in") }, "\(lines)")
+        XCTAssertTrue(lines.contains("scrobble: sent 2, 0 waiting"), "\(lines)")
         scrobbler.disconnect()
     }
 

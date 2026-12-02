@@ -232,15 +232,20 @@ class Scrobbler(
                 val sent = service.submit(token, batch)
                 when (sent.kind) {
                     ScrobbleSent.RETRY -> {
+                        log("scrobble: the service could not be reached, trying again in ${wait / 1000}s")
                         delay(wait)
                         wait = minOf(wait * 2, RETRY_MAX_MS)
                     }
                     ScrobbleSent.SENT -> {
                         repeat(batch.size) { listens.removeAt(0) }
                         save()
+                        log("scrobble: sent ${batch.size}, ${listens.size} waiting")
                         wait = RETRY_MIN_MS
                     }
-                    ScrobbleSent.WAIT -> delay(sent.waitSec * 1000L + 1000)
+                    ScrobbleSent.WAIT -> {
+                        log("scrobble: the service asks to wait ${sent.waitSec}s")
+                        delay(sent.waitSec * 1000L + 1000)
+                    }
                     ScrobbleSent.REAUTH -> {
                         reconnect = true
                         save()

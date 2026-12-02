@@ -73,7 +73,8 @@ final class EventLog: @unchecked Sendable {
 
     func add(_ tag: String, _ message: String) { add(nil, tag, message) }
 
-    private func add(_ level: LogLevel?, _ tag: String, _ message: String) {
+    /// A line of the given [level], or of the level its words say when there is none.
+    func add(_ level: LogLevel?, _ tag: String, _ message: String) {
         lock.lock()
         defer { lock.unlock() }
         let line = Diary.line(stamp: format.string(from: Date()), level: level ?? Diary.infer(tag: tag, message: message), tag: tag, message: message)

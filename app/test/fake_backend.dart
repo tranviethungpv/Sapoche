@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:sapoche/data/backend.dart';
 import 'package:sapoche/data/chat_media.dart';
+import 'package:sapoche/data/log_line.dart' show LogLevel;
 import 'package:sapoche/data/models.dart';
 import 'package:sapoche/data/music_models.dart';
 import 'package:sapoche/data/song_key.dart';
@@ -1237,11 +1238,17 @@ class FakeBackend implements Backend {
   /// The notes of the marks the person made.
   final marks = <String>[];
 
-  /// What the app wrote into its own log with [note].
+  /// What the app wrote into its own log with [note]; a line of another tag than `ui` as `tag: line`.
   final notes = <String>[];
 
+  /// The level each of [notes] was given, null where the native side would work it out.
+  final noteLevels = <LogLevel?>[];
+
   @override
-  Future<void> note(String line) async => notes.add(line);
+  Future<void> note(String line, {String tag = 'ui', LogLevel? level}) async {
+    notes.add(tag == 'ui' ? line : '$tag: $line');
+    noteLevels.add(level);
+  }
 }
 
 RoomSnapshot sampleRoom({

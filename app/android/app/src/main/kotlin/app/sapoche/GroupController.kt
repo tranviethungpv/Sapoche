@@ -247,14 +247,24 @@ class GroupController(
     private fun open(room: String, message: ChatMessage): ChatMessage {
         if (message.ct == null) return message
         val secret = SapocheApp.roomKeys.get(room)
-        return secret?.let { ChatCipher.openMessage(it, room, message) } ?: message.copy(text = "", re = null, locked = true)
+        val opened = secret?.let { ChatCipher.openMessage(it, room, message) }
+        if (opened == null) {
+            // Once for a room and a reason, not for every message: a screen that comes back opens the whole chat again
+            val why = if (secret == null) "this device has no secret for the room" else "the secret of the room does not open it"
+            if (lockedNoted.add("$room/$why")) EventLog.w("chat", "a sealed message cannot be read: $why")
+        }
+        return opened ?: message.copy(text = "", re = null, locked = true)
     }
+
+    private val lockedNoted = HashSet<String>()
 
     /**
      * Another device's secret for room [code] came (from an invitation link, or this device made it): kept, and the chat
      * is shown again, now that it can be read.
      */
     fun roomSecretChanged(code: String) {
+        EventLog.k("chat", "a secret for the room was kept on this device")
+        lockedNoted.clear()
         if (code.uppercase() != roomCode) return
         publish()
         chatSeen()?.let { _chat.tryEmit(it) }
@@ -296,15 +306,21 @@ class GroupController(
 
     /** Sends a chat message, as an answer to message number [reply] when it has one; false when there is no connection to send it on. */
     fun sendChat(text: String, cid: String, reply: Long? = null, quote: ChatQuote? = null, extra: JsonObject? = null): Boolean {
-        val sender = client ?: return false
-        val code = roomCode ?: return false
+        val sender = client ?: return notSent("there is no connection to the room")
+        val code = roomCode ?: return notSent("this device is not in a room")
         val snapshot = session?.snapshot?.value
-        if (snapshot?.state?.enc != true) return sender.send(Protocol.chat(text, cid, reply, extra))
+        if (snapshot?.state?.enc != true) return sender.send(Protocol.chat(text, cid, reply, extra)) || notSent("the connection did not take it")
         // A sealed room: the words go sealed, with what they answer and what they carry inside; without the secret there is nothing to send
-        val secret = SapocheApp.roomKeys.get(code) ?: return false
-        val you = snapshot.you ?: return false
+        val secret = SapocheApp.roomKeys.get(code) ?: return notSent("the room is sealed and this device has no secret for it")
+        val you = snapshot.you ?: return notSent("this device has no place in the room yet")
         val (ct, pv) = ChatCipher.sealMessage(secret, code, you, text, quote, extra)
-        return sender.send(Protocol.chatSealed(ct, pv, cid, reply))
+        return sender.send(Protocol.chatSealed(ct, pv, cid, reply)) || notSent("the connection did not take it")
+    }
+
+    /** A message the person wrote was not sent: said in the log, never what it said. Always false. */
+    private fun notSent(why: String): Boolean {
+        EventLog.w("chat", "a message was not sent: $why")
+        return false
     }
 
     /** Gives chat message [id] this device's reaction [e] (a name of the room's reactions or an emoji); null takes it away. */

@@ -230,6 +230,8 @@ class WebBackend extends BackendDefaults {
   Future<void> _chatWork = Future.value();
 
   void _keepSecret(String room, String secret) {
+    _note('chat: a secret for the room was kept on this device', LogLevel.main);
+    _lockedNoted.clear();
     _secrets = {..._secrets, room.toUpperCase(): secret};
     final json = jsonEncode(_secrets);
     prefs.setString(_keyEnc, json);
@@ -532,8 +534,10 @@ class WebBackend extends BackendDefaults {
   }
 
   @override
-  Future<void> note(String line) async =>
-      line.startsWith('error: ') ? _note('error: ${line.substring(7)}', LogLevel.error) : _note('ui: $line');
+  Future<void> note(String line, {String tag = 'ui', LogLevel? level}) async =>
+      tag == 'ui' && line.startsWith('error: ')
+          ? _note('error: ${line.substring(7)}', LogLevel.error)
+          : _note('$tag: $line', level);
 
   /// Seeking in a frame of the YouTube player costs a few hundred milliseconds, so a drift smaller than that is not
   /// worth a seek; measured on the first real rooms.
@@ -1175,12 +1179,14 @@ class WebBackend extends BackendDefaults {
   Future<bool> sendChat(String text, String cid, {int? reply, ChatQuote? quote, Map<String, Object?>? extra}) async {
     _inRoom();
     final group = _session?.snapshot;
-    if (group?.state?.enc != true) return _send(Wire.chat(text, cid, reply: reply, x: extra));
+    if (group?.state?.enc != true) return _send(Wire.chat(text, cid, reply: reply, x: extra)) || _notSent('the connection did not take it');
     // A sealed room: the words go sealed, with what they answer and what they carry inside; without the secret there is nothing to send
     final room = _roomCode;
     final secret = room == null ? null : ChatCipher.decodeSecret(_secrets[room] ?? '');
     final you = group?.you;
-    if (room == null || secret == null || you == null) return false;
+    if (room == null) return _notSent('this device is not in a room');
+    if (secret == null) return _notSent('the room is sealed and this device has no secret for it');
+    if (you == null) return _notSent('this device has no place in the room yet');
     final sealed = await ChatCipher.sealMessage(
       secret,
       room,
@@ -1189,7 +1195,13 @@ class WebBackend extends BackendDefaults {
       quote,
       extra,
     );
-    return _send(Wire.chatSealed(sealed.ct, sealed.pv, cid, reply: reply));
+    return _send(Wire.chatSealed(sealed.ct, sealed.pv, cid, reply: reply)) || _notSent('the connection did not take it');
+  }
+
+  /// A message the person wrote was not sent: said in the log, never what it said. Always false.
+  bool _notSent(String why) {
+    _note('chat: a message was not sent: $why', LogLevel.warn);
+    return false;
   }
 
   @override
@@ -1250,14 +1262,24 @@ class WebBackend extends BackendDefaults {
   Future<List<ChatMessage>> _open(String room, List<ChatMessage> messages) async {
     if (messages.every((m) => m.ct == null)) return messages;
     final secret = ChatCipher.decodeSecret(_secrets[room.toUpperCase()] ?? '');
-    return [
-      for (final m in messages)
-        if (m.ct == null)
-          m
-        else
-          (secret == null ? null : await ChatCipher.openMessage(secret, room, m)) ?? m.asLocked,
-    ];
+    final opened = <ChatMessage>[];
+    for (final m in messages) {
+      if (m.ct == null) {
+        opened.add(m);
+        continue;
+      }
+      final read = secret == null ? null : await ChatCipher.openMessage(secret, room, m);
+      if (read == null) {
+        // Once for a room and a reason, not for every message: a screen that comes back opens the whole chat again
+        final why = secret == null ? 'this device has no secret for the room' : 'the secret of the room does not open it';
+        if (_lockedNoted.add('$room/$why')) _note('chat: a sealed message cannot be read: $why', LogLevel.warn);
+      }
+      opened.add(read ?? m.asLocked);
+    }
+    return opened;
   }
+
+  final _lockedNoted = <String>{};
 
   void _onChat(String room, ServerMessage message) {
     _chatWork = _chatWork.then((_) => _handleChat(room, message)).catchError((Object e) => _note('chat: $e'));
@@ -2093,13 +2115,13 @@ class WebBackend extends BackendDefaults {
     namer: _scrobbleNames,
     mono: _now,
     wall: () => DateTime.now().millisecondsSinceEpoch,
-    log: (m) => _note('scrobble: $m'),
+    log: (m) => _note(_scrobbleLine('ListenBrainz', m)),
   )..resume();
 
   /// The same for Last.fm, through the room server, which signs for the page (the secret cannot be in it).
   late final _lastFmService = LastFmService(
     roomLastFmHttp(_http, server: () => _server, headers: () => _authHeaders),
-    log: (m) => _note('scrobble: $m'),
+    log: (m) => _note(_scrobbleLine(null, m)),
   );
   late final _lastFm = Scrobbler(
     storage: _PrefsScrobbleStorage(
@@ -2111,8 +2133,14 @@ class WebBackend extends BackendDefaults {
     namer: _scrobbleNames,
     mono: _now,
     wall: () => DateTime.now().millisecondsSinceEpoch,
-    log: (m) => _note('scrobble: $m'),
+    log: (m) => _note(_scrobbleLine('Last.fm', m)),
   )..resume();
+
+  /// A line of the scrobbling for the log, with the service it was about (the two scrobblers say the same words).
+  static String _scrobbleLine(String? service, String message) {
+    final bare = message.startsWith('scrobble: ') ? message.substring(10) : message;
+    return 'scrobble: ${service == null ? '' : '$service: '}$bare';
+  }
 
   (String, String) _scrobbleNames(Track t) => (
     SongNames.title(t.title, artist: t.artist),

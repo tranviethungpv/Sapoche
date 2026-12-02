@@ -217,9 +217,16 @@ struct LastFmService: ScrobbleService {
         } catch is CancellationError {
             throw CancellationError()
         } catch {
+            log("scrobble: Last.fm could not be reached: \(type(of: error))")
             return ScrobbleSend(.retry)
         }
         let answer = JSON.parse(reply.body)
+        // The code is what tells why (26: suspended, 29: too often, 9: the session is no good); the mapping below drops it
+        if let error = answer?["error"].int {
+            log("scrobble: Last.fm refused with error \(error)")
+        } else if reply.status != 200 {
+            log("scrobble: the room server refused the call with \(reply.status)")
+        }
         if let error = answer?["error"].int {
             switch error {
             case 4, 9, 14, 15: return ScrobbleSend(.reauth)

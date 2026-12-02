@@ -18,6 +18,7 @@ import app.sapoche.sync.ChatCipher
 import app.sapoche.sync.ChatQuote
 import app.sapoche.sync.ListenSource
 import app.sapoche.sync.LocalMusic
+import app.sapoche.sync.LogLevel
 import app.sapoche.sync.MissedReactions
 import app.sapoche.sync.Taste
 import app.sapoche.sync.Scrobbler
@@ -427,9 +428,14 @@ class SapocheBridge(
             } catch (e: NoRoomException) {
                 result.error("no_room", "Not in a room", null)
             } catch (e: CodedException) {
+                EventLog.d("bridge", "${call.method} answered ${e.code}")
                 result.error(e.code, e.message, null)
             } catch (e: Exception) {
-                EventLog.d("bridge", "${call.method} failed: ${e.javaClass.simpleName}: ${e.message}")
+                // A few frames, and the cause: in a release build the names are shortened by R8 and the mapping file of the
+                // build turns them back (`retrace`)
+                val frames = e.stackTrace.take(BRIDGE_FRAMES).joinToString(" | ") { "${it.className}.${it.methodName}:${it.lineNumber}" }
+                val cause = e.cause?.let { " (cause ${it.javaClass.simpleName}: ${it.message})" }.orEmpty()
+                EventLog.e("bridge", "${call.method} failed: ${e.javaClass.simpleName}: ${e.message}$cause @ $frames")
                 result.error("failed", e.message ?: e.javaClass.simpleName, null)
             }
         }
@@ -924,9 +930,11 @@ class SapocheBridge(
                 return null
             }
             "note" -> {
-                // An error of the Dart side (ErrorLog) is an error line; the rest are the screen's own notes
+                // An error of the Dart side (ErrorLog) is an error line; the rest are the Dart side's own notes, under their tag
                 val line = call.argument<String>("line").orEmpty()
-                if (line.startsWith("error: ")) EventLog.e("error", line.removePrefix("error: ")) else EventLog.d("ui", line)
+                val tag = call.argument<String>("tag") ?: "ui"
+                val level = call.argument<String>("level")?.singleOrNull()?.let(LogLevel::of)
+                if (tag == "ui" && line.startsWith("error: ")) EventLog.e("error", line.removePrefix("error: ")) else EventLog.add(level, tag, line)
                 return null
             }
         }
@@ -1281,6 +1289,9 @@ class SapocheBridge(
     )
 
     private companion object {
+        /** How many frames of an unexpected error of a call the log keeps. */
+        const val BRIDGE_FRAMES = 4
+
         /**
          * Calls that only read and work out what to show (parse YouTube Music's answers, weigh the taste, turn lists
          * into maps, ask a cache that waits while it is opened): they run off the main thread. None of them may touch

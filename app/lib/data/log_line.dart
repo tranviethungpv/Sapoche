@@ -78,6 +78,9 @@ class Diary {
 enum LogGroup {
   play,
   room,
+
+  /// The Google account, signing a device in from another, the sync of the library, the devices of one person (Connect).
+  account,
   network,
   system,
   update,
@@ -88,7 +91,9 @@ enum LogGroup {
     'play': play, 'player': play, 'port': play, 'load': play, 'resolve': play, 'stream': play, 'stall': play, 'cache': play,
     'http': play, 'eq': play, 'volume': play, 'audio': play, 'video': play, 'picture': play, 'scrobble': play,
     'suggest': play, 'suggestions': play, 'download': play, 'library': play, 'media': play, 'local': play,
-    'sync': room, 'room': room, 'chat': room,
+    'music': play, 'comments': play, 'files': play,
+    'sync': room, 'room': room, 'chat': room, 'sticker': room,
+    'account': account, 'cloud': account, 'connect': account, 'backup': account,
     'net': network,
     'log': system, 'service': system, 'session': system, 'awake': system, 'heat': system, 'exit': system, 'crash': system,
     'diagnostic': system, 'app': system, 'widget': system, 'widgets': system, 'bridge': system,

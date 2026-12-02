@@ -213,6 +213,7 @@ final class Bridge {
                 Task { @MainActor in controller.loudnessLearned(id, db) }
                 Task { try? await store.setLoudness(id, db: db) }
             }
+            await streams.onLog { EventLog.d("resolve", $0) }
         }
         // A message, an answer or a reaction that comes while nobody looks at the app is told as a notification
         noticeSubscription = controller.chatNotices.observe { [weak self] notice in self?.tell(notice) }
@@ -681,6 +682,8 @@ final class Bridge {
             let folder = musicFolder()
             folder.prepare()
             let scan = await folder.scan()
+            if scan.unsupported > 0 { EventLog.w("files", "scan: \(scan.unsupported) files in the music folder are of a kind an iPhone does not play") }
+            if scan.files.isEmpty { EventLog.d("files", "scan: the music folder holds no music file") }
             return ["total": try await store.applyLocalScan(scan.files), "unsupported": scan.unsupported]
         case "localTracks":
             return try await store.localSongs().map {
@@ -692,7 +695,11 @@ final class Bridge {
         case "localImport":
             let picked = try await platform.pickMusicFiles()
             if picked.isEmpty { return nil }
-            return musicFolder().copyIn(picked)
+            let copied = musicFolder().copyIn(picked)
+            let skipped = picked.count - copied
+            if skipped > 0 { EventLog.w("files", "import: \(copied) of \(picked.count) files copied, \(skipped) could not be (no room, or the file was not readable)") }
+            else { EventLog.k("files", "import: \(copied) files copied into the music folder") }
+            return copied
         case "libraryLike":
             let on = bool("on")
             try await store.setLiked(try track(args), on)
@@ -878,9 +885,11 @@ final class Bridge {
             EventLog.shared.clear()
             return nil
         case "note":
-            // An error of the Dart side (ErrorLog) is an error line; the rest are the screen's own notes
+            // An error of the Dart side (ErrorLog) is an error line; the rest are the Dart side's own notes, under their tag
             let line = string("line")
-            if line.hasPrefix("error: ") { EventLog.e("error", String(line.dropFirst(7))) } else { EventLog.d("ui", line) }
+            let tag = (args["tag"] as? String) ?? "ui"
+            let level = (args["level"] as? String).flatMap(\.first).flatMap(LogLevel.init(rawValue:))
+            if tag == "ui", line.hasPrefix("error: ") { EventLog.e("error", String(line.dropFirst(7))) } else { EventLog.shared.add(level, tag, line) }
             return nil
         default:
             break

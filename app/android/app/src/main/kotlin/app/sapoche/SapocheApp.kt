@@ -72,13 +72,13 @@ class SapocheApp : Application() {
         scrobbler = Scrobbler(
             AndroidScrobbleStorage(this), ListenBrainzService(ListenBrainzHttp(), BuildConfig.VERSION_NAME), scrobbleScope,
             namer = songNamer, mono = SystemClock::elapsedRealtime, wall = System::currentTimeMillis,
-        ) { EventLog.d("scrobble", it) }.also { it.resume() }
+        ) { EventLog.d("scrobble", "ListenBrainz: " + it.removePrefix("scrobble: ")) }.also { it.resume() }
         // Last.fm goes through the room server, which signs for the app (the secret cannot be in it)
-        lastFmService = LastFmService(RoomLastFmHttp({ Config.SERVER }, { Config.authHeaders })) { EventLog.d("scrobble", it) }
+        lastFmService = LastFmService(RoomLastFmHttp({ Config.SERVER }, { Config.authHeaders })) { EventLog.d("scrobble", it.removePrefix("scrobble: ")) }
         lastFm = Scrobbler(
             AndroidScrobbleStorage(this, "lastfm_session", "scrobble-lastfm.json"), lastFmService, scrobbleScope,
             namer = songNamer, mono = SystemClock::elapsedRealtime, wall = System::currentTimeMillis,
-        ) { EventLog.d("scrobble", it) }.also { it.resume() }
+        ) { EventLog.d("scrobble", "Last.fm: " + it.removePrefix("scrobble: ")) }.also { it.resume() }
         suggestions = SuggestionFeed(library, resolver, musicFeed) { EventLog.d("suggest", it) }
         roomKeys = RoomKeys(this)
         chatNotifier = ChatNotifier(this)
@@ -95,12 +95,25 @@ class SapocheApp : Application() {
         val manager = getSystemService(android.net.ConnectivityManager::class.java) ?: return
         metered = manager.isActiveNetworkMetered
         manager.registerDefaultNetworkCallback(object : android.net.ConnectivityManager.NetworkCallback() {
+            // The log has a line when the phone moves from one kind of network to another, not at every change of signal
+            private var kind = ""
+
             override fun onCapabilitiesChanged(network: android.net.Network, capabilities: android.net.NetworkCapabilities) {
+                val nowKind = LogInfo.kind(capabilities)
+                if (nowKind != kind) {
+                    kind = nowKind
+                    EventLog.k("net", "network: $nowKind")
+                }
                 val now = !capabilities.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
                 if (now == metered) return
                 metered = now
                 EventLog.d("net", "metered network: $now")
                 refreshPicture?.invoke()
+            }
+
+            override fun onLost(network: android.net.Network) {
+                kind = ""
+                EventLog.w("net", "network lost")
             }
         })
     }

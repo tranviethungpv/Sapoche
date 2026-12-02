@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import '../format.dart';
 import '../strings.dart';
+import 'app_log.dart';
 
 /// One comment of a YouTube video, or one reply to one. Every text is as YouTube wrote it, in the language it was asked
 /// for: "4 years ago", "9.8K".
@@ -322,7 +323,8 @@ class CommentsFeed extends ChangeNotifier {
       } else {
         _take(page);
       }
-    } on Object {
+    } on Object catch (e) {
+      AppLog.w('comments', 'the comments of $videoId did not load: ${AppLog.describe(e)}');
       if (round != _round) return;
       _failed = true;
     }
@@ -352,7 +354,8 @@ class CommentsFeed extends ChangeNotifier {
       final page = await _client.page(_sorts[index]);
       if (round != _round) return;
       _take(page);
-    } on Object {
+    } on Object catch (e) {
+      AppLog.w('comments', 'sorting the comments of $videoId failed: ${AppLog.describe(e)}');
       if (round != _round) return;
       _failed = true;
       // Asking again starts from the top the way it was
@@ -376,8 +379,9 @@ class CommentsFeed extends ChangeNotifier {
       final known = {for (final c in _comments) c.id};
       _comments = [..._comments, for (final c in page.comments) if (!known.contains(c.id)) c];
       _next = page.next;
-    } on Object {
+    } on Object catch (e) {
       // The list stays as it is; the next touch of the end asks again
+      AppLog.w('comments', 'more comments of $videoId did not load: ${AppLog.describe(e)}');
     }
     _loadingMore = false;
     _notify();
@@ -417,7 +421,8 @@ class CommentsFeed extends ChangeNotifier {
       state
         ..items = [...state.items, ...page.comments]
         ..next = page.next;
-    } on Object {
+    } on Object catch (e) {
+      AppLog.w('comments', 'the replies to a comment of $videoId did not load: ${AppLog.describe(e)}');
       state.failed = true;
     }
     state.loading = false;

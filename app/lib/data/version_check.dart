@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'app_log.dart';
+
 /// Whether the page that is open is the newest the server has. A tab left open for days keeps the version it loaded
 /// with; the server's `version.json` (which the build writes) says which one is out now.
 class VersionCheck {
@@ -17,6 +19,7 @@ class VersionCheck {
     try {
       final body = await fetch();
       if (body == null) {
+        AppLog.w('update', 'check failed: no answer');
         return null;
       }
       final json = jsonDecode(body) as Map<String, dynamic>;
@@ -26,8 +29,10 @@ class VersionCheck {
         return null;
       }
       final now = build == null || build.isEmpty ? version : '$version+$build';
+      AppLog.i('update', 'checked: served $now, loaded $loaded');
       return now == loaded ? null : now;
-    } on Object {
+    } on Object catch (e) {
+      AppLog.w('update', 'check failed: ${AppLog.describe(e)}');
       return null;
     }
   }

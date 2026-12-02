@@ -45,9 +45,14 @@ enum class RoomsSize(val defaultWidthDp: Int, val defaultHeightDp: Int) {
  */
 open class RoomsProvider : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
+        EventLog.v("widget", "rooms: ${ids.size} drawn")
         RoomsWidgets.redraw(context)
         RoomsWidgets.refresh(context)
     }
+
+    override fun onEnabled(context: Context) = EventLog.k("widget", "a rooms widget was placed")
+
+    override fun onDisabled(context: Context) = EventLog.k("widget", "the last rooms widget was removed")
 
     override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, id: Int, newOptions: android.os.Bundle) {
         RoomsWidgets.redraw(context)
@@ -79,7 +84,10 @@ object RoomsWidgets {
         if (!hasWidgets(context)) return
         val app = context.applicationContext
         scope.launch {
-            val found = runCatching { friends(app) }.getOrNull()
+            val found = runCatching { friends(app) }
+                .onFailure { EventLog.w("widget", "the friends' room could not be read, what was known is kept: ${it.javaClass.simpleName}") }
+                .getOrNull()
+            EventLog.v("widget", "rooms refreshed: ${if (found == null) "nothing new" else "a room is shown"}")
             val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             // A server that could not be reached leaves what was known
             if (found != null) prefs.edit().putString(KEY_FRIENDS, found.toJson()).apply() else if (CarRooms(app, http).read().isEmpty()) prefs.edit().remove(KEY_FRIENDS).apply()

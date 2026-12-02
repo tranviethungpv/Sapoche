@@ -39,12 +39,13 @@ void main() {
       if (a.$1 == '/1/submit-listens') jsonDecode(a.$3!) as Map<String, dynamic>,
   ];
 
-  Scrobbler scrobbler([_Storage? s]) => Scrobbler(
+  Scrobbler scrobbler([_Storage? s, void Function(String)? log]) => Scrobbler(
     storage: s ?? storage,
     service: ListenBrainzService(http, '1.50.0'),
     namer: (t) => (t.title.replaceAll(' (Official Video)', ''), t.artist.replaceAll(' - Topic', '')),
     mono: () => async.elapsed.inMilliseconds,
     wall: () => 1700000000000 + async.elapsed.inMilliseconds,
+    log: log,
   );
 
   void pass(int ms) {
@@ -162,7 +163,8 @@ void main() {
 
   scrobbleTest('with no network the listens wait on the phone and go together when it is back', () {
     replies = [null];
-    final s = scrobbler();
+    final lines = <String>[];
+    final s = scrobbler(null, lines.add);
     s.setNowPlaying(false);
     s.watch(song, true, 200000);
     pass(100000);
@@ -177,6 +179,9 @@ void main() {
     final sent = submitted().last;
     expect(sent['listen_type'], 'import');
     expect(sent['payload'], hasLength(2));
+    // The log tells that the service was not reached and when it went through, in counts
+    expect(lines, contains(startsWith('scrobble: the service could not be reached, trying again in')));
+    expect(lines, contains('scrobble: sent 2, 0 waiting'));
     s.disconnect();
   });
 

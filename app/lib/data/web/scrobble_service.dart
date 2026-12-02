@@ -250,11 +250,18 @@ class LastFmService implements ScrobbleService {
     final ScrobbleReply reply;
     try {
       reply = await http(form(scrobbleParams(credential, listens)));
-    } catch (_) {
+    } catch (e) {
+      log?.call('scrobble: Last.fm could not be reached: ${e.runtimeType}');
       return const ScrobbleSend(ScrobbleSent.retry);
     }
     final answer = _object(reply.body);
     final error = _code(answer);
+    // The code is what tells why (26: suspended, 29: too often, 9: the session is no good); the mapping below drops it
+    if (error != null) {
+      log?.call('scrobble: Last.fm refused with error $error');
+    } else if (reply.status != 200) {
+      log?.call('scrobble: the room server refused the call with ${reply.status}');
+    }
     if (error != null) {
       return switch (error) {
         4 || 9 || 14 || 15 => const ScrobbleSend(ScrobbleSent.reauth),

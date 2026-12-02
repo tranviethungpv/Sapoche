@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
+import '../app_log.dart';
+
 /// Why the server could not be asked, or what it said that stops an account call.
 enum AccountFailure {
   /// No network, or the server did not answer in time.
@@ -124,13 +126,21 @@ class AccountClient {
       return await http.Response.fromStream(
         await _client.send(request).timeout(_timeout),
       );
-    } on Object {
+    } on Object catch (e) {
+      AppLog.w('account', '$method ${_logged(path)} failed: ${AppLog.describe(e)}');
       throw const AccountException(AccountFailure.offline);
     }
   }
 
+  /// A path as the log shows it: the code of a pairing is left out.
+  static String _logged(String path) => path.replaceFirst(RegExp(r'/pair/[^/]+'), '/pair/…');
+
   AccountException _failure(http.Response reply) {
     final error = _errorOf(reply);
+    AppLog.w(
+      'account',
+      '${reply.request?.method} ${_logged(reply.request?.url.path ?? '')} answered ${reply.statusCode}${error == null ? '' : ' $error'}',
+    );
     return switch (reply.statusCode) {
       401 when error == 'bad_token' => const AccountException(
         AccountFailure.badToken,
@@ -260,6 +270,7 @@ class AccountClient {
     final reply = await _send('GET', '/pair/$code', extra: {'X-Sapoche-Pair': secret});
     if (reply.statusCode == 204) return null;
     if (reply.statusCode == 404 || reply.statusCode == 403) {
+      AppLog.w('account', 'the pairing code is gone (${reply.statusCode})');
       throw const AccountException(AccountFailure.noCode);
     }
     if (reply.statusCode != 200) throw _failure(reply);
@@ -287,6 +298,7 @@ class AccountClient {
     );
     if (reply.statusCode == 204) return;
     if (reply.statusCode == 404 || reply.statusCode == 409 || reply.statusCode == 400) {
+      AppLog.w('account', 'the code typed to sign another device in was refused (${reply.statusCode})');
       throw const AccountException(AccountFailure.noCode);
     }
     throw _failure(reply);

@@ -98,12 +98,15 @@ class Downloader(
         // Songs that were put to failed at once without being tried (no room on the phone): they count as failed in the run
         var setAside = 0
         _progress.value = Batch.IDLE
+        log("run starts: ${store.pendingDownloads(state, failedNow, keptOnly)} songs ${if (waiting) "waiting" else "asked for"}${if (keptOnly) ", kept playlists only" else ""}")
         try {
             while (true) {
                 val videoId = store.nextDownload(state, failedNow, keptOnly) ?: break
                 _progress.value = Batch(videoId, done, done + failedNow.size + setAside + store.pendingDownloads(state, failedNow, keptOnly), failedNow.size + setAside)
                 try {
-                    store.finishDownload(videoId, fetchPatiently(videoId))
+                    val bytes = fetchPatiently(videoId)
+                    store.finishDownload(videoId, bytes)
+                    log("downloaded $videoId: ${bytes / 1024} KB")
                     // Taken off the list while it was on its way (its playlist was deleted, switched off...): nothing wants
                     // the file, and nothing would ever remove it
                     if (store.isListed(videoId)) done++ else discard(videoId)
@@ -118,6 +121,7 @@ class Downloader(
                     when (why(e)) {
                         // A video YouTube will not give out is the same on every try: it says so now instead of after three
                         Why.UNAVAILABLE -> {
+                            log("$videoId is not available from YouTube: marked, not tried again")
                             failedNow += videoId
                             store.markUnavailable(videoId)
                         }

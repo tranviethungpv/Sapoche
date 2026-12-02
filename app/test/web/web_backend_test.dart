@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sapoche/data/backend.dart';
+import 'package:sapoche/data/log_line.dart';
 import 'package:sapoche/data/models.dart';
 import 'package:sapoche/data/web/chat_cipher.dart';
 import 'package:sapoche/data/web/library_store.dart';
@@ -240,6 +241,17 @@ void main() {
     }
     await Future<void>.delayed(Duration.zero);
     expect(errors.map((e) => e.code), ['key_refused']);
+  });
+
+  test('a line of the Dart side keeps its tag and level in the diary, and an error of the screen is still one', () async {
+    final (backend, _) = await backendWith((_) => http.Response('', 404));
+    await backend.note('session not renewed: offline', tag: 'account', level: LogLevel.warn);
+    await backend.note('error: StateError: broken');
+    await backend.note('frames=60');
+    final lines = await backend.log();
+    expect(lines, contains(endsWith(' W [account] session not renewed: offline')));
+    expect(lines, contains(endsWith(' E [error] StateError: broken')));
+    expect(lines, contains(endsWith(' I [ui] frames=60')));
   });
 
   group('checking the server', () {

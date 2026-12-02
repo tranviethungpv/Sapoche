@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'app_log.dart';
 import 'chat_extra.dart';
 
 /// Who made a pack and under which licence it may be used.
@@ -296,8 +297,11 @@ class StickerStore extends ChangeNotifier {
     final uri = _uri(path);
     if (uri == null) return null;
     try {
-      return await _client.get(uri).timeout(_timeout);
-    } on Object {
+      final reply = await _client.get(uri).timeout(_timeout);
+      if (reply.statusCode != 200) AppLog.i('sticker', '$path answered ${reply.statusCode}');
+      return reply;
+    } on Object catch (e) {
+      AppLog.w('sticker', '$path failed: ${AppLog.describe(e)}');
       return null;
     }
   }
@@ -314,6 +318,7 @@ class StickerStore extends ChangeNotifier {
     final text = reply == null || reply.statusCode != 200 ? null : utf8.decode(reply.bodyBytes, allowMalformed: true);
     var parsed = text == null ? null : parseIndex(text);
     _indexFetched = parsed != null;
+    if (text != null && parsed == null) AppLog.w('sticker', 'the list of packs could not be read');
     if (text != null && parsed != null) {
       _prefs.setString(_keyIndex, text).ignore();
     } else {

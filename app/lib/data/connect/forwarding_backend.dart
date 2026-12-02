@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import '../../frame_boost.dart';
 import '../backend.dart';
 import '../chat_media.dart' show PickedPhoto;
+import '../log_line.dart' show LogLevel;
 import '../models.dart';
 import '../music_models.dart';
 
@@ -497,7 +498,7 @@ class ForwardingBackend implements Backend {
   Future<void> logClear() => inner.logClear();
 
   @override
-  Future<void> note(String line) => inner.note(line);
+  Future<void> note(String line, {String tag = 'ui', LogLevel? level}) => inner.note(line, tag: tag, level: level);
 
   @override
   Future<void> setDisplayPace(DisplayPace pace) => inner.setDisplayPace(pace);

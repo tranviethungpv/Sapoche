@@ -739,6 +739,7 @@ class _LevelLook {
 IconData _groupIcon(LogGroup group) => switch (group) {
   LogGroup.play => Icons.music_note_rounded,
   LogGroup.room => Icons.groups_rounded,
+  LogGroup.account => Icons.account_circle_rounded,
   LogGroup.network => Icons.wifi_rounded,
   LogGroup.system => Icons.memory_rounded,
   LogGroup.update => Icons.system_update_rounded,
@@ -749,6 +750,7 @@ IconData _groupIcon(LogGroup group) => switch (group) {
 String _groupName(LogGroup group) => switch (group) {
   LogGroup.play => S.logGroupPlay,
   LogGroup.room => S.logGroupRoom,
+  LogGroup.account => S.logGroupAccount,
   LogGroup.network => S.logGroupNetwork,
   LogGroup.system => S.logGroupSystem,
   LogGroup.update => S.logGroupUpdate,

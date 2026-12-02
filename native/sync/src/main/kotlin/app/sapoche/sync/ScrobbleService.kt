@@ -192,10 +192,14 @@ class LastFmService(private val http: LastFmHttp, private val log: (String) -> U
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            log("scrobble: Last.fm could not be reached: ${e.javaClass.simpleName}")
             return ScrobbleSend(ScrobbleSent.RETRY)
         }
         val answer = runCatching { json.parseToJsonElement(reply.body) as? JsonObject }.getOrNull()
         val error = answer?.get("error")?.jsonPrimitive?.intOrNull
+        // The code is what tells why (26: suspended, 29: too often, 9: the session is no good); the mapping below drops it
+        if (error != null) log("scrobble: Last.fm refused with error $error")
+        else if (reply.status != 200) log("scrobble: the room server refused the call with ${reply.status}")
         if (error != null) {
             return when (error) {
                 4, 9, 14, 15 -> ScrobbleSend(ScrobbleSent.REAUTH)

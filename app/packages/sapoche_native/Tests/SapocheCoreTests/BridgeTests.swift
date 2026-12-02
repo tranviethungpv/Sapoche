@@ -1404,6 +1404,14 @@ final class BridgeTests: XCTestCase {
         XCTAssertTrue(lines.contains { $0.hasSuffix(" E [error] FlutterError: overflow") })
     }
 
+    func testALineOfTheDartSideKeepsItsTagAndLevel() async throws {
+        _ = try await call("note", ["line": "session not renewed: offline", "tag": "account", "level": "W"])
+        _ = try await call("note", ["line": "line online", "tag": "connect"])
+        let lines = try await result("log", as: [String].self)
+        XCTAssertTrue(lines.contains { $0.hasSuffix(" W [account] session not renewed: offline") })
+        XCTAssertTrue(lines.contains { $0.hasSuffix(" I [connect] line online") })
+    }
+
     func testAMarkIsAMainLineWithTheNote() async throws {
         _ = try await call("logMark", ["note": " it stopped "])
         let lines = try await result("log", as: [String].self)

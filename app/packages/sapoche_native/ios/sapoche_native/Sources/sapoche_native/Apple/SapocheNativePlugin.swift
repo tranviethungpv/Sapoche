@@ -31,6 +31,12 @@ final class UserDefaultsStore: KeyValueStore {
 /// YouTube access and the files. It lives as long as the app, so that music goes on while the screen is gone.
 @MainActor
 final class SapocheRuntime {
+    /// A line of the scrobbling for the log, with the service it was about (the two scrobblers say the same words).
+    nonisolated static func scrobbleLine(_ service: String?, _ message: String) -> String {
+        let bare = message.hasPrefix("scrobble: ") ? String(message.dropFirst(10)) : message
+        return service.map { "\($0): \(bare)" } ?? bare
+    }
+
     static let shared = SapocheRuntime()
 
     let prefs = UserDefaultsStore()
@@ -114,15 +120,15 @@ final class SapocheRuntime {
             storage: AppleScrobbleStorage(folder: support.appendingPathComponent("scrobble", isDirectory: true)),
             service: ListenBrainzService(http: ListenBrainzHTTP(), version: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""),
             scope: Scope(), time: SystemTime.shared, namer: songNamer,
-            wall: { Int64(Date().timeIntervalSince1970 * 1000) }, log: { EventLog.d("scrobble", $0) }
+            wall: { Int64(Date().timeIntervalSince1970 * 1000) }, log: { EventLog.d("scrobble", Self.scrobbleLine("ListenBrainz", $0)) }
         )
         scrobbler.resume()
         // Last.fm goes through the room server, which signs for the app (the secret cannot be in it)
-        let lastFmService = LastFmService(http: RoomLastFmHTTP(config: { ServerConfig.load(prefs) }), log: { EventLog.d("scrobble", $0) })
+        let lastFmService = LastFmService(http: RoomLastFmHTTP(config: { ServerConfig.load(prefs) }), log: { EventLog.d("scrobble", Self.scrobbleLine(nil, $0)) })
         let lastFm = Scrobbler(
             storage: AppleScrobbleStorage(folder: support.appendingPathComponent("scrobble-lastfm", isDirectory: true)),
             service: lastFmService, scope: Scope(), time: SystemTime.shared, namer: songNamer,
-            wall: { Int64(Date().timeIntervalSince1970 * 1000) }, log: { EventLog.d("scrobble", $0) }
+            wall: { Int64(Date().timeIntervalSince1970 * 1000) }, log: { EventLog.d("scrobble", Self.scrobbleLine("Last.fm", $0)) }
         )
         lastFm.resume()
         let engine = AVPlayerEngine(library: media, maxVideoHeight: { Int(prefs.int64("video_height") ?? 720) }, log: { EventLog.d("player", $0) })
@@ -242,11 +248,13 @@ public final class SapocheNativePlugin: NSObject, FlutterPlugin, FlutterStreamHa
             do {
                 result(try await self.runtime.bridge.handle(method, arguments))
             } catch let error as BridgeError {
+                EventLog.d("bridge", "\(method) answered \(error.code)")
                 result(FlutterError(code: error.code, message: error.message, details: nil))
             } catch is GroupController.NoRoom {
                 result(FlutterError(code: "no_room", message: "Not in a room", details: nil))
             } catch {
-                EventLog.d("bridge", "\(method) failed: \(error.localizedDescription)")
+                // Swift errors carry no stack: the type and the case say where it came from
+                EventLog.e("bridge", "\(method) failed: \(String(reflecting: error)): \(error.localizedDescription)")
                 result(FlutterError(code: "failed", message: error.localizedDescription, details: nil))
             }
         }
