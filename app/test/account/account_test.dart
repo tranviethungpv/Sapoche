@@ -330,6 +330,21 @@ void main() {
     expect(store.session, isNull);
   });
 
+  test('a phone with no server address says what to do, writes it in the log and signs nobody in', () async {
+    final lines = <String>[];
+    AppLog.attach((line, {tag = 'ui', level}) async => lines.add('${level?.letter} [$tag] $line'));
+    final account = AccountController(
+      client: AccountClient(server: () => '', headers: () async => const {}, client: accounts.client),
+      store: MemoryAccountStore(),
+      google: google,
+      sync: phone('B').$1.sync,
+    );
+    expect(await account.signIn(), isNull);
+    expect(account.failure, AccountFailure.noServer);
+    expect(account.signedIn, isFalse);
+    expect(lines, contains(allOf(startsWith('W [account] no server address'), isNot(contains('http')))));
+  });
+
   test('the log tells what the account did and what failed, and never names the person or holds a session or token', () async {
     final lines = <String>[];
     AppLog.attach((line, {tag = 'ui', level}) async => lines.add('${level?.letter} [$tag] $line'));

@@ -770,6 +770,10 @@ abstract final class S {
     'Accounts aren’t available yet',
     'Chưa dùng được tài khoản',
   );
+  static String get accountNoServer => _t(
+    'Sapoche doesn’t know where to connect yet. Open Settings > Advanced > Server and type in the address, or ask whoever set Sapoche up for you.',
+    'Sapoche chưa biết cần kết nối tới đâu. Hãy mở Cài đặt > Nâng cao > Máy chủ rồi nhập địa chỉ, hoặc nhờ người đã cài Sapoche cho bạn.',
+  );
   static String get accountTooOften => _t('Too many tries, wait a minute', 'Thử quá nhiều lần, chờ một phút');
   static String get accountNoGoogle => _t(
     'Google isn’t available on this device',

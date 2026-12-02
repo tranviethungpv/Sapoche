@@ -16,15 +16,16 @@ String accountFailureText(AccountFailure? failure) => switch (failure) {
   AccountFailure.badToken => S.accountBadToken,
   AccountFailure.badSession => S.accountBadSession,
   AccountFailure.unavailable => S.accountUnavailable,
+  AccountFailure.noServer => S.accountNoServer,
   AccountFailure.tooOften => S.accountTooOften,
   AccountFailure.cancelled => S.accountNoGoogle,
   AccountFailure.keyNotChanged => S.accountKeyNotChanged,
   _ => S.accountFailed,
 };
 
-void _say(BuildContext context, String text) => ScaffoldMessenger.of(context)
+void _say(BuildContext context, String text, {Duration duration = const Duration(seconds: 4)}) => ScaffoldMessenger.of(context)
   ..hideCurrentSnackBar()
-  ..showSnackBar(SnackBar(content: Text(text)));
+  ..showSnackBar(SnackBar(content: Text(text), duration: duration));
 
 /// Opens the Google window and signs in; when this phone syncs another library than the account's, the person chooses.
 Future<void> signInWithGoogle(BuildContext context, AccountController account) async {
@@ -43,7 +44,12 @@ Future<void> signInWithGoogle(BuildContext context, AccountController account) a
           ),
         );
     } else {
-      _say(context, accountFailureText(account.failure));
+      // The way out takes a few steps to read, so this one stays longer
+      _say(
+        context,
+        accountFailureText(account.failure),
+        duration: Duration(seconds: account.failure == AccountFailure.noServer ? 12 : 4),
+      );
     }
     return;
   }

@@ -20,6 +20,9 @@ enum AccountFailure {
 
   /// This server has no accounts (an old server, or one not set up).
   unavailable,
+
+  /// The phone has no address of the server yet (an iPhone has none built in), so there is nowhere to ask.
+  noServer,
   tooOften,
 
   /// The person cancelled the Google window, or Google could not be reached.
@@ -102,7 +105,9 @@ class AccountClient {
   Uri _uri(String path) {
     final base = server().trim().replaceAll(RegExp(r'/+$'), '');
     if (!base.startsWith('http://') && !base.startsWith('https://')) {
-      throw const AccountException(AccountFailure.unavailable);
+      // The address itself stays out of the log; whether there is one is all that matters
+      AppLog.w('account', 'no server address set on this device, so $path was not sent');
+      throw const AccountException(AccountFailure.noServer);
     }
     return Uri.parse('$base/account$path');
   }
