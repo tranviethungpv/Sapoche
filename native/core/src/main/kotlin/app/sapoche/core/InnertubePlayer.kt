@@ -63,6 +63,16 @@ data class InnertubeClient(
             name = "VISIONOS", id = 101, version = "1.02", model = "RealityDevice14,1", osName = "visionOS", osVersion = "25.6.0",
             userAgent = "com.google.visionos.youtube/1.02(RealityDevice14,1; U; CPU visionOS 25_6_0 like Mac OS X;)",
         )
+
+        /**
+         * The YouTube Studio app of the iPhone. VISIONOS (and ANDROID_VR) turn down every "Made for Kids" video with
+         * UNPLAYABLE (measured 2026-12-02); this one gives their streams with no identity and no token: AAC and H.264 only.
+         * It is asked only after VISIONOS said UNPLAYABLE, see [InnertubePlayer].
+         */
+        val IOS_PRODUCER = InnertubeClient(
+            name = "IOS_PRODUCER", id = 92, version = "0.147.945", model = "iPhone16,2", osName = "iPhone", osVersion = "18.3.2.22D82",
+            userAgent = "com.google.ios.youtubeproducer/0.147.945 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)",
+        )
     }
 }
 
@@ -100,7 +110,27 @@ class InnertubePlayer(
     private val client: InnertubeClient = InnertubeClient.VISIONOS,
     private val visitors: VisitorSource = FreshVisitors(client, region, transport),
 ) {
-    suspend fun resolve(videoId: String): Resolved {
+    suspend fun resolve(videoId: String): Resolved = try {
+        resolveWith(videoId)
+    } catch (e: InnertubeRefused) {
+        // UNPLAYABLE is also what a "Made for Kids" video gets from this client, which the Studio client does give
+        if (e.status != "UNPLAYABLE") throw e
+        resolveForKids(videoId) ?: throw e
+    }
+
+    /** The streams from [InnertubeClient.IOS_PRODUCER], or null when it turns the video down as well. */
+    private suspend fun resolveForKids(videoId: String): Resolved? {
+        val t0 = System.nanoTime()
+        val resolved = try {
+            parse(ask(null, videoId, KIDS), videoId, KIDS_VIA)
+        } catch (e: InnertubeRefused) {
+            return null
+        }
+        val ms = (System.nanoTime() - t0) / 1_000_000
+        return resolved.copy(resolveMs = ms, steps = "after UNPLAYABLE of $VIA, player=${ms}ms")
+    }
+
+    private suspend fun resolveWith(videoId: String): Resolved {
         val t0 = System.nanoTime()
         val visitorData = visitors.take()
         val t1 = System.nanoTime()
@@ -115,21 +145,23 @@ class InnertubePlayer(
         return resolved.copy(resolveMs = (System.nanoTime() - t0) / 1_000_000, steps = steps)
     }
 
-    private suspend fun ask(visitorData: String?, videoId: String): JsonElement {
+    private suspend fun ask(visitorData: String?, videoId: String, asker: InnertubeClient = client): JsonElement {
         val body = buildJsonObject {
-            put("context", client.context(region().ifBlank { "US" }, visitorData))
+            put("context", asker.context(region().ifBlank { "US" }, visitorData))
             put("videoId", videoId)
             put("contentCheckOk", true)
             put("racyCheckOk", true)
         }
-        return Json.parseToJsonElement(transport.post("player", client.headers(visitorData), body.toString()))
+        return Json.parseToJsonElement(transport.post("player", asker.headers(visitorData), body.toString()))
     }
 
     companion object {
         const val VIA = "visionos"
+        const val KIDS_VIA = "iosproducer"
+        private val KIDS = InnertubeClient.IOS_PRODUCER
 
         /** The song and its streams from a `player` answer. */
-        fun parse(root: JsonElement, videoId: String): Resolved {
+        fun parse(root: JsonElement, videoId: String, via: String = VIA): Resolved {
             val status = root.at("playabilityStatus", "status").string()
             if (status != "OK") {
                 throw InnertubeRefused(root.at("playabilityStatus", "reason").string() ?: "The video is not available ($status)", status)
@@ -158,7 +190,7 @@ class InnertubePlayer(
                 all = audio,
                 resolveMs = 0,
                 videos = videos,
-                via = VIA,
+                via = via,
             )
         }
 

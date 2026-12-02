@@ -243,6 +243,8 @@ struct ResolveFailure: Error, LocalizedError {
     let message: String
     /// YouTube said the video does not play (removed, private, blocked here, live), as opposed to failing to answer.
     var unplayable = false
+    /// The `playabilityStatus` YouTube gave, when it said the video does not play.
+    var status: String?
 
     var errorDescription: String? { message }
 }
@@ -295,6 +297,13 @@ struct InnertubeClient {
     static let visionOS = InnertubeClient(
         name: "VISIONOS", id: 101, version: "1.02", model: "RealityDevice14,1", osName: "visionOS", osVersion: "25.6.0",
         userAgent: "com.google.visionos.youtube/1.02(RealityDevice14,1; U; CPU visionOS 25_6_0 like Mac OS X;)")
+
+    /// The YouTube Studio app of the iPhone. VISIONOS and ANDROID_VR turn down every "Made for Kids" video with UNPLAYABLE
+    /// (measured 2026-12-02); this one gives their streams with no identity and no token (AAC and H.264 only). It is asked
+    /// only after the main client has said UNPLAYABLE, see `YouTubeResolver.resolve`.
+    static let iosProducer = InnertubeClient(
+        name: "IOS_PRODUCER", id: 92, version: "0.147.945", model: "iPhone16,2", osName: "iPhone", osVersion: "18.3.2.22D82",
+        userAgent: "com.google.ios.youtubeproducer/0.147.945 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)")
 
     /// The YouTube app of the Meta Quest. Also needs no sign-in or token and its streams last (checked 2026-11-05), but
     /// YouTube answers it with the bot check for many videos from some networks, so it is only the way out, not the way in.
@@ -352,19 +361,7 @@ actor YouTubeResolver: StreamResolver {
         // anything went wrong, that asks for its own; the other clients are tried only after that
         for (attempt, client) in ([clients[0]] + clients).enumerated() {
             do {
-                let visitorData = try await visitorData(for: client, fresh: attempt > 0)
-                let answer = try await http.postJSON(
-                    "https://youtubei.googleapis.com/youtubei/v1/player?prettyPrint=false",
-                    body: [
-                        "context": client.context(region: region, visitorData: visitorData),
-                        "videoId": videoId, "contentCheckOk": true, "racyCheckOk": true,
-                    ],
-                    headers: client.headers(visitorData: visitorData),
-                    service: "YouTube"
-                )
-                var resolved = try Self.resolved(answer, videoId: videoId)
-                resolved.userAgent = client.userAgent
-                return resolved
+                return try await ask(client, videoId, fresh: attempt > 0)
             } catch is CancellationError {
                 throw CancellationError()
             } catch {
@@ -372,11 +369,44 @@ actor YouTubeResolver: StreamResolver {
                 lastProblem = error.localizedDescription
                 lastError = error
                 if (error as? ResolveFailure)?.unplayable != true { unplayable = false }
+                // A "Made for Kids" video is turned down as UNPLAYABLE by the clients above, which no second ask changes; the
+                // Studio client is asked at once, and when it turns the video down too, nothing else will play it
+                if attempt == 0, (error as? ResolveFailure)?.status == "UNPLAYABLE" {
+                    do {
+                        return try await ask(.iosProducer, videoId, fresh: true)
+                    } catch is CancellationError {
+                        throw CancellationError()
+                    } catch {
+                        if Task.isCancelled { throw CancellationError() }
+                        lastProblem = error.localizedDescription
+                        lastError = error
+                        if (error as? ResolveFailure)?.status == "UNPLAYABLE" { break }
+                        unplayable = false
+                    }
+                }
             }
         }
         if unplayable { throw LoadFailure(reason: .unplayable, message: "\(videoId) cannot be played: \(lastProblem)") }
         if let lastError, Self.isOffline(lastError) { throw LoadFailure(reason: .offline, message: "No network to get \(videoId): \(lastProblem)") }
         throw ResolveFailure(message: "Could not get a stream for \(videoId): \(lastProblem)")
+    }
+
+    /// One `player` request as [client], and the streams in its answer.
+    private func ask(_ client: InnertubeClient, _ videoId: String, fresh: Bool) async throws -> Resolved {
+        // The Studio client has no identity of its own to ask for, and needs none
+        let visitorData = client.id == InnertubeClient.iosProducer.id ? nil : try await visitorData(for: client, fresh: fresh)
+        let answer = try await http.postJSON(
+            "https://youtubei.googleapis.com/youtubei/v1/player?prettyPrint=false",
+            body: [
+                "context": client.context(region: region, visitorData: visitorData),
+                "videoId": videoId, "contentCheckOk": true, "racyCheckOk": true,
+            ],
+            headers: client.headers(visitorData: visitorData),
+            service: "YouTube"
+        )
+        var resolved = try Self.resolved(answer, videoId: videoId)
+        resolved.userAgent = client.userAgent
+        return resolved
     }
 
     /// Whether [error] says YouTube cannot be reached at all, as opposed to being slow or refusing.
@@ -435,7 +465,7 @@ actor YouTubeResolver: StreamResolver {
         let status = answer.at("playabilityStatus", "status").string
         guard status == "OK" else {
             throw ResolveFailure(message: answer.at("playabilityStatus", "reason").string ?? "The video is not available (\(status ?? "no status"))",
-                                 unplayable: true)
+                                 unplayable: true, status: status)
         }
         let details = answer.at("videoDetails")
         let length = details.at("lengthSeconds").int64 ?? 0

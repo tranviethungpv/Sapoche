@@ -199,4 +199,36 @@ class InnertubePlayerTest {
         assertFailsWith<InnertubeRefused> { player.resolve("dQw4w9WgXcQ") }
         assertEquals(1, transport.sent.count { it.first == "player" })
     }
+
+    @Test
+    fun `a Made for Kids video turned down by the visionOS client is asked of the Studio client, with no identity`() = runTest {
+        val transport = Scripted(listOf(fixture("player_unplayable"), fixture("player_iosproducer")))
+        val resolved = InnertubePlayer(transport = transport).resolve("-VvSTYTufTk")
+        assertEquals("iosproducer", resolved.via)
+        assertEquals("-VvSTYTufTk", resolved.track.videoId)
+        assertEquals(199, resolved.track.durationSec)
+        assertEquals(140, resolved.best.itag)
+        assertEquals("M4A", resolved.best.codec)
+        assertEquals(listOf("visitor_id", "player", "player"), transport.sent.map { it.first })
+        val studio = transport.sent.last().second
+        assertEquals("92", studio["X-YouTube-Client-Name"])
+        assertNull(studio["X-Goog-Visitor-Id"], "this client is asked with no identity")
+        assertTrue(studio["User-Agent"]!!.startsWith("com.google.ios.youtubeproducer/"))
+        assertTrue(resolved.steps.contains("UNPLAYABLE"), "the log says why this client was asked")
+    }
+
+    @Test
+    fun `a video both clients turn down stays unplayable`() = runTest {
+        val transport = Scripted(listOf(fixture("player_unplayable")))
+        val refused = assertFailsWith<InnertubeRefused> { InnertubePlayer(transport = transport).resolve("x") }
+        assertEquals("UNPLAYABLE", refused.status)
+        assertEquals(2, transport.sent.count { it.first == "player" })
+    }
+
+    @Test
+    fun `the Studio client is not asked for a bot check or a network failure`() = runTest {
+        val transport = Scripted(listOf(botCheck))
+        assertFailsWith<InnertubeRefused> { InnertubePlayer(transport = transport).resolve("x") }
+        assertEquals(1, transport.sent.count { it.first == "player" })
+    }
 }

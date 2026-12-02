@@ -1,0 +1,202 @@
+{
+ "playabilityStatus": {
+  "status": "OK"
+ },
+ "videoDetails": {
+  "videoId": "-VvSTYTufTk",
+  "title": "Nhạc thiếu nhi | Cá vàng bơi | Bé Ngọc Ngân | Album Vol 5 Vui Để Học",
+  "lengthSeconds": "199",
+  "author": "Ngọc Ngân",
+  "thumbnail": {
+   "thumbnails": [
+    {
+     "url": "https://i.ytimg.com/vi/-VvSTYTufTk/mqdefault.jpg",
+     "width": 320,
+     "height": 180
+    },
+    {
+     "url": "https://i.ytimg.com/vi/-VvSTYTufTk/hqdefault.jpg",
+     "width": 480,
+     "height": 360
+    },
+    {
+     "url": "https://i.ytimg.com/vi/-VvSTYTufTk/sddefault.jpg",
+     "width": 640,
+     "height": 480
+    }
+   ]
+  },
+  "isLive": false
+ },
+ "playerConfig": {
+  "audioConfig": {
+   "loudnessDb": 3.4399996,
+   "perceptualLoudnessDb": -10.56,
+   "enablePerFormatLoudness": false
+  }
+ },
+ "streamingData": {
+  "adaptiveFormats": [
+   {
+    "itag": 137,
+    "mimeType": "video/mp4; codecs=\"avc1.640028\"",
+    "bitrate": 4350002,
+    "width": 1920,
+    "height": 1080,
+    "initRange": {
+     "start": "0",
+     "end": "741"
+    },
+    "indexRange": {
+     "start": "742",
+     "end": "1241"
+    },
+    "contentLength": "103999425",
+    "fps": 30,
+    "averageBitrate": 4176704,
+    "qualityOrdinal": "QUALITY_ORDINAL_1080P",
+    "url": "https://example.invalid/iosproducer/137"
+   },
+   {
+    "itag": 136,
+    "mimeType": "video/mp4; codecs=\"avc1.4D401F\"",
+    "bitrate": 2094864,
+    "width": 1280,
+    "height": 720,
+    "initRange": {
+     "start": "0",
+     "end": "739"
+    },
+    "indexRange": {
+     "start": "740",
+     "end": "1239"
+    },
+    "contentLength": "29845081",
+    "fps": 30,
+    "averageBitrate": 1198603,
+    "qualityOrdinal": "QUALITY_ORDINAL_720P",
+    "url": "https://example.invalid/iosproducer/136"
+   },
+   {
+    "itag": 135,
+    "mimeType": "video/mp4; codecs=\"avc1.4D401F\"",
+    "bitrate": 1158056,
+    "width": 854,
+    "height": 480,
+    "initRange": {
+     "start": "0",
+     "end": "740"
+    },
+    "indexRange": {
+     "start": "741",
+     "end": "1240"
+    },
+    "contentLength": "20305982",
+    "fps": 30,
+    "averageBitrate": 815505,
+    "qualityOrdinal": "QUALITY_ORDINAL_480P",
+    "url": "https://example.invalid/iosproducer/135"
+   },
+   {
+    "itag": 134,
+    "mimeType": "video/mp4; codecs=\"avc1.4D401E\"",
+    "bitrate": 633198,
+    "width": 640,
+    "height": 360,
+    "initRange": {
+     "start": "0",
+     "end": "740"
+    },
+    "indexRange": {
+     "start": "741",
+     "end": "1240"
+    },
+    "contentLength": "12603968",
+    "fps": 30,
+    "averageBitrate": 506185,
+    "qualityOrdinal": "QUALITY_ORDINAL_360P",
+    "url": "https://example.invalid/iosproducer/134"
+   },
+   {
+    "itag": 133,
+    "mimeType": "video/mp4; codecs=\"avc1.4D4015\"",
+    "bitrate": 245409,
+    "width": 426,
+    "height": 240,
+    "initRange": {
+     "start": "0",
+     "end": "739"
+    },
+    "indexRange": {
+     "start": "740",
+     "end": "1239"
+    },
+    "contentLength": "5793677",
+    "fps": 30,
+    "averageBitrate": 232678,
+    "qualityOrdinal": "QUALITY_ORDINAL_240P",
+    "url": "https://example.invalid/iosproducer/133"
+   },
+   {
+    "itag": 160,
+    "mimeType": "video/mp4; codecs=\"avc1.4D400C\"",
+    "bitrate": 111373,
+    "width": 256,
+    "height": 144,
+    "initRange": {
+     "start": "0",
+     "end": "738"
+    },
+    "indexRange": {
+     "start": "739",
+     "end": "1238"
+    },
+    "contentLength": "2530098",
+    "fps": 30,
+    "averageBitrate": 101610,
+    "qualityOrdinal": "QUALITY_ORDINAL_144P",
+    "url": "https://example.invalid/iosproducer/160"
+   },
+   {
+    "itag": 139,
+    "mimeType": "audio/mp4; codecs=\"mp4a.40.5\"",
+    "bitrate": 49978,
+    "initRange": {
+     "start": "0",
+     "end": "731"
+    },
+    "indexRange": {
+     "start": "732",
+     "end": "1003"
+    },
+    "contentLength": "1216455",
+    "averageBitrate": 48812,
+    "audioQuality": "AUDIO_QUALITY_LOW",
+    "audioSampleRate": "22050",
+    "audioChannels": 2,
+    "qualityOrdinal": "QUALITY_ORDINAL_UNKNOWN",
+    "url": "https://example.invalid/iosproducer/139"
+   },
+   {
+    "itag": 140,
+    "mimeType": "audio/mp4; codecs=\"mp4a.40.2\"",
+    "bitrate": 130451,
+    "initRange": {
+     "start": "0",
+     "end": "722"
+    },
+    "indexRange": {
+     "start": "723",
+     "end": "994"
+    },
+    "contentLength": "3226532",
+    "averageBitrate": 129501,
+    "audioQuality": "AUDIO_QUALITY_MEDIUM",
+    "audioSampleRate": "44100",
+    "audioChannels": 2,
+    "qualityOrdinal": "QUALITY_ORDINAL_UNKNOWN",
+    "url": "https://example.invalid/iosproducer/140"
+   }
+  ]
+ }
+}

@@ -1,0 +1,2 @@
+Small fixes
+- Songs from YouTube Kids and other children’s videos now play.

@@ -222,6 +222,44 @@ final class YouTubeTests: XCTestCase {
                       "the stream is fetched the way the client that gave it fetches: \(resolved.userAgent)")
     }
 
+    func testAMadeForKidsVideoTurnedDownAsUnplayableIsAskedOfTheStudioClientAtOnceWithNoIdentity() async throws {
+        let http = FakeHTTP()
+        http.numberedVisitors = true
+        let unplayable = String(decoding: try fixture("player_unplayable"), as: UTF8.self)
+        let studio = String(decoding: try fixture("player_iosproducer"), as: UTF8.self)
+        let flaky = FlakyHTTP(base: http, answers: [unplayable, studio], counter: Collected())
+        let resolved = try await YouTubeResolver(http: flaky, music: MusicClient(http: http), region: "US").resolve("-VvSTYTufTk")
+        XCTAssertEqual(resolved.track.durationSec, 199)
+        XCTAssertEqual(resolved.best.itag, 140)
+        XCTAssertEqual(flaky.playerNames, ["VISIONOS", "IOS_PRODUCER"], "no second try of the main client, nor the Quest client, in between")
+        XCTAssertEqual(flaky.visitors.last, "", "the Studio client is asked with no identity")
+        XCTAssertTrue(resolved.userAgent.hasPrefix("com.google.ios.youtubeproducer/"), resolved.userAgent)
+        XCTAssertFalse(resolved.videos.isEmpty)
+    }
+
+    func testAVideoTheStudioClientTurnsDownAsWellIsUnplayableAndNothingElseIsAsked() async throws {
+        let http = FakeHTTP()
+        http.numberedVisitors = true
+        let unplayable = String(decoding: try fixture("player_unplayable"), as: UTF8.self)
+        let flaky = FlakyHTTP(base: http, answers: [unplayable, unplayable], counter: Collected())
+        do {
+            _ = try await YouTubeResolver(http: flaky, music: MusicClient(http: http), region: "US").resolve("x")
+            XCTFail("expected the video to be unplayable")
+        } catch let failure as LoadFailure {
+            XCTAssertEqual(failure.reason, .unplayable)
+        }
+        XCTAssertEqual(flaky.playerNames, ["VISIONOS", "IOS_PRODUCER"])
+    }
+
+    func testTheStudioClientIsNotAskedAfterABotCheck() async throws {
+        let http = FakeHTTP()
+        http.numberedVisitors = true
+        let botCheck = #"{"playabilityStatus":{"status":"LOGIN_REQUIRED","reason":"Sign in to confirm you're not a bot"}}"#
+        let flaky = FlakyHTTP(base: http, answers: [botCheck, botCheck, botCheck, botCheck], counter: Collected())
+        _ = try? await YouTubeResolver(http: flaky, music: MusicClient(http: http), region: "US").resolve("x")
+        XCTAssertFalse(flaky.playerNames.contains("IOS_PRODUCER"), "\(flaky.playerNames)")
+    }
+
     func testTheQuestClientIntroducesItselfAsAQuest() {
         let client = try! XCTUnwrap(InnertubeClient.androidVR.context(region: "US", visitorData: "V")["client"] as? [String: Any])
         XCTAssertEqual(client["clientName"] as? String, "ANDROID_VR")

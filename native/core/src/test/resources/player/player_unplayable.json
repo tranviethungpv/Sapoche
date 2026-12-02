@@ -1,0 +1,32 @@
+{
+ "playabilityStatus": {
+  "status": "UNPLAYABLE",
+  "reason": "This video is not available"
+ },
+ "videoDetails": {
+  "videoId": "-VvSTYTufTk",
+  "title": "Nhạc thiếu nhi | Cá vàng bơi | Bé Ngọc Ngân | Album Vol 5 Vui Để Học",
+  "lengthSeconds": "199",
+  "author": "Ngọc Ngân",
+  "thumbnail": {
+   "thumbnails": [
+    {
+     "url": "https://i.ytimg.com/vi/-VvSTYTufTk/mqdefault.jpg",
+     "width": 320,
+     "height": 180
+    },
+    {
+     "url": "https://i.ytimg.com/vi/-VvSTYTufTk/hqdefault.jpg",
+     "width": 480,
+     "height": 360
+    },
+    {
+     "url": "https://i.ytimg.com/vi/-VvSTYTufTk/sddefault.jpg",
+     "width": 640,
+     "height": 480
+    }
+   ]
+  },
+  "isLive": false
+ }
+}
