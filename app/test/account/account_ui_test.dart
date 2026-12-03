@@ -214,6 +214,11 @@ void main() {
     expect(find.byKey(const ValueKey('account-sign-out')), findsOneWidget);
     expect(find.byKey(const ValueKey('account-sign-out-all')), findsOneWidget);
     expect(find.byKey(const ValueKey('account-delete')), findsOneWidget);
+    // The icon takes the colour of the theme like the others in the card, not a red of its own
+    Color? icon(String key) => tester
+        .widget<Icon>(find.descendant(of: find.byKey(ValueKey(key)), matching: find.byType(Icon)).first)
+        .color;
+    expect(icon('account-delete'), icon('account-sign-out'));
   });
 
   group('signing in a device from another', () {

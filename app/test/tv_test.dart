@@ -21,6 +21,7 @@ import 'package:sapoche/data/room_controller.dart';
 import 'package:sapoche/ui/rooms_sheet.dart';
 import 'package:sapoche/ui/player/parts.dart';
 import 'package:sapoche/ui/player_sheet.dart';
+import 'package:sapoche/ui/tv/tv.dart' show TvCanvas;
 import 'package:sapoche/ui/tv/tv_player.dart';
 
 import 'fake_backend.dart';
@@ -143,6 +144,48 @@ void main() {
             expect(cover.shortestSide, greaterThanOrEqualTo(300));
           }
         });
+      }
+
+      if (style == PlayerStyle.appleMusic) {
+        testWidgets(
+          'the full cover runs to the edges under the system bars and the notch, and the buttons keep clear of them',
+          (tester) async {
+            await pumpTv(tester, style: style);
+            // A phone in the TV layout: a status bar, a notch at the side and a bar at the foot (physical pixels, two to a dp)
+            const bars = FakeViewPadding(
+              top: 120,
+              left: 200,
+              right: 80,
+              bottom: 100,
+            );
+            tester.view
+              ..padding = bars
+              ..viewPadding = bars;
+            addTearDown(() {
+              tester.view.resetPadding();
+              tester.view.resetViewPadding();
+            });
+            PlayerSheetScope.of(tester.element(find.byType(PlayerSheetScope)))
+                .open();
+            await tester.pump(const Duration(milliseconds: 600));
+            await tester.pump(const Duration(milliseconds: 600));
+            final screen = Offset.zero & tester.getSize(find.byType(TvCanvas));
+            final cover = tester.getRect(
+              find
+                  .descendant(
+                    of: find.byType(TvPlayer),
+                    matching: find.byType(ShaderMask),
+                  )
+                  .first,
+            );
+            expect(cover.left, screen.left, reason: 'the cover, at the left');
+            expect(cover.top, screen.top, reason: 'the cover, at the top');
+            expect(cover.bottom, screen.bottom, reason: 'the cover, at the foot');
+            final play = tester.getRect(find.byType(TransportRow));
+            expect(play.left, greaterThanOrEqualTo(100), reason: 'clear of the notch');
+            expect(play.bottom, lessThanOrEqualTo(screen.bottom - 50));
+          },
+        );
       }
 
       testWidgets(

@@ -291,7 +291,10 @@ class _BodyState extends State<_Body> {
                 theme: widget.appTheme,
                 child: ReactionShower(
                   controller: _c,
-                  child: SafeArea(top: !bleed, child: player(panel)),
+                  // The TV player keeps itself clear of the system bars: its cover runs to the edges
+                  child: tv
+                      ? player(panel)
+                      : SafeArea(top: !bleed, child: player(panel)),
                 ),
               ),
             ),

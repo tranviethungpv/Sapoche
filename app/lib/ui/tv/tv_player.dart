@@ -148,6 +148,8 @@ class _TvPlayerState extends State<TvPlayer> {
     final look = PlayerLookScope.of(context);
     final cover = widget.panel == NowPlayingPanel.cover;
     final video = _c.snapshot.video;
+    // The bars of the system and a notch at the side: the cover runs under them, what is on top of it keeps clear
+    final safe = MediaQuery.paddingOf(context);
     return LayoutBuilder(
       builder: (context, box) {
         final height = box.maxHeight;
@@ -156,7 +158,10 @@ class _TvPlayerState extends State<TvPlayer> {
         // The cover: as tall as the height leaves it, and no wider than a third of the screen
         final side = math.min(
           340.0,
-          math.min(height - 2 * TvPlayer.vertical - 8, box.maxWidth * 0.36),
+          math.min(
+            height - safe.vertical - 2 * TvPlayer.vertical - 8,
+            (box.maxWidth - safe.horizontal) * 0.36,
+          ),
         );
         return Stack(
           fit: StackFit.expand,
@@ -184,11 +189,11 @@ class _TvPlayerState extends State<TvPlayer> {
                 ),
               ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(
-                TvPlayer.margin,
-                TvPlayer.vertical,
-                TvPlayer.margin,
-                TvPlayer.vertical,
+              padding: EdgeInsets.fromLTRB(
+                TvPlayer.margin + safe.left,
+                TvPlayer.vertical + safe.top,
+                TvPlayer.margin + safe.right,
+                TvPlayer.vertical + safe.bottom,
               ),
               child: video && cover
                   ? _videoLayout(context)
@@ -196,7 +201,7 @@ class _TvPlayerState extends State<TvPlayer> {
                       children: [
                         SizedBox(
                           width: full
-                              ? box.maxWidth * 0.46 - TvPlayer.margin
+                              ? box.maxWidth * 0.46 - TvPlayer.margin - safe.left
                               : side,
                           child: full
                               ? null

@@ -2054,7 +2054,7 @@ class _AccountGroup extends StatelessWidget {
               _Row(
                 key: const ValueKey('account-delete'),
                 label: S.accountDelete,
-                leading: Icon(Icons.delete_forever_outlined, color: p.error),
+                leading: Icon(Icons.delete_forever_outlined, color: p.primary),
                 onTap: () => confirmAccountAction(
                   context,
                   question: S.accountDeleteQuestion,
