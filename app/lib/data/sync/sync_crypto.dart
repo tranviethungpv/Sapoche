@@ -73,12 +73,18 @@ class SyncKey {
   }
 
   /// What the key gives: the name of the library on the server, the proof that a writer may change it, the key that seals it.
-  Future<SyncSecrets> derive() async {
+  Future<SyncSecrets> derive() => _derive('doc', 'write', 'seal');
+
+  /// The same for the document of the listening statistics (Recap), which lives beside the library under its own name, proof and
+  /// key: whoever has the key of the library has this one too, and nothing else is needed.
+  Future<SyncSecrets> deriveRecap() => _derive('recap-doc', 'recap-write', 'recap-seal');
+
+  Future<SyncSecrets> _derive(String doc, String write, String seal) async {
     final hkdf = Hkdf(hmac: Hmac.sha256(), outputLength: 32);
     Future<List<int>> part(String info) async =>
         (await (await hkdf.deriveKey(secretKey: SecretKey(_bytes), info: utf8.encode('sapoche-sync/$info'))).extractBytes());
     String hex(List<int> bytes) => bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
-    return SyncSecrets(docId: hex(await part('doc')), token: hex(await part('write')), seal: SecretKey(await part('seal')));
+    return SyncSecrets(docId: hex(await part(doc)), token: hex(await part(write)), seal: SecretKey(await part(seal)));
   }
 }
 
@@ -140,6 +146,46 @@ class SyncSeal {
       return SyncDoc.fromJson((json as Map).cast<String, Object?>());
     } on FormatException {
       rethrow;
+    } on Object {
+      throw const FormatException('Cannot be opened with this key');
+    }
+  }
+
+  /// Any JSON document sealed the same way as a library, for the listening statistics (see `recap_sync.dart`); it has its own
+  /// associated data, so that a blob of one kind cannot be passed off as the other.
+  static Future<Uint8List> sealJson(Map<String, Object?> json, SyncSecrets secrets, {List<int>? nonce, bool offload = false}) async {
+    final job = (json, await secrets.seal.extractBytes(), nonce);
+    return offload && !kIsWeb ? compute(_sealJson, job) : _sealJson(job);
+  }
+
+  static final _aadRecap = utf8.encode('sapoche-sync/recap-1');
+
+  static Future<Uint8List> _sealJson((Map<String, Object?>, List<int>, List<int>?) job) async {
+    final (json, key, nonce) = job;
+    final packed = GZipEncoder().encode(utf8.encode(jsonEncode(json)));
+    final box = await _aes.encrypt(packed, secretKey: SecretKey(key), nonce: nonce, aad: _aadRecap);
+    return Uint8List.fromList([_format, ...box.nonce, ...box.cipherText, ...box.mac.bytes]);
+  }
+
+  /// The JSON [sealJson] made; throws [FormatException] as [open] does.
+  static Future<Map<String, Object?>> openJson(List<int> bytes, SyncSecrets secrets, {bool offload = false}) async {
+    final job = (bytes, await secrets.seal.extractBytes());
+    return offload && !kIsWeb ? compute(_openJson, job) : _openJson(job);
+  }
+
+  static Future<Map<String, Object?>> _openJson((List<int>, List<int>) job) async {
+    final (bytes, key) = job;
+    if (bytes.length < 1 + _nonceBytes + _tagBytes || bytes[0] != _format) {
+      throw const FormatException('Not a Sapoche document');
+    }
+    try {
+      final box = SecretBox(
+        bytes.sublist(1 + _nonceBytes, bytes.length - _tagBytes),
+        nonce: bytes.sublist(1, 1 + _nonceBytes),
+        mac: Mac(bytes.sublist(bytes.length - _tagBytes)),
+      );
+      final packed = await _aes.decrypt(box, secretKey: SecretKey(key), aad: _aadRecap);
+      return (jsonDecode(utf8.decode(GZipDecoder().decodeBytes(packed))) as Map).cast<String, Object?>();
     } on Object {
       throw const FormatException('Cannot be opened with this key');
     }

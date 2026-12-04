@@ -1657,6 +1657,8 @@ class BackupCounts {
     this.playlists = 0,
     this.listens = 0,
     this.local = 0,
+    this.recap,
+    this.recapDevices = 0,
   });
 
   final int liked;
@@ -1664,13 +1666,23 @@ class BackupCounts {
   final int listens;
   final int local;
 
-  bool get isEmpty => liked == 0 && playlists == 0 && listens == 0;
+  /// What a file brought for the listening statistics, as the native side read it: a text for `RecapSync.restore`. Null when the
+  /// file has none, and always on a save.
+  final String? recap;
+
+  /// How many devices' statistics were saved in the file or put back from it (set by the controller, not the native side).
+  final int recapDevices;
+
+  bool get isEmpty => liked == 0 && playlists == 0 && listens == 0 && recapDevices == 0;
+
+  BackupCounts withRecap(int devices) => BackupCounts(liked: liked, playlists: playlists, listens: listens, local: local, recapDevices: devices);
 
   factory BackupCounts.fromMap(Map<Object?, Object?> map) => BackupCounts(
     liked: (map['liked'] as num?)?.toInt() ?? 0,
     playlists: (map['playlists'] as num?)?.toInt() ?? 0,
     listens: (map['listens'] as num?)?.toInt() ?? 0,
     local: (map['local'] as num?)?.toInt() ?? 0,
+    recap: map['recap'] as String?,
   );
 }
 

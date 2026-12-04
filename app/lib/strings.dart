@@ -510,13 +510,13 @@ abstract final class S {
   );
   static String get recapRecordingTitle => _t('Record listening statistics', 'Ghi thống kê nghe');
   static String get recapRecordingHelp => _t(
-    'Keeps how long and when you listen, on this device only, for your yearly recap.',
-    'Lưu thời gian và giờ bạn nghe, chỉ trên máy này, để làm Recap cuối năm.',
+    'Keeps how long and when you listen, for your yearly recap. If you sync, it goes with your library to your other devices, encrypted.',
+    'Lưu thời gian và giờ bạn nghe để làm Recap cuối năm. Nếu bạn bật đồng bộ, nó đi cùng thư viện sang các máy khác của bạn, đã mã hoá.',
   );
   static String get recapClear => _t('Delete listening statistics', 'Xoá thống kê nghe');
   static String get recapClearQuestion => _t(
-    'Delete the listening statistics? Your history and liked songs are kept.',
-    'Xoá thống kê nghe? Lịch sử và các bài đã thích vẫn được giữ.',
+    'Delete the listening statistics? If you sync, they are deleted on your other devices too. Your history and liked songs are kept.',
+    'Xoá thống kê nghe? Nếu bạn bật đồng bộ, thống kê trên các máy khác của bạn cũng bị xoá. Lịch sử và các bài đã thích vẫn được giữ.',
   );
   static String get recapClearAlso => _t('Also delete the listening statistics', 'Xoá cả thống kê nghe');
   // Recap
@@ -654,6 +654,11 @@ abstract final class S {
   static String get recapCardTitleYear => _t('Your year in music is ready', 'Năm nghe nhạc của bạn đã sẵn sàng');
   static String recapCardTitleFull(int year) => _t('Your $year is complete', 'Năm $year của bạn đã trọn vẹn');
   static String recapCardTitleMonth(int year, int month) => _t('Your ${recapMonthLong(year, month)}', '${recapMonthLong(year, month)} của bạn');
+  static String recapDevices(int n) => _t('Put together from $n of your devices', 'Gộp từ $n máy của bạn');
+  static String recapKeep({required bool web}) => web
+      ? _t('Sign in so your Recap isn’t lost if you clear your browser data', 'Đăng nhập để Recap không mất khi xoá dữ liệu trình duyệt')
+      : _t('Sign in so your Recap isn’t lost when you change phones', 'Đăng nhập để Recap không mất khi đổi máy');
+  static String get recapKeepHide => _t('Hide for 30 days', 'Ẩn 30 ngày');
   static String get recapCardBody => _t('See what you listened to most', 'Xem bạn đã nghe gì nhiều nhất');
   static String get recapCardDismiss => _t('Hide this for now', 'Ẩn thẻ này');
   // Recap story
@@ -1180,14 +1185,14 @@ abstract final class S {
   static String get backupAdd =>
       _t('Add from a backup file', 'Thêm từ tệp sao lưu');
   static String get backupHelp => _t(
-    'Saves your liked songs, playlists and listening history in one file.',
-    'Lưu bài đã thích, danh sách phát và lịch sử nghe vào một tệp.',
+    'Saves your liked songs, playlists, listening history and statistics in one file.',
+    'Lưu bài đã thích, danh sách phát, lịch sử nghe và thống kê nghe vào một tệp.',
   );
   static String get backupMore => _t(
     'Keep the file anywhere. Adding one never removes anything. It lists your downloaded songs, and they are fetched again.',
     'Bạn cất tệp ở đâu cũng được. Thêm từ tệp sao lưu không bao giờ xoá gì. Tệp ghi danh sách bài đã tải, và chúng được tải lại.',
   );
-  static String _backupParts(int liked, int playlists, int listens) => [
+  static String _backupParts(int liked, int playlists, int listens, int recap) => [
     if (liked > 0) _t('$liked liked', '$liked bài đã thích'),
     if (playlists > 0)
       _t(
@@ -1195,14 +1200,15 @@ abstract final class S {
         '$playlists danh sách phát',
       ),
     if (listens > 0) _t('$listens listens', '$listens lượt nghe'),
+    if (recap > 0) _t('listening statistics', 'thống kê nghe'),
   ].join(', ');
-  static String backupSaved(int liked, int playlists, int listens) => _t(
-    'Saved: ${_backupParts(liked, playlists, listens)}',
-    'Đã lưu: ${_backupParts(liked, playlists, listens)}',
+  static String backupSaved(int liked, int playlists, int listens, {int recap = 0}) => _t(
+    'Saved: ${_backupParts(liked, playlists, listens, recap)}',
+    'Đã lưu: ${_backupParts(liked, playlists, listens, recap)}',
   );
-  static String backupAdded(int liked, int playlists, int listens) => _t(
-    'Added: ${_backupParts(liked, playlists, listens)}',
-    'Đã thêm: ${_backupParts(liked, playlists, listens)}',
+  static String backupAdded(int liked, int playlists, int listens, {int recap = 0}) => _t(
+    'Added: ${_backupParts(liked, playlists, listens, recap)}',
+    'Đã thêm: ${_backupParts(liked, playlists, listens, recap)}',
   );
   static String get backupNothingNew =>
       _t('Nothing new in that file', 'Tệp đó không có gì mới');

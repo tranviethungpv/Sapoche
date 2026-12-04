@@ -286,6 +286,10 @@ class _Intro extends StatelessWidget {
         const SizedBox(height: 12),
         Text(year != null ? S.storyYear(year) : S.storyIntroBody, style: year != null ? _headline(context) : _body(context)),
         if (year != null) ...[const SizedBox(height: 8), Text(S.storyIntroBody, style: _body(context))],
+        if (card.devices > 1) ...[
+          const SizedBox(height: 16),
+          Text(S.recapDevices(card.devices), style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: StoryInk.soft)),
+        ],
         if (card.exactSince != null || card.dataSince != null) ...[
           const SizedBox(height: 24),
           Text(card.exactSince != null ? S.recapEstimate(card.exactSince!) : S.recapSince(card.dataSince!), style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: StoryInk.soft)),

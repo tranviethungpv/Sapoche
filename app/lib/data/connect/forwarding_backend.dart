@@ -421,7 +421,7 @@ class ForwardingBackend implements Backend {
   Future<void> movePlaylistItem(int id, String videoId, int toIndex) => inner.movePlaylistItem(id, videoId, toIndex);
 
   @override
-  Future<BackupCounts?> exportBackup() => inner.exportBackup();
+  Future<BackupCounts?> exportBackup({String? recap}) => inner.exportBackup(recap: recap);
 
   @override
   Future<BackupCounts?> importBackup() => inner.importBackup();

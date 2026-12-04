@@ -160,6 +160,11 @@ console.log("Accounts");
   const writeToken = part(raw, "sapoche-sync/write");
   const put = await fetch(`${BASE}/sync/${docId}`, { method: "PUT", headers: { ...keyHeader, "X-Sync-Token": writeToken, "If-None-Match": "*" }, body: "library" });
   check("the library is on the server", put.status === 200 && (await fetch(`${BASE}/sync/${docId}`, { headers: keyHeader })).status === 200, String(put.status));
+  // The listening statistics (Recap) are a document of their own beside it, under names the same key gives
+  const recapId = part(raw, "sapoche-sync/recap-doc");
+  const recapToken = part(raw, "sapoche-sync/recap-write");
+  const recapPut = await fetch(`${BASE}/sync/${recapId}`, { method: "PUT", headers: { ...keyHeader, "X-Sync-Token": recapToken, "If-None-Match": "*" }, body: "statistics" });
+  check("the statistics are on the server under another name", recapPut.status === 200 && recapId !== docId);
 
   const cluster = part(Buffer.from(key), "sapoche-connect/cluster");
   const connectToken = part(Buffer.from(key), "sapoche-connect/token");
@@ -178,6 +183,7 @@ console.log("Accounts");
   const gone = await call("DELETE", "/account", { session: s });
   check("the account is deleted", gone.status === 204, String(gone.status));
   check("the library is gone, and its address closed for good (410): a phone that still has the key cannot make it again", (await fetch(`${BASE}/sync/${docId}`, { headers: keyHeader })).status === 410);
+  check("the statistics go with it, and their address is closed too", (await fetch(`${BASE}/sync/${recapId}`, { headers: keyHeader })).status === 410);
   check("the cluster is empty: another token now founds it", (await enter(randomBytes(16).toString("hex"))) === "welcome");
   check("the session no longer works", (await call("GET", "/account/key", { session: s })).status === 401);
   const back = (await login("sub-d")).data;
@@ -199,7 +205,7 @@ console.log("Accounts");
       }
     }
     const part = (secret, info) => Buffer.from(hkdfSync("sha256", secret, Buffer.alloc(0), info, 32)).toString("hex");
-    return { docId: part(raw, "sapoche-sync/doc"), token: part(raw, "sapoche-sync/write"), cluster: part(Buffer.from(key), "sapoche-connect/cluster"), connectToken: part(Buffer.from(key), "sapoche-connect/token") };
+    return { docId: part(raw, "sapoche-sync/doc"), token: part(raw, "sapoche-sync/write"), recapId: part(raw, "sapoche-sync/recap-doc"), recapToken: part(raw, "sapoche-sync/recap-write"), cluster: part(Buffer.from(key), "sapoche-connect/cluster"), connectToken: part(Buffer.from(key), "sapoche-connect/token") };
   };
   const write = (d, body = "library") => fetch(`${BASE}/sync/${d.docId}`, { method: "PUT", headers: { ...keyHeader, "X-Sync-Token": d.token, "If-None-Match": "*" }, body });
   const read = (d) => fetch(`${BASE}/sync/${d.docId}`, { headers: keyHeader });
@@ -221,6 +227,9 @@ console.log("Accounts");
   const b = derive(newKey);
   await call("PUT", "/account/key", { session: s, body: { key: oldKey } });
   check("the old library is on the server", (await write(a)).status === 200);
+  const writeRecap = (d) => fetch(`${BASE}/sync/${d.recapId}`, { method: "PUT", headers: { ...keyHeader, "X-Sync-Token": d.recapToken, "If-None-Match": "*" }, body: "statistics" });
+  const readRecap = (d) => fetch(`${BASE}/sync/${d.recapId}`, { headers: keyHeader });
+  check("and its statistics", (await writeRecap(a)).status === 200);
   check("and its cluster of Connect is founded", (await joinCluster(a, a.connectToken)) === "welcome");
 
   // A replace that is not a rotation leaves what the old key names alone (a device chose its library as the account's)
@@ -230,11 +239,12 @@ console.log("Accounts");
   await call("PUT", "/account/key", { session: s, body: { key: oldKey, replace: true } });
 
   // The device puts the library up under the new key first, then asks to replace
-  check("the new library is put up first", (await write(b, "library 2")).status === 200);
+  check("the new library is put up first", (await write(b, "library 2")).status === 200 && (await writeRecap(b)).status === 200);
   const rotated = await call("PUT", "/account/key", { session: s, body: { key: newKey, replace: true, rotate: true } });
   check("a rotation is accepted", rotated.status === 204, String(rotated.status));
   check("the account now holds the new key", (await call("GET", "/account/key", { session: s })).data?.key === newKey);
   check("the new library is there and the old one is gone for good (410)", (await read(b)).status === 200 && (await read(a)).status === 410);
+  check("the new statistics are there and the old ones are gone for good (410)", (await readRecap(b)).status === 200 && (await readRecap(a)).status === 410);
   const again = await write(a);
   check("a phone that has the old key cannot put it up again", again.status === 410, String(again.status));
   check("the old cluster of Connect is empty: another token now founds it", (await joinCluster(a, randomBytes(16).toString("hex"))) === "welcome");

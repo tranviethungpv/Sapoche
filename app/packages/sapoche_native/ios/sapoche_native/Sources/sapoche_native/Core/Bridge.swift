@@ -846,7 +846,7 @@ final class Bridge {
             try await store.movePlaylistItem(int64("id"), string("videoId"), toIndex: int("to"))
             return nil
         case "backupExport":
-            return try await exportBackup()
+            return try await exportBackup(recap: args["recap"] as? String)
         case "backupImport":
             return try await importBackup()
         case "librarySnapshot":
@@ -1267,8 +1267,9 @@ final class Bridge {
         MusicFolder(root: platform.musicFolder, readTags: { [platform] url in await platform.musicTags(url) })
     }
 
-    private func exportBackup() async throws -> [String: Any]? {
-        let backup = try await store.backup()
+    private func exportBackup(recap: String?) async throws -> [String: Any]? {
+        var backup = try await store.backup()
+        backup.recap = recap
         let now = Int64(Date().timeIntervalSince1970 * 1000)
         let text = LibraryBackup.toJson(backup, at: now)
         let day = DateFormatter()
@@ -1292,7 +1293,9 @@ final class Bridge {
         kickDownloads(waiting: true)
         // Downloads the file listed are asked for the plain way, but not on mobile data: they wait on the page of downloads
         if restored.downloads > 0 && !platform.isMetered { kickDownloads(waiting: false) }
-        return ["liked": restored.liked, "playlists": restored.playlists, "listens": restored.listens]
+        var counts: [String: Any] = ["liked": restored.liked, "playlists": restored.playlists, "listens": restored.listens]
+        if let recap = backup.recap { counts["recap"] = recap }
+        return counts
     }
 
     // ------------------------------------------------------------------ helpers

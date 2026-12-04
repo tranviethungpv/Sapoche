@@ -98,6 +98,8 @@ class LibraryStore(context: Context, name: String? = "library.db") : SQLiteOpenH
         val downloads: List<Entry> = emptyList(),
         /** The names of the folders whose playlists are kept on the phone. */
         val offlineFolders: List<String> = emptyList(),
+        /** The listening statistics of the person's devices, made by the Dart side (see `recap_sync.dart`); kept in the file as they are. */
+        val recap: String? = null,
     )
 
     /** A playlist with the id it has on this phone, and the folder's. */
@@ -118,7 +120,7 @@ class LibraryStore(context: Context, name: String? = "library.db") : SQLiteOpenH
     )
 
     /** How much of a backup was new to this phone. */
-    data class Restored(val liked: Int, val playlists: Int, val listens: Int, val skippedLocal: Int = 0, val downloads: Int = 0)
+    data class Restored(val liked: Int, val playlists: Int, val listens: Int, val skippedLocal: Int = 0, val downloads: Int = 0, val recap: String? = null)
 
     private val io = Executors.newSingleThreadExecutor { Thread(it, "library").apply { isDaemon = true } }.asCoroutineDispatcher()
 

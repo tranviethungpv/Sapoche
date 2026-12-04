@@ -9,6 +9,7 @@ import 'models.dart';
 import 'music_models.dart';
 import 'recap/recap_rows.dart';
 import 'song_key.dart';
+import 'sync/recap_sync.dart';
 
 /// The songs a person keeps: the ones they liked, what they heard, and their playlists. The truth is kept on the native side
 /// (the playback service writes the history); this holds a copy for the screens and updates it when told.
@@ -564,8 +565,27 @@ class LibraryController extends ChangeNotifier {
   bool get recapRecording => _recapRecording;
   bool _recapRecording = true;
 
-  /// Every row of the listening statistics, for the Recap page to work on.
-  Future<RecapRows> recapRows() => _backend.recapRows(0, recapEnd);
+  /// Keeps the statistics of the person's other devices (see `recap_sync.dart`); null where there is nothing to sync with, as in
+  /// a test.
+  RecapSync? recapSync;
+
+  /// Every row of the listening statistics, for the Recap page to work on: this device's own and, when the others sent theirs,
+  /// those added up with it. A failure of the adding up leaves the page with what this device counted, which is never wrong,
+  /// only less.
+  Future<RecapRows> recapRows() async {
+    final sync = recapSync;
+    if (sync != null) {
+      try {
+        return await sync.rows();
+      } on Object catch (e) {
+        AppLog.e('recap', 'could not put the statistics of the devices together: ${AppLog.describe(e)}');
+      }
+    }
+    return _backend.recapRows(0, recapEnd);
+  }
+
+  /// The page of the Recap was opened: the statistics of the other devices are looked for. True when there is news to read.
+  Future<bool> recapOpened() async => await recapSync?.pageOpened() ?? false;
 
   /// The last moment the rows are asked up to (the year 9999), a number every side takes. A day short of its end, so that
   /// no zone puts it in the year 10000 (see `RecapDays`).
@@ -599,6 +619,8 @@ class LibraryController extends ChangeNotifier {
   Future<void> clearRecap() async {
     try {
       await _backend.recapClear();
+      // After the native side: the others are told only of what was really cleared
+      await recapSync?.cleared();
     } on Object catch (e) {
       _failed('deleting the listening statistics', e);
     }
@@ -683,10 +705,35 @@ class LibraryController extends ChangeNotifier {
   bool isKept(SavedPlaylist playlist) => playlist.offline || keepingFolder(playlist) != null;
 
   /// Saves the library to a file the person picks. Null when they backed out or it failed, which is said in [messages].
-  Future<BackupCounts?> exportBackup() => _file('saved', _backend.exportBackup);
+  Future<BackupCounts?> exportBackup() => _file('saved', () async {
+    ({String text, int devices})? recap;
+    try {
+      recap = await recapSync?.backup();
+    } on Object catch (e) {
+      // The library is still worth saving
+      AppLog.w('recap', 'the statistics could not go into the backup: ${AppLog.describe(e)}');
+    }
+    final counts = await _backend.exportBackup(recap: recap?.text);
+    return counts?.withRecap(recap?.devices ?? 0);
+  });
 
   /// Adds what a file the person picks holds; gives back how much was new.
-  Future<BackupCounts?> importBackup() => _file('added', _backend.importBackup);
+  Future<BackupCounts?> importBackup() => _file('added', () async {
+    final counts = await _backend.importBackup();
+    final text = counts?.recap;
+    if (counts == null) return null;
+    if (text == null || recapSync == null) {
+      if (text == null) AppLog.i('recap', 'backup has no recap');
+      return counts;
+    }
+    try {
+      return counts.withRecap((await recapSync!.restore(text)).added);
+    } on Object catch (e) {
+      // The rest of the file is in already
+      AppLog.w('recap', 'the statistics in the backup could not be read: ${AppLog.describe(e)}');
+      return counts;
+    }
+  });
 
   Future<BackupCounts?> _file(String did, Future<BackupCounts?> Function() action) async {
     try {

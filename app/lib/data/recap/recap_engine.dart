@@ -129,6 +129,7 @@ abstract final class RecapEngine {
     }
 
     return RecapReport(
+      devices: rows.devices,
       range: range,
       totalMs: totalMs,
       estimatedMs: estimatedMs,

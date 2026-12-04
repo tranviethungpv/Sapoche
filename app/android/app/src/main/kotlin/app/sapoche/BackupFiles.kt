@@ -20,9 +20,9 @@ class BackupFiles(private val activity: Activity, private val library: LibrarySt
 
     private var waiting: CompletableDeferred<Uri?>? = null
 
-    /** Writes the library to a new file. Gives back what was written, or null when the person backed out. */
-    suspend fun export(): LibraryStore.Restored? {
-        val backup = library.backup()
+    /** Writes the library to a new file, with the listening statistics [recap] when there are some. Gives back what was written, or null when the person backed out. */
+    suspend fun export(recap: String? = null): LibraryStore.Restored? {
+        val backup = library.backup().copy(recap = recap)
         val text = LibraryBackup.toJson(backup, System.currentTimeMillis())
         val day = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
         val uri = choose(
@@ -51,7 +51,9 @@ class BackupFiles(private val activity: Activity, private val library: LibrarySt
             if (bytes.size > MAX_BYTES) throw LibraryBackup.FormatException("Too big to be a Sapoche backup")
             String(bytes)
         }
-        return library.restore(LibraryBackup.fromJson(text))
+        val backup = LibraryBackup.fromJson(text)
+        // The statistics are not the store's: they go back to the Dart side as they came
+        return library.restore(backup).copy(recap = backup.recap)
     }
 
     /** The file picker closed; called by the activity. */

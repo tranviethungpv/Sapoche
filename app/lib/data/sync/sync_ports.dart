@@ -4,6 +4,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../backend.dart';
 import '../models.dart';
 import '../music_models.dart';
+import '../library_controller.dart';
+import 'recap_sync.dart';
 import 'sync_client.dart';
 import 'sync_controller.dart';
 import 'sync_local.dart';
@@ -99,6 +101,26 @@ class PrefsSyncState implements SyncStateStore {
   @override
   Future<void> write(String text) async => (await SharedPreferences.getInstance()).setString(_key, text);
 }
+
+/// The statistics sync of the app: this device's own rows (the native side counts them) and the other devices', beside the library
+/// of [sync], whose key it uses.
+RecapSync createRecapSync({
+  required Backend backend,
+  required SyncController sync,
+  required String Function() server,
+}) => RecapSync(
+  ownRows: () => backend.recapRows(0, LibraryController.recapEnd),
+  clearOwn: backend.recapClear,
+  key: () => sync.key,
+  transport: HttpSyncTransport(
+    server: server,
+    headers: () async {
+      final key = await backend.serverKey();
+      return key.isEmpty ? const {} : {'X-Sapoche-Key': key};
+    },
+  ),
+  store: const PrefsRecapState(),
+)..attach(sync);
 
 /// The sync controller of the app: the server is the room server, with the key the room connection uses.
 SyncController createSyncController({

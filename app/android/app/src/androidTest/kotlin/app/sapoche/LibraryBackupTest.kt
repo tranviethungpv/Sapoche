@@ -117,6 +117,26 @@ class LibraryBackupTest {
     }
 
     @Test
+    fun theStatisticsTextGoesIntoTheFileAndComesOutAsItWent() = runTest {
+        fill()
+        val recap = "H4sIAAAAAAAAA6tWSkksSVWyUlAqSS0uUbJSKi5NSizOLwEAAAD//wMAWmK7ZxwAAAA="
+        val text = LibraryBackup.toJson(from.backup().copy(recap = recap), at = 1)
+        val read = LibraryBackup.fromJson(text)
+        assertEquals(recap, read.recap)
+        assertEquals(LibraryStore.Restored(liked = 2, playlists = 2, listens = 3), to.restore(read))
+    }
+
+    @Test
+    fun aFileWithoutStatisticsHasNoneAndABlankTextIsNone() = runTest {
+        val plain = LibraryBackup.toJson(LibraryStore.Backup(emptyList(), emptyList(), emptyList()), at = 1)
+        assertTrue(!plain.contains("recap"))
+        assertEquals(null, LibraryBackup.fromJson(plain).recap)
+        assertEquals(null, LibraryBackup.fromJson("""{"app":"sapoche","version":1,"songs":{},"recap":"  "}""").recap)
+        // A file of an older app, with fields this one has not heard of, is read all the same
+        assertEquals(null, LibraryBackup.fromJson("""{"app":"sapoche","version":1,"songs":{},"future":{"x":1}}""").recap)
+    }
+
+    @Test
     fun restoringAgainChangesNothing() = runTest {
         fill()
         val backup = LibraryBackup.fromJson(LibraryBackup.toJson(from.backup(), at = 1))

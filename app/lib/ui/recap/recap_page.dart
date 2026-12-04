@@ -1,6 +1,8 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../data/app_log.dart';
 import '../../data/models.dart';
 import '../../data/recap/recap_controller.dart';
 import '../../data/recap/recap_report.dart';
@@ -8,6 +10,8 @@ import '../../data/recap/recap_story.dart' show continuousMonths;
 import '../../data/tv_mode.dart';
 import '../../strings.dart';
 import '../../theme/theme.dart';
+import '../account_dialogs.dart';
+import '../account_menu.dart';
 import '../home_shell.dart';
 import '../player/player_message.dart';
 import '../scope.dart';
@@ -93,6 +97,10 @@ class _RecapScreenState extends State<RecapScreen> {
       period: widget.period,
       range: widget.range,
     )..load();
+    // What the person's other devices sent since may have changed what the page shows
+    library.recapOpened().then((news) {
+      if (news && mounted) _controller?.reload();
+    });
   }
 
   @override
@@ -182,6 +190,8 @@ class _Body extends StatelessWidget {
               child: _Periods(controller: controller, onChoose: onChoose),
             ),
             if (!controller.recording) _Notice(icon: Icons.pause_circle_outline_rounded, text: S.recapOff),
+            if (!empty && !Tv.on.value) const _KeepNotice(),
+            if (report.devices > 1) _Notice(icon: Icons.devices_rounded, text: S.recapDevices(report.devices)),
             if (report.exactSince != null) _Notice(icon: Icons.info_outline_rounded, text: S.recapEstimate(report.exactSince!)),
             if (report.exactSince == null && report.dataSince != null && !empty && controller.period != RecapPeriod.weeks4 && controller.period != RecapPeriod.month)
               _Notice(icon: Icons.info_outline_rounded, text: S.recapSince(report.dataSince!)),
@@ -512,6 +522,87 @@ class _Notice extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// For a person who is neither signed in nor syncing: the Recap lives on this phone alone and goes with it. Sign in (the sync key
+/// is then the account's) and it follows them. Put away for 30 days with the cross.
+class _KeepNotice extends StatefulWidget {
+  const _KeepNotice();
+
+  @override
+  State<_KeepNotice> createState() => _KeepNoticeState();
+}
+
+class _KeepNoticeState extends State<_KeepNotice> {
+  var _told = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final model = AppScope.of(context);
+    final account = model.account;
+    final sync = model.sync;
+    if (account == null || sync == null) return const SizedBox.shrink();
+    return ListenableBuilder(
+      listenable: Listenable.merge([account, sync, model.settings, model.room]),
+      builder: (context, _) {
+        if (account.signedIn || sync.enabled || !model.room.profile.configured || model.settings.recapKeepHidden(DateTime.now())) return const SizedBox.shrink();
+        if (!_told) {
+          _told = true;
+          AppLog.k('recap', 'keep-recap nudge shown');
+        }
+        final p = context.palette;
+        final theme = Theme.of(context).textTheme;
+        return Padding(
+          key: const ValueKey('recap-keep'),
+          padding: const EdgeInsets.fromLTRB(20, 6, 20, 0),
+          child: DecoratedBox(
+            decoration: BoxDecoration(color: p.primaryContainer, borderRadius: BorderRadius.circular(SapocheTheme.artworkRadius)),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 4, 4, 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Padding(padding: const EdgeInsets.only(top: 10), child: Icon(Icons.cloud_done_outlined, size: 20, color: p.onPrimaryContainer)),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Padding(
+                          padding: const EdgeInsets.only(top: 10),
+                          child: Text(S.recapKeep(web: kIsWeb), style: theme.bodyMedium?.copyWith(color: p.onPrimaryContainer)),
+                        ),
+                      ),
+                      IconButton(
+                        key: const ValueKey('recap-keep-hide'),
+                        tooltip: S.recapKeepHide,
+                        icon: Icon(Icons.close_rounded, color: p.onPrimaryContainer),
+                        onPressed: () {
+                          AppLog.k('recap', 'keep-recap nudge dismissed');
+                          model.settings.hideRecapKeep(DateTime.now());
+                        },
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: SignInControl(
+                      account: account,
+                      onPressed: () {
+                        AppLog.k('recap', 'keep-recap nudge tapped');
+                        signInWithGoogle(context, account);
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 }

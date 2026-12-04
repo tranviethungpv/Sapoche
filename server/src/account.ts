@@ -243,7 +243,11 @@ async function branch(secret: Bytes, info: string): Promise<string> {
  * The library's address is closed for good (410), so that a phone that is lost or sold, and still has the key, cannot make it again.
  */
 async function wipeKey(env: Env, code: string): Promise<void> {
-  if (env.MEDIA) await retireSync(env.MEDIA, await branch(keyBytes(code), "sapoche-sync/doc"));
+  if (env.MEDIA) {
+    await retireSync(env.MEDIA, await branch(keyBytes(code), "sapoche-sync/doc"));
+    // The listening statistics (Recap) live beside the library under names of their own, from the same key
+    await retireSync(env.MEDIA, await branch(keyBytes(code), "sapoche-sync/recap-doc"));
+  }
   const text = encoder.encode(code);
   const cluster = await branch(text, "sapoche-connect/cluster");
   const token = await branch(text, "sapoche-connect/token");

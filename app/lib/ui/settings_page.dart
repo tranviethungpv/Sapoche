@@ -2420,7 +2420,7 @@ class _BackupGroup extends StatelessWidget {
       saved.isEmpty
           ? S.backupEmpty
           : [
-              S.backupSaved(saved.liked, saved.playlists, saved.listens),
+              S.backupSaved(saved.liked, saved.playlists, saved.listens, recap: saved.recapDevices),
               if (saved.local > 0) S.backupLocalLeftOut(saved.local),
             ].join('. '),
     );
@@ -2433,7 +2433,7 @@ class _BackupGroup extends StatelessWidget {
       context,
       added.isEmpty
           ? S.backupNothingNew
-          : S.backupAdded(added.liked, added.playlists, added.listens),
+          : S.backupAdded(added.liked, added.playlists, added.listens, recap: added.recapDevices),
     );
   }
 

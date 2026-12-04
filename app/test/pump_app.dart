@@ -22,6 +22,7 @@ import 'package:sapoche/data/recent_rooms.dart';
 import 'package:sapoche/data/recent_searches.dart';
 import 'package:sapoche/data/room_controller.dart';
 import 'package:sapoche/data/sticker_store.dart';
+import 'package:sapoche/data/sync/recap_sync.dart';
 import 'package:sapoche/data/sync/sync_controller.dart';
 import 'package:sapoche/strings.dart';
 import 'package:sapoche/data/update_controller.dart';
@@ -83,6 +84,9 @@ Future<(FakeBackend, RoomController)> pumpApp(
   /// The Google account of the person; by default there is none and the app shows no way to sign in.
   AccountController? account,
 
+  /// The statistics of the person's other devices; by default there is none and the Recap is this phone's alone.
+  RecapSync? recapSync,
+
   /// The name and photo of the account as this phone's own: made with the room and the settings of the test.
   AccountProfile Function(RoomController room, AppSettings settings)? accountProfile,
 }) async {
@@ -112,7 +116,7 @@ Future<(FakeBackend, RoomController)> pumpApp(
   final searches = await RecentSearches.load();
   final links = connect?.call(backend);
   final room = RoomController(links == null ? backend : ConnectBackend(backend, links), recents: recents);
-  final library = LibraryController(backend, quiet: Duration.zero);
+  final library = LibraryController(backend, quiet: Duration.zero)..recapSync = recapSync;
   final settings = await AppSettings.load(shelfRandom: SteadyRandom());
   await tester.pumpWidget(
     SapocheApp(

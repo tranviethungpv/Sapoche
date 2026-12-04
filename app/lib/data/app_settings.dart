@@ -99,6 +99,17 @@ class AppSettings extends ChangeNotifier {
   /// Whether the card of the Recap on the home page was put away for the moment [key] (see `RecapMoment.key`).
   bool recapCardHidden(String key) => _prefs.getBool('$_recapCardKey$key') ?? false;
 
+  /// Whether the line that asks the person to sign in to keep their Recap was put away less than 30 days before [now].
+  bool recapKeepHidden(DateTime now) {
+    final at = _prefs.getInt(_recapKeepKey);
+    return at != null && now.difference(DateTime.fromMillisecondsSinceEpoch(at)) < const Duration(days: 30);
+  }
+
+  void hideRecapKeep(DateTime now) {
+    _prefs.setInt(_recapKeepKey, now.millisecondsSinceEpoch);
+    notifyListeners();
+  }
+
   void hideRecapCard(String key) {
     _prefs.setBool('$_recapCardKey$key', true);
     notifyListeners();
@@ -218,6 +229,7 @@ class AppSettings extends ChangeNotifier {
   static const _tvModeKey = 'tv_mode';
   static const _updateSheetKey = 'update_sheet_';
   static const _recapCardKey = 'recap_card_';
+  static const _recapKeepKey = 'recap_keep_hidden_at';
 
   static ThemeMode _read(SharedPreferences prefs) =>
       ThemeMode.values.asNameMap()[prefs.getString(_key)] ?? ThemeMode.system;

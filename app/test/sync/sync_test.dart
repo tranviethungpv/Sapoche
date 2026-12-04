@@ -52,6 +52,32 @@ void main() {
       expect(SyncKey.parse(code)!.code, code);
     });
 
+    test('the statistics have a name and proof of their own, which node:crypto gives for the same key', () async {
+      // hkdfSync of the same bytes with the labels sapoche-sync/recap-doc and /recap-write (the server derives the first to close
+      // the address when an account is deleted, so it must be the same on both sides)
+      final secrets = await SyncKey.parse(code)!.deriveRecap();
+      expect(secrets.docId, '696070e6ac42aa23b27277962b932de41d0dd75da94df3a1e431ca878fa6fd96');
+      expect(secrets.token, 'ee74f74b21121c9c3f5d5da40b24d0a0f54e5ae69e592f88dcc59c7983b2420f');
+      final library = await SyncKey.parse(code)!.derive();
+      expect(secrets.docId, isNot(library.docId));
+      expect(secrets.token, isNot(library.token));
+    });
+
+    test('a statistics document opens with its key, not with another, not when touched, and is not a library', () async {
+      final secrets = await SyncKey.generate().deriveRecap();
+      final sealed = await SyncSeal.sealJson({'v': 1, 'secret': 'Mix'}, secrets);
+      expect(sealed[0], 1);
+      expect((await SyncSeal.openJson(sealed, secrets))['secret'], 'Mix');
+      expect(String.fromCharCodes(sealed), isNot(contains('Mix')));
+      await expectLater(SyncSeal.openJson(sealed, await SyncKey.generate().deriveRecap()), throwsFormatException);
+      await expectLater(SyncSeal.openJson([...sealed]..[40] ^= 1, secrets), throwsFormatException);
+      await expectLater(SyncSeal.openJson([1, 2, 3], secrets), throwsFormatException);
+      // The other kind of document under the same seal is refused: they are told apart by what they are sealed with
+      await expectLater(SyncSeal.open(sealed, secrets), throwsFormatException);
+      final library = await SyncSeal.seal(doc(likes: {'a': 5}), secrets);
+      await expectLater(SyncSeal.openJson(library, secrets), throwsFormatException);
+    });
+
     test('a library opens with its key, not with another, and not when touched', () async {
       final secrets = await SyncKey.generate().derive();
       final library = doc(likes: {'a': 5}, playlists: {'p': list('Mix', ['a', 'b'])});

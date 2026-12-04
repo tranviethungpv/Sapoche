@@ -43,6 +43,8 @@ object LibraryBackup {
             .apply {
                 if (backup.downloads.isNotEmpty()) put("downloads", entriesJson(backup.downloads))
                 if (backup.offlineFolders.isNotEmpty()) put("offlineFolders", JSONArray(backup.offlineFolders))
+                // An opaque text of the Dart side: nothing here reads it, and an older app leaves it alone
+                if (backup.recap != null) put("recap", backup.recap)
             }
             .toString()
     }
@@ -151,6 +153,7 @@ object LibraryBackup {
                 offlineFolders = root.optJSONArray("offlineFolders")?.let { names ->
                     (0 until names.length()).map { names.optString(it).take(MAX_TEXT) }.filter { it.isNotBlank() }
                 }.orEmpty(),
+                recap = root.optString("recap").takeIf { it.isNotBlank() && !root.isNull("recap") },
             )
         } catch (e: JSONException) {
             throw FormatException("Not a Sapoche backup")

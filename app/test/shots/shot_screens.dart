@@ -7,6 +7,7 @@ import 'package:sapoche/data/app_settings.dart';
 import 'package:sapoche/data/backend.dart';
 import 'package:sapoche/data/models.dart';
 import 'package:sapoche/data/music_models.dart';
+import 'package:sapoche/data/recap/recap_rows.dart';
 import 'package:sapoche/data/sync/sync_controller.dart';
 import 'package:sapoche/strings.dart';
 import 'package:sapoche/ui/now_playing_page.dart';
@@ -312,6 +313,53 @@ final shotScreens = <ShotScreen>[
         await _settle(t);
       }
     }),
+  // Neither signed in nor syncing: the line that asks to sign in to keep the Recap, at the top of the page (the line that says the
+  // numbers come from several devices is an ordinary notice, drawn in `recap-devices` with the page at its start). Not at text 2.0: the page is then longer than the window from its first
+  // line and the audit reads the text that runs under the bar as low contrast (`recap_keep_test.dart` has the 2.0 case)
+  ShotScreen(
+    'recap-keep',
+    signedIn: false,
+    sync: _newShotSync,
+    // A page that begins with a notice is longer than the first screen of the usual windows, and what runs under the bar at the foot
+    // reads as low contrast to the audit: the phone windows are a little taller here
+    windows: const [
+      ShotSize('w360', 360, 920),
+      ShotSize('w411', 411, 960),
+      ShotSize('w393', 393, 1020, bottom: 34),
+      ShotSize('w1280', 1280, 800, dpr: 1),
+      ShotSize('w1440', 1440, 900, dpr: 1),
+    ],
+    prepare: (b) {
+      fillRecap(b);
+      final rows = b.recap;
+      b.recap = RecapRows(days: rows.days, hours: rows.hours, backfill: rows.backfill, rooms: rows.rooms, tracks: rows.tracks, exactSince: rows.exactSince, devices: 1);
+    },
+    (t, b) async {
+      await _state(t, b, const RoomSnapshot());
+      await _tab(t, S.tabLibrary);
+      await t.tap(find.byKey(const ValueKey('recap-row')));
+      await _settle(t);
+      await t.tap(find.byKey(const ValueKey('recap-all')));
+      await _settle(t);
+    },
+  ),
+  // Signed in and syncing, with the statistics of three devices: the notice that says so, under the ones every page has
+  ShotScreen(
+    'recap-devices',
+    prepare: (b) {
+      fillRecap(b);
+      final rows = b.recap;
+      b.recap = RecapRows(days: rows.days, hours: rows.hours, backfill: rows.backfill, rooms: rows.rooms, tracks: rows.tracks, exactSince: rows.exactSince, devices: 3);
+    },
+    (t, b) async {
+      await _state(t, b, const RoomSnapshot());
+      await _tab(t, S.tabLibrary);
+      await t.tap(find.byKey(const ValueKey('recap-row')));
+      await _settle(t);
+      await t.tap(find.byKey(const ValueKey('recap-all')));
+      await _settle(t);
+    },
+  ),
   // The end of the page, where listening with others is told
   ShotScreen('recap-together', prepare: fillRecap, (t, b) async {
     await _state(t, b, const RoomSnapshot());

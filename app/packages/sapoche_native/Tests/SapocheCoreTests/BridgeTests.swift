@@ -655,6 +655,17 @@ final class BridgeTests: XCTestCase {
         platform.toImport = text
         let restored = try await result("backupImport", as: [String: Any].self)
         XCTAssertEqual(restored["liked"] as? Int, 0, "restoring what is already there changes nothing")
+        // The statistics of the Dart side travel through the file untouched, and are handed back by an import
+        platform.exported.removeAll()
+        _ = try await call("backupExport", ["recap": "STATS-TEXT"])
+        let withRecap = try XCTUnwrap(platform.exported.first).1
+        XCTAssertTrue(withRecap.contains("\"recap\":\"STATS-TEXT\""))
+        platform.toImport = withRecap
+        let again = try await result("backupImport", as: [String: Any].self)
+        XCTAssertEqual(again["recap"] as? String, "STATS-TEXT")
+        platform.toImport = text
+        let without = try await result("backupImport", as: [String: Any].self)
+        XCTAssertNil(without["recap"], "a file made without them hands none back")
         platform.toImport = "not a backup"
         do {
             _ = try await call("backupImport")

@@ -634,10 +634,14 @@ class FakeBackend implements Backend {
   }
 
   @override
-  Future<BackupCounts?> exportBackup() async {
+  Future<BackupCounts?> exportBackup({String? recap}) async {
     await _record('backupExport');
+    exportedRecap = recap;
     return backupCounts;
   }
+
+  /// What the last export was given for the statistics.
+  String? exportedRecap;
 
   @override
   Future<BackupCounts?> importBackup() async {

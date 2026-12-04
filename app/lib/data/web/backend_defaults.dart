@@ -147,7 +147,7 @@ abstract class BackendDefaults implements Backend {
   Future<void> openSystemEqualizer() async {}
 
   @override
-  Future<BackupCounts?> exportBackup() async => null;
+  Future<BackupCounts?> exportBackup({String? recap}) async => null;
 
   @override
   Future<BackupCounts?> importBackup() async => null;

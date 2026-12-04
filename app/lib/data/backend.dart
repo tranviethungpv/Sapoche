@@ -551,8 +551,9 @@ abstract class Backend {
   Future<void> removeFromPlaylist(int id, String videoId);
   Future<void> movePlaylistItem(int id, String videoId, int toIndex);
 
-  /// Saves the library to a file the person picks. Null when they backed out.
-  Future<BackupCounts?> exportBackup();
+  /// Saves the library to a file the person picks, with the listening statistics [recap] (a text of the Dart side, which the native
+  /// side keeps in the file as it is). Null when they backed out.
+  Future<BackupCounts?> exportBackup({String? recap});
 
   /// Adds what a file the person picks holds to the library. Null when they backed out; throws when the file is no backup.
   Future<BackupCounts?> importBackup();
@@ -1501,8 +1502,8 @@ class NativeBackend implements Backend {
       _call('playlistMove', {'id': id, 'videoId': videoId, 'to': toIndex});
 
   @override
-  Future<BackupCounts?> exportBackup() async {
-    final raw = await _call<Map<Object?, Object?>>('backupExport');
+  Future<BackupCounts?> exportBackup({String? recap}) async {
+    final raw = await _call<Map<Object?, Object?>>('backupExport', {'recap': ?recap});
     return raw == null ? null : BackupCounts.fromMap(raw);
   }
 

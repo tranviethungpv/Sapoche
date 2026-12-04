@@ -65,7 +65,8 @@ class RecapBackfill {
 
 /// What the listening statistics hold for a stretch of time, as the native side keeps it (see `LibraryStore`): rows to be
 /// worked on, not figures. [exactSince] is from when the time is counted as it plays, ms since the epoch; [recording] is the
-/// switch "Record listening statistics".
+/// switch "Record listening statistics". [devices] is how many devices the rows come from: one unless the statistics of other
+/// devices were put with them (see `RecapDoc.rows`).
 class RecapRows {
   const RecapRows({
     this.days = const [],
@@ -75,6 +76,7 @@ class RecapRows {
     this.tracks = const {},
     this.exactSince = 0,
     this.recording = true,
+    this.devices = 1,
   });
 
   final List<RecapDay> days;
@@ -86,6 +88,7 @@ class RecapRows {
   final Map<String, Track> tracks;
   final int exactSince;
   final bool recording;
+  final int devices;
 
   factory RecapRows.fromMap(Map<Object?, Object?> m) {
     List<List<Object?>> rows(String key) => [for (final r in (m[key] as List<Object?>? ?? const [])) (r as List<Object?>)];

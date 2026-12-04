@@ -944,6 +944,26 @@ final class LibraryBackupTests: XCTestCase {
         XCTAssertEqual(order, ["c", "a", "d"])
     }
 
+    func testTheStatisticsTextGoesIntoTheFileAndComesOutAsItWent() async throws {
+        try await fill()
+        var backup = try await from.backup()
+        backup.recap = "H4sIAAAAAAAAA6tWSkksSVWyUlAqSS0uUbJSKi5NSizOLwEAAAD//wMAWmK7ZxwAAAA="
+        let text = LibraryBackup.toJson(backup, at: 1)
+        let read = try LibraryBackup.fromJson(text)
+        XCTAssertEqual(read.recap, backup.recap)
+        // The library part is what it was without it
+        let restored = try await to.restore(read)
+        XCTAssertEqual(restored, LibraryStore.Restored(liked: 2, playlists: 2, listens: 3))
+    }
+
+    func testAFileWithoutStatisticsHasNoneAndABlankTextIsNone() throws {
+        let plain = LibraryBackup.toJson(LibraryStore.Backup(liked: [], playlists: [], listens: []), at: 1)
+        XCTAssertFalse(plain.contains("recap"))
+        XCTAssertNil(try LibraryBackup.fromJson(plain).recap)
+        let blank = #"{"app":"sapoche","version":1,"songs":{},"recap":"  "}"#
+        XCTAssertNil(try LibraryBackup.fromJson(blank).recap)
+    }
+
     func testRestoringAgainChangesNothing() async throws {
         try await fill()
         let backup = try LibraryBackup.fromJson(LibraryBackup.toJson(try await from.backup(), at: 1))

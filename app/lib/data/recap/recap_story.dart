@@ -26,7 +26,7 @@ sealed class StoryQuestion extends StoryCard {
 
 /// The first card: what time the Story is about, and how much of it is counted rather than estimated.
 final class StoryIntro extends StoryCard {
-  const StoryIntro({required this.range, required this.year, this.exactSince, this.dataSince});
+  const StoryIntro({required this.range, required this.year, this.exactSince, this.dataSince, this.devices = 1});
 
   final RecapRange range;
 
@@ -38,6 +38,9 @@ final class StoryIntro extends StoryCard {
 
   /// The first day anything was kept for, when it is after the start of the range.
   final String? dataSince;
+
+  /// How many of the person's devices the numbers come from.
+  final int devices;
 
   @override
   Duration? get hold => const Duration(seconds: 6);
@@ -232,6 +235,7 @@ abstract final class RecapStory {
         range: report.range,
         year: year,
         exactSince: report.exactSince,
+        devices: report.devices,
         dataSince: report.exactSince == null && report.dataSince != null && report.dataSince!.compareTo(report.range.from) > 0 ? report.dataSince : null,
       ),
       if (report.firstSong != null) StoryFirstSong(report.firstSong!),

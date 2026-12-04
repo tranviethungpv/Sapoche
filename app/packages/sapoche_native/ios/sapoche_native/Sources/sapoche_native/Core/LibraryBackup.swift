@@ -39,6 +39,8 @@ enum LibraryBackup {
         ]
         if !backup.downloads.isEmpty { root["downloads"] = backup.downloads.map { ["id": $0.track.videoId, "at": $0.at] as [String: Any] } }
         if !backup.offlineFolders.isEmpty { root["offlineFolders"] = backup.offlineFolders }
+        // An opaque text of the Dart side: nothing here reads it, and an older app leaves it alone
+        if let recap = backup.recap { root["recap"] = recap }
         return JSONText.encode(root)
     }
 
@@ -122,6 +124,7 @@ enum LibraryBackup {
                                    blocked: marked(root.at("blocked")), marks: marked(root.at("marks")),
                                    downloads: entries(root.at("downloads")),
                                    offlineFolders: root.at("offlineFolders").array.compactMap { $0.string.map { String($0.prefix(maxText)) } }
-                                       .filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty })
+                                       .filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty },
+                                   recap: root.at("recap").string.flatMap { $0.trimmingCharacters(in: .whitespaces).isEmpty ? nil : $0 })
     }
 }

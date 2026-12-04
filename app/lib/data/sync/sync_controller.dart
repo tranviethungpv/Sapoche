@@ -208,6 +208,7 @@ class SyncController extends ChangeNotifier {
         notifyListeners();
         return;
       }
+      await _dropRecap(_key!, retire: false);
     }
     if (_key != null) AppLog.k('cloud', 'sync turned off${deleteRemote ? ', the library was deleted from the server' : ''}');
     _key = null;
@@ -267,6 +268,18 @@ class SyncController extends ChangeNotifier {
     } on SyncException catch (e) {
       AppLog.w('cloud', 'giving up the old library failed: ${e.failure.name}');
     }
+    await _dropRecap(old, retire: true);
+  }
+
+  /// Takes the document of the listening statistics that lives beside a library off the server too (see `recap_sync.dart`). Best
+  /// effort: it holds nothing but what the person's own phones put there, sealed, and the next delete or a new key closes it.
+  Future<void> _dropRecap(SyncKey key, {required bool retire}) async {
+    try {
+      final secrets = await key.deriveRecap();
+      await _transport.delete(secrets.docId, secrets.token, retire: retire);
+    } on SyncException catch (e) {
+      AppLog.w('cloud', 'deleting the statistics from the server failed: ${e.failure.name}');
+    }
   }
 
   /// Goes back to the old key after [rekey], the account having refused the new one: the new library is taken off the server.
@@ -278,6 +291,7 @@ class SyncController extends ChangeNotifier {
     } on SyncException catch (e) {
       AppLog.w('cloud', 'taking the new library off the server failed: ${e.failure.name}');
     }
+    await _dropRecap(fresh, retire: false);
     await _begin(old, mustExist: false);
     _saved = saved;
     await _save();

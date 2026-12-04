@@ -218,6 +218,7 @@ class RecapReport {
     required this.personality,
     required this.badges,
     this.together,
+    this.devices = 1,
   });
 
   /// A range with nothing in it.
@@ -307,4 +308,7 @@ class RecapReport {
 
   /// The time with others in rooms, or null when there was too little of it to say anything (see `RecapEngine.togetherBar`).
   final RecapTogether? together;
+
+  /// How many of the person's devices the rows come from (see `RecapRows.devices`).
+  final int devices;
 }

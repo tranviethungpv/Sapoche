@@ -112,6 +112,8 @@ actor LibraryStore {
         var downloads: [Entry] = []
         /// The names of the folders whose playlists are kept on the phone.
         var offlineFolders: [String] = []
+        /// The listening statistics of the person's devices, made by the Dart side (see `recap_sync.dart`); kept in the file as they are.
+        var recap: String?
     }
 
     /// A playlist with the id it has on this phone, and the folder's.
@@ -152,6 +154,8 @@ actor LibraryStore {
         let listens: Int
         var skippedLocal = 0
         var downloads = 0
+        /// Only on what a file brought: the statistics in it, for the Dart side to put with its own.
+        var recap: String?
     }
 
     static let recentLimit = 100

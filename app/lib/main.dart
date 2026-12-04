@@ -29,6 +29,7 @@ import 'data/recent_searches.dart';
 import 'data/room_controller.dart';
 import 'data/sticker_licenses.dart';
 import 'data/sticker_store.dart';
+import 'data/sync/recap_sync.dart';
 import 'data/sync/sync_controller.dart';
 import 'data/sync/sync_ports.dart';
 import 'data/tv_mode.dart';
@@ -114,6 +115,8 @@ Future<void> main() async {
   // The native side keeps the picture too, but it is the person's choice that counts when the app opens
   room.shareAvatar(settings.avatar);
   final library = LibraryController(backend)..start();
+  // The statistics of the person's other devices go beside the library, with its key
+  library.recapSync = createRecapSync(backend: backend, sync: sync, server: () => room.profile.server);
   // What the controllers of this side know goes into the head of an exported log: whether, never who or which key
   AppLog.head(() => 'account: ${account.signedIn ? 'signed in${account.serverHoldsKey ? ', the server holds the key' : ''}' : 'signed out'}');
   AppLog.head(() {
@@ -136,8 +139,10 @@ Future<void> main() async {
   // The library of this phone changes under the person's hand or while the screen is off: the sync looks a few seconds later
   backend.events.where((e) => e is LibraryEvent).listen((_) => sync.libraryChanged());
   library.onHistoryCleared = sync.historyCleared;
-  WidgetsBinding.instance.addObserver(_SyncOnLifecycle(sync, connect));
-  unawaited(sync.load());
+  WidgetsBinding.instance.addObserver(_SyncOnLifecycle(sync, connect, library.recapSync!));
+  unawaited(library.recapSync!.load());
+  // The key is read by now: the statistics look whether they are due (a day since the last run)
+  unawaited(sync.load().then((_) => library.recapSync!.appMoved(resumed: true)));
   unawaited(account.load());
   runApp(
     SapocheApp(
@@ -186,14 +191,19 @@ String _deviceLabel() => kIsWeb
 
 /// Syncs when the app comes back to the front and when it goes away (an iPhone gives it a few seconds; the next run makes up).
 class _SyncOnLifecycle with WidgetsBindingObserver {
-  _SyncOnLifecycle(this._sync, this._connect);
+  _SyncOnLifecycle(this._sync, this._connect, this._recap);
 
   final SyncController _sync;
   final ConnectController _connect;
+  final RecapSync _recap;
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed || state == AppLifecycleState.paused) _sync.appMoved();
+    if (state == AppLifecycleState.resumed || state == AppLifecycleState.paused) {
+      _sync.appMoved();
+      // The statistics have gaps of their own: they are heavier, and nothing waits for them
+      _recap.appMoved(resumed: state == AppLifecycleState.resumed);
+    }
     // Back in front: the line to the other devices is tried again at once if it was lost
     if (state == AppLifecycleState.resumed) _connect.nudge();
   }

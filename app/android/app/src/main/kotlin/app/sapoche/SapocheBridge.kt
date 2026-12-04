@@ -881,7 +881,7 @@ class SapocheBridge(
                 SapocheApp.library.movePlaylistItem(playlistId(call), call.argument<String>("videoId").orEmpty(), call.argument<Int>("to") ?: 0)
                 return null
             }
-            "backupExport" -> return backupFiles.export()?.toMap()
+            "backupExport" -> return backupFiles.export(call.argument<String>("recap"))?.toMap()
             "backupImport" -> {
                 val restored = try {
                     backupFiles.import()
@@ -1261,7 +1261,8 @@ class SapocheBridge(
         activity.startActivity(Intent.createChooser(send, null))
     }
 
-    private fun LibraryStore.Restored.toMap() = mapOf("liked" to liked, "playlists" to playlists, "listens" to listens, "local" to skippedLocal)
+    private fun LibraryStore.Restored.toMap(): Map<String, Any> =
+        mapOf("liked" to liked, "playlists" to playlists, "listens" to listens, "local" to skippedLocal) + (recap?.let { mapOf("recap" to it) } ?: emptyMap())
 
     private fun playlistId(call: MethodCall): Long = call.argument<Number>("id")!!.toLong()
 
