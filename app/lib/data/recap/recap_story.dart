@@ -143,6 +143,13 @@ final class StoryHabits extends StoryCard {
   final RecapDayFavourite? dayFavourite;
 }
 
+/// The time spent listening with others in rooms, with whom and where. Made only when there was enough of it to say.
+final class StoryTogether extends StoryCard {
+  const StoryTogether(this.together);
+
+  final RecapTogether together;
+}
+
 final class StoryDiscovery extends StoryCard {
   const StoryDiscovery(this.artists);
 
@@ -239,6 +246,7 @@ abstract final class RecapStory {
       if (hasHours) StoryHours(hours: report.hours, peak: peak),
       if (report.streak != null || report.busiestDay != null || report.dayFavourite != null)
         StoryHabits(streak: report.streak, busiestDay: report.busiestDay, dayFavourite: report.dayFavourite),
+      if (report.together != null) StoryTogether(report.together!),
       if (report.discoveryKnown && report.newArtists.isNotEmpty) StoryDiscovery(report.newArtists),
       ?guessAge,
       if (report.age != null) StoryAge(report.age!, guess: guessAge),

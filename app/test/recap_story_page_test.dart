@@ -10,6 +10,7 @@ import 'package:sapoche/data/tv_mode.dart';
 import 'package:sapoche/strings.dart';
 import 'package:sapoche/ui/home_shell.dart';
 import 'package:sapoche/ui/recap/recap_page.dart' show RecapScreen;
+import 'package:sapoche/ui/recap/recap_story_cards.dart';
 import 'package:sapoche/ui/recap/recap_story_page.dart';
 import 'package:sapoche/ui/recap/share_covers.dart';
 
@@ -647,6 +648,69 @@ void main() {
       await _story(tester, index: 3);
       final bars = find.descendant(of: find.byType(RecapStoryScreen), matching: find.byType(FractionallySizedBox));
       expect(bars, findsNothing, reason: 'no bar is drawn filling');
+    });
+  });
+
+  group('the card of listening together', () {
+    final withRooms = storyReport(storyRows(rooms: togetherRooms()));
+    final at = RecapStory.build(withRooms).indexWhere((c) => c is StoryTogether);
+
+    testWidgets('tells the time, the people, the room and the songs, by name, on the person\'s own screen', (tester) async {
+      await _story(tester, index: at, report: withRooms);
+      expect(find.text('Listening together'), findsOneWidget);
+      expect(find.text('4 h 30 min'), findsOneWidget);
+      expect(find.text('with 3 people'), findsOneWidget);
+      expect(find.text('Ann, Binh, Chi'), findsOneWidget);
+      expect(find.text('Family'), findsOneWidget);
+      expect(find.text('5 songs'), findsOneWidget);
+      expect(find.text('Most from Binh (9)'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    for (final (width, height, language, scale) in [(320.0, 568.0, 'vi', 1.0), (411.0, 914.0, 'en', 2.0), (1280.0, 800.0, 'en', 1.0)]) {
+      testWidgets('fits $width x $height in $language at text $scale', (tester) async {
+        await _story(tester, index: at, report: withRooms, width: width, height: height, language: language, textScale: scale);
+        expect(find.byType(StoryCardView), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      });
+    }
+
+    testWidgets('shared as a card it keeps the names of friends and of the room off until they are asked for', (tester) async {
+      shareCoverFetch = (_) async => null;
+      addTearDown(() => shareCoverFetch = fetchCoverBytes);
+      await _story(tester, index: at, report: withRooms);
+      await tester.tap(find.byKey(const ValueKey('story-share')));
+      await tester.pumpAndSettle();
+      final preview = find.byKey(const ValueKey('share-preview'));
+      expect(tester.widget<ChoiceChip>(find.byKey(const ValueKey('share-kind-card'))).selected, isTrue);
+      expect(find.byKey(const ValueKey('share-others')), findsOneWidget);
+      expect(tester.widget<SwitchListTile>(find.byKey(const ValueKey('share-others'))).value, isFalse);
+      // The line of names is one text, and so is the name of the room; the person's own name is on the picture (it has its switch)
+      for (final line in ['Ann, Binh, Chi', 'Family', 'Most from Binh (9)']) {
+        expect(find.descendant(of: preview, matching: find.text(line)), findsNothing, reason: line);
+      }
+      for (final name in ['Binh', 'Chi']) {
+        expect(find.descendant(of: preview, matching: find.textContaining(name)), findsNothing, reason: name);
+      }
+      // What does not name anybody is there
+      expect(find.descendant(of: preview, matching: find.text('4 h 30 min')), findsOneWidget);
+      expect(find.descendant(of: preview, matching: find.text('with 3 people')), findsOneWidget);
+      expect(find.descendant(of: preview, matching: find.text('5 songs')), findsOneWidget);
+      await tester.ensureVisible(find.byKey(const ValueKey('share-others')));
+      await tester.tap(find.byKey(const ValueKey('share-others')));
+      await tester.pumpAndSettle();
+      expect(find.descendant(of: preview, matching: find.text('Ann, Binh, Chi')), findsOneWidget);
+      expect(find.descendant(of: preview, matching: find.text('Family')), findsOneWidget);
+      expect(find.descendant(of: preview, matching: find.text('Most from Binh (9)')), findsOneWidget);
+    });
+
+    testWidgets('a card that has no friends in it has no such switch', (tester) async {
+      shareCoverFetch = (_) async => null;
+      addTearDown(() => shareCoverFetch = fetchCoverBytes);
+      await _story(tester, index: _at<StoryHours>());
+      await tester.tap(find.byKey(const ValueKey('story-share')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('share-others')), findsNothing);
     });
   });
 

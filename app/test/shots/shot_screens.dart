@@ -312,6 +312,19 @@ final shotScreens = <ShotScreen>[
         await _settle(t);
       }
     }),
+  // The end of the page, where listening with others is told
+  ShotScreen('recap-together', prepare: fillRecap, (t, b) async {
+    await _state(t, b, const RoomSnapshot());
+    await _tab(t, S.tabLibrary);
+    await t.tap(find.byKey(const ValueKey('recap-row')));
+    await _settle(t);
+    await t.tap(find.byKey(const ValueKey('recap-all')));
+    await _settle(t);
+    for (var i = 0; i < 6; i++) {
+      await t.drag(find.byType(ListView).last, const Offset(0, -1200));
+      await _settle(t);
+    }
+  }),
   ShotScreen('recap-empty', (t, b) async {
     await _state(t, b, const RoomSnapshot());
     await _tab(t, S.tabLibrary);
@@ -351,6 +364,7 @@ final shotScreens = <ShotScreen>[
   ShotScreen('story-months', prepare: fillRecap, (t, b) => _storyAt(t, b, find.text(S.storyMonthsKicker))),
   ShotScreen('story-hours', prepare: fillRecap, (t, b) => _storyAt(t, b, find.text(S.storyHoursKicker))),
   ShotScreen('story-habits', prepare: fillRecap, (t, b) => _storyAt(t, b, find.text(S.storyHabitsKicker))),
+  ShotScreen('story-together', prepare: fillRecap, (t, b) => _storyAt(t, b, find.text(S.storyTogetherKicker))),
   ShotScreen('story-age', prepare: fillRecap, (t, b) => _storyAt(t, b, find.text(S.recapAge))),
   ShotScreen('story-personality', prepare: fillRecap, (t, b) => _storyAt(t, b, find.text(S.recapYou))),
   ShotScreen('story-summary', prepare: fillRecap, (t, b) => _storyAt(t, b, find.text(S.storySummaryKicker))),
@@ -378,6 +392,16 @@ final shotScreens = <ShotScreen>[
   ShotScreen('share-card-first', prepare: fillRecapWithCovers, (t, b) => _storyShare(t, b, find.text(S.storyFirstKicker))),
   ShotScreen('share-card-hours', prepare: fillRecapWithCovers, (t, b) => _storyShare(t, b, find.text(S.storyHoursKicker))),
   ShotScreen('share-card-habits', prepare: fillRecapWithCovers, (t, b) => _storyShare(t, b, find.text(S.storyHabitsKicker))),
+  ShotScreen('share-card-together', prepare: fillRecapWithCovers, (t, b) => _storyShare(t, b, find.text(S.storyTogetherKicker))),
+  ShotScreen('share-card-together-names', prepare: fillRecapWithCovers, (t, b) async {
+    await _storyShare(t, b, find.text(S.storyTogetherKicker));
+    await t.ensureVisible(find.byKey(const ValueKey('share-others')));
+    await t.tap(find.byKey(const ValueKey('share-others')));
+    await _settle(t);
+    // The sheet was scrolled to reach the switch: back to the top, so that its chips are whole
+    await t.drag(find.byKey(const ValueKey('share-do')), const Offset(0, 400), warnIfMissed: false);
+    await _settle(t);
+  }),
   ShotScreen('liked', prepare: fillLibrary, (t, b) async {
     await _state(t, b, const RoomSnapshot());
     await _tab(t, S.tabLibrary);

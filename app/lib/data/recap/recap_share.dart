@@ -45,7 +45,7 @@ enum ShareShape {
 
 /// What the person chose for a picture: the shape, which artist, and whether their name is on it.
 class ShareOptions {
-  const ShareOptions({this.shape = ShareShape.story, this.artist = 0, this.name});
+  const ShareOptions({this.shape = ShareShape.story, this.artist = 0, this.name, this.others = false});
 
   final ShareShape shape;
 
@@ -55,8 +55,12 @@ class ShareOptions {
   /// The name written on the picture, or null for none.
   final String? name;
 
-  ShareOptions copyWith({ShareShape? shape, int? artist, String? Function()? name}) =>
-      ShareOptions(shape: shape ?? this.shape, artist: artist ?? this.artist, name: name == null ? this.name : name());
+  /// Whether the names of other people, and of rooms, may be written on a card that has them (the Story card of listening
+  /// together). Off to begin with: what a friend is called is not the person's to hand on.
+  final bool others;
+
+  ShareOptions copyWith({ShareShape? shape, int? artist, String? Function()? name, bool? others}) =>
+      ShareOptions(shape: shape ?? this.shape, artist: artist ?? this.artist, name: name == null ? this.name : name(), others: others ?? this.others);
 }
 
 /// Song lines on a receipt: a tall picture has room for ten, a square one for five.

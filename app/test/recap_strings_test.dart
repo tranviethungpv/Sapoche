@@ -98,4 +98,25 @@ void main() {
       expect(vietnamese[i], isNot(english[i]), reason: english[i]);
     }
   });
+
+  test('every line of listening together is there in both languages, and the Vietnamese is not the English', () {
+    String say() => [
+      S.recapTogether, S.recapTogetherNote, S.recapTogetherTime, S.recapTogetherPeople(1), S.recapTogetherPeople(3), S.recapTogetherAdded,
+      S.recapTogetherSongs(1), S.recapTogetherSongs(5), S.recapTogetherAdder('Ann', 4), S.recapTogetherRooms, S.recapTogetherWho,
+      S.recapTogetherNoName, S.recapTogetherSomeone, S.recapTogetherTopSong, S.storyTogetherKicker, S.storyTogetherLead, S.storyTogetherWho,
+      S.storyTogetherRoom, S.shareOthers,
+    ].join('|');
+    S.current = 'en';
+    final english = say().split('|');
+    S.current = 'vi';
+    final vietnamese = say().split('|');
+    expect(english, everyElement(isNotEmpty));
+    expect(vietnamese, everyElement(isNotEmpty));
+    for (var i = 0; i < english.length; i++) {
+      expect(vietnamese[i], isNot(english[i]), reason: english[i]);
+    }
+    S.current = 'en';
+    expect(S.recapTogetherPeople(1), 'with 1 person');
+    expect(S.recapTogetherAdder('Ann', 4), 'Most from Ann (4)');
+  });
 }

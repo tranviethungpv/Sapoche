@@ -19,6 +19,7 @@ import 'group_session.dart';
 import 'library_store.dart';
 import 'listen_tracker.dart';
 import 'play_clock.dart';
+import 'together.dart';
 import 'local_session.dart';
 import 'lyrics_client.dart';
 import 'push_port.dart';
@@ -2274,11 +2275,41 @@ class WebBackend extends BackendDefaults {
       ms,
       inRoom,
     );
+    // Who is there is asked now, and not by the time the write is made
+    final here = inRoom ? _togetherNow() : null;
+    if (here == null || here.others.isEmpty) return;
+    if (here.key != _togetherKey) {
+      _togetherKey = here.key;
+      _note('recap: listening together, others=${here.others.length}', LogLevel.main);
+    }
+    _library.addRoomTime(here, endAt, ms);
+  }
+
+  /// The key of the room whose time with others was last written, so that the first time in each is told once.
+  String? _togetherKey;
+
+  /// The room as it is now and who listens along in it, for the statistics; null outside a room.
+  TogetherHere? _togetherNow() {
+    final code = _roomCode;
+    final snapshot = _session?.snapshot;
+    if (code == null || snapshot == null) return null;
+    return Together.here(code, snapshot.state?.name, snapshot.you, snapshot.solo, snapshot.members);
+  }
+
+  /// Who put [item] on the queue of the room, with the key of the room; null outside a room or for autoplay.
+  (String, TogetherPerson)? _adderOf(QueueEntry item) {
+    final code = _roomCode;
+    final snapshot = _session?.snapshot;
+    if (code == null || snapshot == null) return null;
+    final person = Together.adder(item.addedBy, item.auto, snapshot.you, snapshot.members);
+    return person == null ? null : (Together.roomKey(code), person);
   }
 
   void _heard(String id, int durationMs) {
     final item = _listened;
     if (item == null || item.videoId != id) return;
+    final added = _adderOf(item);
+    if (added != null) _library.addRoomAdded(added.$1, added.$2, DateTime.now().millisecondsSinceEpoch);
     _library.recordListen(
       Track(
         videoId: id,

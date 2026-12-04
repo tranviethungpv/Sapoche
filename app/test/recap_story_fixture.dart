@@ -10,7 +10,7 @@ List<Track> storyTracks() => [
   for (var i = 0; i < 40; i++) Track(videoId: 'v${i.toString().padLeft(10, '0')}', title: 'Tune $i', artist: 'Artist ${i % 8}', durMs: 200000, year: '${1990 + i}'),
 ];
 
-RecapRows storyRows({int months = 11, int songs = 40, bool hours = true, bool earlier = true, List<RecapBackfill> backfill = const [], int exactSince = 1}) {
+RecapRows storyRows({int months = 11, int songs = 40, bool hours = true, bool earlier = true, List<RecapBackfill> backfill = const [], int exactSince = 1, List<RecapRoom> rooms = const []}) {
   final tracks = storyTracks().take(songs).toList();
   String day(int month, int d) => '2026-${month.toString().padLeft(2, '0')}-${d.toString().padLeft(2, '0')}';
   final days = <RecapDay>[
@@ -24,6 +24,7 @@ RecapRows storyRows({int months = 11, int songs = 40, bool hours = true, bool ea
     days: days,
     hours: hours ? [for (var h = 0; h < 24; h++) RecapHour(day: day(3, 1 + h % 20), hour: h, ms: (h == 21 ? 70 : 6) * 60000)] : const [],
     backfill: backfill,
+    rooms: rooms,
     tracks: {for (final t in tracks) t.videoId: t},
     exactSince: exactSince,
   );
@@ -32,3 +33,21 @@ RecapRows storyRows({int months = 11, int songs = 40, bool hours = true, bool ea
 /// The report of the whole of 2026 over [rows].
 RecapReport storyReport([RecapRows? rows, RecapRange? range]) =>
     RecapEngine.compute(rows ?? storyRows(), range ?? RecapRange.year(2026), thisYear: 2026, offsetOf: (_) => 0);
+
+/// Time with others in rooms over some days of 2026: the room "Family" with Ann (three hours), Binh (one) and Chi, a second
+/// room with no name, and some songs put on the queue by this person and by Binh. Past the bar of ten minutes.
+List<RecapRoom> togetherRooms() {
+  const hour = 3600000;
+  RecapRoom row(String day, String room, String id, String name, {int ms = 0, int added = 0}) => RecapRoom(day: day, roomKey: room, memberId: id, name: name, ms: ms, added: added);
+  return [
+    row('2026-03-05', 'r1', RecapRoom.roomId, 'Family', ms: 3 * hour),
+    row('2026-03-05', 'r1', 'u1', 'Ann', ms: 3 * hour, added: 6),
+    row('2026-03-05', 'r1', 'u2', 'Binh', ms: hour, added: 9),
+    row('2026-03-05', 'r1', RecapRoom.meId, 'Me', added: 5),
+    row('2026-04-10', 'r1', RecapRoom.roomId, 'Family', ms: hour),
+    row('2026-04-10', 'r1', 'u1', 'Ann', ms: hour),
+    row('2026-04-10', 'r1', 'u3', 'Chi', ms: 20 * 60000),
+    row('2026-04-12', 'r2', RecapRoom.roomId, '', ms: 30 * 60000),
+    row('2026-04-12', 'r2', 'u3', 'Chi', ms: 30 * 60000),
+  ];
+}

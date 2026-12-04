@@ -130,6 +130,65 @@ class RecapBadge {
   final int value;
 }
 
+/// A person the time was spent with, by the name they had when they were last heard.
+class RecapCompany {
+  const RecapCompany({required this.id, required this.name, required this.ms, required this.added});
+
+  final String id;
+  final String name;
+
+  /// How long this person was in the room while the music played here.
+  final int ms;
+
+  /// How many of the songs they put on the queue played.
+  final int added;
+}
+
+/// A room, by the name it had when it was last heard (empty when it had none), and the time spent there with others.
+class RecapPlace {
+  const RecapPlace({required this.name, required this.ms, required this.days});
+
+  final String name;
+  final int ms;
+  final int days;
+}
+
+/// The time spent listening with others (rooms), from what this device saw. Null in a report when it is under the bar.
+class RecapTogether {
+  const RecapTogether({
+    required this.totalMs,
+    required this.places,
+    required this.people,
+    required this.peopleCount,
+    required this.addedByMe,
+    required this.topAdder,
+    required this.topSong,
+    required this.topSongMs,
+  });
+
+  /// The time in a room with at least one other member there and listening along.
+  final int totalMs;
+
+  /// Up to three rooms, the longest first.
+  final List<RecapPlace> places;
+
+  /// Up to three people, the longest together first.
+  final List<RecapCompany> people;
+
+  /// How many different people there were.
+  final int peopleCount;
+
+  /// How many of this person's songs played in a room.
+  final int addedByMe;
+
+  /// The one whose songs played most (not this person), or null when nobody's did.
+  final RecapCompany? topAdder;
+
+  /// The song heard longest in rooms, and how long.
+  final RecapSong? topSong;
+  final int topSongMs;
+}
+
 /// What the listening of a range comes to. Immutable; [RecapEngine.compute] makes it from the rows the native side keeps.
 class RecapReport {
   const RecapReport({
@@ -158,6 +217,7 @@ class RecapReport {
     required this.age,
     required this.personality,
     required this.badges,
+    this.together,
   });
 
   /// A range with nothing in it.
@@ -244,4 +304,7 @@ class RecapReport {
   final RecapAge? age;
   final RecapPersonality? personality;
   final List<RecapBadge> badges;
+
+  /// The time with others in rooms, or null when there was too little of it to say anything (see `RecapEngine.togetherBar`).
+  final RecapTogether? together;
 }

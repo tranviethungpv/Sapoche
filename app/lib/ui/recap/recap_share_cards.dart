@@ -70,7 +70,7 @@ class ShareCanvas extends StatelessWidget {
             when: when,
             bare: true,
             // As wide as the picture, as the Story gives a card its room: a card of short lines would stand in the middle
-            child: SizedBox.expand(child: StoryCardView(card: card!, story: story!, ink: ink, actions: const StoryActions.shot())),
+            child: SizedBox.expand(child: StoryCardView(card: card!, story: story!, ink: ink, actions: StoryActions.shot(showNames: options.others))),
           ),
         },
       ),

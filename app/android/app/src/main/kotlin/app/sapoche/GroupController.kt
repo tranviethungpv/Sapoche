@@ -36,6 +36,7 @@ import app.sapoche.sync.SavedQueue
 import app.sapoche.sync.Sleep
 import app.sapoche.sync.SleepTimer
 import app.sapoche.sync.TasteSeed
+import app.sapoche.sync.Together
 import app.sapoche.sync.TrackRef
 import app.sapoche.sync.ServerMessage
 import kotlinx.serialization.SerializationException
@@ -114,6 +115,23 @@ class GroupController(
         val state = s.snapshot.value.state ?: return sources.of(videoId)
         val item = state.queue.getOrNull(state.index)?.takeIf { it.videoId == videoId } ?: state.queue.firstOrNull { it.videoId == videoId }
         return sources.of(videoId, item, s.snapshot.value.you)
+    }
+
+    /** The room as it is now and who listens along in it, for the statistics; null outside a room. */
+    fun togetherNow(): Together.Here? {
+        val code = roomCode ?: return null
+        val snapshot = session?.snapshot?.value ?: return null
+        return Together.here(code, snapshot.state?.name, snapshot.you, snapshot.solo, snapshot.members)
+    }
+
+    /** Who put the song [videoId], now playing, on the queue of the room, with the key of the room; null outside a room. */
+    fun adderOf(videoId: String): Pair<String, Together.Person>? {
+        val code = roomCode ?: return null
+        val snapshot = session?.snapshot?.value ?: return null
+        val state = snapshot.state ?: return null
+        val item = state.queue.getOrNull(state.index)?.takeIf { it.videoId == videoId } ?: state.queue.firstOrNull { it.videoId == videoId } ?: return null
+        val person = Together.adder(item.addedBy, item.auto, snapshot.you, snapshot.members) ?: return null
+        return Together.roomKey(code) to person
     }
 
     /** The song that was just left was skipped by another member of the room, not by this device. */

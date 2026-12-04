@@ -328,11 +328,29 @@ void fillRecap(FakeBackend b) {
   b.recap = RecapRows(
     days: days,
     hours: hours,
+    rooms: _recapRooms(),
     tracks: {for (final t in songs) t.videoId: t},
     exactSince: DateTime.utc(2026, 1, 5).millisecondsSinceEpoch,
   );
   final now = DateTime.now();
   b.recentSongs = [HistoryEntry(track: songs.first, at: DateTime(now.year, now.month, now.day, 12), plays: 1)];
+}
+
+/// Time with others in rooms: a family room with three friends (one with a long name) and a room with no name.
+List<RecapRoom> _recapRooms() {
+  const hour = 3600000;
+  RecapRoom row(String day, String room, String id, String name, {int ms = 0, int added = 0}) => RecapRoom(day: day, roomKey: room, memberId: id, name: name, ms: ms, added: added);
+  return [
+    row('2026-02-14', 'k1', RecapRoom.roomId, 'Phòng cả nhà', ms: 5 * hour),
+    row('2026-02-14', 'k1', 'a1', 'Minh Anh', ms: 5 * hour, added: 14),
+    row('2026-02-14', 'k1', 'a2', 'Bảo Ngọc', ms: 2 * hour, added: 6),
+    row('2026-02-14', 'k1', RecapRoom.meId, 'Tôi', added: 11),
+    row('2026-06-20', 'k1', RecapRoom.roomId, 'Phòng cả nhà', ms: 3 * hour),
+    row('2026-06-20', 'k1', 'a1', 'Minh Anh', ms: 3 * hour, added: 4),
+    row('2026-06-20', 'k1', 'a3', 'Trần Quốc Thịnh Phát', ms: hour + 30 * 60000, added: 2),
+    row('2026-08-02', 'k2', RecapRoom.roomId, '', ms: 45 * 60000),
+    row('2026-08-02', 'k2', 'a3', 'Trần Quốc Thịnh Phát', ms: 45 * 60000),
+  ];
 }
 
 /// [fillRecap] with a cover on every song, as the ones from YouTube have, so that the pictures to share have covers to draw.
@@ -343,6 +361,7 @@ void fillRecapWithCovers(FakeBackend b) {
     days: rows.days,
     hours: rows.hours,
     backfill: rows.backfill,
+    rooms: rows.rooms,
     tracks: {
       for (final t in rows.tracks.values)
         t.videoId: Track(videoId: t.videoId, title: t.title, artist: t.artist, durMs: t.durMs, year: t.year, thumb: 'https://i.ytimg.com/vi/${t.videoId}/hqdefault.jpg'),

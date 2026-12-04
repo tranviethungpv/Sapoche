@@ -18,16 +18,35 @@ final _year = DateTime.now().year;
 String _day(int n) => '$_year-01-${(n % 28 + 1).toString().padLeft(2, '0')}';
 
 /// 40 songs by 8 artists over some days of this year: past the bar, with years on the songs.
-RecapRows _rows({bool recording = true, int exactSince = 1, List<RecapBackfill> backfill = const []}) {
+RecapRows _rows({bool recording = true, int exactSince = 1, List<RecapBackfill> backfill = const [], List<RecapRoom> rooms = const [], bool hours = true}) {
   final tracks = [for (var i = 0; i < 40; i++) Track(videoId: 'v${i.toString().padLeft(10, '0')}', title: 'Tune $i', artist: 'Artist ${i % 8}', durMs: 200000, year: '${1995 + i}')];
   return RecapRows(
     days: [for (var i = 0; i < 40; i++) RecapDay(day: _day(i), videoId: tracks[i].videoId, plays: 1 + i % 5, ms: (200 + i * 10) * 1000, roomMs: i % 3 == 0 ? 60000 : 0, firstAt: 1000 + i)],
-    hours: [for (var h = 0; h < 24; h++) RecapHour(day: _day(h), hour: h, ms: (h == 21 ? 40 : 5) * 60000)],
+    hours: hours ? [for (var h = 0; h < 24; h++) RecapHour(day: _day(h), hour: h, ms: (h == 21 ? 40 : 5) * 60000)] : const [],
     backfill: backfill,
+    rooms: rooms,
     tracks: {for (final t in tracks) t.videoId: t},
     exactSince: exactSince,
     recording: recording,
   );
+}
+
+/// Time with others over some days of this year: "Family" with Ann (four hours), Binh (one) and Chi (fifty minutes), a room with
+/// no name, and songs put on the queue by this person (5) and by Binh (9).
+List<RecapRoom> _rooms() {
+  const hour = 3600000;
+  RecapRoom row(String day, String room, String id, String name, {int ms = 0, int added = 0}) => RecapRoom(day: '$_year-$day', roomKey: room, memberId: id, name: name, ms: ms, added: added);
+  return [
+    row('01-05', 'r1', RecapRoom.roomId, 'Family', ms: 3 * hour),
+    row('01-05', 'r1', 'u1', 'Ann', ms: 3 * hour, added: 6),
+    row('01-05', 'r1', 'u2', 'Binh', ms: hour, added: 9),
+    row('01-05', 'r1', RecapRoom.meId, 'Me', added: 5),
+    row('01-10', 'r1', RecapRoom.roomId, 'Family', ms: hour),
+    row('01-10', 'r1', 'u1', 'Ann', ms: hour),
+    row('01-10', 'r1', 'u3', 'Chi', ms: 20 * 60000),
+    row('01-12', 'r2', RecapRoom.roomId, '', ms: 30 * 60000),
+    row('01-12', 'r2', 'u3', 'Chi', ms: 30 * 60000),
+  ];
 }
 
 /// The app on its home page: it waits for the first state from the native side before it draws anything.
@@ -186,6 +205,60 @@ void main() {
       expect(find.text('30 days in a row'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
+
+    testWidgets('listening together tells the time, the people, the rooms and the songs put on', (tester) async {
+      await _openRecap(tester, rows: _rows(rooms: _rooms()));
+      await tester.scrollUntilVisible(find.text('Listening together'), 300, scrollable: _scrollable);
+      expect(find.text('Listening together'), findsOneWidget);
+      await tester.drag(_scrollable, const Offset(0, -250));
+      await tester.pumpAndSettle();
+      final block = find.byKey(const ValueKey('recap-together'));
+      // Family 3 h and 1 h, the room with no name half an hour: 4 h 30 min with three people
+      expect(find.descendant(of: block, matching: find.text('4 h 30 min')), findsOneWidget);
+      expect(find.descendant(of: block, matching: find.text('with 3 people')), findsOneWidget);
+      // Ann 4 h, Binh 1 h, Chi 50 min
+      for (final line in ['Ann', 'Binh', 'Chi']) {
+        expect(find.descendant(of: block, matching: find.text(line)), findsOneWidget, reason: line);
+      }
+      expect(find.descendant(of: block, matching: find.text('4 h 0 min')), findsOneWidget);
+      expect(find.descendant(of: block, matching: find.text('Family')), findsOneWidget);
+      expect(find.descendant(of: block, matching: find.text('A room with no name')), findsOneWidget);
+      // 5 of this person's songs played, and Binh's 9 are the most
+      expect(find.descendant(of: block, matching: find.text('5 songs')), findsOneWidget);
+      expect(find.descendant(of: block, matching: find.text('Most from Binh (9)')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('without time with others there is no such section', (tester) async {
+      await _openRecap(tester, rows: _rows());
+      await tester.scrollUntilVisible(find.text('Highlights'), 300, scrollable: _scrollable);
+      await tester.drag(_scrollable, const Offset(0, -2000));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('recap-together')), findsNothing);
+      expect(find.text('Listening together'), findsNothing);
+    });
+
+    testWidgets('a few minutes in a room are not a section either', (tester) async {
+      final visit = [RecapRoom(day: '$_year-01-05', roomKey: 'r1', memberId: RecapRoom.roomId, name: 'Family', ms: 5 * 60000, added: 0)];
+      await _openRecap(tester, rows: _rows(rooms: visit));
+      await tester.drag(_scrollable, const Offset(0, -3000));
+      await tester.pumpAndSettle();
+      expect(find.text('Listening together'), findsNothing);
+    });
+
+    for (final (width, height, language, scale) in [(320.0, 568.0, 'vi', 1.0), (1280.0, 800.0, 'en', 2.0)]) {
+      testWidgets('listening together fits a $width wide phone in $language at text $scale', (tester) async {
+        tester.platformDispatcher.textScaleFactorTestValue = scale;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        // Without the hours: the strip of their labels is another part of the page, with its own cases
+        await _openRecap(tester, rows: _rows(rooms: _rooms(), hours: false), width: width, height: height, language: language);
+        await tester.scrollUntilVisible(find.byKey(const ValueKey('recap-together')), 300, scrollable: _scrollable);
+        await tester.drag(_scrollable, const Offset(0, -400));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const ValueKey('recap-together')), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      });
+    }
 
     testWidgets('while recording is off it says so', (tester) async {
       await _openRecap(tester, rows: _rows(recording: false));

@@ -138,6 +138,8 @@ class PlaybackService : MediaLibraryService() {
             leftByOther = { ::group.isInitialized && group.leftByOther() },
             scrobblers = listOf(SapocheApp.scrobbler, SapocheApp.lastFm),
             inRoom = { ::group.isInitialized && group.roomCode != null },
+            together = { if (::group.isInitialized) group.togetherNow() else null },
+            adder = { id -> if (::group.isInitialized) group.adderOf(id) else null },
         ) { EventLog.d("library", it) }.also { it.start() }
 
         group = GroupController(

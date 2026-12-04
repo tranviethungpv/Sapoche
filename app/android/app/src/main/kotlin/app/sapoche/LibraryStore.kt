@@ -10,6 +10,7 @@ import app.sapoche.sync.LocalFile
 import app.sapoche.sync.ListenSource
 import app.sapoche.sync.LocalMusic
 import app.sapoche.sync.RecapDays
+import app.sapoche.sync.Together
 import app.sapoche.sync.TrackRef
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.channels.BufferOverflow
@@ -504,6 +505,41 @@ class LibraryStore(context: Context, name: String? = "library.db") : SQLiteOpenH
                 execSQL("UPDATE listen_hours SET ms = ms + ? WHERE day = ? AND hour = ?", arrayOf<Any>(slice.ms, slice.day, slice.hour))
             }
         }
+    }
+
+    /**
+     * [ms] of listening that ended at [endAt] were spent in the room [here] with somebody else listening along: added, on the
+     * day (or days) it was, to the room and to each of them. Nothing when nobody else was there. Not announced, like
+     * [addListenTime].
+     */
+    suspend fun addRoomTime(here: Together.Here, endAt: Long, ms: Long) = withContext(io) {
+        val db = writableDatabase
+        if (ms <= 0 || here.others.isEmpty() || !db.recapOn()) return@withContext
+        val perDay = LinkedHashMap<String, Long>()
+        for (slice in RecapDays.slices(endAt, ms) { TimeZone.getDefault().getOffset(it).toLong() }) perDay.merge(slice.day, slice.ms, Long::plus)
+        db.transaction {
+            for ((day, part) in perDay) {
+                roomRow(day, here.key, Together.ROOM, here.roomName, part, 0)
+                for (person in here.others) roomRow(day, here.key, person.id, person.name, part, 0)
+            }
+        }
+    }
+
+    /** A song that [adder] put on the queue of the room with the key [roomKey] was heard, at [at]: one more of theirs. */
+    suspend fun addRoomAdded(roomKey: String, adder: Together.Person, at: Long) = withContext(io) {
+        val db = writableDatabase
+        if (!db.recapOn()) return@withContext
+        db.transaction { roomRow(dayOf(at), roomKey, adder.id, adder.name, 0, 1) }
+    }
+
+    /** One row of `room_days`, made when it is not there; a name that is not empty replaces the one the row had. */
+    private fun SQLiteDatabase.roomRow(day: String, roomKey: String, memberId: String, name: String, ms: Long, added: Int) {
+        execSQL("INSERT OR IGNORE INTO room_days(day, room_key, member_id, name) VALUES(?, ?, ?, ?)", arrayOf<Any>(day, roomKey, memberId, name))
+        execSQL(
+            "UPDATE room_days SET name = CASE WHEN ? = '' THEN name ELSE ? END, ms = ms + ?, added = added + ? " +
+                "WHERE day = ? AND room_key = ? AND member_id = ?",
+            arrayOf<Any>(name, name, ms, added, day, roomKey, memberId),
+        )
     }
 
     /** The rows of the statistics for the moments from [from] to [to] (ms since the epoch, both included), by day on the person's clock. */

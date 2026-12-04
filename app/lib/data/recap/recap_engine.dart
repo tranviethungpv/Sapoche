@@ -22,6 +22,9 @@ abstract final class RecapEngine {
   static const explorerMinArtists = 10;
   static const repeaterPlays = 50;
 
+  /// Below this much time with others in rooms there is no Together to tell about (a few minutes is a visit, not a habit).
+  static const togetherBar = 10 * 60000;
+
   /// The ms of listening for the first, second and third step of a badge for an artist.
   static const artistHourSteps = [10, 50, 100];
   static const streakSteps = [30, 100];
@@ -159,6 +162,53 @@ abstract final class RecapEngine {
             )
           : null,
       badges: _badges(rankedArtists, ranked, streak, months, isHidden),
+      together: _together(rows.rooms, range, songs, isHidden),
+    );
+  }
+
+  /// What the rows of the rooms come to inside [range]: null under [togetherBar]. People are told apart by their id and shown
+  /// by the name of the latest day they were heard on; a room likewise by its key.
+  static RecapTogether? _together(List<RecapRoom> rows, RecapRange range, Map<String, _Song> songs, bool Function(Track) isHidden) {
+    var totalMs = 0;
+    var addedByMe = 0;
+    final places = <String, _Place>{};
+    final people = <String, _Person>{};
+    for (final r in rows) {
+      if (!range.contains(r.day)) continue;
+      switch (r.memberId) {
+        case RecapRoom.meId:
+          addedByMe += r.added;
+        case RecapRoom.roomId:
+          totalMs += r.ms;
+          places.putIfAbsent(r.roomKey, _Place.new).add(r);
+        default:
+          people.putIfAbsent(r.memberId, _Person.new).add(r);
+      }
+    }
+    if (totalMs < togetherBar) return null;
+    int byTime(int a, int b, String ka, String kb) => a != b ? b.compareTo(a) : ka.compareTo(kb);
+    final rankedPlaces = places.entries.where((e) => e.value.ms > 0).toList()..sort((a, b) => byTime(a.value.ms, b.value.ms, a.key, b.key));
+    final rankedPeople = people.entries.where((e) => e.value.ms > 0).toList()..sort((a, b) => byTime(a.value.ms, b.value.ms, a.key, b.key));
+    final adders = people.entries.where((e) => e.value.added > 0).toList()..sort((a, b) => byTime(a.value.added, b.value.added, a.key, b.key));
+    _Song? topSong;
+    String? topKey;
+    for (final e in songs.entries) {
+      final s = e.value;
+      if (s.roomMs <= 0 || isHidden(s.best)) continue;
+      if (topSong == null || s.roomMs > topSong.roomMs || (s.roomMs == topSong.roomMs && e.key.compareTo(topKey!) < 0)) {
+        topSong = s;
+        topKey = e.key;
+      }
+    }
+    return RecapTogether(
+      totalMs: totalMs,
+      places: [for (final e in rankedPlaces.take(3)) RecapPlace(name: e.value.name, ms: e.value.ms, days: e.value.days.length)],
+      people: [for (final e in rankedPeople.take(3)) e.value.toCompany(e.key)],
+      peopleCount: rankedPeople.length,
+      addedByMe: addedByMe,
+      topAdder: adders.isEmpty ? null : adders.first.value.toCompany(adders.first.key),
+      topSong: topSong?.toSong(),
+      topSongMs: topSong?.roomMs ?? 0,
     );
   }
 
@@ -351,6 +401,7 @@ class _Entry {
 class _Song {
   int plays = 0;
   int ms = 0;
+  int roomMs = 0;
   int? firstAt;
   String firstDay = '9999-12-31';
   final days = <String>{};
@@ -362,6 +413,7 @@ class _Song {
   void add(_Entry e) {
     plays += e.plays;
     ms += e.ms;
+    roomMs += e.roomMs;
     days.add(e.day);
     if (e.day.compareTo(firstDay) < 0) firstDay = e.day;
     if (e.plays > 0 && e.firstAt != null && (firstAt == null || e.firstAt! < firstAt!)) firstAt = e.firstAt;
@@ -401,4 +453,40 @@ class _Artist {
     firstDay: first,
     thumb: best.thumb,
   );
+}
+
+/// A room over the days of a range: its time with others, the days it was in, and the name from the latest day that had one.
+class _Place {
+  int ms = 0;
+  String name = '';
+  String _nameDay = '';
+  final days = <String>{};
+
+  void add(RecapRoom r) {
+    ms += r.ms;
+    if (r.ms > 0) days.add(r.day);
+    if (r.name.isNotEmpty && r.day.compareTo(_nameDay) >= 0) {
+      name = r.name;
+      _nameDay = r.day;
+    }
+  }
+}
+
+/// A person over the days of a range: the time with them, the songs of theirs that played, and the name from the latest day.
+class _Person {
+  int ms = 0;
+  int added = 0;
+  String name = '';
+  String _nameDay = '';
+
+  void add(RecapRoom r) {
+    ms += r.ms;
+    added += r.added;
+    if (r.name.isNotEmpty && r.day.compareTo(_nameDay) >= 0) {
+      name = r.name;
+      _nameDay = r.day;
+    }
+  }
+
+  RecapCompany toCompany(String id) => RecapCompany(id: id, name: name, ms: ms, added: added);
 }

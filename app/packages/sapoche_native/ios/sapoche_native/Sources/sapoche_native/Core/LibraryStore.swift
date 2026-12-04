@@ -463,6 +463,40 @@ actor LibraryStore {
         }
     }
 
+    /// `ms` of listening that ended at `endAt` were spent in the room `here` with somebody else listening along: added, on the
+    /// day (or days) it was, to the room and to each of them. Nothing when nobody else was there. Not announced, like
+    /// `addListenTime`.
+    func addRoomTime(_ here: Together.Here, endAt: Int64, ms: Int64) throws {
+        if ms <= 0 || here.others.isEmpty { return }
+        if try !recapOn() { return }
+        var perDay: [(day: String, ms: Int64)] = []
+        for slice in RecapDays.slices(endAt: endAt, ms: ms, offsetOf: { RecapDays.offset(at: $0) }) {
+            if let i = perDay.firstIndex(where: { $0.day == slice.day }) { perDay[i].ms += slice.ms } else { perDay.append((slice.day, slice.ms)) }
+        }
+        try db.transaction {
+            for part in perDay {
+                try roomRow(part.day, here.key, Together.room, here.roomName, part.ms, 0)
+                for person in here.others { try roomRow(part.day, here.key, person.id, person.name, part.ms, 0) }
+            }
+        }
+    }
+
+    /// A song that `adder` put on the queue of the room with the key `roomKey` was heard, at `at`: one more of theirs.
+    func addRoomAdded(_ roomKey: String, _ adder: Together.Person, at: Int64) throws {
+        if try !recapOn() { return }
+        try db.transaction { try roomRow(Self.dayOf(at), roomKey, adder.id, adder.name, 0, 1) }
+    }
+
+    /// One row of `room_days`, made when it is not there; a name that is not empty replaces the one the row had.
+    private func roomRow(_ day: String, _ roomKey: String, _ memberId: String, _ name: String, _ ms: Int64, _ added: Int64) throws {
+        try db.run("INSERT OR IGNORE INTO room_days(day, room_key, member_id, name) VALUES(?, ?, ?, ?)",
+                   [.text(day), .text(roomKey), .text(memberId), .text(name)])
+        try db.run("""
+            UPDATE room_days SET name = CASE WHEN ? = '' THEN name ELSE ? END, ms = ms + ?, added = added + ?
+            WHERE day = ? AND room_key = ? AND member_id = ?
+            """, [.text(name), .text(name), .int(ms), .int(added), .text(day), .text(roomKey), .text(memberId)])
+    }
+
     /// The rows of the statistics for the moments from `from` to `to` (ms since the epoch, both included), by day on the person's clock.
     func recapRows(from: Int64, to: Int64) throws -> RecapRows {
         let a = Self.dayOf(from)

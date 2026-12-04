@@ -16,10 +16,13 @@ import 'recap_bars.dart';
 
 /// What a card of the Story can ask the page to do.
 class StoryActions {
-  const StoryActions({required this.playSong, required this.playTop, required this.seeAll, required this.topSongs, this.share}) : shot = false;
+  const StoryActions({required this.playSong, required this.playTop, required this.seeAll, required this.topSongs, this.share})
+    : shot = false,
+      showNames = true;
 
-  /// What a card is given when it is drawn into a picture: it has no buttons to press, so it shows none.
-  const StoryActions.shot()
+  /// What a card is given when it is drawn into a picture: it has no buttons to press, so it shows none, and it keeps the
+  /// names of other people off it unless [showNames] says the person wants them there.
+  const StoryActions.shot({this.showNames = false})
     : playSong = _never,
       playTop = _none,
       seeAll = _nothing,
@@ -44,6 +47,9 @@ class StoryActions {
 
   /// Whether the card is being drawn into a picture.
   final bool shot;
+
+  /// Whether the names of other people (friends in a room) and of the rooms may be written on the card.
+  final bool showNames;
 
   static Future<void> _never(Track track) async {}
   static Future<void> _none() async {}
@@ -107,6 +113,7 @@ class StoryCardView extends StatelessWidget {
     final StoryMonths c => _Months(card: c, ink: ink),
     final StoryHours c => _Hours(card: c, ink: ink),
     final StoryHabits c => _Habits(card: c, ink: ink),
+    final StoryTogether c => _Together(card: c, ink: ink, showNames: actions.showNames, compact: actions.shot),
     final StoryDiscovery c => _Discovery(card: c, ink: ink),
     final StoryGuessAge c => _GuessAge(card: c, story: story, ink: ink),
     final StoryAge c => _Age(card: c, story: story, ink: ink),
@@ -1006,6 +1013,50 @@ class _Habits extends StatelessWidget {
         if (card.busiestDay != null) _Fact(icon: Icons.bolt_rounded, label: S.recapBusiestDay, value: S.recapTime(card.busiestDay!.ms), detail: S.recapDate(card.busiestDay!.key), ink: ink),
         if (favourite != null)
           _Fact(icon: Icons.repeat_rounded, label: S.recapDayFavourite, value: favourite.track.title, detail: '${favourite.track.artist} · ${S.recapDayFavouriteValue(favourite.plays, favourite.day)}', ink: ink),
+      ],
+    );
+  }
+}
+
+class _Together extends StatelessWidget {
+  const _Together({required this.card, required this.ink, required this.showNames, required this.compact});
+
+  final StoryTogether card;
+  final StoryInk ink;
+
+  /// Drawn into a picture, which is as tall as a phone and cannot scroll: the song that was heard most is left out.
+  final bool compact;
+
+  /// Whether the names of the people and of the room are written, or only how many.
+  final bool showNames;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = card.together;
+    final place = t.places.isEmpty ? null : t.places.first;
+    final people = t.people.take(3).map((p) => p.name.isEmpty ? S.recapTogetherSomeone : p.name).join(', ');
+    return _Page(
+      kicker: S.storyTogetherKicker,
+      children: [
+        Text(S.storyTogetherLead, style: _body(context)),
+        const SizedBox(height: 8),
+        _Big(S.recapTime(t.totalMs), ink: ink, size: 56),
+        const SizedBox(height: 4),
+        Text(S.recapTogetherPeople(t.peopleCount), style: _headline(context)),
+        const SizedBox(height: 12),
+        if (showNames && t.people.isNotEmpty) _Fact(icon: Icons.groups_rounded, label: S.storyTogetherWho, value: people, ink: ink),
+        if (showNames && place != null)
+          _Fact(icon: Icons.meeting_room_rounded, label: S.storyTogetherRoom, value: place.name.isEmpty ? S.recapTogetherNoName : place.name, detail: '${S.recapTime(place.ms)} · ${S.recapDays(place.days)}', ink: ink),
+        if (t.addedByMe > 0)
+          _Fact(
+            icon: Icons.playlist_add_rounded,
+            label: S.recapTogetherAdded,
+            value: S.recapTogetherSongs(t.addedByMe),
+            detail: showNames && t.topAdder != null ? S.recapTogetherAdder(t.topAdder!.name.isEmpty ? S.recapTogetherSomeone : t.topAdder!.name, t.topAdder!.added) : null,
+            ink: ink,
+          ),
+        if (t.topSong != null && !compact)
+          _Fact(icon: Icons.music_note_rounded, label: S.recapTogetherTopSong, value: t.topSong!.track.title, detail: '${t.topSong!.track.artist} · ${S.recapTime(t.topSongMs)}', ink: ink),
       ],
     );
   }

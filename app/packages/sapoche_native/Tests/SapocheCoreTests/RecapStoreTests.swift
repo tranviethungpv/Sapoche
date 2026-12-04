@@ -127,4 +127,86 @@ final class RecapStoreTests: XCTestCase {
         let after = try await upgraded.recapRows(from: 0, to: 1_000)
         XCTAssertEqual(after.tracks.map { $0[0] as! String }, ["old"])
     }
+
+    // MARK: listening together
+
+    private func here(_ others: [(String, String)], name: String = "Family") -> Together.Here {
+        Together.Here(key: "k1", roomName: name, others: others.map { Together.Person(id: $0.0, name: $0.1) })
+    }
+
+    private func rooms() async throws -> [[Any]] {
+        try await store.recapRows(from: 0, to: 4_102_444_800_000).rooms
+    }
+
+    private func row(_ rows: [[Any]], _ id: String) -> [Any] { rows.first { ($0[2] as? String) == id }! }
+
+    func testTimeWithOthersGoesToTheRoomAndToEachOfThemOnTheDay() async throws {
+        try await store.addRoomTime(here([("u1", "Ann"), ("u2", "Binh")]), endAt: at, ms: 30_000)
+        try await store.addRoomTime(here([("u1", "Ann")]), endAt: at + 60_000, ms: 20_000)
+        let rows = try await rooms()
+        XCTAssertEqual(rows.count, 3)
+        XCTAssertEqual(row(rows, "")[4] as? Int64, 50_000)
+        XCTAssertEqual(row(rows, "")[3] as? String, "Family")
+        XCTAssertEqual(row(rows, "u1")[4] as? Int64, 50_000)
+        XCTAssertEqual(row(rows, "u2")[4] as? Int64, 30_000)
+        XCTAssertEqual(row(rows, "u1")[0] as? String, day(at))
+        XCTAssertEqual(row(rows, "u1")[1] as? String, "k1")
+    }
+
+    func testNobodyElseThereIsNoRowOfTheRoom() async throws {
+        try await store.addRoomTime(here([]), endAt: at, ms: 30_000)
+        let rows = try await rooms()
+        XCTAssertTrue(rows.isEmpty)
+    }
+
+    func testAStretchOverMidnightIsCutBetweenTheTwoDaysForThePeopleAsForTheSongs() async throws {
+        let offset = RecapDays.offset(at: at)
+        let midnight = ((at + offset) / 86_400_000 + 1) * 86_400_000 - offset
+        try await store.addRoomTime(here([("u1", "Ann")]), endAt: midnight + 20_000, ms: 50_000)
+        let rows = try await rooms().filter { ($0[2] as? String) == "u1" }.sorted { ($0[0] as! String) < ($1[0] as! String) }
+        XCTAssertEqual(rows.map { $0[4] as! Int64 }, [30_000, 20_000])
+    }
+
+    func testANameThatIsEmptyDoesNotTakeTheNameThatWasThere() async throws {
+        try await store.addRoomTime(here([("u1", "Ann")], name: "Family"), endAt: at, ms: 10_000)
+        try await store.addRoomTime(here([("u1", "")], name: ""), endAt: at + 20_000, ms: 10_000)
+        try await store.addRoomTime(here([("u1", "Ann M.")]), endAt: at + 40_000, ms: 10_000)
+        let rows = try await rooms()
+        XCTAssertEqual(row(rows, "")[3] as? String, "Family")
+        XCTAssertEqual(row(rows, "u1")[3] as? String, "Ann M.")
+        XCTAssertEqual(row(rows, "u1")[4] as? Int64, 30_000)
+    }
+
+    func testASongThatWasHeardIsOneMoreForWhoPutItOnTheQueue() async throws {
+        try await store.addRoomAdded("k1", Together.Person(id: "u1", name: "Ann"), at: at)
+        try await store.addRoomAdded("k1", Together.Person(id: "u1", name: "Ann"), at: at + 1_000)
+        try await store.addRoomAdded("k1", Together.Person(id: Together.me, name: "Me"), at: at)
+        let rows = try await rooms()
+        XCTAssertEqual(row(rows, "u1")[5] as? Int64, 2)
+        XCTAssertEqual(row(rows, "u1")[4] as? Int64, 0)
+        XCTAssertEqual(row(rows, "me")[5] as? Int64, 1)
+    }
+
+    func testWithTheSwitchOffNoRoomIsWrittenEither() async throws {
+        try await store.setRecapRecording(false)
+        try await store.addRoomTime(here([("u1", "Ann")]), endAt: at, ms: 10_000)
+        try await store.addRoomAdded("k1", Together.Person(id: "u1", name: "Ann"), at: at)
+        let rows = try await rooms()
+        XCTAssertTrue(rows.isEmpty)
+    }
+
+    func testClearingTheStatisticsForgetsTheRoomsToo() async throws {
+        try await store.addRoomTime(here([("u1", "Ann")]), endAt: at, ms: 10_000)
+        try await store.recapClear()
+        let rows = try await rooms()
+        XCTAssertTrue(rows.isEmpty)
+    }
+
+    func testOnlyTheRoomsOfTheDaysAskedForComeBack() async throws {
+        let later = at + 5 * 86_400_000
+        try await store.addRoomTime(here([("u1", "Ann")]), endAt: at, ms: 10_000)
+        try await store.addRoomTime(here([("u2", "Binh")]), endAt: later, ms: 10_000)
+        let rows = try await store.recapRows(from: later - 3_600_000, to: later + 3_600_000).rooms
+        XCTAssertEqual(Set(rows.map { $0[2] as! String }), ["", "u2"])
+    }
 }

@@ -77,6 +77,7 @@ class _RecapShareSheetState extends State<RecapShareSheet> {
   /// The picture of the quiz on show: 0 the question, 1 the answer. Both are made when the quiz is shared.
   int _part = 0;
   bool _nameOn = true;
+  bool _othersOn = false;
   bool _ready = false;
   bool _working = false;
   String? _status;
@@ -113,6 +114,7 @@ class _RecapShareSheetState extends State<RecapShareSheet> {
     shape: _kind == ShareKind.card ? ShareShape.story : _shape,
     artist: _artist,
     name: _nameOn ? _name : null,
+    others: _othersOn,
   );
 
   int? get _year => RecapStory.yearOf(widget.report.range);
@@ -319,6 +321,14 @@ class _RecapShareSheetState extends State<RecapShareSheet> {
                         setState(() => _artist = s.first),
                   ),
                 ],
+                if (_kind == ShareKind.card && widget.card is StoryTogether)
+                  SwitchListTile(
+                    key: const ValueKey('share-others'),
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(S.shareOthers),
+                    value: _othersOn,
+                    onChanged: (on) => setState(() => _othersOn = on),
+                  ),
                 if (_name != null)
                   SwitchListTile(
                     key: const ValueKey('share-name'),

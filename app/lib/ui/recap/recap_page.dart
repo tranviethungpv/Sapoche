@@ -267,6 +267,10 @@ class _Body extends StatelessWidget {
                 _Section(title: S.recapBadges),
                 for (final badge in report.badges) _BadgeRow(badge: badge),
               ],
+              if (report.together != null) ...[
+                _Section(title: S.recapTogether),
+                _TogetherBlock(key: const ValueKey('recap-together'), together: report.together!),
+              ],
             ],
           ],
         );
@@ -775,6 +779,114 @@ class _StatCard extends StatelessWidget {
                 ],
               ],
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The time spent with others in rooms: how much, with whom, where, and the songs that were put on. Names are of people and
+/// rooms the person chose to be with, on their own screen.
+class _TogetherBlock extends StatelessWidget {
+  const _TogetherBlock({super.key, required this.together});
+
+  final RecapTogether together;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = together;
+    final theme = Theme.of(context).textTheme;
+    final p = context.palette;
+    Widget heading(String text) => Padding(
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 4),
+      child: Semantics(header: true, child: Text(text, style: theme.titleSmall?.copyWith(color: p.textSecondary))),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          child: LayoutBuilder(
+            builder: (context, box) {
+              const gap = 12.0;
+              final columns = box.maxWidth >= 560 ? 3 : 2;
+              final width = (box.maxWidth - gap * (columns - 1)) / columns;
+              return Wrap(
+                spacing: gap,
+                runSpacing: gap,
+                children: [
+                  SizedBox(width: width, child: _StatCard(label: S.recapTogetherTime, value: S.recapTime(t.totalMs), detail: S.recapTogetherPeople(t.peopleCount))),
+                  if (t.addedByMe > 0)
+                    SizedBox(
+                      width: width,
+                      child: _StatCard(
+                        label: S.recapTogetherAdded,
+                        value: S.recapTogetherSongs(t.addedByMe),
+                        detail: t.topAdder == null ? null : S.recapTogetherAdder(t.topAdder!.name.isEmpty ? S.recapTogetherSomeone : t.topAdder!.name, t.topAdder!.added),
+                      ),
+                    ),
+                ],
+              );
+            },
+          ),
+        ),
+        if (t.people.isNotEmpty) ...[
+          heading(S.recapTogetherWho),
+          for (final person in t.people) _TogetherRow(icon: Icons.person_rounded, title: person.name.isEmpty ? S.recapTogetherSomeone : person.name, detail: S.recapTime(person.ms)),
+        ],
+        if (t.places.isNotEmpty) ...[
+          heading(S.recapTogetherRooms),
+          for (final place in t.places)
+            _TogetherRow(icon: Icons.meeting_room_rounded, title: place.name.isEmpty ? S.recapTogetherNoName : place.name, detail: '${S.recapTime(place.ms)} · ${S.recapDays(place.days)}'),
+        ],
+        if (t.topSong != null)
+          Padding(padding: const EdgeInsets.fromLTRB(20, 16, 20, 0), child: _SongCard(label: S.recapTogetherTopSong, track: t.topSong!.track, detail: S.recapTime(t.topSongMs))),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+          child: Semantics(container: true, label: S.recapTogetherNote, child: ExcludeSemantics(child: Text(S.recapTogetherNote, style: theme.bodySmall?.copyWith(color: p.text)))),
+        ),
+        // Room under the last line, so that it does not end against the buttons at the bottom of the page
+        const SizedBox(height: 48),
+      ],
+    );
+  }
+}
+
+class _TogetherRow extends StatelessWidget {
+  const _TogetherRow({required this.icon, required this.title, required this.detail});
+
+  final IconData icon;
+  final String title;
+  final String detail;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final theme = Theme.of(context).textTheme;
+    return Semantics(
+      container: true,
+      label: '$title, $detail',
+      child: ExcludeSemantics(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 6),
+          child: Row(
+            children: [
+              DecoratedBox(
+                decoration: BoxDecoration(color: p.primaryContainer, shape: BoxShape.circle),
+                child: Padding(padding: const EdgeInsets.all(10), child: Icon(icon, size: 22, color: p.primary)),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title, maxLines: 2, overflow: TextOverflow.ellipsis, style: theme.titleSmall),
+                    Text(detail, maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.bodySmall?.copyWith(color: p.textSecondary)),
+                  ],
+                ),
+              ),
+            ],
           ),
         ),
       ),

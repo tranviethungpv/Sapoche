@@ -155,6 +155,23 @@ void main() {
       expect(habits.dayFavourite, same(report.dayFavourite));
     });
 
+    test('listening together has a card of its own, after the habits, only when there was time with others', () {
+      final names = RecapStory.build(storyReport(storyRows(rooms: togetherRooms()))).map((c) => c.runtimeType.toString()).toList();
+      expect(names.indexOf('StoryTogether'), names.indexOf('StoryHabits') + 1);
+      expect(names, hasLength(20));
+      // A few minutes in a room are a visit, and the story is as it was
+      final visit = [const RecapRoom(day: '2026-03-05', roomKey: 'r1', memberId: RecapRoom.roomId, name: 'Family', ms: 5 * 60000, added: 0)];
+      expect(RecapStory.build(storyReport(storyRows(rooms: visit))).whereType<StoryTogether>(), isEmpty);
+      expect(RecapStory.build(storyReport()).whereType<StoryTogether>(), isEmpty);
+    });
+
+    test('the card of listening together holds what the report has', () {
+      final card = _one<StoryTogether>(RecapStory.build(storyReport(storyRows(rooms: togetherRooms()))));
+      // Family 3 h and 1 h, the room with no name half an hour
+      expect(card.together.totalMs, 4 * 3600000 + 30 * 60000);
+      expect(card.together.people.map((p) => p.name), ['Ann', 'Binh', 'Chi']);
+    });
+
     test('the end counts the songs of the list', () {
       final report = storyReport();
       expect(_one<StoryEnd>(RecapStory.build(report)).songs, report.topSongs.length);

@@ -724,6 +724,27 @@ abstract final class S {
   static String storyEndBody(int n) => _t('Your $n most played songs are ready to play.', '$n bài nghe nhiều nhất của bạn đã sẵn sàng để phát.');
   static String get storyPlayTop => _t('Play your top songs', 'Phát các bài nghe nhiều nhất');
   static String get storySeeTop => _t('See the full list', 'Xem cả danh sách');
+  // Recap together
+  static String get recapTogether => _t('Listening together', 'Nghe cùng');
+  static String get recapTogetherNote => _t(
+    'Counted on this device, while someone else was in the room listening along.',
+    'Tính trên máy này, lúc có người khác trong phòng cùng nghe.',
+  );
+  static String get recapTogetherTime => _t('Time together', 'Thời gian nghe cùng');
+  static String recapTogetherPeople(int n) => _t(n == 1 ? 'with 1 person' : 'with $n people', 'cùng $n người');
+  static String get recapTogetherAdded => _t('Songs you put on', 'Bài bạn thêm vào phòng');
+  static String recapTogetherSongs(int n) => _t(n == 1 ? '1 song' : '$n songs', '$n bài');
+  static String recapTogetherAdder(String name, int n) => _t('Most from $name ($n)', 'Nhiều nhất từ $name ($n)');
+  static String get recapTogetherRooms => _t('Rooms you came back to', 'Phòng bạn hay vào');
+  static String get recapTogetherWho => _t('Who you listened with most', 'Người bạn nghe cùng nhiều nhất');
+  static String get recapTogetherNoName => _t('A room with no name', 'Phòng không tên');
+  static String get recapTogetherSomeone => _t('Someone', 'Một người bạn');
+  static String get recapTogetherTopSong => _t('Heard most in rooms', 'Nghe nhiều nhất trong phòng');
+  static String get storyTogetherKicker => _t('Listening together', 'Những lúc nghe cùng');
+  static String get storyTogetherLead => _t('Time spent listening with others', 'Thời gian bạn nghe cùng người khác');
+  static String get storyTogetherWho => _t('Most time with', 'Nghe cùng nhiều nhất');
+  static String get storyTogetherRoom => _t('Room you came back to', 'Phòng bạn hay vào nhất');
+  static String get shareOthers => _t('Show my friends\' names', 'Hiện tên bạn bè');
   // Recap share
   static String get storyShare => _t('Share this card', 'Chia sẻ thẻ này');
   static String get storyShareEnd => _t('Share as a picture', 'Chia sẻ thành ảnh');

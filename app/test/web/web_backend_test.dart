@@ -9,9 +9,11 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sapoche/data/backend.dart';
 import 'package:sapoche/data/log_line.dart';
 import 'package:sapoche/data/models.dart';
+import 'package:sapoche/data/recap/recap_rows.dart';
 import 'package:sapoche/data/web/chat_cipher.dart';
 import 'package:sapoche/data/web/library_store.dart';
 import 'package:sapoche/data/web/push_port.dart';
+import 'package:sapoche/data/web/together.dart';
 import 'package:sapoche/data/web/room_socket.dart';
 import 'package:sapoche/data/web/wire.dart' show TrackRef;
 import 'package:sapoche/data/web/web_backend.dart';
@@ -36,11 +38,14 @@ Future<(WebBackend, List<http.Request>)> backendWith(
   bool openChat = false,
   String? inviteSecret,
   SocketOpener? opener,
+  FakePlayer? player,
+  void Function(String line)? sink,
 }) async {
   SharedPreferences.setMockInitialValues(prefs);
   final seen = <http.Request>[];
   final backend = WebBackend(
-    player: FakePlayer(),
+    player: player ?? FakePlayer(),
+    sink: sink ?? (_) {},
     prefs: await SharedPreferences.getInstance(),
     defaultServer: 'https://sapoche.example',
     invite: invite,
@@ -458,6 +463,107 @@ void main() {
     clock = 90000;
     await Future<void>.delayed(const Duration(milliseconds: 1200));
     expect((await backend.listens()).length, 1, reason: 'a song counts once however long it plays');
+  });
+
+  group('listening together is kept for the statistics', () {
+    /// A room with two other members, one away, and a song that Ann put on the queue, that this device plays.
+    SocketOpener room({String adder = 'u2'}) => (url, {required onOpen, required onMessage, required onClose}) {
+      final socket = _Socket((text) {
+        if (!text.contains('"join"')) return;
+        scheduleMicrotask(
+          () => onMessage(
+            '{"t":"state","serverNow":0,"you":"me","protocol":15,"state":{"queue":[{"id":"q1","videoId":"abc","title":"Song","artist":"A","durMs":200000,"addedBy":"$adder"}],"index":0,"phase":"playing","startedAt":0,"positionMs":0,"epoch":0,"name":"Family"},'
+            '"members":[{"id":"me","name":"Me","ready":true},{"id":"u2","name":"Ann","ready":true},{"id":"u3","name":"Binh","ready":true,"away":true}]}',
+          ),
+        );
+      });
+      scheduleMicrotask(onOpen);
+      return socket;
+    };
+
+    test('a minute in a room with Ann is a minute with her, and the song she put on is one more of hers', () async {
+      var clock = 0;
+      final library = LibraryStore(nowMs: () => 1700000000000, offsetOf: (_) => 0);
+      final player = FakePlayer();
+      final lines = <String>[];
+      final (backend, _) = await backendWith(
+        (_) => http.Response('', 404),
+        prefs: {'web.key': 'k', 'web.name': 'Me'},
+        invite: 'ABC234',
+        openChat: true,
+        opener: room(),
+        nowMs: () => clock,
+        library: library,
+        player: player,
+        sink: lines.add,
+      );
+      backend.events.listen((_) {});
+      // The room has said what plays; the player is then heard to play (the room's own start needs a clock to agree on)
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      player.playing = true;
+      await Future<void>.delayed(const Duration(milliseconds: 1200));
+      clock = 61000;
+      await Future<void>.delayed(const Duration(milliseconds: 1200));
+      final rows = library.recapRows(0, 4102444800000).rooms;
+      final ann = rows.where((r) => r.memberId == 'u2').toList();
+      expect(ann, hasLength(1));
+      expect(ann.single.ms, greaterThan(0));
+      expect(ann.single.added, 1);
+      expect(ann.single.name, 'Ann');
+      // Binh is away, so he is not listening along
+      expect(rows.where((r) => r.memberId == 'u3'), isEmpty);
+      final ofRoom = rows.singleWhere((r) => r.memberId == RecapRoom.roomId);
+      expect(ofRoom.name, 'Family');
+      expect(ofRoom.ms, ann.single.ms);
+      expect(rows.every((r) => r.roomKey == Together.roomKey('ABC234')), isTrue);
+      // The log says it started, without who it was with or where
+      final said = lines.where((l) => l.contains('listening together')).toList();
+      expect(said, hasLength(1));
+      expect(said.single, contains('[recap]'));
+      expect(said.single, contains('others=1'));
+      for (final line in lines.where((l) => l.contains('[recap]'))) {
+        expect(line, isNot(contains('Ann')));
+        expect(line, isNot(contains('Family')));
+        expect(line, isNot(contains('ABC234')));
+      }
+    });
+
+    test('a song this device put on is its own', () async {
+      var clock = 0;
+      final player = FakePlayer();
+      final library = LibraryStore(nowMs: () => 1700000000000, offsetOf: (_) => 0);
+      final (backend, _) = await backendWith(
+        (_) => http.Response('', 404),
+        prefs: {'web.key': 'k', 'web.name': 'Me'},
+        invite: 'ABC234',
+        openChat: true,
+        opener: room(adder: 'me'),
+        nowMs: () => clock,
+        library: library,
+        player: player,
+      );
+      backend.events.listen((_) {});
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      player.playing = true;
+      await Future<void>.delayed(const Duration(milliseconds: 1200));
+      clock = 40000;
+      await Future<void>.delayed(const Duration(milliseconds: 1200));
+      final rows = library.recapRows(0, 4102444800000).rooms;
+      expect(rows.singleWhere((r) => r.memberId == RecapRoom.meId).added, 1);
+      expect(rows.where((r) => r.memberId == 'u2' && r.added > 0), isEmpty);
+    });
+
+    test('outside a room nothing is written about others', () async {
+      var clock = 0;
+      final library = LibraryStore(nowMs: () => 1700000000000, offsetOf: (_) => 0);
+      final (backend, _) = await backendWith((_) => http.Response('{}', 200), nowMs: () => clock, library: library);
+      backend.events.listen((_) {});
+      await backend.add(const Track(videoId: 'abc', title: 'Song', artist: 'A', durMs: 200000));
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      clock = 70000;
+      await Future<void>.delayed(const Duration(milliseconds: 1200));
+      expect(library.recapRows(0, 4102444800000).rooms, isEmpty);
+    });
   });
 
   test('liking a song, a playlist of it and the history answer through the same commands as the apps', () async {

@@ -5,6 +5,7 @@ import '../models.dart';
 import '../music_models.dart';
 import '../recap/recap_rows.dart';
 import 'play_clock.dart';
+import 'together.dart';
 import 'wire.dart';
 
 /// Where the library is kept between visits: one document, read when the app starts and written after a change.
@@ -74,7 +75,7 @@ class LibraryStore {
   // frozen copy of the listens from before the time was counted. Days are `YYYY-MM-DD` on the clock of the person.
   final _days = <String, _ListenDay>{};
   final _hours = <String, List<Object>>{};
-  final _rooms = <RecapRoom>[];
+  final _rooms = <String, RecapRoom>{};
   final _backfill = <(String, int)>[];
   var _exactSince = 0;
   var _recording = true;
@@ -226,6 +227,45 @@ class LibraryStore {
     _save();
   }
 
+  /// [ms] of listening that ended at [endAt] were spent in the room [here] with somebody else listening along: added, on the
+  /// day (or days) it was, to the room and to each of them. Nothing when nobody else was there. Not announced, like
+  /// [addListenTime].
+  void addRoomTime(TogetherHere here, int endAt, int ms) {
+    if (ms <= 0 || here.others.isEmpty || !_recording) return;
+    final perDay = <String, int>{};
+    for (final (day, _, part) in RecapDays.slices(endAt, ms, offsetOf)) {
+      perDay.update(day, (v) => v + part, ifAbsent: () => part);
+    }
+    for (final e in perDay.entries) {
+      _roomRow(e.key, here.key, Together.room, here.roomName, e.value, 0);
+      for (final person in here.others) {
+        _roomRow(e.key, here.key, person.id, person.name, e.value, 0);
+      }
+    }
+    _save();
+  }
+
+  /// A song that [adder] put on the queue of the room with the key [roomKey] was heard, at [at]: one more of theirs.
+  void addRoomAdded(String roomKey, TogetherPerson adder, int at) {
+    if (!_recording) return;
+    _roomRow(RecapDays.dayOf(at, offsetOf(at)), roomKey, adder.id, adder.name, 0, 1);
+    _save();
+  }
+
+  /// One row of the rooms, made when it is not there; a name that is not empty replaces the one the row had.
+  void _roomRow(String day, String roomKey, String memberId, String name, int ms, int added) {
+    final key = '$day|$roomKey|$memberId';
+    final was = _rooms[key];
+    _rooms[key] = RecapRoom(
+      day: day,
+      roomKey: roomKey,
+      memberId: memberId,
+      name: name.isEmpty ? was?.name ?? '' : name,
+      ms: (was?.ms ?? 0) + ms,
+      added: (was?.added ?? 0) + added,
+    );
+  }
+
   /// The rows of the statistics for the moments from [from] to [to] (ms since the epoch, both included), by day on the
   /// person's clock.
   RecapRows recapRows(int from, int to) {
@@ -245,7 +285,10 @@ class LibraryStore {
       for (final h in _hours.values)
         if (within(h[0] as String)) RecapHour(day: h[0] as String, hour: h[1] as int, ms: h[2] as int),
     ]..sort((x, y) => x.day != y.day ? x.day.compareTo(y.day) : x.hour.compareTo(y.hour));
-    final rooms = [for (final r in _rooms) if (within(r.day)) r];
+    final rooms = [
+      for (final r in _rooms.values)
+        if (within(r.day)) r,
+    ]..sort((x, y) => x.day != y.day ? x.day.compareTo(y.day) : x.roomKey != y.roomKey ? x.roomKey.compareTo(y.roomKey) : x.memberId.compareTo(y.memberId));
     final ids = {for (final d in days) d.videoId, for (final f in backfill) f.videoId};
     return RecapRows(
       days: days,
@@ -686,7 +729,7 @@ class LibraryStore {
       ],
       'hours': [for (final h in _hours.values) h],
       'rooms': [
-        for (final r in _rooms) [r.day, r.roomKey, r.memberId, r.name, r.ms, r.added],
+        for (final r in _rooms.values) [r.day, r.roomKey, r.memberId, r.name, r.ms, r.added],
       ],
       'backfill': [for (final (id, at) in _backfill) [id, at]],
     },
@@ -787,7 +830,8 @@ class LibraryStore {
       _hours['${h[0]}|${h[1]}'] = [h[0] as String, (h[1] as num).toInt(), (h[2] as num).toInt()];
     }
     for (final row in recap['rooms'] as List) {
-      _rooms.add(RecapRoom.fromRow((row as List).cast<Object?>()));
+      final r = RecapRoom.fromRow((row as List).cast<Object?>());
+      _rooms['${r.day}|${r.roomKey}|${r.memberId}'] = r;
     }
     for (final row in recap['backfill'] as List) {
       final f = row as List;

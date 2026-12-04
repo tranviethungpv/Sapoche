@@ -164,6 +164,19 @@ final class GroupController {
         return sources.of(item.videoId, item: item, you: session.snapshot.value.you)
     }
 
+    /// The room as it is now and who listens along in it, for the statistics; nil outside a room.
+    func togetherNow() -> Together.Here? {
+        guard let code = roomCode, let snapshot = session?.snapshot.value else { return nil }
+        return Together.here(code: code, roomName: snapshot.state?.name, you: snapshot.you, solo: snapshot.solo, members: snapshot.members)
+    }
+
+    /// Who put `item`, now playing, on the queue of the room, with the key of the room; nil outside a room or for autoplay.
+    func adderOf(_ item: QueueItem) -> (String, Together.Person)? {
+        guard let code = roomCode, let snapshot = session?.snapshot.value else { return nil }
+        guard let person = Together.adder(addedBy: item.addedBy, auto: item.auto, you: snapshot.you, members: snapshot.members) else { return nil }
+        return (Together.roomKey(code), person)
+    }
+
     /// The song that was just left was skipped by another member of the room, not by this device.
     func leftByOther() -> Bool {
         guard let session else { return false }
@@ -368,6 +381,8 @@ final class GroupController {
     init(engine: PlayerEngine, prefs: KeyValueStore, queueFile: QueueFile, config: @escaping () -> ServerConfig,
          recordListen: @escaping (TrackRef, String) -> Void = { _, _ in }, recordSkip: @escaping (TrackRef, String) -> Void = { _, _ in },
          recordTime: @escaping (TrackRef, Int64, Int64, Bool) -> Void = { _, _, _, _ in },
+         recordRoom: @escaping (Together.Here, Int64, Int64) -> Void = { _, _, _ in },
+         recordAdded: @escaping (String, Together.Person, Int64) -> Void = { _, _, _ in },
          time: TimeSource? = nil, sockets: SocketFactory? = nil,
          moreLike: @escaping ([String], Set<String>, Int) async throws -> [TrackRef] = { _, _, _ in [] },
          tasteOffer: @escaping () async throws -> [TrackRef] = { [] },
@@ -424,6 +439,8 @@ final class GroupController {
             sourceOf: { [weak self] in self?.listenSource($0) ?? ListenSource.chosen },
             leftByOther: { [weak self] in self?.leftByOther() ?? false },
             recordTime: recordTime, inRoom: { [weak self] in self?.roomCode != nil },
+            recordRoom: recordRoom, recordAdded: recordAdded,
+            together: { [weak self] in self?.togetherNow() }, adder: { [weak self] in self?.adderOf($0) },
             scrobblers: [scrobbler, lastFm].compactMap { $0 }
         )
         local.attach()
@@ -1509,6 +1526,13 @@ final class ListenRecorder {
     private let leftByOther: () -> Bool
     private let scrobblers: [Scrobbler]
     private let recordTime: (TrackRef, Int64, Int64, Bool) -> Void
+    private let recordRoom: (Together.Here, Int64, Int64) -> Void
+    private let recordAdded: (String, Together.Person, Int64) -> Void
+    private let together: () -> Together.Here?
+    private let adder: (QueueItem) -> (String, Together.Person)?
+
+    /// The key of the room whose time with others was last written, so that the first time in each is told once.
+    private var togetherKey: String?
     private var tracker: ListenTracker!
     private var clock: PlayClock!
 
@@ -1529,6 +1553,9 @@ final class ListenRecorder {
          recordSkip: @escaping (TrackRef, String) -> Void = { _, _ in },
          sourceOf: @escaping (QueueItem) -> String = { _ in ListenSource.chosen }, leftByOther: @escaping () -> Bool = { false },
          recordTime: @escaping (TrackRef, Int64, Int64, Bool) -> Void = { _, _, _, _ in }, inRoom: @escaping () -> Bool = { false },
+         recordRoom: @escaping (Together.Here, Int64, Int64) -> Void = { _, _, _ in },
+         recordAdded: @escaping (String, Together.Person, Int64) -> Void = { _, _, _ in },
+         together: @escaping () -> Together.Here? = { nil }, adder: @escaping (QueueItem) -> (String, Together.Person)? = { _ in nil },
          scrobblers: [Scrobbler] = []) {
         self.engine = engine
         self.time = time
@@ -1539,6 +1566,10 @@ final class ListenRecorder {
         self.leftByOther = leftByOther
         self.scrobblers = scrobblers
         self.recordTime = recordTime
+        self.recordRoom = recordRoom
+        self.recordAdded = recordAdded
+        self.together = together
+        self.adder = adder
         clock = PlayClock(wall: { Int64(Date().timeIntervalSince1970 * 1000) }, room: inRoom, log: { EventLog.w("recap", $0) }) { [weak self] id, endAt, ms, room in
             self?.played(id, endAt, ms, room)
         }
@@ -1602,6 +1633,13 @@ final class ListenRecorder {
         guard let item, item.videoId == id else { return }
         recordTime(TrackRef(videoId: id, title: item.title, artist: item.artist, thumb: item.thumb, durMs: durationMs,
                             explicit: item.explicit, year: item.year), endAt, ms, room)
+        // Who is there is asked now, and not by the time the write is made
+        guard room, let here = together(), !here.others.isEmpty else { return }
+        if here.key != togetherKey {
+            togetherKey = here.key
+            EventLog.k("recap", "listening together, others=\(here.others.count)")
+        }
+        recordRoom(here, endAt, ms)
     }
 
     /// The song was left after a few seconds: the suggestions learn not to offer more of it.
@@ -1619,6 +1657,7 @@ final class ListenRecorder {
     private func heard(_ id: String, _ durationMs: Int64) {
         guard let item, item.videoId == id else { return }
         EventLog.d("library", "heard '\(item.title)' (\(source))")
+        if let added = adder(item) { recordAdded(added.0, added.1, Int64(Date().timeIntervalSince1970 * 1000)) }
         record(TrackRef(videoId: id, title: item.title, artist: item.artist, thumb: item.thumb, durMs: durationMs,
                         explicit: item.explicit, year: item.year), source)
     }

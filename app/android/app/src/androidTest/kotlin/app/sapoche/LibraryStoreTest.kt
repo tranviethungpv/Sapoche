@@ -1093,4 +1093,86 @@ class LibraryStoreTest {
         assertEquals(listOf("b"), rows.days.map { it[1] })
         assertEquals(listOf("b"), rows.tracks.map { it[0] })
     }
+
+    private fun here(vararg others: Pair<String, String>, name: String = "Family") =
+        app.sapoche.sync.Together.Here("k1", name, others.map { app.sapoche.sync.Together.Person(it.first, it.second) })
+
+    private val everyday = 0L..4_102_444_800_000
+
+    @Test
+    fun timeWithOthersGoesToTheRoomAndToEachOfThemOnTheDay() = runTest {
+        store.addRoomTime(here("u1" to "Ann", "u2" to "Binh"), at, 30_000)
+        store.addRoomTime(here("u1" to "Ann"), at + 60_000, 20_000)
+        val rows = store.recapRows(everyday.first, everyday.last).rooms
+        fun row(id: String) = rows.single { it[2] == id }
+        assertEquals(50_000L, row("")[4])
+        assertEquals("Family", row("")[3])
+        assertEquals(50_000L, row("u1")[4])
+        assertEquals(30_000L, row("u2")[4])
+        assertEquals(3, rows.size)
+        assertEquals(day(at), row("u1")[0])
+        assertEquals("k1", row("u1")[1])
+    }
+
+    @Test
+    fun nobodyElseThereIsNoRowOfTheRoom() = runTest {
+        store.addRoomTime(here(), at, 30_000)
+        assertTrue(store.recapRows(everyday.first, everyday.last).rooms.isEmpty())
+    }
+
+    @Test
+    fun aStretchOverMidnightIsCutBetweenTheTwoDaysForThePeopleAsForTheSongs() = runTest {
+        val zone = java.util.TimeZone.getDefault()
+        val midnight = ((at + zone.getOffset(at)) / 86_400_000 + 1) * 86_400_000 - zone.getOffset(at)
+        store.addRoomTime(here("u1" to "Ann"), midnight + 20_000, 50_000)
+        val rows = store.recapRows(everyday.first, everyday.last).rooms.filter { it[2] == "u1" }.sortedBy { it[0] as String }
+        assertEquals(listOf(30_000L, 20_000L), rows.map { it[4] })
+        assertEquals(2, rows.map { it[0] }.toSet().size)
+    }
+
+    @Test
+    fun aNameThatIsEmptyDoesNotTakeTheNameThatWasThere() = runTest {
+        store.addRoomTime(here("u1" to "Ann", name = "Family"), at, 10_000)
+        store.addRoomTime(here("u1" to "", name = ""), at + 20_000, 10_000)
+        store.addRoomTime(here("u1" to "Ann M."), at + 40_000, 10_000)
+        val rows = store.recapRows(everyday.first, everyday.last).rooms
+        assertEquals("Family", rows.single { it[2] == "" }[3])
+        assertEquals("Ann M.", rows.single { it[2] == "u1" }[3])
+        assertEquals(30_000L, rows.single { it[2] == "u1" }[4])
+    }
+
+    @Test
+    fun aSongThatWasHeardIsOneMoreForWhoPutItOnTheQueue() = runTest {
+        store.addRoomAdded("k1", app.sapoche.sync.Together.Person("u1", "Ann"), at)
+        store.addRoomAdded("k1", app.sapoche.sync.Together.Person("u1", "Ann"), at + 1_000)
+        store.addRoomAdded("k1", app.sapoche.sync.Together.Person(app.sapoche.sync.Together.ME, "Me"), at)
+        val rows = store.recapRows(everyday.first, everyday.last).rooms
+        assertEquals(2, rows.single { it[2] == "u1" }[5])
+        assertEquals(0L, rows.single { it[2] == "u1" }[4])
+        assertEquals(1, rows.single { it[2] == "me" }[5])
+    }
+
+    @Test
+    fun withTheSwitchOffNoRoomIsWrittenEither() = runTest {
+        store.setRecapRecording(false)
+        store.addRoomTime(here("u1" to "Ann"), at, 10_000)
+        store.addRoomAdded("k1", app.sapoche.sync.Together.Person("u1", "Ann"), at)
+        assertTrue(store.recapRows(everyday.first, everyday.last).rooms.isEmpty())
+    }
+
+    @Test
+    fun clearingTheStatisticsForgetsTheRoomsToo() = runTest {
+        store.addRoomTime(here("u1" to "Ann"), at, 10_000)
+        store.recapClear()
+        assertTrue(store.recapRows(everyday.first, everyday.last).rooms.isEmpty())
+    }
+
+    @Test
+    fun onlyTheRoomsOfTheDaysAskedForComeBack() = runTest {
+        val later = at + 5 * 86_400_000
+        store.addRoomTime(here("u1" to "Ann"), at, 10_000)
+        store.addRoomTime(here("u2" to "Binh"), later, 10_000)
+        val rows = store.recapRows(later - 3_600_000, later + 3_600_000).rooms
+        assertEquals(setOf("", "u2"), rows.map { it[2] }.toSet())
+    }
 }

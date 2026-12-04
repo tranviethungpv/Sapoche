@@ -1,0 +1,89 @@
+{
+ "keys": [
+  {"code": "ABC123", "key": "009e9f6ceeca3026"},
+  {"code": "K7Q2ZM", "key": "ca39979a609f98d3"},
+  {"code": "phòng", "key": "31beec8f687b48cd"}
+ ],
+ "here": [
+  {
+   "name": "the others who are there and listening along, in the order of their ids, without this device",
+   "code": "ABC123", "roomName": "Family", "you": "u0", "solo": false,
+   "members": [
+    {"id": "u3", "name": "Chi"},
+    {"id": "u0", "name": "Me"},
+    {"id": "u1", "name": "Ann"}
+   ],
+   "expect": {"key": "009e9f6ceeca3026", "roomName": "Family", "others": [["u1", "Ann"], ["u3", "Chi"]]}
+  },
+  {
+   "name": "a member who is away or listening on their own is not listening together",
+   "code": "ABC123", "roomName": null, "you": "u0", "solo": false,
+   "members": [
+    {"id": "u0", "name": "Me"},
+    {"id": "u1", "name": "Ann", "away": true},
+    {"id": "u2", "name": "Binh", "solo": true},
+    {"id": "u3", "name": "Chi"}
+   ],
+   "expect": {"key": "009e9f6ceeca3026", "roomName": "", "others": [["u3", "Chi"]]}
+  },
+  {
+   "name": "when this device listens on its own it is not together with anybody",
+   "code": "K7Q2ZM", "roomName": "Work", "you": "u0", "solo": true,
+   "members": [
+    {"id": "u0", "name": "Me"},
+    {"id": "u1", "name": "Ann"}
+   ],
+   "expect": {"key": "ca39979a609f98d3", "roomName": "Work", "others": []}
+  },
+  {
+   "name": "alone in the room is nobody else",
+   "code": "K7Q2ZM", "roomName": "Work", "you": "u0", "solo": false,
+   "members": [{"id": "u0", "name": "Me"}],
+   "expect": {"key": "ca39979a609f98d3", "roomName": "Work", "others": []}
+  },
+  {
+   "name": "a member who has no name yet is still somebody",
+   "code": "K7Q2ZM", "roomName": "", "you": "u0", "solo": false,
+   "members": [{"id": "u0", "name": "Me"}, {"id": "u4", "name": ""}],
+   "expect": {"key": "ca39979a609f98d3", "roomName": "", "others": [["u4", ""]]}
+  }
+ ],
+ "adder": [
+  {
+   "name": "a song this device put on the queue is its own",
+   "addedBy": "u0", "auto": false, "you": "u0",
+   "members": [{"id": "u0", "name": "Me"}, {"id": "u1", "name": "Ann"}],
+   "expect": ["me", "Me"]
+  },
+  {
+   "name": "a song another member put on is theirs, by the name they have",
+   "addedBy": "u1", "auto": false, "you": "u0",
+   "members": [{"id": "u0", "name": "Me"}, {"id": "u1", "name": "Ann"}],
+   "expect": ["u1", "Ann"]
+  },
+  {
+   "name": "a song autoplay put on is nobody's",
+   "addedBy": "u1", "auto": true, "you": "u0",
+   "members": [{"id": "u0", "name": "Me"}, {"id": "u1", "name": "Ann"}],
+   "expect": null
+  },
+  {
+   "name": "a song with nobody who added it is nobody's",
+   "addedBy": "", "auto": false, "you": "u0",
+   "members": [{"id": "u0", "name": "Me"}],
+   "expect": null
+  },
+  {
+   "name": "a song of somebody who has left the room cannot be given a name, so it is nobody's",
+   "addedBy": "u9", "auto": false, "you": "u0",
+   "members": [{"id": "u0", "name": "Me"}, {"id": "u1", "name": "Ann"}],
+   "expect": null
+  },
+  {
+   "name": "without knowing who this device is, nothing is its own and others are by name",
+   "addedBy": "u1", "auto": false, "you": null,
+   "members": [{"id": "u1", "name": "Ann"}],
+   "expect": ["u1", "Ann"]
+  }
+ ]
+}

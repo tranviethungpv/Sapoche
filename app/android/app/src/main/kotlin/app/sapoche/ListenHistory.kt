@@ -9,6 +9,7 @@ import app.sapoche.sync.ListenSource
 import app.sapoche.sync.ListenTracker
 import app.sapoche.sync.PlayClock
 import app.sapoche.sync.Scrobbler
+import app.sapoche.sync.Together
 import app.sapoche.sync.TrackRef
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
@@ -32,12 +33,19 @@ class ListenHistory(
     private val scrobblers: List<Scrobbler> = emptyList(),
     /** This device is in a room: the time it plays then counts as time with others. */
     private val inRoom: () -> Boolean = { false },
+    /** The room as it is right now and who listens along in it, null outside a room: asked when time in a room is written. */
+    private val together: () -> Together.Here? = { null },
+    /** Who put the song with this id, now playing, on the queue of the room, with the key of the room; null outside a room or for autoplay. */
+    private val adder: (String) -> Pair<String, Together.Person>? = { null },
     private val log: (String) -> Unit = {},
 ) : Player.Listener {
 
     private val handler = Handler(Looper.getMainLooper())
     private val tracker = ListenTracker(skipped = ::skip) { id, durationMs -> record(id, durationMs) }
     private val clock = PlayClock(wall = System::currentTimeMillis, room = inRoom, log = { EventLog.w("recap", it) }, commit = ::played)
+
+    /** The key of the room whose time with others was last written, so that the first time in each is told once. */
+    private var togetherKey: String? = null
 
     /** The length of [item] as last seen, for the time that is written when it is left. */
     private var durationMs = 0L
@@ -107,6 +115,12 @@ class ListenHistory(
     /** [ms] of the song with [id] were played, ending at [endAt]: into the statistics, whether or not it counted as heard. */
     private fun played(id: String, endAt: Long, ms: Long, inRoom: Boolean) {
         val track = trackOf(id, durationMs) ?: return
+        // Who is there is asked now, on this thread, and not by the time the write is made
+        val here = if (inRoom) together()?.takeIf { it.others.isNotEmpty() } else null
+        if (here != null && here.key != togetherKey) {
+            togetherKey = here.key
+            EventLog.k("recap", "listening together, others=${here.others.size}")
+        }
         // Not cancelled with the service: what played in its last moments is still written
         scope.launch {
             withContext(NonCancellable) {
@@ -114,6 +128,13 @@ class ListenHistory(
                     store.addListenTime(track, endAt, ms, inRoom)
                 } catch (e: Exception) {
                     EventLog.e("recap", "could not save listening time: ${e.message}, lost ${ms}ms")
+                }
+                if (here != null) {
+                    try {
+                        store.addRoomTime(here, endAt, ms)
+                    } catch (e: Exception) {
+                        EventLog.e("recap", "could not save listening together: ${e.message}, lost ${ms}ms")
+                    }
                 }
             }
         }
@@ -153,12 +174,20 @@ class ListenHistory(
     private fun record(id: String, durationMs: Long) {
         val track = trackOf(id, durationMs) ?: return
         val source = source
+        val added = adder(id)
         log("heard '${track.title}' ($source)")
         scope.launch {
             try {
                 store.recordListen(track, source = source)
             } catch (e: Exception) {
                 log("could not write the history: ${e.message}")
+            }
+            if (added != null) {
+                try {
+                    store.addRoomAdded(added.first, added.second, System.currentTimeMillis())
+                } catch (e: Exception) {
+                    EventLog.e("recap", "could not save listening together: ${e.message}")
+                }
             }
         }
     }

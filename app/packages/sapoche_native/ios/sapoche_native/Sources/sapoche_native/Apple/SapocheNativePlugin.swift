@@ -154,6 +154,16 @@ final class SapocheRuntime {
                     do { try await store.addListenTime(track, endAt: endAt, ms: ms, inRoom: room) } catch { EventLog.e("recap", "could not save listening time: \(error.localizedDescription), lost \(ms)ms") }
                 }
             },
+            recordRoom: { here, endAt, ms in
+                Task {
+                    do { try await store.addRoomTime(here, endAt: endAt, ms: ms) } catch { EventLog.e("recap", "could not save listening together: \(error.localizedDescription), lost \(ms)ms") }
+                }
+            },
+            recordAdded: { key, adder, at in
+                Task {
+                    do { try await store.addRoomAdded(key, adder, at: at) } catch { EventLog.e("recap", "could not save listening together: \(error.localizedDescription)") }
+                }
+            },
             moreLike: { seeds, exclude, count in try await suggestions.afterMany(seeds, exclude: exclude, count: count) },
             tasteOffer: { try await suggestions.offer() },
             secrets: KeychainSecrets(),

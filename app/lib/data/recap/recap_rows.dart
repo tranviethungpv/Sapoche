@@ -28,8 +28,19 @@ class RecapHour {
 }
 
 /// Time spent in a room with one member on one day, and the songs that member added. [roomKey] is a hash, never the room's id.
+///
+/// Three kinds of row share the shape: the row of a member ([memberId] is their public id, [ms] the time they were there
+/// while this device played with them, [added] how many songs of theirs played here), the row of this person ([meId], only
+/// [added]: the songs they put on the queue that played), and the row of the room itself ([roomId], whose [name] is the name of
+/// the room when it was heard and whose [ms] is the time spent there with somebody else).
 class RecapRoom {
   const RecapRoom({required this.day, required this.roomKey, required this.memberId, required this.name, required this.ms, required this.added});
+
+  /// The [memberId] of the row about this person themself: ids of members are 16 hexadecimal digits, so it cannot be one.
+  static const meId = 'me';
+
+  /// The [memberId] of the row about the room itself.
+  static const roomId = '';
 
   final String day;
   final String roomKey;
