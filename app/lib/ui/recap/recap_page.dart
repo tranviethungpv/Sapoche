@@ -5,6 +5,7 @@ import '../../data/models.dart';
 import '../../data/recap/recap_controller.dart';
 import '../../data/recap/recap_report.dart';
 import '../../data/recap/recap_story.dart' show continuousMonths;
+import '../../data/tv_mode.dart';
 import '../../strings.dart';
 import '../../theme/theme.dart';
 import '../home_shell.dart';
@@ -20,6 +21,7 @@ import '../widgets/queue_actions.dart';
 import '../widgets/sheet_tile.dart';
 import '../widgets/track_tile.dart';
 import 'recap_bars.dart';
+import 'recap_share_sheet.dart';
 import 'recap_story_page.dart';
 import 'recap_top_page.dart';
 
@@ -218,6 +220,11 @@ class _Body extends StatelessWidget {
                   padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
                   child: _StoryCard(onTap: () => openRecapStory(context, controller: controller, report: report, label: label)),
                 ),
+              if (report.enough && !Tv.on.value)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
+                  child: _ShareRow(onTap: () => showRecapShare(context, report: report)),
+                ),
               if (report.topSongs.isNotEmpty)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
@@ -338,6 +345,47 @@ class _StoryCard extends StatelessWidget {
                 ),
               ),
               Icon(Icons.chevron_right_rounded, color: p.onPrimaryContainer),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The way to make pictures of the Recap to send on.
+class _ShareRow extends StatelessWidget {
+  const _ShareRow({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final theme = Theme.of(context).textTheme;
+    return Material(
+      color: Colors.transparent,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(SapocheTheme.artworkRadius), side: BorderSide(color: p.outlineSoft)),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        key: const ValueKey('recap-share'),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          child: Row(
+            children: [
+              Icon(Icons.ios_share_rounded, size: 24, color: p.primary),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(S.recapShare, style: theme.titleSmall),
+                    Text(S.recapShareHint, style: theme.bodySmall?.copyWith(color: p.textSecondary)),
+                  ],
+                ),
+              ),
+              Icon(Icons.chevron_right_rounded, color: p.textSecondary),
             ],
           ),
         ),

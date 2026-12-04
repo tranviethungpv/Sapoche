@@ -25,6 +25,7 @@ import 'package:sapoche/data/sticker_store.dart';
 import 'package:sapoche/data/sync/sync_controller.dart';
 import 'package:sapoche/strings.dart';
 import 'package:sapoche/data/update_controller.dart';
+import 'package:sapoche/ui/image_share.dart';
 import 'package:sapoche/ui/scope.dart';
 import 'package:sapoche/ui/widgets/mini_player.dart';
 
@@ -52,6 +53,7 @@ Future<(FakeBackend, RoomController)> pumpApp(
 
   /// Stands in for saving a picture to the gallery.
   PhotoSaver? photoSaver,
+  ImageSharer? imageSharer,
 
   /// Stands in for the picker of the video to send in the chat.
   ChatVideoPicker? chatVideoPicker,
@@ -141,6 +143,7 @@ Future<(FakeBackend, RoomController)> pumpApp(
         clipboardHasPhotos: clipboardHasPhotos ?? noPhotosOnClipboard,
         clipboardPhotos: clipboardPhotos ?? readNoClipboardPhotos,
         photoSaver: photoSaver ?? (_, _, _) async => PhotoSaveResult.saved,
+        imageSharer: imageSharer ?? (_) async => true,
       ),
     ),
   );

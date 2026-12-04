@@ -267,6 +267,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 600));
       await tester.tap(find.byKey(const ValueKey('recap-row')));
       await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('recap-share')), findsNothing, reason: 'a TV has nowhere to send a picture to');
       await tester.tap(find.byKey(const ValueKey('recap-story')));
       await tester.pumpAndSettle();
       expect(find.byType(RecapStoryScreen), findsOneWidget);

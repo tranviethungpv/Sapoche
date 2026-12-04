@@ -1,4 +1,7 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
+import 'package:image/image.dart' as img;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sapoche/data/app_settings.dart';
 import 'package:sapoche/data/backend.dart';
@@ -9,6 +12,7 @@ import 'package:sapoche/strings.dart';
 import 'package:sapoche/ui/now_playing_page.dart';
 import 'package:sapoche/ui/recap/recap_card.dart';
 import 'package:sapoche/ui/recap/recap_story_page.dart';
+import 'package:sapoche/ui/recap/share_covers.dart';
 import 'package:sapoche/ui/artist_page.dart';
 import 'package:sapoche/ui/chat_sheet.dart';
 import 'package:sapoche/ui/collection_screen.dart';
@@ -204,6 +208,64 @@ Future<void> _storyAt(WidgetTester t, FakeBackend b, Finder until, {Future<void>
   await _settle(t);
 }
 
+
+/// A cover for an address: a soft diagonal of two colours that the address chooses, so that two runs draw the same.
+Uint8List _shotCover(String url) {
+  var hash = 0;
+  for (final unit in url.codeUnits) {
+    hash = (hash * 31 + unit) & 0xFFFFFF;
+  }
+  final image = img.Image(width: 160, height: 160);
+  for (var y = 0; y < 160; y++) {
+    for (var x = 0; x < 160; x++) {
+      final k = (x + y) / 320;
+      image.setPixelRgb(x, y, ((hash >> 16) * (1 - k) + 40 * k).round() % 256, ((hash >> 8) * (1 - k) + 90 * k).round() % 256, ((hash & 255) * (1 - k) + 160 * k).round() % 256);
+    }
+  }
+  return Uint8List.fromList(img.encodePng(image));
+}
+
+/// The Recap of 2026 with its sheet to share pictures open, on [kind]; waits for the covers to come in.
+Future<void> _openShare(WidgetTester t, FakeBackend b, {String? kind, Future<void> Function()? then}) async {
+  shareCoverFetch = (url) async => _shotCover(url);
+  addTearDown(() => shareCoverFetch = fetchCoverBytes);
+  await _state(t, b, const RoomSnapshot());
+  await _tab(t, S.tabLibrary);
+  await t.tap(find.byKey(const ValueKey('recap-row')));
+  await _settle(t);
+  await t.tap(find.byKey(const ValueKey('recap-choose')));
+  await _settle(t);
+  await t.tap(find.byKey(const ValueKey('recap-year-2026')));
+  await _settle(t);
+  await t.tap(find.byKey(const ValueKey('recap-share')));
+  for (var i = 0; i < 200 && find.byKey(const ValueKey('share-preview')).evaluate().isEmpty; i++) {
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 25)));
+    await t.pump();
+  }
+  await _settle(t);
+  if (kind != null) {
+    await t.ensureVisible(find.byKey(ValueKey('share-kind-$kind')));
+    await t.tap(find.byKey(ValueKey('share-kind-$kind')));
+    await _settle(t);
+  }
+  await then?.call();
+  await _settle(t);
+}
+
+
+/// The sheet to share the card on show in the Story, open on it.
+Future<void> _storyShare(WidgetTester t, FakeBackend b, Finder until) async {
+  shareCoverFetch = (url) async => _shotCover(url);
+  addTearDown(() => shareCoverFetch = fetchCoverBytes);
+  await _storyAt(t, b, until);
+  await t.tap(find.byKey(const ValueKey('story-share')));
+  for (var i = 0; i < 200 && find.byKey(const ValueKey('share-preview')).evaluate().isEmpty; i++) {
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 25)));
+    await t.pump();
+  }
+  await _settle(t);
+}
+
 final shotScreens = <ShotScreen>[
   _notice('slow', 'load_slow'),
   _notice('offline', 'load_offline'),
@@ -293,6 +355,29 @@ final shotScreens = <ShotScreen>[
   ShotScreen('story-personality', prepare: fillRecap, (t, b) => _storyAt(t, b, find.text(S.recapYou))),
   ShotScreen('story-summary', prepare: fillRecap, (t, b) => _storyAt(t, b, find.text(S.storySummaryKicker))),
   ShotScreen('story-end', prepare: fillRecap, (t, b) => _storyAt(t, b, find.byKey(const ValueKey('story-play-top')))),
+  ShotScreen('share-summary', prepare: fillRecapWithCovers, (t, b) => _openShare(t, b)),
+  ShotScreen('share-artist', prepare: fillRecapWithCovers, (t, b) => _openShare(t, b, kind: 'artist')),
+  ShotScreen('share-receipt', prepare: fillRecapWithCovers, (t, b) => _openShare(t, b, kind: 'receipt')),
+  ShotScreen('share-poster', prepare: fillRecapWithCovers, (t, b) => _openShare(t, b, kind: 'poster')),
+  ShotScreen('share-quiz', prepare: fillRecapWithCovers, (t, b) => _openShare(t, b, kind: 'quiz')),
+  ShotScreen('share-quiz-answer', prepare: fillRecapWithCovers, (t, b) async {
+    await _openShare(t, b, kind: 'quiz', then: () async {
+      await t.ensureVisible(find.text(S.shareQuizAnswer));
+      await t.tap(find.text(S.shareQuizAnswer));
+      // Scrolled to the button, and back: the top of the sheet is part of the picture
+      await t.drag(find.byKey(const ValueKey('share-do')), const Offset(0, 400), warnIfMissed: false);
+    });
+  }),
+  ShotScreen('share-square', prepare: fillRecapWithCovers, (t, b) async {
+    await _openShare(t, b, kind: 'receipt', then: () async {
+      await t.ensureVisible(find.text(S.shareShapeSquare));
+      await t.tap(find.text(S.shareShapeSquare));
+    });
+  }),
+  ShotScreen('share-no-covers', prepare: fillRecap, (t, b) => _openShare(t, b)),
+  ShotScreen('share-card-first', prepare: fillRecapWithCovers, (t, b) => _storyShare(t, b, find.text(S.storyFirstKicker))),
+  ShotScreen('share-card-hours', prepare: fillRecapWithCovers, (t, b) => _storyShare(t, b, find.text(S.storyHoursKicker))),
+  ShotScreen('share-card-habits', prepare: fillRecapWithCovers, (t, b) => _storyShare(t, b, find.text(S.storyHabitsKicker))),
   ShotScreen('liked', prepare: fillLibrary, (t, b) async {
     await _state(t, b, const RoomSnapshot());
     await _tab(t, S.tabLibrary);

@@ -144,6 +144,9 @@ void main() {
 
     testWidgets('a touch on a song plays the list from it', (tester) async {
       final backend = await _openRecap(tester);
+      // The cards above the list (the story, the pictures to share) put the second song below the window
+      await tester.drag(_scrollable, const Offset(0, -300));
+      await tester.pumpAndSettle();
       await tester.tap(find.byType(TrackTile).at(1));
       await tester.pumpAndSettle();
       final call = backend.calls.singleWhere((c) => c.startsWith('playList'));
@@ -226,6 +229,8 @@ void main() {
       await _openRecap(tester);
       expect(find.bySemanticsLabel(RegExp('^Time listened: ')), findsOneWidget);
       await tester.scrollUntilVisible(find.textContaining('When you listen'), 300, scrollable: _scrollable);
+      await tester.drag(_scrollable, const Offset(0, -200));
+      await tester.pumpAndSettle();
       expect(find.bySemanticsLabel(RegExp('^Listening by hour of the day: .*21h 40 min')), findsOneWidget);
       handle.dispose();
     });

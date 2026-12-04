@@ -334,3 +334,19 @@ void fillRecap(FakeBackend b) {
   final now = DateTime.now();
   b.recentSongs = [HistoryEntry(track: songs.first, at: DateTime(now.year, now.month, now.day, 12), plays: 1)];
 }
+
+/// [fillRecap] with a cover on every song, as the ones from YouTube have, so that the pictures to share have covers to draw.
+void fillRecapWithCovers(FakeBackend b) {
+  fillRecap(b);
+  final rows = b.recap;
+  b.recap = RecapRows(
+    days: rows.days,
+    hours: rows.hours,
+    backfill: rows.backfill,
+    tracks: {
+      for (final t in rows.tracks.values)
+        t.videoId: Track(videoId: t.videoId, title: t.title, artist: t.artist, durMs: t.durMs, year: t.year, thumb: 'https://i.ytimg.com/vi/${t.videoId}/hqdefault.jpg'),
+    },
+    exactSince: rows.exactSince,
+  );
+}

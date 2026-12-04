@@ -211,7 +211,7 @@ abstract final class RecapStory {
   static List<StoryCard> build(RecapReport report) {
     if (!report.enough || report.topSongs.isEmpty || report.topArtists.isEmpty) return const [];
     final random = Random(_seed(report));
-    final year = _calendarYear(report.range);
+    final year = yearOf(report.range);
 
     final guessSong = _guessSong(report, random);
     final guessMinutes = _guessMinutes(report.totalMs, random);
@@ -250,7 +250,7 @@ abstract final class RecapStory {
   }
 
   /// The year of [range] when it is one whole calendar year, otherwise null.
-  static int? _calendarYear(RecapRange range) {
+  static int? yearOf(RecapRange range) {
     final year = int.tryParse(range.from.substring(0, 4));
     if (year == null) return null;
     final whole = RecapRange.year(year);

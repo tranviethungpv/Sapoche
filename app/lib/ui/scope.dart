@@ -15,6 +15,7 @@ import '../data/room_controller.dart';
 import '../data/sticker_store.dart';
 import '../data/sync/sync_controller.dart';
 import '../data/update_controller.dart';
+import 'image_share.dart';
 
 /// The long-lived objects every screen may need.
 class AppModel {
@@ -39,6 +40,7 @@ class AppModel {
     this.clipboardHasPhotos = noPhotosOnClipboard,
     this.clipboardPhotos = readNoClipboardPhotos,
     this.photoSaver = savePhoto,
+    this.imageSharer = shareImages,
   });
 
   final RoomController room;
@@ -97,6 +99,9 @@ class AppModel {
 
   /// Where a picture of the chat is saved to: the gallery, or the downloads of a browser.
   final PhotoSaver photoSaver;
+
+  /// Where a picture of the Recap is handed on: the share sheet of the system, or of a browser.
+  final ImageSharer imageSharer;
 }
 
 class AppScope extends InheritedWidget {

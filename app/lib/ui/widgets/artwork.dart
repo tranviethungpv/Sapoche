@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../theme/theme.dart';
 import 'cached_cover.dart';
+import 'cover_scope.dart';
 import 'motion.dart';
 
 /// The largest picture YouTube keeps for a thumbnail address, or the address itself when it is not
@@ -133,6 +134,11 @@ class Artwork extends StatelessWidget {
 
   Widget _picture(BuildContext context, Widget placeholder) {
     if (url == null) return placeholder;
+    // A picture being made for sharing draws the covers that were brought in for it, and the tile for one that did not come
+    if (CoverScope.maybeOf(context) case final covers?) {
+      final image = covers[url!];
+      return image == null ? placeholder : SizedBox.expand(child: RawImage(image: image, fit: BoxFit.cover, filterQuality: FilterQuality.medium));
+    }
     if (!sharp || sharpThumbnail(url!) == url) {
       return _network(context, url!, placeholder);
     }

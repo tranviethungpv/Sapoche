@@ -11,6 +11,7 @@ import 'package:sapoche/strings.dart';
 import 'package:sapoche/ui/home_shell.dart';
 import 'package:sapoche/ui/recap/recap_page.dart' show RecapScreen;
 import 'package:sapoche/ui/recap/recap_story_page.dart';
+import 'package:sapoche/ui/recap/share_covers.dart';
 
 import 'fake_backend.dart';
 import 'pump_app.dart';
@@ -171,6 +172,20 @@ void main() {
       await openPage(tester, songs: 12);
       expect(find.byType(RecapScreen), findsOneWidget);
       expect(find.byKey(const ValueKey('recap-story')), findsNothing);
+      expect(find.byKey(const ValueKey('recap-share')), findsNothing);
+    });
+
+    testWidgets('the Recap page offers to share it as pictures, and the sheet opens over it', (tester) async {
+      shareCoverFetch = (_) async => null;
+      addTearDown(() => shareCoverFetch = fetchCoverBytes);
+      await openPage(tester);
+      expect(find.byKey(const ValueKey('recap-share')), findsOneWidget);
+      expect(find.text(S.recapShare), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('recap-share')));
+      await tester.pumpAndSettle();
+      expect(find.text(S.shareTitle), findsOneWidget);
+      expect(tester.widget<ChoiceChip>(find.byKey(const ValueKey('share-kind-summary'))).selected, isTrue);
+      expect(tester.takeException(), isNull);
     });
 
     testWidgets('closing the story gives the page back', (tester) async {
@@ -632,6 +647,97 @@ void main() {
       await _story(tester, index: 3);
       final bars = find.descendant(of: find.byType(RecapStoryScreen), matching: find.byType(FractionallySizedBox));
       expect(bars, findsNothing, reason: 'no bar is drawn filling');
+    });
+  });
+
+  group('sharing a card', () {
+    setUp(() => shareCoverFetch = (_) async => null);
+    tearDown(() => shareCoverFetch = fetchCoverBytes);
+
+    void closeSheet(WidgetTester tester) => Navigator.of(tester.element(find.text(S.shareTitle))).pop();
+
+    Finder share() => find.byKey(const ValueKey('story-share'));
+    Finder chip(String kind) => find.byKey(ValueKey('share-kind-$kind'));
+
+    testWidgets('a card of the top songs opens the sheet on the receipt, and the Story is still there behind it', (tester) async {
+      await _story(tester, index: _at<StoryTopSongs>());
+      expect(share(), findsOneWidget);
+      await tester.tap(share());
+      await tester.pumpAndSettle();
+      expect(find.text(S.shareTitle), findsOneWidget);
+      expect(tester.widget<ChoiceChip>(chip('receipt')).selected, isTrue);
+      closeSheet(tester);
+      await tester.pump();
+      await tester.pumpAndSettle();
+      expect(find.text(S.shareTitle), findsNothing);
+      expect(_progress(_at<StoryTopSongs>() + 1), findsOneWidget);
+    });
+
+    testWidgets('a card with no picture of its own is shared as itself', (tester) async {
+      await _story(tester, index: _at<StoryHours>());
+      await tester.tap(share());
+      await tester.pumpAndSettle();
+      expect(tester.widget<ChoiceChip>(chip('card')).selected, isTrue);
+      expect(find.byKey(const ValueKey('story-play')), findsNothing);
+    });
+
+    testWidgets('a question that waits is shared as the quiz, the scratched card as the artist card', (tester) async {
+      await _story(tester, index: _at<StoryGuessSong>());
+      expect(share(), findsOneWidget);
+      await tester.tap(share());
+      await tester.pumpAndSettle();
+      expect(tester.widget<ChoiceChip>(chip('quiz')).selected, isTrue);
+      closeSheet(tester);
+      await tester.pump();
+      await tester.pumpAndSettle();
+
+      await _story(tester, index: _at<StoryTopArtist>());
+      await tester.tap(share());
+      await tester.pumpAndSettle();
+      expect(tester.widget<ChoiceChip>(chip('artist')).selected, isTrue);
+    });
+
+    testWidgets('a question about minutes cannot be shared until it is answered', (tester) async {
+      await _story(tester, index: _at<StoryGuessMinutes>());
+      expect(share(), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('story-option-0')));
+      await tester.pump();
+      expect(share(), findsOneWidget);
+    });
+
+    testWidgets('the last card has the way in its own button, and opens on the summary', (tester) async {
+      await _story(tester, index: _cards.length - 1);
+      expect(share(), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('story-share-end')));
+      await tester.pumpAndSettle();
+      expect(tester.widget<ChoiceChip>(chip('summary')).selected, isTrue);
+    });
+
+    testWidgets('the clock waits while the sheet is open, and goes on when it is closed', (tester) async {
+      await _story(tester, index: _at<StoryTopSongs>(), autoplay: true);
+      expect(_progress(_at<StoryTopSongs>() + 1), findsOneWidget);
+      await tester.tap(share());
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 30));
+      expect(_progress(_at<StoryTopSongs>() + 1), findsOneWidget, reason: 'it did not go on over the sheet');
+      closeSheet(tester);
+      await tester.pump();
+      await tester.pumpAndSettle();
+      await _wait(tester, const Duration(seconds: 8));
+      expect(_progress(_at<StoryTopSongs>() + 2), findsOneWidget, reason: 'it goes on once the sheet is gone');
+    });
+
+    testWidgets('a TV has no way to share', (tester) async {
+      await _story(tester, index: _at<StoryTopSongs>(), tv: true, width: 960, height: 540);
+      expect(share(), findsNothing);
+      await _story(tester, index: _cards.length - 1, tv: true, width: 960, height: 540);
+      expect(find.byKey(const ValueKey('story-share-end')), findsNothing);
+      expect(find.byKey(const ValueKey('story-see-top')), findsOneWidget);
+    });
+
+    testWidgets('has a name for a screen reader', (tester) async {
+      await _story(tester, index: _at<StoryTopSongs>());
+      expect(find.byTooltip(S.storyShare), findsOneWidget);
     });
   });
 }

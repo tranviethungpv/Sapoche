@@ -16,7 +16,16 @@ import 'recap_bars.dart';
 
 /// What a card of the Story can ask the page to do.
 class StoryActions {
-  const StoryActions({required this.playSong, required this.playTop, required this.seeAll, required this.topSongs});
+  const StoryActions({required this.playSong, required this.playTop, required this.seeAll, required this.topSongs, this.share}) : shot = false;
+
+  /// What a card is given when it is drawn into a picture: it has no buttons to press, so it shows none.
+  const StoryActions.shot()
+    : playSong = _never,
+      playTop = _none,
+      seeAll = _nothing,
+      topSongs = 0,
+      share = null,
+      shot = true;
 
   /// Plays one song.
   final Future<void> Function(Track track) playSong;
@@ -29,6 +38,16 @@ class StoryActions {
 
   /// How many songs the list has.
   final int topSongs;
+
+  /// Opens the way to share the Story as pictures; null where there is none (a TV).
+  final VoidCallback? share;
+
+  /// Whether the card is being drawn into a picture.
+  final bool shot;
+
+  static Future<void> _never(Track track) async {}
+  static Future<void> _none() async {}
+  static void _nothing() {}
 }
 
 /// The colours of a card: light writing on a deep ground that takes its hue from the accent. Every ground is dark enough for
@@ -54,6 +73,15 @@ class StoryInk {
 
   /// Where the ink of a card of index [i] starts from: the accent's hue, a little further on for each card.
   static StoryInk of(BuildContext context, int i) => StoryInk((HSLColor.fromColor(context.palette.primary).hue + i * 26) % 360);
+}
+
+/// What a range is called: the month, the dates, or all the time. For a whole year the caller says the year.
+String recapRangeName(RecapRange range) {
+  if (range.from == const RecapRange.all().from) return S.recapAllTime;
+  final year = int.parse(range.from.substring(0, 4));
+  final month = int.parse(range.from.substring(5, 7));
+  final whole = RecapRange.month(year, month);
+  return range.from == whole.from && range.to == whole.to ? S.recapMonthLong(year, month) : S.recapRange(range.from, range.to);
 }
 
 /// One card of the Story, drawn for [card].
@@ -247,7 +275,7 @@ class _Intro extends StatelessWidget {
     return _Page(
       kicker: year == null ? S.storyKickerRange : null,
       children: [
-        if (year != null) _Big('$year', ink: ink, size: 96) else Text(_rangeName(card.range), style: _headline(context)),
+        if (year != null) _Big('$year', ink: ink, size: 96) else Text(recapRangeName(card.range), style: _headline(context)),
         const SizedBox(height: 12),
         Text(year != null ? S.storyYear(year) : S.storyIntroBody, style: year != null ? _headline(context) : _body(context)),
         if (year != null) ...[const SizedBox(height: 8), Text(S.storyIntroBody, style: _body(context))],
@@ -259,13 +287,6 @@ class _Intro extends StatelessWidget {
     );
   }
 
-  static String _rangeName(RecapRange range) {
-    if (range.from == const RecapRange.all().from) return S.recapAllTime;
-    final year = int.parse(range.from.substring(0, 4));
-    final month = int.parse(range.from.substring(5, 7));
-    final whole = RecapRange.month(year, month);
-    return range.from == whole.from && range.to == whole.to ? S.recapMonthLong(year, month) : S.recapRange(range.from, range.to);
-  }
 }
 
 class _FirstSong extends StatelessWidget {
@@ -280,8 +301,10 @@ class _FirstSong extends StatelessWidget {
     kicker: S.storyFirstKicker,
     children: [
       _SongBlock(track: card.song.track, detail: S.storyFirstWhen(card.song.firstDay)),
-      const SizedBox(height: 16),
-      _PlayButton(onPlay: () => actions.playSong(card.song.track)),
+      if (!actions.shot) ...[
+        const SizedBox(height: 16),
+        _PlayButton(onPlay: () => actions.playSong(card.song.track)),
+      ],
     ],
   );
 }
@@ -443,8 +466,10 @@ class _TopSong extends StatelessWidget {
           const SizedBox(height: 10),
           Text(right ? S.storyGuessedIt : S.storyGuessedOther, style: Theme.of(context).textTheme.titleMedium?.copyWith(color: right ? StoryInk.right : StoryInk.soft)),
         ],
-        const SizedBox(height: 16),
-        _PlayButton(onPlay: () => actions.playSong(card.song.track)),
+        if (!actions.shot) ...[
+          const SizedBox(height: 16),
+          _PlayButton(onPlay: () => actions.playSong(card.song.track)),
+        ],
       ],
     );
   }
@@ -1190,6 +1215,10 @@ class _End extends StatelessWidget {
       _StoryButton(key: const ValueKey('story-play-top'), label: S.storyPlayTop, icon: Icons.play_arrow_rounded, onPressed: actions.playTop),
       const SizedBox(height: 12),
       _StoryButton(key: const ValueKey('story-see-top'), label: S.storySeeTop, icon: Icons.list_rounded, filled: false, onPressed: actions.seeAll),
+      if (actions.share case final share?) ...[
+        const SizedBox(height: 12),
+        _StoryButton(key: const ValueKey('story-share-end'), label: S.storyShareEnd, icon: Icons.ios_share_rounded, filled: false, onPressed: share),
+      ],
     ],
   );
 }

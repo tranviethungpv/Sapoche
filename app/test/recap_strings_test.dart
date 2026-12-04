@@ -77,4 +77,25 @@ void main() {
       expect(vietnamese[i], isNot(english[i]), reason: english[i]);
     }
   });
+
+  test('every line of the pictures to share is there in both languages, and the Vietnamese is not the English', () {
+    String say() => [
+      S.storyShare, S.storyShareEnd, S.recapShare, S.recapShareHint, S.shareTitle, S.shareKindSummary, S.shareKindArtist, S.shareKindReceipt,
+      S.shareKindPoster, S.shareKindQuiz, S.shareKindCard, S.shareShapeStory, S.shareShapeSquare, S.shareQuizQuestion, S.shareQuizAnswer,
+      S.shareName, S.shareArtistWhich, S.shareAction, S.shareSaveGallery, S.shareSaveDownload, S.shareSendRoom, S.shareMaking, S.shareSent,
+      S.shareFailed, S.shareSendFailed, S.shareShared, S.shareNoCovers, S.sharePreview('Summary'), S.shareHeader('2026'), S.shareTopSong,
+      S.shareArtistRank(2), S.shareArtistTime, S.shareArtistSongs, S.shareArtistDays, S.shareArtistSince, S.shareReceiptTitle,
+      S.shareReceiptItem, S.shareReceiptPlays, S.shareReceiptMinutes, S.shareReceiptTotal, S.shareReceiptSongs(40), S.shareReceiptThanks,
+      S.sharePosterTitle, S.shareQuizKicker, S.shareQuizAsk, S.shareQuizReveal,
+    ].join('|');
+    S.current = 'en';
+    final english = say().split('|');
+    S.current = 'vi';
+    final vietnamese = say().split('|');
+    expect(english, everyElement(isNotEmpty));
+    expect(vietnamese, everyElement(isNotEmpty));
+    for (var i = 0; i < english.length; i++) {
+      expect(vietnamese[i], isNot(english[i]), reason: english[i]);
+    }
+  });
 }

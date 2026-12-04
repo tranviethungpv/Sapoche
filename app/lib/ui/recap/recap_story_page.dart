@@ -8,6 +8,8 @@ import '../../data/recap/story_controller.dart';
 import '../../data/tv_mode.dart';
 import '../../strings.dart';
 import '../widgets/motion.dart';
+import '../../data/recap/recap_share.dart';
+import 'recap_share_sheet.dart';
 import 'recap_story_cards.dart';
 
 /// Whether a Story moves on by itself. A test or a screenshot sets it to false, to look at a card as long as it likes.
@@ -66,6 +68,9 @@ class _RecapStoryScreenState extends State<RecapStoryScreen>
 
   /// The person stopped it with the button; a finger on the card holds it only while it stays there.
   bool _paused = false;
+
+  /// The sheet to share a card is open over the Story: the clock waits for it.
+  bool _sharing = false;
   bool _touching = false;
   bool _longPress = false;
   bool _foreground = true;
@@ -139,6 +144,7 @@ class _RecapStoryScreenState extends State<RecapStoryScreen>
         _story.hold != null &&
         !_story.isLast &&
         !_paused &&
+        !_sharing &&
         !_touching &&
         !_longPress &&
         _foreground;
@@ -152,6 +158,15 @@ class _RecapStoryScreenState extends State<RecapStoryScreen>
   void _go(bool forward) {
     HapticFeedback.selectionClick();
     forward ? _story.next() : _story.previous();
+  }
+
+  /// Opens the sheet that makes pictures of the Story: of the card on show, or (with [kind]) of the summary. The Story waits.
+  Future<void> _share([ShareKind? kind]) async {
+    _sharing = true;
+    _sync();
+    await showRecapShare(context, report: widget.report, kind: kind ?? shareKindForCard(_story.card), card: _story.card, story: _story);
+    _sharing = false;
+    if (mounted) _sync();
   }
 
   void _togglePause() => setState(() {
@@ -180,7 +195,9 @@ class _RecapStoryScreenState extends State<RecapStoryScreen>
       },
       seeAll: () => _close(true),
       topSongs: widget.report.topSongs.length,
+      share: Tv.on.value ? null : () => _share(ShareKind.summary),
     );
+    final canShare = !Tv.on.value && cardIsShareable(_story.card, waiting: _story.waiting);
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.light,
       child: Scaffold(
@@ -230,6 +247,7 @@ class _RecapStoryScreenState extends State<RecapStoryScreen>
                           _Header(
                             paused: _paused,
                             showPause: _autoplay,
+                            onShare: canShare ? _share : null,
                             onPause: _togglePause,
                             onClose: _close,
                           ),
@@ -381,12 +399,16 @@ class _Header extends StatelessWidget {
   const _Header({
     required this.paused,
     required this.showPause,
+    required this.onShare,
     required this.onPause,
     required this.onClose,
   });
 
   final bool paused;
   final bool showPause;
+
+  /// Opens the way to share the card on show; null when it cannot be shared (a TV, a question not answered yet).
+  final VoidCallback? onShare;
   final VoidCallback onPause;
   final VoidCallback onClose;
 
@@ -396,6 +418,14 @@ class _Header extends StatelessWidget {
     child: Row(
       mainAxisAlignment: MainAxisAlignment.end,
       children: [
+        if (onShare != null)
+          IconButton(
+            key: const ValueKey('story-share'),
+            tooltip: S.storyShare,
+            color: StoryInk.text,
+            icon: const Icon(Icons.ios_share_rounded),
+            onPressed: onShare,
+          ),
         if (showPause)
           IconButton(
             key: const ValueKey('story-pause'),
