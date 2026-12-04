@@ -56,6 +56,10 @@ void main() {
             counts.update(l.split(':').first, (n) => n + 1, ifAbsent: () => 1);
           }
         } finally {
+          for (final c in shotCleanups) {
+            c();
+          }
+          shotCleanups.clear();
           catcher.stop();
           semantics.dispose();
         }

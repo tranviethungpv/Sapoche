@@ -8,10 +8,15 @@ import 'package:sapoche/data/account/account_controller.dart';
 import 'package:sapoche/data/account/account_profile.dart';
 import 'package:sapoche/data/app_settings.dart';
 import 'package:sapoche/data/comments.dart';
+import 'package:sapoche/data/connect/connect_controller.dart';
+import 'package:sapoche/data/connect/connect_wire.dart' show DeviceKind;
 import 'package:sapoche/data/sync/sync_controller.dart';
+import 'package:sapoche/data/sync/sync_crypto.dart' show SyncKey;
 import 'package:sapoche/strings.dart';
 
 import '../account/account_test.dart' show FakeAccounts, FakeGoogle, MemoryAccountStore;
+import '../connect/fake_cluster.dart';
+import '../connect/harness.dart';
 import '../fake_backend.dart';
 import '../pump_app.dart';
 import '../sync/sync_harness.dart' show Clock, FakeServer, Phone;
@@ -92,6 +97,7 @@ class ShotScreen {
     this.signedIn,
     this.bigText = false,
     this.tv = false,
+    this.devices = false,
   });
 
   final String id;
@@ -124,6 +130,9 @@ class ShotScreen {
 
   /// Drawn for a TV (`tv_mode` on), with the windows of [shotTv] unless [windows] says others.
   final bool tv;
+
+  /// The person has other devices (Connect): one open, and one that was seen a while ago and is gone.
+  final bool devices;
 }
 
 /// The combos to draw: `SHOTS_MATRIX=base` (the default: five sizes, light and dark, English), `full` (all of the plan:
@@ -173,6 +182,9 @@ Future<void> loadFonts() async {
   }
 }
 
+/// What a screen has to let go of before its test ends; the camera runs and clears it.
+final shotCleanups = <void Function()>[];
+
 /// Sets the window and builds the app on [screen] for [combo]. Returns the backend for the steps after.
 Future<FakeBackend> pumpShot(WidgetTester tester, ShotScreen screen, ShotCombo combo) async {
   AccountProfile? profile;
@@ -186,8 +198,26 @@ Future<FakeBackend> pumpShot(WidgetTester tester, ShotScreen screen, ShotCombo c
       sync: phone.sync,
     );
   }
+  final cluster = FakeCluster();
+  final key = SyncKey.generate();
+  final others = <RemoteDevice>[];
+  ConnectController? mine;
+  if (screen.devices) {
+    others.addAll([
+      RemoteDevice(cluster, key, name: 'Living room TV'),
+      RemoteDevice(cluster, key, name: 'Old tablet', kind: DeviceKind.tablet, clientId: 'tttttttt-tablet'),
+    ]);
+    // Before the test ends, as the timers of the connections must not be left pending
+    shotCleanups.add(() {
+      mine?.dispose();
+      for (final o in others) {
+        o.connect.dispose();
+      }
+    });
+  }
   final (backend, _) = await pumpApp(
     tester,
+    connect: screen.devices ? (backend) => mine = connectFor(backend, cluster, key, 'mmmmmmmm-mine', name: 'Linh’s phone') : null,
     mode: combo.dark ? ThemeMode.dark : ThemeMode.light,
     prefs: {
       if (combo.vi) 'language': 'vi',
@@ -205,6 +235,15 @@ Future<FakeBackend> pumpShot(WidgetTester tester, ShotScreen screen, ShotCombo c
     // The Google window is a fake that names Linh Tran; the photo is not fetched, so the initial is drawn
     await tester.runAsync(() => account!.signIn());
     await profile!.useAccount(name: 'Linh Tran');
+  }
+  if (screen.devices) {
+    for (final o in others) {
+      await tester.runAsync(o.connect.start);
+    }
+    await waitReal(tester, () => mine!.devices.length == 3, why: 'the other devices are seen');
+    // The tablet is closed: it stays on the list of those seen a while ago
+    others.last.connect.dispose();
+    await waitReal(tester, () => mine!.recent.length == 1, why: 'one of them is seen as gone');
   }
   final size = combo.size;
   tester.view

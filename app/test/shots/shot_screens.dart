@@ -540,6 +540,14 @@ final shotScreens = <ShotScreen>[
     await t.tap(find.byKey(const ValueKey('settings-account')));
     await _settle(t);
   }),
+  ShotScreen('settings-account-devices', signedIn: true, devices: true, bigText: true, (t, b) async {
+    await _state(t, b, const RoomSnapshot());
+    await t.tap(find.text(S.tabHome));
+    await _settle(t);
+    await _openSettings(t);
+    await t.tap(find.byKey(const ValueKey('settings-account')));
+    await _settle(t);
+  }),
   ShotScreen('account-notice', signedIn: true, (t, b) async {
     await _state(t, b, const RoomSnapshot());
     await t.tap(find.text(S.tabHome));

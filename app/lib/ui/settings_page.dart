@@ -17,6 +17,10 @@ import '../data/models.dart';
 import '../data/room_controller.dart';
 import '../data/setup_link.dart';
 import '../data/account/account_controller.dart';
+import '../data/app_log.dart';
+import '../data/connect/connect_client.dart' show ConnectLink;
+import '../data/connect/connect_controller.dart';
+import '../data/connect/connect_wire.dart' show DeviceKind;
 import '../data/sync/sync_controller.dart';
 import '../data/taste_clusters.dart';
 import '../data/update_controller.dart';
@@ -34,6 +38,7 @@ import 'scope.dart';
 import 'setup_dialog.dart';
 import 'account_dialogs.dart';
 import 'account_menu.dart';
+import 'connect_ui.dart' show deviceIcon;
 import 'sync_dialogs.dart';
 import 'release_history_list.dart';
 import 'update_actions.dart';
@@ -2006,6 +2011,7 @@ class _AccountGroup extends StatelessWidget {
               ),
             ],
           ),
+          if (model.connect != null) _AccountDevices(connect: model.connect!),
           _Group(
             children: [
               _Row(
@@ -2029,7 +2035,10 @@ class _AccountGroup extends StatelessWidget {
                 onTap: () async {
                   await confirmAccountAction(
                     context,
-                    question: S.accountSignOutAllQuestion,
+                    // Where the list of devices is not shown there is no footer to say when a device signs out on its own
+                    question: _devicesShown(model.connect)
+                        ? S.accountSignOutAllQuestion
+                        : '${S.accountSignOutAllQuestion} ${S.accountAutoSignOut}',
                     action: S.accountSignOutAll,
                     run: account.signOutEverywhere,
                     done: S.accountSignedOutAll,
@@ -2065,6 +2074,98 @@ class _AccountGroup extends StatelessWidget {
               ),
             ],
           ),
+        ],
+      );
+    },
+  );
+}
+
+/// Whether the list of the person's devices has anything to say here: not without a sync key (the list is of the devices that
+/// share it), nor when the server turned the link down.
+bool _devicesShown(ConnectController? connect) =>
+    connect != null && connect.enabled && connect.link != ConnectLink.off && connect.link != ConnectLink.refused;
+
+/// "Your devices": the ones that share this library (Connect's list, the same that "Play on" shows), here to be seen and, for the
+/// ones that are gone, forgotten. It does not sign a device out: the words under it say so.
+class _AccountDevices extends StatefulWidget {
+  const _AccountDevices({required this.connect});
+
+  final ConnectController connect;
+
+  @override
+  State<_AccountDevices> createState() => _AccountDevicesState();
+}
+
+class _AccountDevicesState extends State<_AccountDevices> {
+  @override
+  void initState() {
+    super.initState();
+    final c = widget.connect;
+    // One line each time the page is opened: what it shows, and why not when it shows nothing (no names, no ids)
+    if (_devicesShown(c)) {
+      AppLog.k('account', 'devices shown: ${c.devices.length} here, ${c.recent.length} recent, link ${c.link.name}');
+    } else {
+      AppLog.k('account', 'devices not shown: ${!c.enabled ? 'no sync key' : c.link == ConnectLink.refused ? 'refused' : 'off'}');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: widget.connect,
+    builder: (context, _) {
+      final connect = widget.connect;
+      if (!_devicesShown(connect)) return const SizedBox.shrink();
+      final p = context.palette;
+      final theme = Theme.of(context).textTheme;
+      if (connect.link != ConnectLink.online) {
+        // Not a list of the devices that were here a while ago: it would be a guess
+        return _Group(
+          title: S.yourDevices,
+          footer: S.accountAutoSignOut,
+          children: [
+            Padding(
+              padding: const EdgeInsets.all(16),
+              child: Text(
+                key: const ValueKey('account-devices-wait'),
+                connect.link == ConnectLink.connecting ? S.connectLooking : S.accountDevicesNeedNet,
+                style: theme.bodyMedium?.copyWith(color: p.textSecondary),
+              ),
+            ),
+          ],
+        );
+      }
+      final here = [for (final d in connect.devices) if (d.you) d, for (final d in connect.devices) if (!d.you) d];
+      return _Group(
+        title: S.yourDevices,
+        footer: S.accountDevicesHelp,
+        children: [
+          for (final d in here)
+            _Row(
+              key: ValueKey('account-device-${d.id}'),
+              label: d.info?.name ?? '…',
+              subtitle: d.you ? S.thisDevice : (d.info?.app.isEmpty ?? true ? null : 'Sapoche ${d.info!.app}'),
+              leading: Icon(deviceIcon(d.info?.kind ?? DeviceKind.phone), color: p.primary),
+            ),
+          for (final d in connect.recent)
+            Opacity(
+              opacity: 0.6,
+              child: _Row(
+                key: ValueKey('account-recent-${d.id}'),
+                label: d.info?.name ?? '…',
+                subtitle: '${S.deviceOffline} · ${S.ago(connect.seenAgo(d))}',
+                leading: Icon(deviceIcon(d.info?.kind ?? DeviceKind.phone), color: p.primary),
+                trailing: IconButton(
+                  key: ValueKey('account-forget-${d.id}'),
+                  tooltip: S.forgetDevice,
+                  icon: const Icon(Icons.close_rounded),
+                  color: p.textSecondary,
+                  onPressed: () {
+                    AppLog.k('account', 'forget asked from the account page');
+                    connect.forget(d.id);
+                  },
+                ),
+              ),
+            ),
         ],
       );
     },

@@ -733,6 +733,18 @@ abstract final class S {
     'Use this if a device was lost or sold: it won’t be able to open your music any more. You’ll stay signed in here, and your other devices will ask you to sign in again.',
     'Dùng khi bị mất hoặc đã bán máy: máy đó sẽ không mở được nhạc của bạn nữa. Máy này vẫn đăng nhập, còn các máy khác của bạn sẽ yêu cầu đăng nhập lại.',
   );
+  static String get accountDevicesNeedNet => _t(
+    'Needs a connection to show your devices.',
+    'Cần có mạng để xem máy của bạn.',
+  );
+  static String get accountAutoSignOut => _t(
+    'A device that doesn’t open Sapoche for 6 months is signed out on its own.',
+    'Máy không mở Sapoche trong 6 tháng sẽ tự đăng xuất.',
+  );
+  static String get accountDevicesHelp => _t(
+    '$accountAutoSignOut × only removes a device from this list; for a lost or sold device, use Sign out of every device.',
+    '$accountAutoSignOut Bấm × chỉ bỏ máy khỏi danh sách; máy bị mất hay đã bán thì dùng Đăng xuất khỏi mọi máy.',
+  );
   static String get accountSignedOutAll => _t(
     'Done. Your other devices are signed out.',
     'Xong. Các máy khác đã đăng xuất.',
