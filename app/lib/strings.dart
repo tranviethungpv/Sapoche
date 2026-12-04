@@ -659,6 +659,14 @@ abstract final class S {
       ? _t('Sign in so your Recap isn’t lost if you clear your browser data', 'Đăng nhập để Recap không mất khi xoá dữ liệu trình duyệt')
       : _t('Sign in so your Recap isn’t lost when you change phones', 'Đăng nhập để Recap không mất khi đổi máy');
   static String get recapKeepHide => _t('Hide for 30 days', 'Ẩn 30 ngày');
+  // The notification that tells of the Recap, once a year (the phone shows it: both languages are fixed when it is planned)
+  static String recapReminderTitle(int year) => _t('Your $year Recap is ready', 'Nhìn lại $year của bạn đã sẵn sàng');
+  static String get recapReminderBody => recapCardBody;
+  static String get recapReminderSwitch => _t('Tell me when my Recap is ready', 'Báo khi Nhìn lại của tôi sẵn sàng');
+  static String get recapReminderHelp => _t(
+    'Once a year, on 1 December, if you have listened enough. Set on this phone; nothing is sent.',
+    'Mỗi năm một lần, ngày 1/12, nếu bạn đã nghe đủ. Đặt ngay trên điện thoại này, không gửi gì đi.',
+  );
   static String get recapCardBody => _t('See what you listened to most', 'Xem bạn đã nghe gì nhiều nhất');
   static String get recapCardDismiss => _t('Hide this for now', 'Ẩn thẻ này');
   // Recap story

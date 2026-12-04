@@ -243,6 +243,8 @@ object UiJson {
     /** The person touched the notification of the chat of room [room]. */
     fun openChat(room: String): String = JSONObject().put("type", "openChat").put("room", room).toString()
 
+    fun openRecap(): String = JSONObject().put("type", "openRecap").toString()
+
     /** Another member paused the room or skipped a song; [by] is their name. */
     fun notice(notice: GroupController.Notice): String = JSONObject()
         .put("type", "notice")

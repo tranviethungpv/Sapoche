@@ -12,8 +12,8 @@ import 'recap_rows.dart';
 enum RecapPeriod { weeks4, month, year, all, custom }
 
 /// What [RecapEngine.compute] is asked for, in a form that can be sent to an isolate (no closures).
-class _Job {
-  const _Job(this.rows, this.range, this.blockedSongs, this.blockedArtists, this.thisYear);
+class RecapJob {
+  const RecapJob(this.rows, this.range, this.blockedSongs, this.blockedArtists, this.thisYear);
 
   final RecapRows rows;
   final RecapRange range;
@@ -22,7 +22,7 @@ class _Job {
   final int thisYear;
 }
 
-RecapReport _work(_Job job) => RecapEngine.compute(
+RecapReport recapWork(RecapJob job) => RecapEngine.compute(
   job.rows,
   job.range,
   thisYear: job.thisYear,
@@ -136,11 +136,11 @@ class RecapController extends ChangeNotifier {
 
   Future<void> _compute(Stopwatch watch) async {
     final generation = ++_generation;
-    final job = _Job(_rows, range, _blockedSongs(), _blockedArtists(), _now().year);
+    final job = RecapJob(_rows, range, _blockedSongs(), _blockedArtists(), _now().year);
     RecapReport report;
     try {
       final size = _rows.days.length + _rows.backfill.length;
-      report = size > isolateRows && !kIsWeb ? await compute(_work, job) : _work(job);
+      report = size > isolateRows && !kIsWeb ? await compute(recapWork, job) : recapWork(job);
     } on Object catch (e) {
       if (generation != _generation) return;
       _failed = true;

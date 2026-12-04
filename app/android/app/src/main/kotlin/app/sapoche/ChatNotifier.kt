@@ -63,7 +63,7 @@ class ChatNotifier(private val context: Context) {
             Build.VERSION.SDK_INT >= 33 && !prefs.getBoolean(KEY_REFUSED, false) -> "undecided"
             else -> "denied"
         }
-        return mapOf("supported" to true, "permission" to permission, "enabled" to (enabled && granted), "preview" to preview, "mutes" to mutes())
+        return mapOf("supported" to true, "permission" to permission, "enabled" to (enabled && granted), "preview" to preview, "mutes" to mutes(), "recap" to true)
     }
 
     /** The rooms kept quiet and until when (milliseconds since 1970); those whose time has passed are let go. */

@@ -14,6 +14,7 @@ import '../data/browser_storage.dart';
 import '../data/calm.dart';
 import '../data/library_controller.dart';
 import '../data/models.dart';
+import '../data/recap/recap_reminder.dart';
 import '../data/room_controller.dart';
 import '../data/setup_link.dart';
 import '../data/account/account_controller.dart';
@@ -607,10 +608,11 @@ class _SettingsPageState extends State<SettingsPage> {
 
   static List<Widget> _notices(BuildContext context, AppModel model) => [
     ListenableBuilder(
-      listenable: model.room,
+      listenable: Listenable.merge([model.room, ?model.library.recapReminder]),
       builder: (context, _) {
         final info = model.room.notificationInfo;
         final blocked = info.permission == NoticePermission.denied;
+        final reminder = model.library.recapReminder;
         return Column(
           children: [
             _Group(
@@ -634,6 +636,9 @@ class _SettingsPageState extends State<SettingsPage> {
                 ),
               ],
             ),
+            // Where the phone can plan a notice for a day to come, and not on a TV, which shows none
+            if (reminder != null && info.recapSupported && !HomeShell.isTv(context))
+              _RecapReminderGroup(reminder: reminder, info: info),
             if (info.enabled)
               _Group(
                 footer: S.noticesPreviewHelp,
@@ -2751,6 +2756,35 @@ class _StorageRowState extends State<_StorageRow> {
       label: S.storage,
       value: info == null ? null : formatBytes(info.downloadBytes + info.playBytes),
       onTap: widget.onTap,
+    );
+  }
+}
+
+/// The switch of the notice that tells, once a year, that the Recap is there. On while the person has not turned it off and the
+/// phone lets the app show notices; turning it on is the touch that asks the phone's leave.
+class _RecapReminderGroup extends StatelessWidget {
+  const _RecapReminderGroup({required this.reminder, required this.info});
+
+  final RecapReminder reminder;
+  final NotificationInfo info;
+
+  @override
+  Widget build(BuildContext context) {
+    final permission = reminder.permission ?? info.permission;
+    final blocked = permission == NoticePermission.denied;
+    return _Group(
+      footer: blocked ? S.noticesDenied : S.recapReminderHelp,
+      children: [
+        Material(
+          type: MaterialType.transparency,
+          child: SwitchListTile(
+            key: const ValueKey('notices-recap'),
+            title: Text(S.recapReminderSwitch),
+            value: reminder.on && permission == NoticePermission.granted,
+            onChanged: blocked ? null : reminder.setOn,
+          ),
+        ),
+      ],
     );
   }
 }

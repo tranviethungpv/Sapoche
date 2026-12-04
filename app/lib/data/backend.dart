@@ -38,6 +38,11 @@ class OpenChatEvent extends BackendEvent {
   final String room;
 }
 
+/// The person touched the notice that tells of the Recap: its page is what they want to see.
+class OpenRecapEvent extends BackendEvent {
+  const OpenRecapEvent();
+}
+
 /// Someone opened a `sapoche://setup?server=…&key=…` link, which another phone shows to set this one up.
 class SetupEvent extends BackendEvent {
   const SetupEvent(this.link);
@@ -431,6 +436,11 @@ abstract class Backend {
   /// Keeps the room with this [code] quiet until [until] (milliseconds since 1970); null ends it.
   Future<void> muteRoomNotifications(String code, int? until);
 
+  /// Has the phone show a notice with [title] and [body] at [at] (milliseconds since 1970), in place of the one it holds for it
+  /// already; null takes it back. With [ask] (from a touch) the system's leave is asked for if it was not given. Answers whether
+  /// the phone lets the app show notices. A device that cannot (a browser) answers undecided and does nothing.
+  Future<NoticePermission> recapReminder({int? at, String title = '', String body = '', bool ask = false});
+
   /// Size of the cache of played songs in MB; counts from the next start of the app.
   Future<void> setCacheLimit(int mb);
   Future<void> setAutoDownload(bool on);
@@ -729,6 +739,7 @@ class NativeBackend implements Backend {
       ),
       'invite' => InviteEvent(json['code'] as String),
       'openChat' => OpenChatEvent(json['room'] as String),
+      'openRecap' => const OpenRecapEvent(),
       'setup' => SetupEvent(json['link'] as String),
       'notice' => NoticeEvent(
         kind: json['kind'] as String,
@@ -1189,6 +1200,10 @@ class NativeBackend implements Backend {
   @override
   Future<void> muteRoomNotifications(String code, int? until) =>
       _call('muteRoomNotifications', {'code': code, 'until': until});
+
+  @override
+  Future<NoticePermission> recapReminder({int? at, String title = '', String body = '', bool ask = false}) async =>
+      NoticePermission.parse(await _call<String>('recapReminder', {'at': at, 'title': title, 'body': body, 'ask': ask}));
 
   @override
   Future<void> setCacheLimit(int mb) => _call('setCacheLimit', {'mb': mb});

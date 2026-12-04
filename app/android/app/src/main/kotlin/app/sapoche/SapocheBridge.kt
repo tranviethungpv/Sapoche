@@ -84,6 +84,7 @@ class SapocheBridge(
     private var pendingInvite: String? = null
     private var pendingSetup: String? = null
     private var pendingChat: String? = null
+    private var pendingRecap = false
 
     /** Waits for the answer of the system's dialog that asks for leave to show notifications. */
     private var noticeAnswer: kotlinx.coroutines.CompletableDeferred<Boolean>? = null
@@ -196,6 +197,13 @@ class SapocheBridge(
         val room = intent?.getStringExtra(ChatNotifier.EXTRA_OPEN_CHAT)?.takeIf { INVITE_CODE.matches(it) } ?: return
         intent.removeExtra(ChatNotifier.EXTRA_OPEN_CHAT)
         if (sink != null) emit(UiJson.openChat(room)) else pendingChat = room
+    }
+
+    /** The person touched the notification that tells of the Recap: its page is what they want. */
+    fun onOpenRecap(intent: Intent?) {
+        if (intent?.getBooleanExtra(RecapReminderWorker.EXTRA_OPEN_RECAP, false) != true) return
+        intent.removeExtra(RecapReminderWorker.EXTRA_OPEN_RECAP)
+        if (sink != null) emit(UiJson.openRecap()) else pendingRecap = true
     }
 
     /** The dialog that asks for leave to show notifications closed. */
@@ -320,6 +328,10 @@ class SapocheBridge(
         pendingChat?.let {
             pendingChat = null
             emit(UiJson.openChat(it))
+        }
+        if (pendingRecap) {
+            pendingRecap = false
+            emit(UiJson.openRecap())
         }
         emit(UiJson.update(SapocheApp.updater.state.value))
         emit(UiJson.calm(SapocheApp.heat.calm.value, SapocheApp.heat.weak, SapocheApp.heat.veryWeak))
@@ -769,6 +781,16 @@ class SapocheBridge(
                 val on = call.argument<Boolean>("on") == true
                 notifier.setEnabled(on && askForNotices())
                 return notifier.info()
+            }
+            "recapReminder" -> {
+                val at = call.argument<Number>("at")?.toLong()
+                if (call.argument<Boolean>("ask") == true) askForNotices()
+                if (at == null) {
+                    RecapReminderWorker.cancel(activity)
+                } else {
+                    RecapReminderWorker.schedule(activity, at, call.argument<String>("title").orEmpty(), call.argument<String>("body").orEmpty())
+                }
+                return SapocheApp.chatNotifier.info()["permission"]
             }
             "setNotificationPreview" -> {
                 SapocheApp.chatNotifier.preview = call.argument<Boolean>("on") == true

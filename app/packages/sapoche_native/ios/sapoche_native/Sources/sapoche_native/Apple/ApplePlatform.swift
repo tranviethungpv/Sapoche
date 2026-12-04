@@ -20,6 +20,9 @@ final class ApplePlatform: NSObject, PlatformServices, UIDocumentPickerDelegate,
     /// The person touched the notification of the chat of a room, given by its code.
     var onOpenChat: ((String) -> Void)?
 
+    /// The person touched the notification that tells of the Recap.
+    var onOpenRecap: (() -> Void)?
+
     private let monitor = NWPathMonitor()
     private var metered = true
     private var satisfied = false
@@ -169,13 +172,39 @@ final class ApplePlatform: NSObject, PlatformServices, UIDocumentPickerDelegate,
         UNUserNotificationCenter.current().removeAllDeliveredNotifications()
     }
 
+    private static let recapNoticeId = "recap-reminder"
+
+    func planRecapNotice(at: Date?, title: String, body: String) {
+        let center = UNUserNotificationCenter.current()
+        // One notice at most: what was held goes, and what was delivered and not touched
+        center.removePendingNotificationRequests(withIdentifiers: [Self.recapNoticeId])
+        guard let at, !title.isEmpty else {
+            center.removeDeliveredNotifications(withIdentifiers: [Self.recapNoticeId])
+            return
+        }
+        let content = UNMutableNotificationContent()
+        content.title = title
+        content.body = body
+        content.sound = .default
+        content.userInfo = ["openRecap": true]
+        // A date and a time of day, not a moment: a person who has flown by then still has it at 10:00 where they are
+        let parts = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: at)
+        let trigger = UNCalendarNotificationTrigger(dateMatching: parts, repeats: false)
+        center.add(UNNotificationRequest(identifier: Self.recapNoticeId, content: content, trigger: trigger))
+    }
+
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async
         -> UNNotificationPresentationOptions {
         [.banner, .list, .sound]
     }
 
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
-        guard let room = response.notification.request.content.userInfo["room"] as? String else { return }
+        let info = response.notification.request.content.userInfo
+        if info["openRecap"] as? Bool == true {
+            await MainActor.run { self.onOpenRecap?() }
+            return
+        }
+        guard let room = info["room"] as? String else { return }
         await MainActor.run { self.onOpenChat?(room) }
     }
 

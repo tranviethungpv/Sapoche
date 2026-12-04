@@ -15,6 +15,7 @@ import 'package:sapoche/data/connect/connect_controller.dart';
 import 'package:sapoche/data/models.dart';
 import 'package:sapoche/data/app_settings.dart';
 import 'package:sapoche/data/library_controller.dart';
+import 'package:sapoche/data/recap/recap_reminder.dart';
 import 'package:sapoche/data/music_controller.dart';
 import 'package:sapoche/data/photo_picker.dart';
 import 'package:sapoche/data/photo_save.dart';
@@ -89,6 +90,9 @@ Future<(FakeBackend, RoomController)> pumpApp(
 
   /// The name and photo of the account as this phone's own: made with the room and the settings of the test.
   AccountProfile Function(RoomController room, AppSettings settings)? accountProfile,
+
+  /// The notice that tells of the Recap, made with the backend of the test; by default there is none.
+  RecapReminder Function(FakeBackend backend, RoomController room)? recapReminder,
 }) async {
   // A tall phone-shaped window; the default 800x600 one is not what the app runs on. Test text is
   // drawn with the wide Ahem font, so it is 540 dp wide instead of the usual 360 to avoid false overflows.
@@ -116,7 +120,9 @@ Future<(FakeBackend, RoomController)> pumpApp(
   final searches = await RecentSearches.load();
   final links = connect?.call(backend);
   final room = RoomController(links == null ? backend : ConnectBackend(backend, links), recents: recents);
-  final library = LibraryController(backend, quiet: Duration.zero)..recapSync = recapSync;
+  final library = LibraryController(backend, quiet: Duration.zero)
+    ..recapSync = recapSync
+    ..recapReminder = recapReminder?.call(backend, room);
   final settings = await AppSettings.load(shelfRandom: SteadyRandom());
   await tester.pumpWidget(
     SapocheApp(

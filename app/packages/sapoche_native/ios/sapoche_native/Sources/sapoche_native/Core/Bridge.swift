@@ -41,6 +41,10 @@ protocol PlatformServices: AnyObject {
     /// Takes the notifications of the chat away: the person is looking at the app.
     func clearNotices()
 
+    /// Has the phone show a notification at [at] that tells of the Recap, in place of the one it holds; nil takes it back.
+    /// It comes with the app shut.
+    func planRecapNotice(at: Date?, title: String, body: String)
+
     /// Opens the share sheet with [text].
     func share(_ text: String)
 
@@ -143,6 +147,7 @@ final class Bridge {
     /// An invitation that arrived before the UI was listening.
     private var pendingInvite: String?
     private var pendingChat: String?
+    private var pendingRecap = false
     private var noticeSubscription: Subscription?
     private lazy var notices = NoticeSettings(prefs: prefs) { [time] in time.nowMs() }
     private var pendingSetup: String?
@@ -237,11 +242,16 @@ final class Bridge {
         if sink != nil { emit(UiJson.openChat(code)) } else { pendingChat = code }
     }
 
+    /// The person touched the notification that tells of the Recap: its page is what they want.
+    func onOpenRecap() {
+        if sink != nil { emit(UiJson.openRecap()) } else { pendingRecap = true }
+    }
+
     /// How the notices stand, as the screen takes it (see NotificationInfo.fromMap).
     private func noticeInfo() async -> [String: Any] {
         let permission = await platform.noticePermission()
         return [
-            "supported": true, "permission": permission, "enabled": notices.enabled && permission == "granted",
+            "supported": true, "permission": permission, "enabled": notices.enabled && permission == "granted", "recap": true,
             "preview": notices.preview, "mutes": notices.mutes().mapValues { NSNumber(value: $0) },
         ]
     }
@@ -382,6 +392,10 @@ final class Bridge {
         if let room = pendingChat {
             pendingChat = nil
             emit(UiJson.openChat(room))
+        }
+        if pendingRecap {
+            pendingRecap = false
+            emit(UiJson.openRecap())
         }
         emit(UiJson.calm(platform.calm.value))
         emit(UiJson.output(platform.output.value))
@@ -767,6 +781,12 @@ final class Bridge {
                 platform.clearNotices()
             }
             return await noticeInfo()
+        case "recapReminder":
+            // At a time, or nothing (the screen sends none to take it back); the leave is asked for only from a touch
+            let at: Date? = JSON(args["at"]).int64.map { Date(timeIntervalSince1970: Double($0) / 1000) }
+            if bool("ask"), await platform.noticePermission() == "undecided" { _ = await platform.askForNotices() }
+            platform.planRecapNotice(at: at, title: string("title"), body: string("body"))
+            return await platform.noticePermission()
         case "setNotificationPreview":
             notices.preview = bool("on")
             return nil

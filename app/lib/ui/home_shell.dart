@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:package_info_plus/package_info_plus.dart';
 
+import '../data/app_log.dart';
 import '../data/connect/connect_controller.dart';
 import '../data/ios_update.dart';
 import '../data/page_reload.dart';
@@ -26,6 +27,7 @@ import 'library_page.dart';
 import 'now_playing_page.dart';
 import 'player/video_controls.dart' show VideoFullScreen, openVideoFullScreen;
 import 'player_sheet.dart';
+import 'recap/recap_page.dart' show openRecap;
 import 'room_page.dart';
 import 'rooms_sheet.dart';
 import 'connect_ui.dart' show RemoteVolumeKeys, connectOf, roomOffered, roomOfferedTo;
@@ -461,6 +463,7 @@ class _HomeShellState extends State<HomeShell>
     TabNavigation._search = _search;
     room.invite.addListener(_onInvite);
     room.chatRequests.addListener(_onChatRequest);
+    room.recapRequests.addListener(_onRecapRequest);
     room.setup.addListener(_onSetup);
     room.syncLink.addListener(_onSyncLink);
     room.addListener(_precacheCover);
@@ -614,6 +617,7 @@ class _HomeShellState extends State<HomeShell>
     _stack.dispose();
     _watched?.invite.removeListener(_onInvite);
     _watched?.chatRequests.removeListener(_onChatRequest);
+    _watched?.recapRequests.removeListener(_onRecapRequest);
     _watched?.setup.removeListener(_onSetup);
     _watched?.syncLink.removeListener(_onSyncLink);
     _watched?.removeListener(_precacheCover);
@@ -712,6 +716,13 @@ class _HomeShellState extends State<HomeShell>
   /// The person touched a notice of the chat: the chat opens, over whatever is shown.
   void _onChatRequest() {
     if (mounted) showChatSheet(context);
+  }
+
+  /// The person touched the notice that tells of the Recap: its page opens, over whatever is shown.
+  void _onRecapRequest() {
+    if (!mounted) return;
+    AppLog.k('recap', 'recap reminder: the notice was touched');
+    openRecap(context);
   }
 
   /// A link with the key of a synced library was opened: offer to join it, or to move over to it from the library this device is in.

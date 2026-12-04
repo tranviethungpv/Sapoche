@@ -74,6 +74,15 @@ final class FakePlatform: PlatformServices {
 
     func clearNotices() { noticesCleared += 1 }
 
+    /// The notice that tells of the Recap, as the screen last asked for it (nil: taken back).
+    var recapNotice: (at: Date, title: String, body: String)?
+    var recapNoticeCalls = 0
+
+    func planRecapNotice(at: Date?, title: String, body: String) {
+        recapNoticeCalls += 1
+        recapNotice = at.map { ($0, title, body) }
+    }
+
     func whileInBackground(timeUp: @escaping @Sendable () -> Void, _ work: @escaping () async -> Void) async { await work() }
 
     var activitySteps: [DownloadActivityPlan.Step] = []
@@ -1138,6 +1147,41 @@ final class BridgeTests: XCTestCase {
         socket.receive(#"{"t":"chat","msg":{"id":3,"by":"u2","name":"Ann","text":"loud","at":7}}"#)
         await settle(until: { !self.platform.noticesShown.isEmpty })
         XCTAssertEqual(platform.noticesShown.map(\.body), ["loud"])
+    }
+
+    func testTheRecapNoticeIsHeldForTheTimeTheScreenGivesAndTakenBackWithNone() async throws {
+        let at: Int64 = 1_796_119_200_000
+        let answer = try await call("recapReminder", ["at": at, "title": "Your 2026 Recap is ready", "body": "See", "ask": false])
+        XCTAssertEqual(answer as? String, "undecided")
+        XCTAssertEqual(platform.recapNotice?.at, Date(timeIntervalSince1970: 1_796_119_200))
+        XCTAssertEqual(platform.recapNotice?.title, "Your 2026 Recap is ready")
+        // Not from a touch: the system's leave is not asked for
+        XCTAssertEqual(platform.noticeAnswer, "undecided")
+
+        // From a touch the leave is asked for, and the answer says how it went
+        let asked = try await call("recapReminder", ["at": at, "title": "T", "body": "B", "ask": true])
+        XCTAssertEqual(asked as? String, "granted")
+
+        _ = try await call("recapReminder", ["at": NSNull(), "title": "", "body": "", "ask": false])
+        XCTAssertNil(platform.recapNotice)
+        XCTAssertEqual(platform.recapNoticeCalls, 3)
+    }
+
+    func testARefusalOfTheLeaveStillHoldsTheNoticeAndSaysDenied() async throws {
+        platform.noticeLeave = false
+        let answer = try await call("recapReminder", ["at": Int64(1_796_119_200_000), "title": "T", "body": "B", "ask": true])
+        XCTAssertEqual(answer as? String, "denied")
+        XCTAssertNotNil(platform.recapNotice)
+    }
+
+    func testTheNoticesInfoSaysTheRecapNoticeCanBeSet() async throws {
+        let info = try await result("notifications", as: [String: Any].self)
+        XCTAssertEqual(info["recap"] as? Bool, true)
+    }
+
+    func testATouchOnTheRecapNoticeOpensTheRecapOnTheScreen() async throws {
+        bridge.onOpenRecap()
+        XCTAssertNotNil(events.last { $0["type"] as? String == "openRecap" })
     }
 
     func testATouchOnANoticeOpensItsChatOnTheScreen() async throws {

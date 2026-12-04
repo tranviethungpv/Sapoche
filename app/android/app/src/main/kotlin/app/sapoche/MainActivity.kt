@@ -32,7 +32,7 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        bridge = SapocheBridge(this, flutterEngine.dartExecutor.binaryMessenger, flutterEngine.renderer).also { it.onLink(intent?.data); it.onOpenChat(intent) }
+        bridge = SapocheBridge(this, flutterEngine.dartExecutor.binaryMessenger, flutterEngine.renderer).also { it.onLink(intent?.data); it.onOpenChat(intent); it.onOpenRecap(intent) }
         steerVolumeKeys = false
         volumeKeys = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "app.sapoche/volume_keys").also { channel ->
             channel.setMethodCallHandler { call, result ->
@@ -80,6 +80,7 @@ class MainActivity : FlutterActivity() {
         super.onNewIntent(intent)
         bridge?.onLink(intent.data)
         bridge?.onOpenChat(intent)
+        bridge?.onOpenRecap(intent)
     }
 
     @Deprecated("The file picker answers through the framework callback")

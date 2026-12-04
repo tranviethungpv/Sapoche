@@ -157,6 +157,9 @@ class RoomController extends ChangeNotifier {
   /// Goes up each time the person touches a notice of the chat of the room they are in: the chat is what they want.
   final ValueNotifier<int> chatRequests = ValueNotifier(0);
 
+  /// Goes up each time the person touches the notice that tells of the Recap: its page is what they want.
+  final ValueNotifier<int> recapRequests = ValueNotifier(0);
+
   /// The chat is on the screen. There is one chat at a time: a touch on a notice (or ten at once, from the notices
   /// the phone gathered into one) while it is shown asks for nothing more.
   bool chatSheetShown = false;
@@ -299,6 +302,8 @@ class RoomController extends ChangeNotifier {
         } else {
           invite.value = room;
         }
+      case OpenRecapEvent():
+        recapRequests.value++;
       case SetupEvent(:final link):
         // A link that is not one is ignored, as is any other thing that is opened
         if (link.startsWith('sapoche://sync')) {
@@ -1712,6 +1717,7 @@ class RoomController extends ChangeNotifier {
     setup.dispose();
     pictureInPicture.dispose();
     chatRequests.dispose();
+    recapRequests.dispose();
     super.dispose();
   }
 }

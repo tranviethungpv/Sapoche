@@ -7,6 +7,7 @@ import 'app_log.dart';
 import 'backend.dart';
 import 'models.dart';
 import 'music_models.dart';
+import 'recap/recap_reminder.dart';
 import 'recap/recap_rows.dart';
 import 'song_key.dart';
 import 'sync/recap_sync.dart';
@@ -569,6 +570,9 @@ class LibraryController extends ChangeNotifier {
   /// a test.
   RecapSync? recapSync;
 
+  /// Tells the person once a year that their Recap is there (see `recap_reminder.dart`); null where it cannot, as in a test.
+  RecapReminder? recapReminder;
+
   /// Every row of the listening statistics, for the Recap page to work on: this device's own and, when the others sent theirs,
   /// those added up with it. A failure of the adding up leaves the page with what this device counted, which is never wrong,
   /// only less.
@@ -585,7 +589,10 @@ class LibraryController extends ChangeNotifier {
   }
 
   /// The page of the Recap was opened: the statistics of the other devices are looked for. True when there is news to read.
-  Future<bool> recapOpened() async => await recapSync?.pageOpened() ?? false;
+  Future<bool> recapOpened() async {
+    unawaited(recapReminder?.pageOpened());
+    return await recapSync?.pageOpened() ?? false;
+  }
 
   /// The last moment the rows are asked up to (the year 9999), a number every side takes. A day short of its end, so that
   /// no zone puts it in the year 10000 (see `RecapDays`).
@@ -621,6 +628,8 @@ class LibraryController extends ChangeNotifier {
       await _backend.recapClear();
       // After the native side: the others are told only of what was really cleared
       await recapSync?.cleared();
+      // Nothing to tell of any more, perhaps
+      unawaited(recapReminder?.changed());
     } on Object catch (e) {
       _failed('deleting the listening statistics', e);
     }
@@ -722,6 +731,8 @@ class LibraryController extends ChangeNotifier {
     final counts = await _backend.importBackup();
     final text = counts?.recap;
     if (counts == null) return null;
+    // What came in may be what makes the year enough
+    unawaited(recapReminder?.changed());
     if (text == null || recapSync == null) {
       if (text == null) AppLog.i('recap', 'backup has no recap');
       return counts;

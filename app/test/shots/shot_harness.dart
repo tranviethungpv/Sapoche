@@ -10,6 +10,7 @@ import 'package:sapoche/data/app_settings.dart';
 import 'package:sapoche/data/comments.dart';
 import 'package:sapoche/data/connect/connect_controller.dart';
 import 'package:sapoche/data/connect/connect_wire.dart' show DeviceKind;
+import 'package:sapoche/data/recap/recap_reminder.dart';
 import 'package:sapoche/data/sync/sync_controller.dart';
 import 'package:sapoche/data/sync/sync_crypto.dart' show SyncKey;
 import 'package:sapoche/strings.dart';
@@ -98,6 +99,7 @@ class ShotScreen {
     this.bigText = false,
     this.tv = false,
     this.devices = false,
+    this.reminder = false,
   });
 
   final String id;
@@ -133,6 +135,24 @@ class ShotScreen {
 
   /// The person has other devices (Connect): one open, and one that was seen a while ago and is gone.
   final bool devices;
+
+  /// The phone can hold the notice that tells of the Recap, so Settings shows its switch.
+  final bool reminder;
+}
+
+/// Keeps nothing past the screen: the reminder of a shot starts as a new install does.
+class _ShotReminderStore implements RecapReminderStore {
+  @override
+  Future<bool> readOn() async => true;
+
+  @override
+  Future<void> writeOn(bool on) async {}
+
+  @override
+  Future<({int? done, String? plan})> readState() async => (done: null, plan: null);
+
+  @override
+  Future<void> writeState({int? done, String? plan}) async {}
 }
 
 /// The combos to draw: `SHOTS_MATRIX=base` (the default: five sizes, light and dark, English), `full` (all of the plan:
@@ -230,6 +250,15 @@ Future<FakeBackend> pumpShot(WidgetTester tester, ShotScreen screen, ShotCombo c
     sync: screen.sync?.call(),
     account: account,
     accountProfile: (room, settings) => profile = AccountProfile(room: room, settings: settings, fetch: (_) async => null),
+    recapReminder: screen.reminder
+        ? (backend, room) => RecapReminder(
+            backend: backend.recapReminder,
+            rows: () async => backend.recap,
+            blocked: () => const [],
+            store: _ShotReminderStore(),
+            supported: () => room.notificationInfo.recapSupported,
+          )
+        : null,
   );
   if (screen.signedIn == true) {
     // The Google window is a fake that names Linh Tran; the photo is not fetched, so the initial is drawn

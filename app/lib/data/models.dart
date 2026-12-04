@@ -192,6 +192,7 @@ class NotificationInfo {
     this.preview = true,
     this.needsInstall = false,
     this.mutes = const {},
+    this.recapSupported = false,
   });
 
   /// False where nothing can be done (a browser without notifications, a build that does not have them yet): the app
@@ -211,6 +212,9 @@ class NotificationInfo {
   /// Until when (milliseconds since 1970) each room, by its code, is kept quiet.
   final Map<String, int> mutes;
 
+  /// The phone can be asked to show a notice on a day to come: the one that tells of the Recap (see `RecapReminder`).
+  final bool recapSupported;
+
   /// Until when [room] is quiet, or null when it is not.
   DateTime? mutedUntil(String? room, {DateTime? now}) {
     final until = mutes[room];
@@ -225,6 +229,7 @@ class NotificationInfo {
     enabled: map['enabled'] as bool? ?? false,
     preview: map['preview'] as bool? ?? true,
     needsInstall: map['needsInstall'] as bool? ?? false,
+    recapSupported: map['recap'] as bool? ?? false,
     mutes: {
       for (final e in ((map['mutes'] as Map<Object?, Object?>?) ?? const {}).entries)
         if (e.value is num) e.key as String: (e.value as num).toInt(),

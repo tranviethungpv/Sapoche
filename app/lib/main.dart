@@ -24,6 +24,7 @@ import 'data/error_log.dart';
 import 'data/library_controller.dart';
 import 'data/models.dart' show Profile;
 import 'data/music_controller.dart';
+import 'data/recap/recap_reminder.dart';
 import 'data/recent_rooms.dart';
 import 'data/recent_searches.dart';
 import 'data/room_controller.dart';
@@ -117,6 +118,14 @@ Future<void> main() async {
   final library = LibraryController(backend)..start();
   // The statistics of the person's other devices go beside the library, with its key
   library.recapSync = createRecapSync(backend: backend, sync: sync, server: () => room.profile.server);
+  // A notice on 1 December, set on the phone, when there is enough listening to tell
+  library.recapReminder = RecapReminder(
+    backend: backend.recapReminder,
+    rows: library.recapRows,
+    blocked: () => library.blocked,
+    store: const PrefsRecapReminderStore(),
+    supported: () => room.notificationInfo.recapSupported && !Tv.on.value,
+  );
   // What the controllers of this side know goes into the head of an exported log: whether, never who or which key
   AppLog.head(() => 'account: ${account.signedIn ? 'signed in${account.serverHoldsKey ? ', the server holds the key' : ''}' : 'signed out'}');
   AppLog.head(() {
@@ -139,7 +148,7 @@ Future<void> main() async {
   // The library of this phone changes under the person's hand or while the screen is off: the sync looks a few seconds later
   backend.events.where((e) => e is LibraryEvent).listen((_) => sync.libraryChanged());
   library.onHistoryCleared = sync.historyCleared;
-  WidgetsBinding.instance.addObserver(_SyncOnLifecycle(sync, connect, library.recapSync!));
+  WidgetsBinding.instance.addObserver(_SyncOnLifecycle(sync, connect, library.recapSync!, library.recapReminder!));
   unawaited(library.recapSync!.load());
   // The key is read by now: the statistics look whether they are due (a day since the last run)
   unawaited(sync.load().then((_) => library.recapSync!.appMoved(resumed: true)));
@@ -191,11 +200,12 @@ String _deviceLabel() => kIsWeb
 
 /// Syncs when the app comes back to the front and when it goes away (an iPhone gives it a few seconds; the next run makes up).
 class _SyncOnLifecycle with WidgetsBindingObserver {
-  _SyncOnLifecycle(this._sync, this._connect, this._recap);
+  _SyncOnLifecycle(this._sync, this._connect, this._recap, this._reminder);
 
   final SyncController _sync;
   final ConnectController _connect;
   final RecapSync _recap;
+  final RecapReminder _reminder;
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
@@ -203,6 +213,8 @@ class _SyncOnLifecycle with WidgetsBindingObserver {
       _sync.appMoved();
       // The statistics have gaps of their own: they are heavier, and nothing waits for them
       _recap.appMoved(resumed: state == AppLifecycleState.resumed);
+      // Going away is when the notice is looked after: the work is done while nobody looks
+      unawaited(_reminder.appMoved(resumed: state == AppLifecycleState.resumed));
     }
     // Back in front: the line to the other devices is tried again at once if it was lost
     if (state == AppLifecycleState.resumed) _connect.nudge();

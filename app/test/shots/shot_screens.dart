@@ -847,6 +847,17 @@ final shotScreens = <ShotScreen>[
         await _settle(t);
       }
     }),
+  // The notices: the chat's switch and the one of the Recap, on a phone that has let the app show notices
+  ShotScreen('settings-notices', reminder: true, prepare: (b) => b.noticeInfo = const NotificationInfo(supported: true, permission: NoticePermission.granted, enabled: true, recapSupported: true), (t, b) async {
+    await _state(t, b, const RoomSnapshot());
+    await t.tap(find.text(S.tabHome));
+    await _settle(t);
+    await _openSettings(t);
+    await _settle(t);
+    await _revealTopic(t, 'notices');
+    await t.tap(find.byKey(const ValueKey('settings-notices')));
+    await _settle(t);
+  }),
   ShotScreen('settings-sync-off', sync: _newShotSync, (t, b) async {
     await _state(t, b, const RoomSnapshot());
     await t.tap(find.text(S.tabHome));

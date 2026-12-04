@@ -292,6 +292,10 @@ class ForwardingBackend implements Backend {
   Future<void> setNotificationPreview(bool on) => inner.setNotificationPreview(on);
 
   @override
+  Future<NoticePermission> recapReminder({int? at, String title = '', String body = '', bool ask = false}) =>
+      inner.recapReminder(at: at, title: title, body: body, ask: ask);
+
+  @override
   Future<void> muteRoomNotifications(String code, int? until) => inner.muteRoomNotifications(code, until);
 
   @override

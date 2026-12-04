@@ -445,6 +445,19 @@ class FakeBackend implements Backend {
     noticeInfo = _noticeInfoWith(preview: on);
   }
 
+  /// What the Recap reminder was last told to plant (null: taken back), and what the phone answers about its leave.
+  ({int? at, String title, String body})? recapReminderSet;
+  int recapReminderCalls = 0;
+  NoticePermission recapReminderLeave = NoticePermission.granted;
+
+  @override
+  Future<NoticePermission> recapReminder({int? at, String title = '', String body = '', bool ask = false}) async {
+    await _record('recapReminder ${at ?? 'none'}${ask ? ' ask' : ''}');
+    recapReminderCalls++;
+    recapReminderSet = at == null ? null : (at: at, title: title, body: body);
+    return recapReminderLeave;
+  }
+
   @override
   Future<void> muteRoomNotifications(String code, int? until) async {
     await _record('muteRoom $code $until');

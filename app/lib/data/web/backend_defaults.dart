@@ -32,6 +32,11 @@ abstract class BackendDefaults implements Backend {
   @override
   Future<void> pickOutput() async {}
 
+  // A page cannot plan a notice for a day to come (a service worker could, with a server to wake it: not wanted)
+  @override
+  Future<NoticePermission> recapReminder({int? at, String title = '', String body = '', bool ask = false}) async =>
+      NoticePermission.undecided;
+
   @override
   Future<void> setAvatar(String? base64) async {}
 
