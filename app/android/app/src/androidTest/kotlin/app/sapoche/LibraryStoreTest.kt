@@ -289,6 +289,7 @@ class LibraryStoreTest {
             db.execSQL("CREATE TABLE playlists(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)")
             db.execSQL("CREATE TABLE folders(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)")
             db.execSQL("INSERT INTO tracks VALUES('old', 'Old song', 'Old artist', NULL, 1000)")
+            db.execSQL("CREATE TABLE history(id INTEGER PRIMARY KEY AUTOINCREMENT, video_id TEXT NOT NULL, played_at INTEGER NOT NULL, source TEXT)")
             db.version = 8
         }
         val upgraded = LibraryStore(context, file)
@@ -464,6 +465,8 @@ class LibraryStoreTest {
             db.execSQL("ALTER TABLE tracks DROP COLUMN year")
             db.execSQL("ALTER TABLE playlists DROP COLUMN offline")
             db.execSQL("ALTER TABLE folders DROP COLUMN offline")
+            // ...nor the tables of the statistics (version 12)
+            for (table in listOf("listen_days", "listen_hours", "room_days", "listen_backfill", "recap_meta")) db.execSQL("DROP TABLE $table")
             db.execSQL("INSERT INTO tracks VALUES('old', 'Old song', 'Old artist', NULL, 1000)")
             db.execSQL("INSERT INTO history(video_id, played_at) VALUES('old', 5)")
             db.execSQL("INSERT INTO skips(video_id, skipped_at) VALUES('old', 6)")
@@ -684,6 +687,7 @@ class LibraryStoreTest {
             db.execSQL("INSERT INTO folders(name, created_at, updated_at) VALUES('Old folder', 1, 2)")
             db.execSQL("INSERT INTO playlists(name, created_at, updated_at, folder_id) VALUES('Old list', 1, 2, 1)")
             db.execSQL("INSERT INTO playlist_items VALUES(1, 'a', 0)")
+            db.execSQL("CREATE TABLE history(id INTEGER PRIMARY KEY AUTOINCREMENT, video_id TEXT NOT NULL, played_at INTEGER NOT NULL, source TEXT)")
             db.version = 9
         }
         val upgraded = LibraryStore(context, file)
@@ -952,6 +956,7 @@ class LibraryStoreTest {
             db.execSQL("CREATE TABLE likes(video_id TEXT PRIMARY KEY REFERENCES tracks(video_id), liked_at INTEGER NOT NULL)")
             db.execSQL("INSERT INTO tracks VALUES('old', 'Old song', 'Old artist', NULL, 1000, -500)")
             db.execSQL("INSERT INTO likes VALUES('old', 5)")
+            db.execSQL("CREATE TABLE history(id INTEGER PRIMARY KEY AUTOINCREMENT, video_id TEXT NOT NULL, played_at INTEGER NOT NULL, source TEXT)")
             db.version = 10
         }
         val upgraded = LibraryStore(context, file)
@@ -970,5 +975,105 @@ class LibraryStoreTest {
             upgraded.close()
             context.deleteDatabase(file)
         }
+    }
+
+    @Test
+    fun aDatabaseFromVersionElevenKeepsItsListensAsAFrozenCopyAndCountsNoneOfThem() = runTest {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val file = "upgrade-eleven-test.db"
+        context.deleteDatabase(file)
+        // A database as version 11 left it: a new one without what version 12 added
+        LibraryStore(context, file).apply { writableDatabase }.close()
+        context.openOrCreateDatabase(file, android.content.Context.MODE_PRIVATE, null).use { db ->
+            for (table in listOf("listen_days", "listen_hours", "room_days", "listen_backfill", "recap_meta")) db.execSQL("DROP TABLE $table")
+            db.execSQL("INSERT INTO tracks(video_id, title, artist, thumb, dur_ms) VALUES('old', 'Old song', 'Old artist', NULL, 1000)")
+            db.execSQL("INSERT INTO history(video_id, played_at) VALUES('old', 100), ('old', 200), ('old', 300)")
+            db.version = 11
+        }
+        val upgraded = LibraryStore(context, file)
+        try {
+            val rows = upgraded.recapRows(0, 1_000)
+            assertEquals(3, rows.backfill.size)
+            assertTrue("a listen is never both estimated and counted", rows.days.isEmpty())
+            assertEquals(listOf("old"), rows.tracks.map { it[0] })
+            assertTrue(rows.exactSince > 1_000)
+            // The song stays while the copy needs it, even when the history lets go of it
+            upgraded.clearHistory()
+            assertEquals(listOf("old"), upgraded.recapRows(0, 1_000).tracks.map { it[0] })
+        } finally {
+            upgraded.close()
+            context.deleteDatabase(file)
+        }
+    }
+
+    private val at = 1_700_000_000_000L
+    private fun day(ms: Long) = app.sapoche.sync.RecapDays.dayOf(ms, java.util.TimeZone.getDefault().getOffset(ms).toLong())
+
+    @Test
+    fun eachListenIsCountedOnItsDayWithTheTimeTheFirstOneCounted() = runTest {
+        store.recordListen(song("a"), at = at + 5_000)
+        store.recordListen(song("a"), at = at + 1_000)
+        store.recordListen(song("b"), at = at + 2_000)
+        val rows = store.recapRows(at - 86_400_000, at + 86_400_000)
+        val a = rows.days.first { it[1] == "a" }
+        assertEquals(day(at + 1_000), a[0])
+        assertEquals(2, a[2])
+        assertEquals(at + 1_000, a[5])
+        assertEquals(2, rows.days.size)
+        assertEquals(2, rows.tracks.size)
+    }
+
+    @Test
+    fun playedTimeIsAddedToTheDayTheHourAndTheRoomTime() = runTest {
+        store.addListenTime(song("a"), at, 30_000, inRoom = false)
+        store.addListenTime(song("a"), at + 60_000, 20_000, inRoom = true)
+        val rows = store.recapRows(at - 86_400_000, at + 86_400_000)
+        assertEquals(50_000L, rows.days.sumOf { it[3] as Long })
+        assertEquals(20_000L, rows.days.sumOf { it[4] as Long })
+        assertEquals(50_000L, rows.hours.sumOf { it[2] as Long })
+        assertEquals(0, rows.days.sumOf { it[2] as Int })
+    }
+
+    @Test
+    fun aSongThatOnlyHadTimeKeepsItsDetailsAfterTheHistoryIsCleared() = runTest {
+        store.addListenTime(song("a"), at, 10_000, inRoom = false)
+        store.recordListen(song("b"), at = at)
+        store.clearHistory()
+        assertEquals(setOf("a", "b"), store.recapRows(at - 86_400_000, at + 86_400_000).tracks.map { it[0] }.toSet())
+    }
+
+    @Test
+    fun withTheSwitchOffNothingIsWrittenAndTheHistoryStillIs() = runTest {
+        store.setRecapRecording(false)
+        store.recordListen(song("a"), at = at)
+        store.addListenTime(song("a"), at, 10_000, inRoom = false)
+        val rows = store.recapRows(0, 4_102_444_800_000)
+        assertFalse(rows.recording)
+        assertTrue(rows.days.isEmpty() && rows.hours.isEmpty())
+        assertEquals(1, store.recent().size)
+        store.setRecapRecording(true)
+        store.addListenTime(song("a"), at, 10_000, inRoom = false)
+        assertEquals(1, store.recapRows(0, 4_102_444_800_000).days.size)
+    }
+
+    @Test
+    fun clearingForgetsTheStatisticsAndKeepsTheHistory() = runTest {
+        store.recordListen(song("a"), at = at)
+        store.addListenTime(song("a"), at, 10_000, inRoom = false)
+        store.recapClear()
+        val rows = store.recapRows(0, 4_102_444_800_000)
+        assertTrue(rows.days.isEmpty() && rows.hours.isEmpty() && rows.backfill.isEmpty())
+        assertTrue(rows.exactSince >= at)
+        assertEquals(listOf("a"), store.recent().map { it.track.videoId })
+    }
+
+    @Test
+    fun onlyTheRowsOfTheDaysAskedForComeBack() = runTest {
+        val later = at + 5 * 86_400_000
+        store.addListenTime(song("a"), at, 10_000, inRoom = false)
+        store.addListenTime(song("b"), later, 10_000, inRoom = false)
+        val rows = store.recapRows(later - 3_600_000, later + 3_600_000)
+        assertEquals(listOf("b"), rows.days.map { it[1] })
+        assertEquals(listOf("b"), rows.tracks.map { it[0] })
     }
 }

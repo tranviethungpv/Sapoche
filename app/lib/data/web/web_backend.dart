@@ -10,6 +10,7 @@ import '../backend.dart';
 import '../log_line.dart';
 import '../models.dart';
 import '../music_models.dart';
+import '../recap/recap_rows.dart';
 import 'backend_defaults.dart';
 import 'chat_cipher.dart';
 import 'clocks.dart';
@@ -17,6 +18,7 @@ import 'crossfade.dart';
 import 'group_session.dart';
 import 'library_store.dart';
 import 'listen_tracker.dart';
+import 'play_clock.dart';
 import 'local_session.dart';
 import 'lyrics_client.dart';
 import 'push_port.dart';
@@ -98,6 +100,8 @@ class WebBackend extends BackendDefaults {
       })
       ..unnamed = () => _language == 'vi' ? 'Chưa đặt tên' : 'Untitled';
     _note('log: ---- process started ---- ${appVersion ?? ''}'.trimRight());
+    final upgraded = _library.takeUpgradeNote();
+    if (upgraded != null) _note('recap: $upgraded', LogLevel.main);
     player.log = (m) => _note('player: $m');
     final watch = Stopwatch()..start();
     _now = nowMs ?? () => watch.elapsedMilliseconds;
@@ -205,6 +209,14 @@ class WebBackend extends BackendDefaults {
   final LibraryStore _library;
   late final _listens = ListenTracker(skipped: (id, durationMs) => _skipped(id, durationMs), heard: (id, durationMs) => _heard(id, durationMs));
   QueueEntry? _listened;
+
+  /// The time the browser really plays, for the listening statistics (Recap).
+  late final _playClock = PlayClock(
+    wall: () => DateTime.now().millisecondsSinceEpoch,
+    room: () => _session != null,
+    log: (m) => _note('recap: $m', LogLevel.warn),
+    commit: _played,
+  );
   final SocketOpener? _opener;
   final Random _random;
   late final NowMs _now;
@@ -1536,6 +1548,21 @@ class WebBackend extends BackendDefaults {
   Future<void> clearHistory() async => _library.clearHistory();
 
   @override
+  Future<RecapRows> recapRows(int from, int to) async => _library.recapRows(from, to);
+
+  @override
+  Future<void> recapClear() async {
+    _library.recapClear();
+    _note('recap: cleared (this device)', LogLevel.main);
+  }
+
+  @override
+  Future<void> recapRecording(bool on) async {
+    _library.setRecapRecording(on);
+    _note('recap: recording ${on ? 'on' : 'off'}', LogLevel.main);
+  }
+
+  @override
   Future<String> librarySnapshot() async => _library.snapshot();
 
   @override
@@ -2087,6 +2114,7 @@ class WebBackend extends BackendDefaults {
     // A song loaded again (repeat one) is a new listen, so only the song's id tells that it is another
     if (item?.videoId != _listened?.videoId) {
       _listens.begin(item?.videoId, player.durationMs() > 0 ? player.durationMs() : item?.durMs ?? 0, now);
+      _playClock.begin(item?.videoId, now);
       _listened = item;
       _listenSource = item == null ? ListenSource.chosen : _sources.of(item.videoId, item: _session == null ? null : item, you: _session?.snapshot.you);
     }
@@ -2094,6 +2122,8 @@ class WebBackend extends BackendDefaults {
       _listens.setDuration(player.durationMs());
       _listens.setPlaying(playing, now);
       _listens.check(now);
+      _playClock.setPlaying(playing, now);
+      if (_playClock.msUntilCheckpoint(now) == 0) _playClock.checkpoint(now);
     }
     final track = item == null
         ? null
@@ -2223,6 +2253,26 @@ class WebBackend extends BackendDefaults {
         year: item.year,
       ),
       source: _listenSource,
+    );
+  }
+
+  /// [ms] of the song with [id] were played, ending at [endAt]: into the statistics, whether or not it counted as heard.
+  void _played(String id, int endAt, int ms, bool inRoom) {
+    final item = _listened;
+    if (item == null || item.videoId != id) return;
+    _library.addListenTime(
+      Track(
+        videoId: id,
+        title: item.title,
+        artist: item.artist,
+        thumb: item.thumb,
+        durMs: player.durationMs() > 0 ? player.durationMs() : item.durMs,
+        explicit: item.explicit,
+        year: item.year,
+      ),
+      endAt,
+      ms,
+      inRoom,
     );
   }
 

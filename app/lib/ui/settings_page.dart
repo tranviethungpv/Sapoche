@@ -952,6 +952,7 @@ class _SettingsPageState extends State<SettingsPage> {
     kIsWeb
         ? const _BrowserStorageGroup()
         : _StorageGroup(library: model.library),
+    _RecapGroup(library: model.library),
   ];
 
   /// The server is known, and there is an engine to sync with it.
@@ -1851,6 +1852,64 @@ class _StorageGroupState extends State<_StorageGroup> {
       ],
     );
   }
+}
+
+/// The switch for the listening statistics (Recap) and the way to delete them.
+class _RecapGroup extends StatefulWidget {
+  const _RecapGroup({required this.library});
+
+  final LibraryController library;
+
+  @override
+  State<_RecapGroup> createState() => _RecapGroupState();
+}
+
+class _RecapGroupState extends State<_RecapGroup> {
+  @override
+  void initState() {
+    super.initState();
+    widget.library.loadRecapRecording();
+  }
+
+  Future<void> _confirmClear() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      animationStyle: Motion.dialog(context),
+      builder: (context) => AlertDialog(
+        content: Text(S.recapClearQuestion),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: Text(S.cancel)),
+          TextButton(onPressed: () => Navigator.pop(context, true), child: Text(S.delete)),
+        ],
+      ),
+    );
+    if (ok == true) await widget.library.clearRecap();
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: widget.library,
+    builder: (context, _) => _Group(
+      footer: S.recapRecordingHelp,
+      children: [
+        Material(
+          type: MaterialType.transparency,
+          child: SwitchListTile(
+            key: const ValueKey('recap-recording-switch'),
+            title: Text(S.recapRecordingTitle),
+            value: widget.library.recapRecording,
+            onChanged: widget.library.setRecapRecording,
+          ),
+        ),
+        _Row(
+          key: const ValueKey('recap-clear'),
+          label: S.recapClear,
+          leading: Icon(Icons.delete_outline_rounded, color: context.palette.primary),
+          onTap: _confirmClear,
+        ),
+      ],
+    ),
+  );
 }
 
 /// What a browser keeps for the page, in place of the downloads and the played songs that only an app has.

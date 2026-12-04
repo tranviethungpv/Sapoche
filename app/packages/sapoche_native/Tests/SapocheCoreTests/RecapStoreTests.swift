@@ -1,0 +1,117 @@
+import XCTest
+@testable import SapocheCore
+
+/// The tables behind the listening statistics (Recap). The days are the days on the clock of the machine that runs the test.
+final class RecapStoreTests: XCTestCase {
+    private var store: LibraryStore!
+    private let at: Int64 = 1_700_000_000_000
+
+    private func song(_ id: String) -> TrackRef {
+        TrackRef(videoId: id, title: "Title \(id)", artist: "Artist", thumb: nil, durMs: 200_000)
+    }
+
+    private func day(_ ms: Int64) -> String { RecapDays.dayOf(ms, offsetMs: RecapDays.offset(at: ms)) }
+
+    override func setUpWithError() throws {
+        store = try LibraryStore(path: ":memory:")
+    }
+
+    func testANewDatabaseHasNothingCountedAndIsRecording() async throws {
+        let rows = try await store.recapRows(from: 0, to: 4_102_444_800_000)
+        XCTAssertTrue(rows.days.isEmpty && rows.hours.isEmpty && rows.rooms.isEmpty && rows.backfill.isEmpty)
+        XCTAssertTrue(rows.recording)
+        XCTAssertGreaterThan(rows.exactSince, 0)
+    }
+
+    func testEachListenIsCountedOnItsDayWithTheTimeTheFirstOneCounted() async throws {
+        try await store.recordListen(song("a"), at: at + 5_000)
+        try await store.recordListen(song("a"), at: at + 1_000)
+        try await store.recordListen(song("b"), at: at + 2_000)
+        let rows = try await store.recapRows(from: at - 86_400_000, to: at + 86_400_000)
+        let a = rows.days.first { ($0[1] as? String) == "a" }!
+        XCTAssertEqual(a[0] as? String, day(at + 1_000))
+        XCTAssertEqual(a[2] as? Int64, 2)
+        XCTAssertEqual(a[5] as? Int64, at + 1_000)
+        XCTAssertEqual(rows.days.count, 2)
+        XCTAssertEqual(rows.tracks.count, 2)
+    }
+
+    func testPlayedTimeIsAddedToTheDayTheHourAndTheRoomTime() async throws {
+        try await store.addListenTime(song("a"), endAt: at, ms: 30_000, inRoom: false)
+        try await store.addListenTime(song("a"), endAt: at + 60_000, ms: 20_000, inRoom: true)
+        let rows = try await store.recapRows(from: at - 86_400_000, to: at + 86_400_000)
+        let total = rows.days.reduce(Int64(0)) { $0 + ($1[3] as! Int64) }
+        let room = rows.days.reduce(Int64(0)) { $0 + ($1[4] as! Int64) }
+        XCTAssertEqual(total, 50_000)
+        XCTAssertEqual(room, 20_000)
+        XCTAssertEqual(rows.hours.reduce(Int64(0)) { $0 + ($1[2] as! Int64) }, 50_000)
+        XCTAssertEqual(rows.days.reduce(Int64(0)) { $0 + ($1[2] as! Int64) }, 0, "time alone is not a listen that counted")
+    }
+
+    func testASongThatOnlyHadTimeKeepsItsDetailsAfterTheHistoryIsCleared() async throws {
+        try await store.addListenTime(song("a"), endAt: at, ms: 10_000, inRoom: false)
+        try await store.recordListen(song("b"), at: at)
+        try await store.clearHistory()
+        let rows = try await store.recapRows(from: at - 86_400_000, to: at + 86_400_000)
+        XCTAssertEqual(Set(rows.tracks.map { $0[0] as! String }), ["a", "b"])
+    }
+
+    func testWithTheSwitchOffNothingIsWrittenAndTheHistoryStillIs() async throws {
+        try await store.setRecapRecording(false)
+        try await store.recordListen(song("a"), at: at)
+        try await store.addListenTime(song("a"), endAt: at, ms: 10_000, inRoom: false)
+        let rows = try await store.recapRows(from: 0, to: 4_102_444_800_000)
+        XCTAssertFalse(rows.recording)
+        XCTAssertTrue(rows.days.isEmpty && rows.hours.isEmpty)
+        let recent = try await store.recent()
+        XCTAssertEqual(recent.count, 1)
+        try await store.setRecapRecording(true)
+        try await store.addListenTime(song("a"), endAt: at, ms: 10_000, inRoom: false)
+        let again = try await store.recapRows(from: 0, to: 4_102_444_800_000)
+        XCTAssertEqual(again.days.count, 1)
+    }
+
+    func testClearingForgetsTheStatisticsAndKeepsTheHistory() async throws {
+        try await store.recordListen(song("a"), at: at)
+        try await store.addListenTime(song("a"), endAt: at, ms: 10_000, inRoom: false)
+        try await store.recapClear()
+        let rows = try await store.recapRows(from: 0, to: 4_102_444_800_000)
+        XCTAssertTrue(rows.days.isEmpty && rows.hours.isEmpty && rows.backfill.isEmpty)
+        XCTAssertGreaterThanOrEqual(rows.exactSince, at)
+        let recent = try await store.recent()
+        XCTAssertEqual(recent.map(\.track.videoId), ["a"])
+    }
+
+    func testOnlyTheRowsOfTheDaysAskedForComeBack() async throws {
+        let later = at + 5 * 86_400_000
+        try await store.addListenTime(song("a"), endAt: at, ms: 10_000, inRoom: false)
+        try await store.addListenTime(song("b"), endAt: later, ms: 10_000, inRoom: false)
+        let rows = try await store.recapRows(from: later - 3_600_000, to: later + 3_600_000)
+        XCTAssertEqual(rows.days.map { $0[1] as! String }, ["b"])
+        XCTAssertEqual(rows.tracks.map { $0[0] as! String }, ["b"])
+    }
+
+    func testADatabaseFromVersionElevenKeepsItsListensAsAFrozenCopyAndCountsNoneOfThem() async throws {
+        let path = NSTemporaryDirectory() + "library-\(UUID().uuidString).db"
+        defer { try? FileManager.default.removeItem(atPath: path) }
+        do {
+            // A database as version 11 left it: a new one without what version 12 added
+            _ = try LibraryStore(path: path)
+            let old = try SQLite(path: path)
+            for table in ["listen_days", "listen_hours", "room_days", "listen_backfill", "recap_meta"] { try old.run("DROP TABLE \(table)") }
+            try old.run("INSERT INTO tracks(video_id, title, artist, thumb, dur_ms) VALUES('old', 'Old song', 'Old artist', NULL, 1000)")
+            try old.run("INSERT INTO history(video_id, played_at) VALUES('old', 100), ('old', 200), ('old', 300)")
+            old.version = 11
+        }
+        let upgraded = try LibraryStore(path: path)
+        let rows = try await upgraded.recapRows(from: 0, to: 1_000)
+        XCTAssertEqual(rows.backfill.count, 3)
+        XCTAssertTrue(rows.days.isEmpty, "a listen is never both estimated and counted")
+        XCTAssertEqual(rows.tracks.map { $0[0] as! String }, ["old"])
+        XCTAssertGreaterThan(rows.exactSince, 1_000)
+        // The song stays while the copy needs it, even when the history lets go of it
+        try await upgraded.clearHistory()
+        let after = try await upgraded.recapRows(from: 0, to: 1_000)
+        XCTAssertEqual(after.tracks.map { $0[0] as! String }, ["old"])
+    }
+}

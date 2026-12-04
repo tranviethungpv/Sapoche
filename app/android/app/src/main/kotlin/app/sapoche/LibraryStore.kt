@@ -9,6 +9,7 @@ import app.sapoche.sync.KnownLocal
 import app.sapoche.sync.LocalFile
 import app.sapoche.sync.ListenSource
 import app.sapoche.sync.LocalMusic
+import app.sapoche.sync.RecapDays
 import app.sapoche.sync.TrackRef
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.channels.BufferOverflow
@@ -19,6 +20,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
+import java.util.TimeZone
 import java.util.concurrent.Executors
 
 /**
@@ -151,6 +153,7 @@ class LibraryStore(context: Context, name: String? = "library.db") : SQLiteOpenH
         createLoudness(db)
         createOffline(db)
         createTrackMeta(db)
+        createRecap(db)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -165,6 +168,46 @@ class LibraryStore(context: Context, name: String? = "library.db") : SQLiteOpenH
         if (oldVersion < 9) createLoudness(db)
         if (oldVersion < 10) createOffline(db)
         if (oldVersion < 11) createTrackMeta(db)
+        if (oldVersion < 12) {
+            createRecap(db)
+            backfillRecap(db)
+        }
+    }
+
+    /**
+     * What the listening statistics (Recap) are worked out from, kept apart from [history], which is cut to the last
+     * [HISTORY_KEEP] listens: time and plays by day and song, time by hour, time in a room by day and member, and a frozen
+     * copy of the listens from before this existed (see [backfillRecap]). A day is `YYYY-MM-DD` on the clock of the person.
+     */
+    private fun createRecap(db: SQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE listen_days(day TEXT NOT NULL, video_id TEXT NOT NULL, plays INTEGER NOT NULL DEFAULT 0, " +
+                "ms INTEGER NOT NULL DEFAULT 0, room_ms INTEGER NOT NULL DEFAULT 0, first_at INTEGER, PRIMARY KEY(day, video_id))",
+        )
+        db.execSQL("CREATE INDEX listen_days_by_song ON listen_days(video_id)")
+        db.execSQL("CREATE TABLE listen_hours(day TEXT NOT NULL, hour INTEGER NOT NULL, ms INTEGER NOT NULL, PRIMARY KEY(day, hour))")
+        db.execSQL(
+            "CREATE TABLE room_days(day TEXT NOT NULL, room_key TEXT NOT NULL, member_id TEXT NOT NULL, name TEXT NOT NULL, " +
+                "ms INTEGER NOT NULL DEFAULT 0, added INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(day, room_key, member_id))",
+        )
+        db.execSQL("CREATE TABLE listen_backfill(video_id TEXT NOT NULL, played_at INTEGER NOT NULL, PRIMARY KEY(video_id, played_at))")
+        db.execSQL("CREATE TABLE recap_meta(key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+        // From now the time is counted as it plays; before this the listens are only known one by one
+        db.execSQL("INSERT INTO recap_meta(key, value) VALUES('exact_since', ?)", arrayOf<Any>(System.currentTimeMillis().toString()))
+    }
+
+    /**
+     * The listens that were kept when the statistics began, copied once and left alone: they are not added to [listen_days]
+     * (they have no time of playing), so a listen is never both estimated from here and counted exactly.
+     */
+    private fun backfillRecap(db: SQLiteDatabase) {
+        db.execSQL("INSERT OR IGNORE INTO listen_backfill(video_id, played_at) SELECT video_id, played_at FROM history")
+        val (count, first) = db.rawQuery("SELECT COUNT(*), MIN(played_at) FROM listen_backfill", null).use { c ->
+            c.moveToFirst()
+            c.getInt(0) to (if (c.isNull(1)) null else c.getLong(1))
+        }
+        val from = first?.let { RecapDays.dayOf(it, TimeZone.getDefault().getOffset(it).toLong()).take(7) } ?: "-"
+        EventLog.k("recap", "recap tables ready (v12), backfilled $count listens from $from")
     }
 
     /** Explicit content flag and four-digit release year for each track; rows from before have 0 and null. */
@@ -309,6 +352,7 @@ class LibraryStore(context: Context, name: String? = "library.db") : SQLiteOpenH
                 put("played_at", at)
                 put("source", source)
             })
+            if (recapOn()) countPlay(track.videoId, at)
             db.execSQL(
                 "DELETE FROM history WHERE id <= (SELECT id FROM history ORDER BY id DESC LIMIT 1 OFFSET $HISTORY_KEEP)",
             )
@@ -394,6 +438,121 @@ class LibraryStore(context: Context, name: String? = "library.db") : SQLiteOpenH
             db.delete("skips", null, null)
             dropUnusedTracks()
         }
+        _changes.tryEmit(Unit)
+    }
+
+    // ------------------------------------------------------------------ recap
+
+    /** What the statistics hold for a stretch of days, as the screen asks for it (see [recapRows]). */
+    data class RecapRows(
+        /** `[day, videoId, plays, ms, roomMs, firstAt or null]` */
+        val days: List<List<Any?>>,
+        /** `[day, hour, ms]` */
+        val hours: List<List<Any?>>,
+        /** `[day, roomKey, memberId, name, ms, added]` */
+        val rooms: List<List<Any?>>,
+        /** `[videoId, playedAt]`: the listens from before the time was counted (see [backfillRecap]) */
+        val backfill: List<List<Any?>>,
+        /** The songs the rows above are about, as `[videoId, title, artist, thumb, durMs, year or null]` */
+        val tracks: List<List<Any?>>,
+        /** From when the time is counted as it plays, ms since the epoch */
+        val exactSince: Long,
+        val recording: Boolean,
+    )
+
+    private var recording: Boolean? = null
+
+    private fun SQLiteDatabase.meta(key: String): String? =
+        rawQuery("SELECT value FROM recap_meta WHERE key = ?", arrayOf(key)).use { if (it.moveToFirst()) it.getString(0) else null }
+
+    private fun SQLiteDatabase.setMeta(key: String, value: String) {
+        execSQL("INSERT OR REPLACE INTO recap_meta(key, value) VALUES(?, ?)", arrayOf<Any>(key, value))
+    }
+
+    /** Whether time and plays are being written: the switch "Record listening statistics", on to begin with. */
+    private fun SQLiteDatabase.recapOn(): Boolean = recording ?: (meta("recording") != "0").also { recording = it }
+
+    private fun dayOf(at: Long) = RecapDays.dayOf(at, TimeZone.getDefault().getOffset(at).toLong())
+
+    /** A listen of the song was counted on the day of [at]; the first listen of a day is also when the song first counted. */
+    private fun SQLiteDatabase.countPlay(videoId: String, at: Long) {
+        val day = dayOf(at)
+        execSQL("INSERT OR IGNORE INTO listen_days(day, video_id) VALUES(?, ?)", arrayOf<Any>(day, videoId))
+        execSQL(
+            "UPDATE listen_days SET plays = plays + 1, first_at = CASE WHEN first_at IS NULL OR first_at > ? THEN ? ELSE first_at END " +
+                "WHERE day = ? AND video_id = ?",
+            arrayOf<Any>(at, at, day, videoId),
+        )
+    }
+
+    /**
+     * [ms] of [track] played, ending at [endAt]: added to the day and the hour it was played in (a stretch over the turn of
+     * an hour or a day is cut there), and to the time in a room when [inRoom]. Not announced: nothing shows it at once.
+     */
+    suspend fun addListenTime(track: TrackRef, endAt: Long, ms: Long, inRoom: Boolean) = withContext(io) {
+        val db = writableDatabase
+        if (ms <= 0 || !db.recapOn()) return@withContext
+        db.transaction {
+            upsertTrack(track)
+            for (slice in RecapDays.slices(endAt, ms) { TimeZone.getDefault().getOffset(it).toLong() }) {
+                execSQL("INSERT OR IGNORE INTO listen_days(day, video_id) VALUES(?, ?)", arrayOf<Any>(slice.day, track.videoId))
+                execSQL(
+                    "UPDATE listen_days SET ms = ms + ?, room_ms = room_ms + ? WHERE day = ? AND video_id = ?",
+                    arrayOf<Any>(slice.ms, if (inRoom) slice.ms else 0L, slice.day, track.videoId),
+                )
+                execSQL("INSERT OR IGNORE INTO listen_hours(day, hour, ms) VALUES(?, ?, 0)", arrayOf<Any>(slice.day, slice.hour))
+                execSQL("UPDATE listen_hours SET ms = ms + ? WHERE day = ? AND hour = ?", arrayOf<Any>(slice.ms, slice.day, slice.hour))
+            }
+        }
+    }
+
+    /** The rows of the statistics for the moments from [from] to [to] (ms since the epoch, both included), by day on the person's clock. */
+    suspend fun recapRows(from: Long, to: Long): RecapRows = withContext(io) {
+        val db = readableDatabase
+        val a = dayOf(from)
+        val b = dayOf(to)
+        fun rows(sql: String, args: Array<String>, read: (Cursor) -> List<Any?>) =
+            db.rawQuery(sql, args).use { c -> buildList { while (c.moveToNext()) add(read(c)) } }
+        val days = rows(
+            "SELECT day, video_id, plays, ms, room_ms, first_at FROM listen_days WHERE day BETWEEN ? AND ? ORDER BY day, video_id",
+            arrayOf(a, b),
+        ) { listOf(it.getString(0), it.getString(1), it.getInt(2), it.getLong(3), it.getLong(4), if (it.isNull(5)) null else it.getLong(5)) }
+        val hours = rows("SELECT day, hour, ms FROM listen_hours WHERE day BETWEEN ? AND ? ORDER BY day, hour", arrayOf(a, b)) {
+            listOf(it.getString(0), it.getInt(1), it.getLong(2))
+        }
+        val rooms = rows(
+            "SELECT day, room_key, member_id, name, ms, added FROM room_days WHERE day BETWEEN ? AND ? ORDER BY day, room_key, member_id",
+            arrayOf(a, b),
+        ) { listOf(it.getString(0), it.getString(1), it.getString(2), it.getString(3), it.getLong(4), it.getInt(5)) }
+        val backfill = rows(
+            "SELECT video_id, played_at FROM listen_backfill WHERE played_at BETWEEN ? AND ? ORDER BY played_at, video_id",
+            arrayOf(from.toString(), to.toString()),
+        ) { listOf(it.getString(0), it.getLong(1)) }
+        val tracks = rows(
+            "SELECT video_id, title, artist, thumb, dur_ms, year FROM tracks WHERE video_id IN " +
+                "(SELECT video_id FROM listen_days WHERE day BETWEEN ? AND ? UNION SELECT video_id FROM listen_backfill WHERE played_at BETWEEN ? AND ?)",
+            arrayOf(a, b, from.toString(), to.toString()),
+        ) { listOf(it.getString(0), it.getString(1), it.getString(2), it.getString(3), it.getLong(4), it.getString(5)) }
+        RecapRows(days, hours, rooms, backfill, tracks, db.meta("exact_since")?.toLongOrNull() ?: 0L, db.recapOn())
+    }
+
+    /** Switches the writing of the statistics on or off. What is there stays. */
+    suspend fun setRecapRecording(on: Boolean) = withContext(io) {
+        val db = writableDatabase
+        db.setMeta("recording", if (on) "1" else "0")
+        recording = on
+        EventLog.k("recap", "recording ${if (on) "on" else "off"}")
+    }
+
+    /** Forgets every statistic, and begins counting again from now. The history of listens is not touched. */
+    suspend fun recapClear() = withContext(io) {
+        val db = writableDatabase
+        db.transaction {
+            for (table in listOf("listen_days", "listen_hours", "room_days", "listen_backfill")) db.delete(table, null, null)
+            setMeta("exact_since", System.currentTimeMillis().toString())
+            dropUnusedTracks()
+        }
+        EventLog.k("recap", "cleared (this device)")
         _changes.tryEmit(Unit)
     }
 
@@ -1294,7 +1453,9 @@ class LibraryStore(context: Context, name: String? = "library.db") : SQLiteOpenH
                 "AND video_id NOT IN (SELECT video_id FROM playlist_items) " +
                 "AND video_id NOT IN (SELECT video_id FROM downloads) " +
                 "AND video_id NOT IN (SELECT video_id FROM skips) " +
-                "AND video_id NOT IN (SELECT video_id FROM local_files)",
+                "AND video_id NOT IN (SELECT video_id FROM local_files) " +
+                "AND video_id NOT IN (SELECT video_id FROM listen_days) " +
+                "AND video_id NOT IN (SELECT video_id FROM listen_backfill)",
         )
     }
 
@@ -1330,7 +1491,7 @@ class LibraryStore(context: Context, name: String? = "library.db") : SQLiteOpenH
     }
 
     companion object {
-        private const val VERSION = 11
+        private const val VERSION = 12
 
         /**
          * The songs of kept playlists, by their own mark or their folder's, leaving out one playlist and one folder (the

@@ -367,6 +367,7 @@ final class GroupController {
 
     init(engine: PlayerEngine, prefs: KeyValueStore, queueFile: QueueFile, config: @escaping () -> ServerConfig,
          recordListen: @escaping (TrackRef, String) -> Void = { _, _ in }, recordSkip: @escaping (TrackRef, String) -> Void = { _, _ in },
+         recordTime: @escaping (TrackRef, Int64, Int64, Bool) -> Void = { _, _, _, _ in },
          time: TimeSource? = nil, sockets: SocketFactory? = nil,
          moreLike: @escaping ([String], Set<String>, Int) async throws -> [TrackRef] = { _, _, _ in [] },
          tasteOffer: @escaping () async throws -> [TrackRef] = { [] },
@@ -422,6 +423,7 @@ final class GroupController {
             engine: engine, time: self.time, scope: ownScope, record: recordListen, recordSkip: recordSkip,
             sourceOf: { [weak self] in self?.listenSource($0) ?? ListenSource.chosen },
             leftByOther: { [weak self] in self?.leftByOther() ?? false },
+            recordTime: recordTime, inRoom: { [weak self] in self?.roomCode != nil },
             scrobblers: [scrobbler, lastFm].compactMap { $0 }
         )
         local.attach()
@@ -1493,8 +1495,9 @@ final class GroupController {
     private static let roomIdleMs: Int64 = 20 * 60_000
 }
 
-/// Writes a song into the listening history once it has been heard for long enough. It watches the player itself, so it
-/// counts the same whether the song came from the personal queue or a room, and whether or not the screen is on.
+/// Writes a song into the listening history once it has been heard for long enough, and the time it really plays into the
+/// statistics (Recap, see `PlayClock`). It watches the player itself, so it counts the same whether the song came from the
+/// personal queue or a room, and whether or not the screen is on.
 @MainActor
 final class ListenRecorder {
     private let engine: PlayerEngine
@@ -1505,7 +1508,13 @@ final class ListenRecorder {
     private let sourceOf: (QueueItem) -> String
     private let leftByOther: () -> Bool
     private let scrobblers: [Scrobbler]
+    private let recordTime: (TrackRef, Int64, Int64, Bool) -> Void
     private var tracker: ListenTracker!
+    private var clock: PlayClock!
+
+    /// The length of `item` as last seen, for the time that is written when it is left.
+    private var durationMs: Int64 = 0
+    private var tick: Job?
 
     /// The song being followed; kept whole so its details are not read from a player that has moved on.
     private var item: QueueItem?
@@ -1519,6 +1528,7 @@ final class ListenRecorder {
     init(engine: PlayerEngine, time: TimeSource, scope: Scope, record: @escaping (TrackRef, String) -> Void,
          recordSkip: @escaping (TrackRef, String) -> Void = { _, _ in },
          sourceOf: @escaping (QueueItem) -> String = { _ in ListenSource.chosen }, leftByOther: @escaping () -> Bool = { false },
+         recordTime: @escaping (TrackRef, Int64, Int64, Bool) -> Void = { _, _, _, _ in }, inRoom: @escaping () -> Bool = { false },
          scrobblers: [Scrobbler] = []) {
         self.engine = engine
         self.time = time
@@ -1528,6 +1538,10 @@ final class ListenRecorder {
         self.sourceOf = sourceOf
         self.leftByOther = leftByOther
         self.scrobblers = scrobblers
+        self.recordTime = recordTime
+        clock = PlayClock(wall: { Int64(Date().timeIntervalSince1970 * 1000) }, room: inRoom, log: { EventLog.w("recap", $0) }) { [weak self] id, endAt, ms, room in
+            self?.played(id, endAt, ms, room)
+        }
         tracker = ListenTracker(
             heard: { [weak self] id, durationMs in self?.heard(id, durationMs) },
             skipped: { [weak self] id, durationMs in self?.skipped(id, durationMs) }
@@ -1542,14 +1556,18 @@ final class ListenRecorder {
         if next?.id != item?.id || next?.videoId != item?.videoId {
             // Counts the song that is ending, if it just passed the mark, so `item` still has to be that one
             tracker.begin(songId: next?.videoId, durationMs: info.durationMs, now: time.nowMs())
+            clock.begin(songId: next?.videoId, now: time.nowMs())
             item = next
             source = next.map(sourceOf) ?? ListenSource.chosen
         }
         if item != nil {
             tracker.setDuration(info.durationMs)
             tracker.setPlaying(info.playing, now: time.nowMs())
+            if info.durationMs > 0 { durationMs = info.durationMs }
+            clock.setPlaying(info.playing, now: time.nowMs())
         }
         schedule()
+        scheduleTick()
         if !scrobblers.isEmpty {
             let track = item.map { TrackRef(videoId: $0.videoId, title: $0.title, artist: $0.artist, thumb: $0.thumb, durMs: info.durationMs,
                                             explicit: $0.explicit, year: $0.year) }
@@ -1566,6 +1584,24 @@ final class ListenRecorder {
             self.tracker.check(self.time.nowMs())
             self.schedule()
         }
+    }
+
+    private func scheduleTick() {
+        tick?.cancel()
+        tick = nil
+        guard let wait = clock.msUntilCheckpoint(time.nowMs()) else { return }
+        tick = scope.launch { [weak self] in
+            guard let self, await self.time.wait(ms: wait) else { return }
+            self.clock.checkpoint(self.time.nowMs())
+            self.scheduleTick()
+        }
+    }
+
+    /// `ms` of the song with `id` were played, ending at `endAt`: into the statistics, whether or not it counted as heard.
+    private func played(_ id: String, _ endAt: Int64, _ ms: Int64, _ room: Bool) {
+        guard let item, item.videoId == id else { return }
+        recordTime(TrackRef(videoId: id, title: item.title, artist: item.artist, thumb: item.thumb, durMs: durationMs,
+                            explicit: item.explicit, year: item.year), endAt, ms, room)
     }
 
     /// The song was left after a few seconds: the suggestions learn not to offer more of it.

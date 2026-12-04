@@ -6,6 +6,7 @@ import 'package:sapoche/data/chat_media.dart';
 import 'package:sapoche/data/log_line.dart' show LogLevel;
 import 'package:sapoche/data/models.dart';
 import 'package:sapoche/data/music_models.dart';
+import 'package:sapoche/data/recap/recap_rows.dart';
 import 'package:sapoche/data/song_key.dart';
 import 'package:sapoche/frame_boost.dart';
 
@@ -323,6 +324,27 @@ class FakeBackend implements Backend {
   Future<void> clearHistory() async {
     await _record('clearHistory');
     recentSongs = [];
+  }
+
+  /// What the listening statistics hold; a test sets it, and [recapClear] empties it.
+  RecapRows recap = const RecapRows();
+
+  @override
+  Future<RecapRows> recapRows(int from, int to) async => recap;
+
+  @override
+  Future<void> recapClear() async {
+    await _record('recapClear');
+    recap = RecapRows(recording: recap.recording);
+  }
+
+  @override
+  Future<void> recapRecording(bool on) async {
+    await _record('recapRecording $on');
+    recap = RecapRows(
+      days: recap.days, hours: recap.hours, rooms: recap.rooms, backfill: recap.backfill, tracks: recap.tracks,
+      exactSince: recap.exactSince, recording: on,
+    );
   }
 
   final downloadList = <DownloadEntry>[];

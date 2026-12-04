@@ -166,7 +166,7 @@ actor LibraryStore {
     static let failed = "failed"
     static let unavailable = "unavailable"
     static let maxTries = 3
-    private static let version = 11
+    private static let version = 12
 
     /// The songs of kept playlists, by their own mark or their folder's, leaving out one playlist and one folder (the two
     /// arguments; -1 for none) as if they were switched off.
@@ -252,6 +252,31 @@ actor LibraryStore {
                 try db.run("ALTER TABLE tracks ADD COLUMN explicit INTEGER NOT NULL DEFAULT 0")
                 try db.run("ALTER TABLE tracks ADD COLUMN year TEXT")
             }
+            if found < 12 {
+                // What the listening statistics (Recap) are worked out from, kept apart from history, which is cut to the last
+                // historyKeep listens: time and plays by day and song, time by hour, time in a room by day and member, and a
+                // frozen copy of the listens from before this existed. A day is YYYY-MM-DD on the clock of the person
+                try db.run("""
+                    CREATE TABLE listen_days(day TEXT NOT NULL, video_id TEXT NOT NULL, plays INTEGER NOT NULL DEFAULT 0,
+                    ms INTEGER NOT NULL DEFAULT 0, room_ms INTEGER NOT NULL DEFAULT 0, first_at INTEGER, PRIMARY KEY(day, video_id))
+                    """)
+                try db.run("CREATE INDEX listen_days_by_song ON listen_days(video_id)")
+                try db.run("CREATE TABLE listen_hours(day TEXT NOT NULL, hour INTEGER NOT NULL, ms INTEGER NOT NULL, PRIMARY KEY(day, hour))")
+                try db.run("""
+                    CREATE TABLE room_days(day TEXT NOT NULL, room_key TEXT NOT NULL, member_id TEXT NOT NULL, name TEXT NOT NULL,
+                    ms INTEGER NOT NULL DEFAULT 0, added INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(day, room_key, member_id))
+                    """)
+                try db.run("CREATE TABLE listen_backfill(video_id TEXT NOT NULL, played_at INTEGER NOT NULL, PRIMARY KEY(video_id, played_at))")
+                try db.run("CREATE TABLE recap_meta(key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+                // From now the time is counted as it plays; before this the listens are only known one by one. Those are copied
+                // once and left alone: they are not added to listen_days (they have no time of playing), so a listen is never
+                // both estimated from here and counted exactly
+                try db.run("INSERT INTO recap_meta(key, value) VALUES('exact_since', ?)", [.text(String(now()))])
+                try db.run("INSERT OR IGNORE INTO listen_backfill(video_id, played_at) SELECT video_id, played_at FROM history")
+                let counted = try db.rows("SELECT COUNT(*), MIN(played_at) FROM listen_backfill")[0]
+                let from = counted[1] == .null ? "-" : String(RecapDays.dayOf(counted[1].int, offsetMs: RecapDays.offset(at: counted[1].int)).prefix(7))
+                EventLog.k("recap", "recap tables ready (v12), backfilled \(counted[0].int) listens from \(from)")
+            }
         }
         db.version = version
     }
@@ -298,6 +323,7 @@ actor LibraryStore {
         try db.transaction {
             try upsertTrack(track)
             try db.run("INSERT INTO history(video_id, played_at, source) VALUES(?, ?, ?)", [.text(track.videoId), .int(at), SQLValue(source)])
+            if try recapOn() { try countPlay(track.videoId, at) }
             try db.run("DELETE FROM history WHERE id <= (SELECT id FROM history ORDER BY id DESC LIMIT 1 OFFSET \(Self.historyKeep))")
             try dropUnusedTracks()
         }
@@ -368,6 +394,118 @@ actor LibraryStore {
             try db.run("DELETE FROM skips")
             try dropUnusedTracks()
         }
+        onChange()
+    }
+
+    // ------------------------------------------------------------------ recap
+
+    /// What the statistics hold for a stretch of days, as the screen asks for it (see `recapRows`).
+    struct RecapRows {
+        /// `[day, videoId, plays, ms, roomMs, firstAt or nil]`
+        var days: [[Any]] = []
+        /// `[day, hour, ms]`
+        var hours: [[Any]] = []
+        /// `[day, roomKey, memberId, name, ms, added]`
+        var rooms: [[Any]] = []
+        /// `[videoId, playedAt]`: the listens from before the time was counted
+        var backfill: [[Any]] = []
+        /// The songs the rows above are about, as `[videoId, title, artist, thumb, durMs, year or nil]`
+        var tracks: [[Any]] = []
+        /// From when the time is counted as it plays, ms since the epoch
+        var exactSince: Int64 = 0
+        var recording = true
+    }
+
+    private var recording: Bool?
+
+    private func meta(_ key: String) throws -> String? {
+        try db.rows("SELECT value FROM recap_meta WHERE key = ?", [.text(key)]).first?[0].text
+    }
+
+    private func setMeta(_ key: String, _ value: String) throws {
+        try db.run("INSERT OR REPLACE INTO recap_meta(key, value) VALUES(?, ?)", [.text(key), .text(value)])
+    }
+
+    /// Whether time and plays are being written: the switch "Record listening statistics", on to begin with.
+    private func recapOn() throws -> Bool {
+        if let recording { return recording }
+        let on = try meta("recording") != "0"
+        recording = on
+        return on
+    }
+
+    private static func dayOf(_ at: Int64) -> String { RecapDays.dayOf(at, offsetMs: RecapDays.offset(at: at)) }
+
+    /// A listen of the song was counted on the day of `at`; the first listen of a day is also when the song first counted.
+    private func countPlay(_ videoId: String, _ at: Int64) throws {
+        let day = Self.dayOf(at)
+        try db.run("INSERT OR IGNORE INTO listen_days(day, video_id) VALUES(?, ?)", [.text(day), .text(videoId)])
+        try db.run("""
+            UPDATE listen_days SET plays = plays + 1, first_at = CASE WHEN first_at IS NULL OR first_at > ? THEN ? ELSE first_at END
+            WHERE day = ? AND video_id = ?
+            """, [.int(at), .int(at), .text(day), .text(videoId)])
+    }
+
+    /// `ms` of `track` played, ending at `endAt`: added to the day and the hour it was played in (a stretch over the turn of an
+    /// hour or a day is cut there), and to the time in a room when `inRoom`. Not announced: nothing shows it at once.
+    func addListenTime(_ track: TrackRef, endAt: Int64, ms: Int64, inRoom: Bool) throws {
+        if ms <= 0 { return }
+        if try !recapOn() { return }
+        try db.transaction {
+            try upsertTrack(track)
+            for slice in RecapDays.slices(endAt: endAt, ms: ms, offsetOf: { RecapDays.offset(at: $0) }) {
+                try db.run("INSERT OR IGNORE INTO listen_days(day, video_id) VALUES(?, ?)", [.text(slice.day), .text(track.videoId)])
+                try db.run("UPDATE listen_days SET ms = ms + ?, room_ms = room_ms + ? WHERE day = ? AND video_id = ?",
+                           [.int(slice.ms), .int(inRoom ? slice.ms : 0), .text(slice.day), .text(track.videoId)])
+                try db.run("INSERT OR IGNORE INTO listen_hours(day, hour, ms) VALUES(?, ?, 0)", [.text(slice.day), .int(Int64(slice.hour))])
+                try db.run("UPDATE listen_hours SET ms = ms + ? WHERE day = ? AND hour = ?", [.int(slice.ms), .text(slice.day), .int(Int64(slice.hour))])
+            }
+        }
+    }
+
+    /// The rows of the statistics for the moments from `from` to `to` (ms since the epoch, both included), by day on the person's clock.
+    func recapRows(from: Int64, to: Int64) throws -> RecapRows {
+        let a = Self.dayOf(from)
+        let b = Self.dayOf(to)
+        func value(_ v: SQLValue) -> Any {
+            switch v {
+            case .null: return NSNull()
+            case let .int(n): return n
+            case let .text(t): return t
+            }
+        }
+        func read(_ sql: String, _ args: [SQLValue]) throws -> [[Any]] {
+            try db.rows(sql, args).map { $0.map(value) }
+        }
+        var out = RecapRows()
+        out.days = try read("SELECT day, video_id, plays, ms, room_ms, first_at FROM listen_days WHERE day BETWEEN ? AND ? ORDER BY day, video_id", [.text(a), .text(b)])
+        out.hours = try read("SELECT day, hour, ms FROM listen_hours WHERE day BETWEEN ? AND ? ORDER BY day, hour", [.text(a), .text(b)])
+        out.rooms = try read("SELECT day, room_key, member_id, name, ms, added FROM room_days WHERE day BETWEEN ? AND ? ORDER BY day, room_key, member_id", [.text(a), .text(b)])
+        out.backfill = try read("SELECT video_id, played_at FROM listen_backfill WHERE played_at BETWEEN ? AND ? ORDER BY played_at, video_id", [.int(from), .int(to)])
+        out.tracks = try read("""
+            SELECT video_id, title, artist, thumb, dur_ms, year FROM tracks WHERE video_id IN
+            (SELECT video_id FROM listen_days WHERE day BETWEEN ? AND ? UNION SELECT video_id FROM listen_backfill WHERE played_at BETWEEN ? AND ?)
+            """, [.text(a), .text(b), .int(from), .int(to)])
+        out.exactSince = Int64(try meta("exact_since") ?? "") ?? 0
+        out.recording = try recapOn()
+        return out
+    }
+
+    /// Switches the writing of the statistics on or off. What is there stays.
+    func setRecapRecording(_ on: Bool) throws {
+        try setMeta("recording", on ? "1" : "0")
+        recording = on
+        EventLog.k("recap", "recording \(on ? "on" : "off")")
+    }
+
+    /// Forgets every statistic, and begins counting again from now. The history of listens is not touched.
+    func recapClear() throws {
+        try db.transaction {
+            for table in ["listen_days", "listen_hours", "room_days", "listen_backfill"] { try db.run("DELETE FROM \(table)") }
+            try setMeta("exact_since", String(Self.now()))
+            try dropUnusedTracks()
+        }
+        EventLog.k("recap", "cleared (this device)")
         onChange()
     }
 
@@ -1045,6 +1183,8 @@ actor LibraryStore {
             AND video_id NOT IN (SELECT video_id FROM downloads)
             AND video_id NOT IN (SELECT video_id FROM skips)
             AND video_id NOT IN (SELECT video_id FROM local_files)
+            AND video_id NOT IN (SELECT video_id FROM listen_days)
+            AND video_id NOT IN (SELECT video_id FROM listen_backfill)
             """)
     }
 

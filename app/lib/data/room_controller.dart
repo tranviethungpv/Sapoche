@@ -1605,9 +1605,21 @@ class RoomController extends ChangeNotifier {
           '${snapshot.inRoom ? ', ${snapshot.members.length} in the room' : ''}',
       'audio quality: ${_profile.audioQuality.name}',
       'effects: ${Calm.level.value.name}',
+      await _recapLine(),
       if (song != null) 'playing: ${song.videoId}',
       ...AppLog.heads(),
     ].map(_hideSecrets).toList();
+  }
+
+  /// Whether the listening statistics (Recap) are being written, and from when the time is counted as it plays.
+  Future<String> _recapLine() async {
+    try {
+      final rows = await _backend.recapRows(0, 0);
+      final since = rows.exactSince == 0 ? '-' : DateTime.fromMillisecondsSinceEpoch(rows.exactSince).toIso8601String().substring(0, 10);
+      return 'recap: ${rows.recording ? 'on' : 'off'}, since $since';
+    } on Object {
+      return 'recap: unknown';
+    }
   }
 
   /// Marks the moment in the log, with a note when the person wrote one.

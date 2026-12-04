@@ -299,24 +299,45 @@ class _LibraryScreen extends StatelessWidget {
     BuildContext context,
     LibraryController library,
   ) async {
+    // The statistics of the listening go with the history unless the person keeps them
+    var alsoRecap = true;
     final ok = await showDialog<bool>(
       context: context,
       animationStyle: Motion.dialog(context),
-      builder: (context) => AlertDialog(
-        content: Text(S.clearHistoryQuestion),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: Text(S.cancel),
+      builder: (context) => StatefulBuilder(
+        builder: (context, setState) => AlertDialog(
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(S.clearHistoryQuestion),
+              const SizedBox(height: 8),
+              CheckboxListTile(
+                key: const ValueKey('clear-recap-too'),
+                contentPadding: EdgeInsets.zero,
+                controlAffinity: ListTileControlAffinity.leading,
+                title: Text(S.recapClearAlso),
+                value: alsoRecap,
+                onChanged: (on) => setState(() => alsoRecap = on ?? true),
+              ),
+            ],
           ),
-          TextButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: Text(S.clear),
-          ),
-        ],
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: Text(S.cancel),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: Text(S.clear),
+            ),
+          ],
+        ),
       ),
     );
-    if (ok == true) library.clearHistory();
+    if (ok != true) return;
+    await library.clearHistory();
+    if (alsoRecap) await library.clearRecap();
   }
 }
 

@@ -4,6 +4,7 @@ import 'package:sapoche/data/app_log.dart';
 import 'package:sapoche/data/backend.dart';
 import 'package:sapoche/data/library_controller.dart';
 import 'package:sapoche/data/models.dart';
+import 'package:sapoche/data/recap/recap_rows.dart';
 import 'package:sapoche/strings.dart';
 
 import 'fake_backend.dart';
@@ -121,6 +122,38 @@ void main() {
     expect(library.recent, isEmpty);
     expect(library.liked, hasLength(1));
     expect(backend.calls.last, 'clearHistory');
+  });
+
+  test('the switch for the listening statistics is read from the native side and written back', () async {
+    backend.recap = const RecapRows(recording: false);
+    await library.loadRecapRecording();
+    expect(library.recapRecording, isFalse);
+
+    await library.setRecapRecording(true);
+
+    expect(library.recapRecording, isTrue);
+    expect(backend.calls.last, 'recapRecording true');
+  });
+
+  test('a switch the native side could not set goes back', () async {
+    await library.loadRecapRecording();
+    backend.failWith = StateError('no database');
+
+    await library.setRecapRecording(false);
+
+    expect(library.recapRecording, isTrue);
+  });
+
+  test('deleting the statistics leaves the history and the likes', () async {
+    backend.likedSongs = [_a];
+    backend.recentSongs = [HistoryEntry(track: _a, at: DateTime(2026))];
+    await library.start();
+
+    await library.clearRecap();
+
+    expect(backend.calls.last, 'recapClear');
+    expect(library.recent, hasLength(1));
+    expect(library.liked, hasLength(1));
   });
 
   test(

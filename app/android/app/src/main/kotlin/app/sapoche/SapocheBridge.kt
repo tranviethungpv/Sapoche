@@ -820,6 +820,24 @@ class SapocheBridge(
                 SapocheApp.library.clearHistory()
                 return null
             }
+            "recapRows" -> {
+                val rows = SapocheApp.library.recapRows(
+                    call.argument<Number>("from")?.toLong() ?: 0L,
+                    call.argument<Number>("to")?.toLong() ?: 253_402_300_799_000L,
+                )
+                return mapOf(
+                    "days" to rows.days, "hours" to rows.hours, "rooms" to rows.rooms, "backfill" to rows.backfill,
+                    "tracks" to rows.tracks, "exactSince" to rows.exactSince, "recording" to rows.recording,
+                )
+            }
+            "recapClear" -> {
+                SapocheApp.library.recapClear()
+                return null
+            }
+            "recapRecording" -> {
+                SapocheApp.library.setRecapRecording(call.argument<Boolean>("on") == true)
+                return null
+            }
             "playlists" -> return SapocheApp.library.playlists().map {
                 mapOf("id" to it.id, "name" to it.name, "count" to it.count, "thumbs" to it.thumbs, "updatedAt" to it.updatedAt, "folderId" to it.folderId, "offline" to it.offline)
             }

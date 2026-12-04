@@ -7,15 +7,18 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import app.sapoche.sync.ListenSource
 import app.sapoche.sync.ListenTracker
+import app.sapoche.sync.PlayClock
 import app.sapoche.sync.Scrobbler
 import app.sapoche.sync.TrackRef
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
- * Writes a song into the listening history once it has been heard for long enough. It watches the player
- * itself, so it counts the same whether the song came from the personal queue or a room, and whether or
- * not the screen is on. Main thread only.
+ * Writes a song into the listening history once it has been heard for long enough, and the time it really plays into the
+ * statistics (Recap, see [PlayClock]). It watches the player itself, so it counts the same whether the song came from the
+ * personal queue or a room, and whether or not the screen is on. Main thread only.
  */
 class ListenHistory(
     private val player: Player,
@@ -27,11 +30,17 @@ class ListenHistory(
     private val leftByOther: () -> Boolean = { false },
     /** Told what plays, for the listens that go to ListenBrainz and Last.fm when the person connected them. */
     private val scrobblers: List<Scrobbler> = emptyList(),
+    /** This device is in a room: the time it plays then counts as time with others. */
+    private val inRoom: () -> Boolean = { false },
     private val log: (String) -> Unit = {},
 ) : Player.Listener {
 
     private val handler = Handler(Looper.getMainLooper())
     private val tracker = ListenTracker(skipped = ::skip) { id, durationMs -> record(id, durationMs) }
+    private val clock = PlayClock(wall = System::currentTimeMillis, room = inRoom, log = { EventLog.w("recap", it) }, commit = ::played)
+
+    /** The length of [item] as last seen, for the time that is written when it is left. */
+    private var durationMs = 0L
 
     /** The song being followed; kept whole so its details are not read from a player that has moved on. */
     private var item: MediaItem? = null
@@ -44,11 +53,19 @@ class ListenHistory(
         schedule()
     }
 
+    private val tick = Runnable {
+        clock.checkpoint(now())
+        scheduleTick()
+    }
+
     fun start() = player.addListener(this)
 
     fun stop() {
         player.removeListener(this)
         handler.removeCallbacks(due)
+        handler.removeCallbacks(tick)
+        // What played since the last minute is not lost
+        clock.begin(null, now())
     }
 
     override fun onEvents(player: Player, events: Player.Events) {
@@ -58,6 +75,7 @@ class ListenHistory(
         if (next?.mediaId != item?.mediaId) {
             // Counts the song that is ending, if it just passed the mark, so `item` still has to be that one
             tracker.begin(next?.mediaId, player.duration.coerceAtLeast(0), now())
+            clock.begin(next?.mediaId, now())
             item = next
             source = next?.let { sourceOf(it.mediaId) } ?: ListenSource.CHOSEN
         }
@@ -65,8 +83,11 @@ class ListenHistory(
         if (item != null) {
             tracker.setDuration(duration)
             tracker.setPlaying(player.isPlaying, now())
+            if (duration > 0) durationMs = duration
+            clock.setPlaying(player.isPlaying, now())
         }
         schedule()
+        scheduleTick()
         if (scrobblers.isNotEmpty()) {
             val track = item?.let { song -> trackOf(song.mediaId, duration) }
             scrobblers.forEach { it.watch(track, player.isPlaying, duration) }
@@ -76,6 +97,26 @@ class ListenHistory(
     private fun schedule() {
         handler.removeCallbacks(due)
         tracker.msUntilHeard(now())?.let { handler.postDelayed(due, it) }
+    }
+
+    private fun scheduleTick() {
+        handler.removeCallbacks(tick)
+        clock.msUntilCheckpoint(now())?.let { handler.postDelayed(tick, it) }
+    }
+
+    /** [ms] of the song with [id] were played, ending at [endAt]: into the statistics, whether or not it counted as heard. */
+    private fun played(id: String, endAt: Long, ms: Long, inRoom: Boolean) {
+        val track = trackOf(id, durationMs) ?: return
+        // Not cancelled with the service: what played in its last moments is still written
+        scope.launch {
+            withContext(NonCancellable) {
+                try {
+                    store.addListenTime(track, endAt, ms, inRoom)
+                } catch (e: Exception) {
+                    EventLog.e("recap", "could not save listening time: ${e.message}, lost ${ms}ms")
+                }
+            }
+        }
     }
 
     private fun trackOf(id: String, durationMs: Long): TrackRef? {

@@ -508,6 +508,17 @@ abstract final class S {
     'Remove everything from your listening history? Liked songs are kept.',
     'Xoá toàn bộ lịch sử nghe? Các bài đã thích vẫn được giữ.',
   );
+  static String get recapRecordingTitle => _t('Record listening statistics', 'Ghi thống kê nghe');
+  static String get recapRecordingHelp => _t(
+    'Keeps how long and when you listen, on this device only, for your yearly recap.',
+    'Lưu thời gian và giờ bạn nghe, chỉ trên máy này, để làm Recap cuối năm.',
+  );
+  static String get recapClear => _t('Delete listening statistics', 'Xoá thống kê nghe');
+  static String get recapClearQuestion => _t(
+    'Delete the listening statistics? Your history and liked songs are kept.',
+    'Xoá thống kê nghe? Lịch sử và các bài đã thích vẫn được giữ.',
+  );
+  static String get recapClearAlso => _t('Also delete the listening statistics', 'Xoá cả thống kê nghe');
   static String get playlists => _t('Playlists', 'Danh sách phát');
   static String get newPlaylist => _t('New playlist', 'Danh sách phát mới');
   static String get noPlaylistsTitle =>

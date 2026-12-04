@@ -1,0 +1,447 @@
+{
+ "base": 1700000000000,
+ "clock": [
+  {
+   "name": "plays, pauses, plays again, changes song while playing",
+   "events": [
+    {
+     "t": 0,
+     "op": "begin",
+     "id": "a"
+    },
+    {
+     "t": 0,
+     "op": "play"
+    },
+    {
+     "t": 20000,
+     "op": "pause"
+    },
+    {
+     "t": 30000,
+     "op": "play"
+    },
+    {
+     "t": 50000,
+     "op": "begin",
+     "id": "b"
+    },
+    {
+     "t": 50000,
+     "op": "play"
+    },
+    {
+     "t": 100000,
+     "op": "pause"
+    }
+   ],
+   "commits": [
+    [
+     "a",
+     20000,
+     20000,
+     false
+    ],
+    [
+     "a",
+     50000,
+     20000,
+     false
+    ],
+    [
+     "b",
+     100000,
+     50000,
+     false
+    ]
+   ],
+   "log": []
+  },
+  {
+   "name": "a minute at a time while it goes on",
+   "events": [
+    {
+     "t": 0,
+     "op": "begin",
+     "id": "a"
+    },
+    {
+     "t": 0,
+     "op": "play"
+    },
+    {
+     "t": 60000,
+     "op": "checkpoint"
+    },
+    {
+     "t": 120000,
+     "op": "checkpoint"
+    },
+    {
+     "t": 150000,
+     "op": "pause"
+    }
+   ],
+   "commits": [
+    [
+     "a",
+     60000,
+     60000,
+     false
+    ],
+    [
+     "a",
+     120000,
+     60000,
+     false
+    ],
+    [
+     "a",
+     150000,
+     30000,
+     false
+    ]
+   ],
+   "log": []
+  },
+  {
+   "name": "playing twice or pausing twice counts once",
+   "events": [
+    {
+     "t": 0,
+     "op": "begin",
+     "id": "a"
+    },
+    {
+     "t": 0,
+     "op": "play"
+    },
+    {
+     "t": 5000,
+     "op": "play"
+    },
+    {
+     "t": 10000,
+     "op": "pause"
+    },
+    {
+     "t": 12000,
+     "op": "pause"
+    }
+   ],
+   "commits": [
+    [
+     "a",
+     10000,
+     10000,
+     false
+    ]
+   ],
+   "log": []
+  },
+  {
+   "name": "nothing is loaded, or nothing was played",
+   "events": [
+    {
+     "t": 0,
+     "op": "play"
+    },
+    {
+     "t": 5000,
+     "op": "pause"
+    },
+    {
+     "t": 6000,
+     "op": "begin",
+     "id": "a"
+    },
+    {
+     "t": 6000,
+     "op": "play"
+    },
+    {
+     "t": 6000,
+     "op": "pause"
+    },
+    {
+     "t": 7000,
+     "op": "checkpoint"
+    }
+   ],
+   "commits": [],
+   "log": []
+  },
+  {
+   "name": "the queue ends with the song playing",
+   "events": [
+    {
+     "t": 0,
+     "op": "begin",
+     "id": "a"
+    },
+    {
+     "t": 0,
+     "op": "play"
+    },
+    {
+     "t": 12000,
+     "op": "begin",
+     "id": null
+    }
+   ],
+   "commits": [
+    [
+     "a",
+     12000,
+     12000,
+     false
+    ]
+   ],
+   "log": []
+  },
+  {
+   "name": "a stretch that is too long is a clock that jumped",
+   "events": [
+    {
+     "t": 0,
+     "op": "begin",
+     "id": "a"
+    },
+    {
+     "t": 0,
+     "op": "play"
+    },
+    {
+     "t": 960000,
+     "op": "checkpoint"
+    },
+    {
+     "t": 1000000,
+     "op": "pause"
+    }
+   ],
+   "commits": [
+    [
+     "a",
+     1000000,
+     40000,
+     false
+    ]
+   ],
+   "log": [
+    "play clock jumped 960000ms, ignored"
+   ]
+  },
+  {
+   "name": "the room is asked when a stretch starts",
+   "events": [
+    {
+     "t": 0,
+     "op": "room",
+     "on": true
+    },
+    {
+     "t": 0,
+     "op": "begin",
+     "id": "a"
+    },
+    {
+     "t": 0,
+     "op": "play"
+    },
+    {
+     "t": 10000,
+     "op": "room",
+     "on": false
+    },
+    {
+     "t": 30000,
+     "op": "pause"
+    },
+    {
+     "t": 40000,
+     "op": "play"
+    },
+    {
+     "t": 50000,
+     "op": "pause"
+    }
+   ],
+   "commits": [
+    [
+     "a",
+     30000,
+     30000,
+     true
+    ],
+    [
+     "a",
+     50000,
+     10000,
+     false
+    ]
+   ],
+   "log": []
+  }
+ ],
+ "slices": [
+  {
+   "name": "inside one hour",
+   "endAt": 1700000000000,
+   "ms": 60000,
+   "offsetMin": 420,
+   "slices": [
+    [
+     "2023-11-15",
+     5,
+     60000
+    ]
+   ]
+  },
+  {
+   "name": "across an hour",
+   "endAt": 1699999230000,
+   "ms": 90000,
+   "offsetMin": 420,
+   "slices": [
+    [
+     "2023-11-15",
+     4,
+     60000
+    ],
+    [
+     "2023-11-15",
+     5,
+     30000
+    ]
+   ]
+  },
+  {
+   "name": "across midnight, west of UTC",
+   "endAt": 1703998820000,
+   "ms": 30000,
+   "offsetMin": -300,
+   "slices": [
+    [
+     "2023-12-30",
+     23,
+     10000
+    ],
+    [
+     "2023-12-31",
+     0,
+     20000
+    ]
+   ]
+  },
+  {
+   "name": "half-hour offset, a full hour",
+   "endAt": 1700000000000,
+   "ms": 3600000,
+   "offsetMin": 330,
+   "slices": [
+    [
+     "2023-11-15",
+     2,
+     1000000
+    ],
+    [
+     "2023-11-15",
+     3,
+     2600000
+    ]
+   ]
+  },
+  {
+   "name": "leap day",
+   "endAt": 1709208010000,
+   "ms": 10000,
+   "offsetMin": 0,
+   "slices": [
+    [
+     "2024-02-29",
+     12,
+     10000
+    ]
+   ]
+  },
+  {
+   "name": "across the new year",
+   "endAt": 1704064200000,
+   "ms": 900000,
+   "offsetMin": 60,
+   "slices": [
+    [
+     "2023-12-31",
+     23,
+     300000
+    ],
+    [
+     "2024-01-01",
+     0,
+     600000
+    ]
+   ]
+  },
+  {
+   "name": "three hours",
+   "endAt": 1688167800000,
+   "ms": 10800000,
+   "offsetMin": 0,
+   "slices": [
+    [
+     "2023-06-30",
+     20,
+     1800000
+    ],
+    [
+     "2023-06-30",
+     21,
+     3600000
+    ],
+    [
+     "2023-06-30",
+     22,
+     3600000
+    ],
+    [
+     "2023-06-30",
+     23,
+     1800000
+    ]
+   ]
+  }
+ ],
+ "days": [
+  {
+   "at": 1700000000000,
+   "offsetMin": 420,
+   "day": "2023-11-15"
+  },
+  {
+   "at": 1704067199000,
+   "offsetMin": 0,
+   "day": "2023-12-31"
+  },
+  {
+   "at": 1709164800000,
+   "offsetMin": 0,
+   "day": "2024-02-29"
+  },
+  {
+   "at": 951868800000,
+   "offsetMin": 0,
+   "day": "2000-03-01"
+  },
+  {
+   "at": 4107628800000,
+   "offsetMin": -720,
+   "day": "2100-03-01"
+  },
+  {
+   "at": 0,
+   "offsetMin": 0,
+   "day": "1970-01-01"
+  }
+ ]
+}

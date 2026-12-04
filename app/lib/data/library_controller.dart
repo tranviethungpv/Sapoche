@@ -559,6 +559,43 @@ class LibraryController extends ChangeNotifier {
     }
   }
 
+  /// Whether the time and plays are being written for the listening statistics (Recap); the switch in the settings.
+  bool get recapRecording => _recapRecording;
+  bool _recapRecording = true;
+
+  Future<void> loadRecapRecording() async {
+    try {
+      final rows = await _backend.recapRows(0, 0);
+      if (rows.recording == _recapRecording) return;
+      _recapRecording = rows.recording;
+      notifyListeners();
+    } on Object catch (e) {
+      _failed('reading the listening statistics', e);
+    }
+  }
+
+  Future<void> setRecapRecording(bool on) async {
+    final before = _recapRecording;
+    _recapRecording = on;
+    notifyListeners();
+    try {
+      await _backend.recapRecording(on);
+    } on Object catch (e) {
+      _recapRecording = before;
+      notifyListeners();
+      _failed('switching the listening statistics', e);
+    }
+  }
+
+  /// Forgets the listening statistics and counts again from now; the history stays.
+  Future<void> clearRecap() async {
+    try {
+      await _backend.recapClear();
+    } on Object catch (e) {
+      _failed('deleting the listening statistics', e);
+    }
+  }
+
   Future<void> clearHistory() async {
     final before = _recent;
     _recent = const [];

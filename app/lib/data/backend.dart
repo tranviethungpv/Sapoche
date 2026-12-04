@@ -9,6 +9,7 @@ import 'chat_media.dart' show PickedPhoto;
 import 'log_line.dart' show LogLevel;
 import 'models.dart';
 import 'music_models.dart';
+import 'recap/recap_rows.dart';
 import 'update_info.dart';
 
 sealed class BackendEvent {
@@ -369,6 +370,15 @@ abstract class Backend {
 
   Future<void> setLiked(Track track, bool liked);
   Future<void> clearHistory();
+
+  /// The rows of the listening statistics (Recap) for the moments from [from] to [to], ms since the epoch, both included.
+  Future<RecapRows> recapRows(int from, int to);
+
+  /// Forgets the statistics and counts again from now; the history of listens stays.
+  Future<void> recapClear();
+
+  /// Switches the writing of the statistics on or off; what was written stays.
+  Future<void> recapRecording(bool on);
 
   /// The songs on the list of downloads, what is on the phone first.
   Future<List<DownloadEntry>> downloads();
@@ -1091,6 +1101,16 @@ class NativeBackend implements Backend {
 
   @override
   Future<void> clearHistory() => _call('libraryClearHistory');
+
+  @override
+  Future<RecapRows> recapRows(int from, int to) async =>
+      RecapRows.fromMap(await _call<Map<Object?, Object?>>('recapRows', {'from': from, 'to': to}) ?? const {});
+
+  @override
+  Future<void> recapClear() => _call('recapClear');
+
+  @override
+  Future<void> recapRecording(bool on) => _call('recapRecording', {'on': on});
 
   @override
   Future<List<DownloadEntry>> downloads() async => [

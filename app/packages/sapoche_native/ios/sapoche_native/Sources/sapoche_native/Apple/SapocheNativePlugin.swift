@@ -149,6 +149,11 @@ final class SapocheRuntime {
                     do { try await store.recordSkip(track, source: source) } catch { EventLog.d("library", "could not write the skip: \(error.localizedDescription)") }
                 }
             },
+            recordTime: { track, endAt, ms, room in
+                Task {
+                    do { try await store.addListenTime(track, endAt: endAt, ms: ms, inRoom: room) } catch { EventLog.e("recap", "could not save listening time: \(error.localizedDescription), lost \(ms)ms") }
+                }
+            },
             moreLike: { seeds, exclude, count in try await suggestions.afterMany(seeds, exclude: exclude, count: count) },
             tasteOffer: { try await suggestions.offer() },
             secrets: KeychainSecrets(),

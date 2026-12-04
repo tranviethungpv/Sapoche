@@ -3,6 +3,8 @@ import 'dart:convert';
 
 import '../models.dart';
 import '../music_models.dart';
+import '../recap/recap_rows.dart';
+import 'play_clock.dart';
 import 'wire.dart';
 
 /// Where the library is kept between visits: one document, read when the app starts and written after a change.
@@ -18,8 +20,14 @@ abstract interface class LibraryDisk {
 /// [tracks] holds the details of every song something points to, so lists can be shown without the network; a song
 /// nothing points to any more is dropped.
 class LibraryStore {
-  LibraryStore({this.disk, String? stored, int Function()? nowMs, this.saveAfter = const Duration(milliseconds: 400)})
-    : _now = nowMs ?? (() => DateTime.now().millisecondsSinceEpoch) {
+  LibraryStore({
+    this.disk,
+    String? stored,
+    int Function()? nowMs,
+    this.saveAfter = const Duration(milliseconds: 400),
+    this.offsetOf = RecapDays.offsetAt,
+  }) : _now = nowMs ?? (() => DateTime.now().millisecondsSinceEpoch) {
+    _exactSince = _now();
     if (stored != null) {
       try {
         _load(jsonDecode(stored) as Map<String, Object?>);
@@ -28,6 +36,9 @@ class LibraryStore {
       }
     }
   }
+
+  /// The offset from UTC of the person's clock at a moment, for the day and the hour of the listening statistics.
+  final int Function(int at) offsetOf;
 
   final LibraryDisk? disk;
   final Duration saveAfter;
@@ -58,6 +69,16 @@ class LibraryStore {
   final _suggestions = <String, _Cached>{};
   final _playlists = <_Playlist>[];
   final _folders = <_Folder>[];
+
+  // The listening statistics (Recap): plays and time by day and song, time by hour, time in a room by day and member, and a
+  // frozen copy of the listens from before the time was counted. Days are `YYYY-MM-DD` on the clock of the person.
+  final _days = <String, _ListenDay>{};
+  final _hours = <String, List<Object>>{};
+  final _rooms = <RecapRoom>[];
+  final _backfill = <(String, int)>[];
+  var _exactSince = 0;
+  var _recording = true;
+  String? _upgradeNote;
   var _nextId = 1;
   Timer? _saving;
   var _dirty = false;
@@ -122,7 +143,9 @@ class LibraryStore {
   /// [track] was heard. Only the last [historyKeep] listens are kept.
   void recordListen(Track track, {String? source}) {
     _remember(track);
-    _history.add((track.videoId, _now(), source));
+    final at = _now();
+    _history.add((track.videoId, at, source));
+    if (_recording) _countPlay(track.videoId, at);
     if (_history.length > historyKeep) _history.removeRange(0, _history.length - historyKeep);
     _dropUnused();
     _changed();
@@ -170,6 +193,86 @@ class LibraryStore {
       for (final source in {...heard.keys, ...skipped.keys}.toList()..sort())
         SourceStats(source: source, heard: heard[source] ?? 0, skipped: skipped[source] ?? 0),
     ];
+  }
+
+  /// A listen of the song was counted on the day of [at]; the first listen of a day is also when the song first counted.
+  void _countPlay(String videoId, int at) {
+    final row = _days.putIfAbsent('${RecapDays.dayOf(at, offsetOf(at))}|$videoId', _ListenDay.new);
+    row.plays++;
+    if (row.firstAt == null || row.firstAt! > at) row.firstAt = at;
+  }
+
+  // ------------------------------------------------------------------ recap
+
+  /// What was said about the statistics when the document was brought up to date (once), for the log.
+  String? takeUpgradeNote() {
+    final note = _upgradeNote;
+    _upgradeNote = null;
+    return note;
+  }
+
+  /// [ms] of [track] played, ending at [endAt]: added to the day and the hour it was played in (a stretch over the turn of an
+  /// hour or a day is cut there), and to the time in a room when [inRoom]. Not announced: nothing shows it at once.
+  void addListenTime(Track track, int endAt, int ms, bool inRoom) {
+    if (ms <= 0 || !_recording) return;
+    _remember(track);
+    for (final (day, hour, part) in RecapDays.slices(endAt, ms, offsetOf)) {
+      final row = _days.putIfAbsent('$day|${track.videoId}', _ListenDay.new);
+      row.ms += part;
+      if (inRoom) row.roomMs += part;
+      final h = _hours.putIfAbsent('$day|$hour', () => [day, hour, 0]);
+      h[2] = (h[2] as int) + part;
+    }
+    _save();
+  }
+
+  /// The rows of the statistics for the moments from [from] to [to] (ms since the epoch, both included), by day on the
+  /// person's clock.
+  RecapRows recapRows(int from, int to) {
+    final a = RecapDays.dayOf(from, offsetOf(from));
+    final b = RecapDays.dayOf(to, offsetOf(to));
+    bool within(String day) => day.compareTo(a) >= 0 && day.compareTo(b) <= 0;
+    final days = [
+      for (final e in _days.entries)
+        if (within(e.key.substring(0, 10)))
+          RecapDay(day: e.key.substring(0, 10), videoId: e.key.substring(11), plays: e.value.plays, ms: e.value.ms, roomMs: e.value.roomMs, firstAt: e.value.firstAt),
+    ]..sort((x, y) => x.day != y.day ? x.day.compareTo(y.day) : x.videoId.compareTo(y.videoId));
+    final backfill = [
+      for (final (id, at) in _backfill)
+        if (at >= from && at <= to) RecapBackfill(videoId: id, playedAt: at),
+    ]..sort((x, y) => x.playedAt != y.playedAt ? x.playedAt.compareTo(y.playedAt) : x.videoId.compareTo(y.videoId));
+    final hours = [
+      for (final h in _hours.values)
+        if (within(h[0] as String)) RecapHour(day: h[0] as String, hour: h[1] as int, ms: h[2] as int),
+    ]..sort((x, y) => x.day != y.day ? x.day.compareTo(y.day) : x.hour.compareTo(y.hour));
+    final rooms = [for (final r in _rooms) if (within(r.day)) r];
+    final ids = {for (final d in days) d.videoId, for (final f in backfill) f.videoId};
+    return RecapRows(
+      days: days,
+      hours: hours,
+      rooms: rooms,
+      backfill: backfill,
+      tracks: {for (final id in ids) if (_tracks[id] != null) id: _tracks[id]!},
+      exactSince: _exactSince,
+      recording: _recording,
+    );
+  }
+
+  /// Switches the writing of the statistics on or off. What is there stays.
+  void setRecapRecording(bool on) {
+    _recording = on;
+    _save();
+  }
+
+  /// Forgets every statistic, and begins counting again from now. The history of listens is not touched.
+  void recapClear() {
+    _days.clear();
+    _hours.clear();
+    _rooms.clear();
+    _backfill.clear();
+    _exactSince = _now();
+    _dropUnused();
+    _changed();
   }
 
   void clearHistory() {
@@ -419,6 +522,8 @@ class LibraryStore {
       ..._likes.keys,
       for (final (id, _, _) in _history) id,
       for (final (id, _, _) in _skips) id,
+      for (final key in _days.keys) key.substring(11),
+      for (final (id, _) in _backfill) id,
       for (final p in _playlists) ...p.items,
     };
     _tracks.removeWhere((id, _) => !used.contains(id));
@@ -541,7 +646,7 @@ class LibraryStore {
   }
 
   Map<String, Object?> _toJson() => {
-    'v': 3,
+    'v': 4,
     'next': _nextId,
     'tracks': [
       for (final t in _tracks.values)
@@ -573,6 +678,18 @@ class LibraryStore {
     'folders': [
       for (final f in _folders) {'id': f.id, 'name': f.name, 'updated': f.updatedAt},
     ],
+    'recap': {
+      'since': _exactSince,
+      'rec': _recording,
+      'days': [
+        for (final e in _days.entries) [e.key.substring(0, 10), e.key.substring(11), e.value.plays, e.value.ms, e.value.roomMs, e.value.firstAt],
+      ],
+      'hours': [for (final h in _hours.values) h],
+      'rooms': [
+        for (final r in _rooms) [r.day, r.roomKey, r.memberId, r.name, r.ms, r.added],
+      ],
+      'backfill': [for (final (id, at) in _backfill) [id, at]],
+    },
   };
 
   void _load(Map<String, Object?> json) {
@@ -643,6 +760,39 @@ class LibraryStore {
       _folders.add(_Folder((m['id'] as num).toInt(), m['name'] as String, (m['updated'] as num).toInt()));
     }
     _nextId = (json['next'] as num).toInt();
+    final recap = json['recap'] as Map<String, Object?>?;
+    if (recap == null) {
+      // A document from before the statistics: the listens it has are copied once and left alone (they have no time of
+      // playing), and the time is counted as it plays from now
+      for (final (id, at, _) in _history) {
+        _backfill.add((id, at));
+      }
+      _upgradeNote = 'recap tables ready (v4), backfilled ${_backfill.length} listens from '
+          '${_backfill.isEmpty ? '-' : RecapDays.dayOf(_backfill.map((f) => f.$2).reduce((a, b) => a < b ? a : b), offsetOf(_backfill.map((f) => f.$2).reduce((a, b) => a < b ? a : b))).substring(0, 7)}';
+      _save();
+      return;
+    }
+    _exactSince = (recap['since'] as num).toInt();
+    _recording = recap['rec'] != false;
+    for (final row in recap['days'] as List) {
+      final d = row as List;
+      _days['${d[0]}|${d[1]}'] = _ListenDay()
+        ..plays = (d[2] as num).toInt()
+        ..ms = (d[3] as num).toInt()
+        ..roomMs = (d[4] as num).toInt()
+        ..firstAt = (d[5] as num?)?.toInt();
+    }
+    for (final row in recap['hours'] as List) {
+      final h = row as List;
+      _hours['${h[0]}|${h[1]}'] = [h[0] as String, (h[1] as num).toInt(), (h[2] as num).toInt()];
+    }
+    for (final row in recap['rooms'] as List) {
+      _rooms.add(RecapRoom.fromRow((row as List).cast<Object?>()));
+    }
+    for (final row in recap['backfill'] as List) {
+      final f = row as List;
+      _backfill.add((f[0] as String, (f[1] as num).toInt()));
+    }
   }
 }
 
@@ -663,6 +813,13 @@ class _Folder {
   final int id;
   String name;
   int updatedAt;
+}
+
+class _ListenDay {
+  int plays = 0;
+  int ms = 0;
+  int roomMs = 0;
+  int? firstAt;
 }
 
 class _Blocked {

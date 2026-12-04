@@ -7,6 +7,7 @@ import '../chat_media.dart' show PickedPhoto;
 import '../log_line.dart' show LogLevel;
 import '../models.dart';
 import '../music_models.dart';
+import '../recap/recap_rows.dart';
 
 /// A [Backend] that hands every call to [inner]; [ConnectBackend] changes the few it must.
 class ForwardingBackend implements Backend {
@@ -229,6 +230,15 @@ class ForwardingBackend implements Backend {
 
   @override
   Future<void> clearHistory() => inner.clearHistory();
+
+  @override
+  Future<RecapRows> recapRows(int from, int to) => inner.recapRows(from, to);
+
+  @override
+  Future<void> recapClear() => inner.recapClear();
+
+  @override
+  Future<void> recapRecording(bool on) => inner.recapRecording(on);
 
   @override
   Future<List<DownloadEntry>> downloads() => inner.downloads();

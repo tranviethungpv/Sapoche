@@ -381,6 +381,7 @@ final class LibraryStoreTests: XCTestCase {
             try old.run("CREATE TABLE playlists(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)")
             try old.run("CREATE TABLE folders(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)")
             try old.run("INSERT INTO tracks VALUES('old', 'Old song', 'Old artist', NULL, 1000)")
+            try old.run("CREATE TABLE history(id INTEGER PRIMARY KEY AUTOINCREMENT, video_id TEXT NOT NULL, played_at INTEGER NOT NULL, source TEXT)")
             old.version = 8
         }
         let upgraded = try LibraryStore(path: path)
@@ -674,6 +675,7 @@ final class LibraryStoreTests: XCTestCase {
             try old.run("CREATE TABLE likes(video_id TEXT PRIMARY KEY REFERENCES tracks(video_id), liked_at INTEGER NOT NULL)")
             try old.run("INSERT INTO tracks VALUES('old', 'Old song', 'Old artist', NULL, 1000, -500)")
             try old.run("INSERT INTO likes VALUES('old', 5)")
+            try old.run("CREATE TABLE history(id INTEGER PRIMARY KEY AUTOINCREMENT, video_id TEXT NOT NULL, played_at INTEGER NOT NULL, source TEXT)")
             old.version = 10
         }
         let upgraded = try LibraryStore(path: path)
@@ -701,6 +703,7 @@ final class LibraryStoreTests: XCTestCase {
             try old.run("INSERT INTO folders(name, created_at, updated_at) VALUES('Old folder', 1, 2)")
             try old.run("INSERT INTO playlists(name, created_at, updated_at, folder_id) VALUES('Old list', 1, 2, 1)")
             try old.run("INSERT INTO playlist_items VALUES(1, 'a', 0)")
+            try old.run("CREATE TABLE history(id INTEGER PRIMARY KEY AUTOINCREMENT, video_id TEXT NOT NULL, played_at INTEGER NOT NULL, source TEXT)")
             old.version = 9
         }
         let upgraded = try LibraryStore(path: path)

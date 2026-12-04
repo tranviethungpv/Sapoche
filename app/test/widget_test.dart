@@ -2206,7 +2206,24 @@ void main() {
       await tester.tap(find.text('Clear'));
       await tester.pumpAndSettle();
       expect(backend.calls, contains('clearHistory'));
+      expect(backend.calls, contains('recapClear'), reason: 'the statistics go with the history unless the person keeps them');
       expect(find.text('Ben · 5 min ago'), findsNothing);
+    });
+
+    testWidgets('the listening statistics can be kept when the history is cleared', (tester) async {
+      final backend = await openLibrary(tester);
+      await tester.tap(find.text('Recently played'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('More'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Clear history'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('clear-recap-too')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Clear'));
+      await tester.pumpAndSettle();
+      expect(backend.calls, contains('clearHistory'));
+      expect(backend.calls, isNot(contains('recapClear')));
     });
 
     Future<void> openPlaylists(WidgetTester tester, FakeBackend backend) async {

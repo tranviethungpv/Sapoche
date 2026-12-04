@@ -708,6 +708,16 @@ final class Bridge {
         case "libraryClearHistory":
             try await store.clearHistory()
             return nil
+        case "recapRows":
+            let rows = try await store.recapRows(from: int64("from"), to: int64("to"))
+            return ["days": rows.days, "hours": rows.hours, "rooms": rows.rooms, "backfill": rows.backfill, "tracks": rows.tracks,
+                    "exactSince": rows.exactSince, "recording": rows.recording]
+        case "recapClear":
+            try await store.recapClear()
+            return nil
+        case "recapRecording":
+            try await store.setRecapRecording(bool("on"))
+            return nil
         case "downloads":
             return try await store.downloads().map { $0.track.toMap().merging(["state": $0.state, "bytes": $0.bytes]) { $1 } }
         case "download":
