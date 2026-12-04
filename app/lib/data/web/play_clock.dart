@@ -117,6 +117,9 @@ abstract final class RecapDays {
     final d = doy - (153 * mp + 2) ~/ 5 + 1;
     final m = mp < 10 ? mp + 3 : mp - 9;
     final y = yoe + era * 400 + (m <= 2 ? 1 : 0);
+    // Past the year 9999 or before 0 the text would not sort as dates do: stop there (see PlayClock.kt)
+    if (y > 9999) return '9999-12-31';
+    if (y < 0) return '0000-01-01';
     return '${y.toString().padLeft(4, '0')}-${m.toString().padLeft(2, '0')}-${d.toString().padLeft(2, '0')}';
   }
 }

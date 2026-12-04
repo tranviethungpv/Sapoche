@@ -1,0 +1,795 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../../data/models.dart';
+import '../../data/recap/recap_controller.dart';
+import '../../data/recap/recap_report.dart';
+import '../../strings.dart';
+import '../../theme/theme.dart';
+import '../home_shell.dart';
+import '../player/player_message.dart';
+import '../scope.dart';
+import '../widgets/ambient_backdrop.dart';
+import '../widgets/artwork.dart';
+import '../widgets/motion.dart';
+import '../widgets/page_width.dart';
+import '../widgets/play_actions.dart';
+import '../widgets/play_row.dart';
+import '../widgets/queue_actions.dart';
+import '../widgets/sheet_tile.dart';
+import '../widgets/track_tile.dart';
+import 'recap_bars.dart';
+import 'recap_top_page.dart';
+
+/// Opens the Recap in the tab that is showing, with a way back. [period] and [range] say which time it starts on.
+Future<void> openRecap(BuildContext context, {RecapPeriod period = RecapPeriod.year, RecapRange? range}) {
+  ScaffoldMessenger.of(context).removeCurrentSnackBar();
+  return TabNavigation.push(
+    context,
+    MaterialPageRoute<void>(builder: (_) => RecapScreen(period: period, range: range)),
+  );
+}
+
+/// Plays [tracks] outside a room as the queue, and in a room puts them on it, as every list of songs does.
+Future<void> playRecapList(BuildContext context, List<Track> tracks, {required bool shuffle, required String label}) async {
+  if (tracks.isEmpty) return;
+  final room = AppScope.roomOf(context);
+  final songs = shuffle ? ([...tracks]..shuffle()) : tracks;
+  if (room.snapshot.inRoom) return queueTracks(context, songs);
+  HapticFeedback.selectionClick();
+  await room.playTracks(songs, label: label);
+}
+
+/// What the person listened to over a stretch of time: how long, what, when, and what it says of them.
+class RecapScreen extends StatefulWidget {
+  const RecapScreen({super.key, this.period = RecapPeriod.year, this.range});
+
+  final RecapPeriod period;
+  final RecapRange? range;
+
+  @override
+  State<RecapScreen> createState() => _RecapScreenState();
+}
+
+class _RecapScreenState extends State<RecapScreen> {
+  RecapController? _controller;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_controller != null) return;
+    final library = AppScope.of(context).library;
+    _controller = RecapController(
+      read: library.recapRows,
+      blocked: () => library.blocked,
+      period: widget.period,
+      range: widget.range,
+    )..load();
+  }
+
+  @override
+  void dispose() {
+    _controller?.dispose();
+    super.dispose();
+  }
+
+  Future<void> _choose() async {
+    final controller = _controller!;
+    final picked = await showModalBottomSheet<Object>(
+      useRootNavigator: true,
+      context: context,
+      isScrollControlled: true,
+      sheetAnimationStyle: Motion.sheet(context),
+      builder: (_) => _ChooseSheet(years: controller.years, current: controller.customYear),
+    );
+    if (!mounted || picked == null) return;
+    if (picked is int) {
+      await controller.select(RecapPeriod.custom, range: RecapRange.year(picked));
+      return;
+    }
+    final now = DateTime.now();
+    final dates = await showDateRangePicker(
+      context: context,
+      useRootNavigator: true,
+      firstDate: DateTime(2020),
+      lastDate: now,
+      currentDate: now,
+    );
+    if (dates == null || !mounted) return;
+    await controller.select(RecapPeriod.custom, range: RecapRange(RecapController.dayOf(dates.start), RecapController.dayOf(dates.end)));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = _controller!;
+    return AmbientBackdrop(
+      child: Padding(
+        padding: SideInset.paddingOf(context),
+        child: Scaffold(
+          backgroundColor: Colors.transparent,
+          appBar: AppBar(leading: const RoundBackButton(), title: Text(S.recapTitle)),
+          body: SideInset(
+            left: 0,
+            child: PageWidth(
+              child: ListenableBuilder(
+                listenable: controller,
+                builder: (context, _) {
+                  final report = controller.report;
+                  if (controller.failed) {
+                    return PlayerMessage(icon: Icons.error_outline_rounded, text: S.recapFailed, action: S.tryAgain, onAction: controller.load);
+                  }
+                  if (report == null) return const Center(child: CircularProgressIndicator(strokeWidth: 2));
+                  return _Body(controller: controller, report: report, onChoose: _choose);
+                },
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _Body extends StatelessWidget {
+  const _Body({required this.controller, required this.report, required this.onChoose});
+
+  final RecapController controller;
+  final RecapReport report;
+  final VoidCallback onChoose;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context).textTheme;
+    final p = context.palette;
+    final empty = report.totalMs == 0 && report.topSongs.isEmpty;
+    final label = _rangeLabel(controller);
+    return LayoutBuilder(
+      builder: (context, box) {
+        final wide = box.maxWidth >= 720;
+        return ListView(
+          padding: EdgeInsets.only(bottom: HomeShell.bottomInsetOf(context) + 12),
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
+              child: _Periods(controller: controller, onChoose: onChoose),
+            ),
+            if (!controller.recording) _Notice(icon: Icons.pause_circle_outline_rounded, text: S.recapOff),
+            if (report.exactSince != null) _Notice(icon: Icons.info_outline_rounded, text: S.recapEstimate(report.exactSince!)),
+            if (report.exactSince == null && report.dataSince != null && !empty && controller.period != RecapPeriod.weeks4 && controller.period != RecapPeriod.month)
+              _Notice(icon: Icons.info_outline_rounded, text: S.recapSince(report.dataSince!)),
+            if (empty)
+              Padding(
+                padding: const EdgeInsets.only(top: 36),
+                child: _Empty(),
+              )
+            else ...[
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
+                child: Semantics(
+                  container: true,
+                  label: '${S.recapTotalLabel}: ${S.recapTime(report.totalMs)}. ${_summary(report)}',
+                  child: ExcludeSemantics(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(S.recapTotalLabel, style: theme.labelLarge?.copyWith(color: p.textSecondary)),
+                        const SizedBox(height: 2),
+                        Text(S.recapTime(report.totalMs), style: theme.displaySmall?.copyWith(color: p.primary), maxLines: 2, overflow: TextOverflow.ellipsis),
+                        const SizedBox(height: 2),
+                        Text(_summary(report), style: theme.bodyMedium?.copyWith(color: p.textSecondary)),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              if (!report.enough)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: _Notice(icon: Icons.lightbulb_outline_rounded, text: S.recapBelowBar),
+                ),
+              if (report.topSongs.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+                  child: PlayRow(
+                    inline: wide,
+                    onPlay: () => playRecapList(context, controller.topTracks(), shuffle: false, label: S.recapTopName(label)),
+                    onShuffle: () => playRecapList(context, controller.topTracks(), shuffle: true, label: S.recapTopName(label)),
+                  ),
+                ),
+              if (report.topSongs.isNotEmpty) _Section(title: S.recapTopSongs, action: report.topSongs.length > 5 ? S.recapSeeAll : null, onAction: () => _openTop(context, controller, label)),
+              for (final (i, song) in report.topSongs.take(5).indexed)
+                TrackTile(
+                  track: song.track,
+                  subtitle: S.recapSongMeta(song.plays, song.ms),
+                  leading: RankedCover(url: song.track.thumb, rank: i + 1),
+                  onTap: () => playFrom(context, [for (final s in report.topSongs) s.track], i, label: S.recapTopName(label)),
+                ),
+              if (report.topArtists.isNotEmpty) _Section(title: S.recapTopArtists),
+              for (final (i, artist) in report.topArtists.take(5).indexed) _ArtistRow(artist: artist, rank: i + 1),
+              if (_overTime(report) case final chart?) ...[_Section(title: S.recapOverTime), Padding(padding: const EdgeInsets.symmetric(horizontal: 20), child: chart)],
+              if (report.hours.any((h) => h > 0)) ...[
+                _Section(title: S.recapWhen, hint: report.peakHour == null ? null : S.recapPeakHour(report.peakHour!)),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  child: RecapBars(
+                    values: report.hours,
+                    labels: const ['0', '6', '12', '18', '23'],
+                    semanticsLabel: S.recapChartHours([for (final (h, ms) in report.hours.indexed) if (ms > 0) '${h}h ${S.recapTime(ms)}'].join(', ')),
+                  ),
+                ),
+              ],
+              _Section(title: S.recapHighlights),
+              Padding(padding: const EdgeInsets.symmetric(horizontal: 20), child: _Highlights(report: report, columns: wide ? 3 : 2)),
+              if (report.personality != null) ...[
+                _Section(title: S.recapYou),
+                Padding(padding: const EdgeInsets.symmetric(horizontal: 20), child: _PersonalityCard(personality: report.personality!)),
+              ],
+              if (report.age != null) Padding(padding: const EdgeInsets.fromLTRB(20, 12, 20, 0), child: _AgeCard(age: report.age!)),
+              if (report.badges.isNotEmpty) ...[
+                _Section(title: S.recapBadges),
+                for (final badge in report.badges) _BadgeRow(badge: badge),
+              ],
+            ],
+          ],
+        );
+      },
+    );
+  }
+
+  static String _summary(RecapReport r) => S.recapSummary(r.songCount, r.artistCount, r.byDay.length);
+
+  static Widget? _overTime(RecapReport r) {
+    if (r.byDay.isEmpty) return null;
+    // Three months or more are drawn by the month, less by the day
+    if (r.byMonth.length >= 3) {
+      final months = _continuousMonths(r.byMonth);
+      return RecapBars(
+        values: [for (final (_, ms) in months) ms],
+        labels: [for (final (month, _) in months) S.recapMonthShort(month)],
+        labelPerBar: true,
+        semanticsLabel: S.recapChartMonths([for (final (m, ms) in months) '${S.recapMonthShort(m)} ${S.recapTime(ms)}'].join(', ')),
+      );
+    }
+    final days = _continuousDays(r.byDay);
+    return RecapBars(
+      values: [for (final (_, ms) in days) ms],
+      labels: [S.recapDate(days.first.$1), S.recapDate(days.last.$1)],
+      semanticsLabel: S.recapChartDays([for (final (d, ms) in days) if (ms > 0) '${S.recapDate(d)} ${S.recapTime(ms)}'].join(', ')),
+    );
+  }
+
+  /// The last 12 months from the first to the last that has listening, the ones with none as nothing: (month 1 to 12, ms).
+  static List<(int, int)> _continuousMonths(List<RecapBucket> months) {
+    final byKey = {for (final m in months) m.key: m.ms};
+    var year = int.parse(months.first.key.substring(0, 4));
+    var month = int.parse(months.first.key.substring(5, 7));
+    final lastYear = int.parse(months.last.key.substring(0, 4));
+    final lastMonth = int.parse(months.last.key.substring(5, 7));
+    final out = <(int, int)>[];
+    while (year < lastYear || (year == lastYear && month <= lastMonth)) {
+      final key = '${year.toString().padLeft(4, '0')}-${month.toString().padLeft(2, '0')}';
+      out.add((month, byKey[key] ?? 0));
+      month++;
+      if (month > 12) {
+        month = 1;
+        year++;
+      }
+    }
+    return out.length > 12 ? out.sublist(out.length - 12) : out;
+  }
+
+  /// The last 62 days from the first to the last that has listening, the ones with none as nothing: (day, ms).
+  static List<(String, int)> _continuousDays(List<RecapBucket> days) {
+    final byKey = {for (final d in days) d.key: d.ms};
+    var at = DateTime.utc(int.parse(days.first.key.substring(0, 4)), int.parse(days.first.key.substring(5, 7)), int.parse(days.first.key.substring(8, 10)));
+    final end = DateTime.utc(int.parse(days.last.key.substring(0, 4)), int.parse(days.last.key.substring(5, 7)), int.parse(days.last.key.substring(8, 10)));
+    final out = <(String, int)>[];
+    while (!at.isAfter(end)) {
+      final key = RecapController.dayOf(at);
+      out.add((key, byKey[key] ?? 0));
+      at = at.add(const Duration(days: 1));
+    }
+    return out.length > 62 ? out.sublist(out.length - 62) : out;
+  }
+
+  static void _openTop(BuildContext context, RecapController controller, String label) {
+    TabNavigation.push(
+      context,
+      MaterialPageRoute<void>(
+        builder: (_) => RecapTopScreen(period: controller.period, range: controller.range, label: label),
+      ),
+    );
+  }
+}
+
+/// What the range is called where a name is needed (the name of a saved playlist): the year, the month, or the dates.
+String _rangeLabel(RecapController controller) {
+  final range = controller.range;
+  return switch (controller.period) {
+    RecapPeriod.year => range.from.substring(0, 4),
+    RecapPeriod.all => S.recapAllTime,
+    RecapPeriod.month => S.recapMonthLong(int.parse(range.from.substring(0, 4)), int.parse(range.from.substring(5, 7))),
+    _ => controller.customYear?.toString() ?? _monthLabel(range) ?? S.recapRange(range.from, range.to),
+  };
+}
+
+/// "December 2026" when [range] is exactly one calendar month, otherwise null.
+String? _monthLabel(RecapRange range) {
+  final year = int.tryParse(range.from.substring(0, 4));
+  final month = int.tryParse(range.from.substring(5, 7));
+  if (year == null || month == null) return null;
+  final whole = RecapRange.month(year, month);
+  return range.from == whole.from && range.to == whole.to ? S.recapMonthLong(year, month) : null;
+}
+
+/// The choices of time, as chips; the last one opens the sheet for any other.
+class _Periods extends StatelessWidget {
+  const _Periods({required this.controller, required this.onChoose});
+
+  final RecapController controller;
+  final VoidCallback onChoose;
+
+  @override
+  Widget build(BuildContext context) {
+    final period = controller.period;
+    Widget chip(String label, bool selected, VoidCallback onTap, {Key? key}) => ChoiceChip(
+      key: key,
+      label: Text(label),
+      selected: selected,
+      onSelected: (_) => onTap(),
+    );
+    return Wrap(
+      spacing: 8,
+      runSpacing: 4,
+      children: [
+        chip(S.recapWeeks4, period == RecapPeriod.weeks4, () => controller.select(RecapPeriod.weeks4), key: const ValueKey('recap-weeks4')),
+        chip(S.recapMonth, period == RecapPeriod.month, () => controller.select(RecapPeriod.month), key: const ValueKey('recap-month')),
+        chip(S.recapYear, period == RecapPeriod.year, () => controller.select(RecapPeriod.year), key: const ValueKey('recap-year')),
+        chip(S.recapAllTime, period == RecapPeriod.all, () => controller.select(RecapPeriod.all), key: const ValueKey('recap-all')),
+        chip(period == RecapPeriod.custom ? _rangeLabel(controller) : S.recapChoose, period == RecapPeriod.custom, onChoose, key: const ValueKey('recap-choose')),
+      ],
+    );
+  }
+}
+
+class _ChooseSheet extends StatelessWidget {
+  const _ChooseSheet({required this.years, required this.current});
+
+  final List<int> years;
+  final int? current;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context).textTheme;
+    return SafeArea(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(S.recapChooseTitle, style: theme.headlineSmall),
+            const SizedBox(height: 8),
+            for (final year in years)
+              SheetTile(
+                key: ValueKey('recap-year-$year'),
+                icon: current == year ? Icons.check_rounded : Icons.calendar_today_rounded,
+                title: '$year',
+                onTap: () => Navigator.pop(context, year),
+              ),
+            SheetTile(
+              key: const ValueKey('recap-dates'),
+              icon: Icons.date_range_rounded,
+              title: S.recapChooseDates,
+              chevron: true,
+              onTap: () => Navigator.pop(context, 'dates'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _Notice extends StatelessWidget {
+  const _Notice({required this.icon, required this.text});
+
+  final IconData icon;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 6, 20, 0),
+      child: DecoratedBox(
+        decoration: BoxDecoration(color: p.primaryContainer, borderRadius: BorderRadius.circular(SapocheTheme.artworkRadius)),
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(icon, size: 20, color: p.onPrimaryContainer),
+              const SizedBox(width: 10),
+              Expanded(child: Text(text, style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: p.onPrimaryContainer))),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Nothing counted in the time that is shown: a line to say so and a way to find songs.
+class _Empty extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final theme = Theme.of(context).textTheme;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 32),
+      child: Column(
+        children: [
+          Icon(Icons.insights_rounded, size: 44, color: p.textTertiary),
+          const SizedBox(height: 12),
+          Text(S.recapEmptyTitle, style: theme.titleMedium, textAlign: TextAlign.center),
+          const SizedBox(height: 4),
+          Text(S.recapEmptyBody, style: theme.bodyMedium?.copyWith(color: p.textSecondary), textAlign: TextAlign.center),
+          const SizedBox(height: 8),
+          FilledButton(
+            key: const ValueKey('recap-find'),
+            onPressed: () {
+              Navigator.of(context).popUntil((route) => route.isFirst);
+              TabNavigation.search();
+            },
+            child: Text(S.recapEmptyAction),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _Section extends StatelessWidget {
+  const _Section({required this.title, this.hint, this.action, this.onAction});
+
+  final String title;
+  final String? hint;
+  final String? action;
+  final VoidCallback? onAction;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final theme = Theme.of(context).textTheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 22, 12, 6),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Expanded(
+            child: Semantics(
+              header: true,
+              child: Text.rich(
+                TextSpan(
+                  text: title,
+                  style: theme.titleLarge,
+                  children: [if (hint != null) TextSpan(text: '  $hint', style: theme.bodyMedium?.copyWith(color: p.textSecondary))],
+                ),
+              ),
+            ),
+          ),
+          if (action != null) TextButton(onPressed: onAction, child: Text(action!)),
+        ],
+      ),
+    );
+  }
+}
+
+/// A cover with its place in the list on the corner.
+class RankedCover extends StatelessWidget {
+  const RankedCover({super.key, required this.url, required this.rank});
+
+  final String? url;
+  final int rank;
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        Artwork(url: url, size: 54),
+        Positioned(
+          left: 0,
+          top: 0,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: Colors.black.withValues(alpha: 0.72),
+              borderRadius: const BorderRadius.only(
+                topLeft: Radius.circular(SapocheTheme.artworkRadius),
+                bottomRight: Radius.circular(8),
+              ),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+              child: Text(
+                '$rank',
+                style: Theme.of(context).textTheme.labelMedium?.copyWith(color: Colors.white, fontWeight: FontWeight.w700),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _ArtistRow extends StatelessWidget {
+  const _ArtistRow({required this.artist, required this.rank});
+
+  final RecapArtist artist;
+  final int rank;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final theme = Theme.of(context).textTheme;
+    return Semantics(
+      container: true,
+      label: '$rank. ${artist.name}, ${S.recapArtistMeta(artist.songs, artist.ms)}',
+      child: ExcludeSemantics(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+          child: Row(
+            children: [
+              Artwork(url: artist.thumb, size: 54, radius: 27),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(artist.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.titleMedium),
+                    const SizedBox(height: 2),
+                    Text(S.recapArtistMeta(artist.songs, artist.ms), maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.bodyMedium?.copyWith(color: p.textSecondary)),
+                  ],
+                ),
+              ),
+              Text('$rank', style: theme.titleMedium?.copyWith(color: p.textTertiary)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _Highlights extends StatelessWidget {
+  const _Highlights({required this.report, required this.columns});
+
+  final RecapReport report;
+  final int columns;
+
+  @override
+  Widget build(BuildContext context) {
+    // Numbers are short and sit side by side; a song has a cover and a long name, and takes the width of the page
+    final numbers = <(String, String, String?)>[
+      if (report.streak != null)
+        (
+          S.recapStreak,
+          S.recapDays(report.streak!.length),
+          S.recapRange(report.streak!.from, report.streak!.to),
+        ),
+      if (report.busiestDay != null) (S.recapBusiestDay, S.recapTime(report.busiestDay!.ms), S.recapDate(report.busiestDay!.key)),
+      if (report.discoveryKnown && report.newArtists.isNotEmpty) (S.recapNewArtists, S.recapNewArtistsValue(report.newArtists.length), report.newArtists.first.name),
+      if (report.roomShare > 0) (S.recapRoom, S.recapPercent(report.roomShare), null),
+    ];
+    final songs = <(String, Track, String)>[
+      if (report.firstSong != null) (S.recapFirstSong, report.firstSong!.track, S.recapDate(report.firstSong!.firstDay)),
+      if (report.dayFavourite != null) (S.recapDayFavourite, report.dayFavourite!.track, S.recapDayFavouriteValue(report.dayFavourite!.plays, report.dayFavourite!.day)),
+    ];
+    return LayoutBuilder(
+      builder: (context, box) {
+        const gap = 12.0;
+        final width = (box.maxWidth - gap * (columns - 1)) / columns;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Wrap(
+              spacing: gap,
+              runSpacing: gap,
+              children: [for (final (label, value, detail) in numbers) SizedBox(width: width, child: _StatCard(label: label, value: value, detail: detail))],
+            ),
+            for (final (label, track, detail) in songs) Padding(padding: const EdgeInsets.only(top: gap), child: _SongCard(label: label, track: track, detail: detail)),
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// A song that stands out (the first of the time, the one heard most in a day), with its cover.
+class _SongCard extends StatelessWidget {
+  const _SongCard({required this.label, required this.track, required this.detail});
+
+  final String label;
+  final Track track;
+  final String detail;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final theme = Theme.of(context).textTheme;
+    return Semantics(
+      container: true,
+      label: '$label: ${track.title}, ${track.artist}, $detail',
+      child: ExcludeSemantics(
+        child: DecoratedBox(
+          decoration: BoxDecoration(color: p.surface, borderRadius: BorderRadius.circular(SapocheTheme.artworkRadius), border: Border.all(color: p.outlineSoft)),
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Row(
+              children: [
+                Artwork(url: track.thumb, size: 54),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(label, maxLines: 2, overflow: TextOverflow.ellipsis, style: theme.labelMedium?.copyWith(color: p.textSecondary)),
+                      const SizedBox(height: 2),
+                      Text(track.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: theme.titleMedium),
+                      Text(track.artist, maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.bodySmall?.copyWith(color: p.textSecondary)),
+                      Text(detail, maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.bodySmall?.copyWith(color: p.textSecondary)),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _StatCard extends StatelessWidget {
+  const _StatCard({required this.label, required this.value, this.detail});
+
+  final String label;
+  final String value;
+  final String? detail;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final theme = Theme.of(context).textTheme;
+    return Semantics(
+      container: true,
+      label: '$label: $value${detail == null ? '' : ', $detail'}',
+      child: ExcludeSemantics(
+        child: DecoratedBox(
+          decoration: BoxDecoration(color: p.surface, borderRadius: BorderRadius.circular(SapocheTheme.artworkRadius), border: Border.all(color: p.outlineSoft)),
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(label, maxLines: 2, overflow: TextOverflow.ellipsis, style: theme.labelMedium?.copyWith(color: p.textSecondary)),
+                const SizedBox(height: 4),
+                Text(value, maxLines: 2, overflow: TextOverflow.ellipsis, style: theme.titleMedium),
+                if (detail != null) ...[
+                  const SizedBox(height: 2),
+                  Text(detail!, maxLines: 2, overflow: TextOverflow.ellipsis, style: theme.bodySmall?.copyWith(color: p.textSecondary)),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _PersonalityCard extends StatelessWidget {
+  const _PersonalityCard({required this.personality});
+
+  final RecapPersonality personality;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final theme = Theme.of(context).textTheme;
+    final name = personality.label.name;
+    return Semantics(
+      container: true,
+      label: '${S.recapLabel(name)}. ${S.recapLabelWhy(name, personality.value)}',
+      child: ExcludeSemantics(
+        child: DecoratedBox(
+          decoration: BoxDecoration(color: p.primaryContainer, borderRadius: BorderRadius.circular(SapocheTheme.artworkRadius)),
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(S.recapLabel(name), style: theme.headlineSmall?.copyWith(color: p.onPrimaryContainer)),
+                const SizedBox(height: 4),
+                Text(S.recapLabelWhy(name, personality.value), style: theme.bodyMedium?.copyWith(color: p.onPrimaryContainer)),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _AgeCard extends StatelessWidget {
+  const _AgeCard({required this.age});
+
+  final RecapAge age;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final theme = Theme.of(context).textTheme;
+    return Semantics(
+      container: true,
+      label: '${S.recapAge}: ${age.age}. ${S.recapAgeWhy(age.medianYear, age.decade)}',
+      child: ExcludeSemantics(
+        child: DecoratedBox(
+          decoration: BoxDecoration(color: p.surface, borderRadius: BorderRadius.circular(SapocheTheme.artworkRadius), border: Border.all(color: p.outlineSoft)),
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(S.recapAge, style: theme.labelMedium?.copyWith(color: p.textSecondary)),
+                const SizedBox(height: 2),
+                Text('${age.age}', style: theme.displaySmall?.copyWith(color: p.primary)),
+                const SizedBox(height: 4),
+                Text(S.recapAgeWhy(age.medianYear, age.decade), style: theme.bodySmall?.copyWith(color: p.textSecondary)),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _BadgeRow extends StatelessWidget {
+  const _BadgeRow({required this.badge});
+
+  final RecapBadge badge;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final theme = Theme.of(context).textTheme;
+    final (icon, text) = switch (badge.kind) {
+      RecapBadgeKind.artistHours => (Icons.person_rounded, S.recapBadgeArtist(badge.subject ?? '', badge.level)),
+      RecapBadgeKind.songPlays => (Icons.repeat_rounded, S.recapBadgeSong(badge.subject ?? '', badge.level)),
+      RecapBadgeKind.streak => (Icons.local_fire_department_rounded, S.recapBadgeStreak(badge.level)),
+      RecapBadgeKind.monthMinutes => (Icons.calendar_month_rounded, S.recapBadgeMonth(badge.subject ?? '', badge.level)),
+    };
+    return Semantics(
+      container: true,
+      label: text,
+      child: ExcludeSemantics(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 6),
+          child: Row(
+            children: [
+              DecoratedBox(
+                decoration: BoxDecoration(color: p.primaryContainer, shape: BoxShape.circle),
+                child: Padding(padding: const EdgeInsets.all(10), child: Icon(icon, size: 22, color: p.primary)),
+              ),
+              const SizedBox(width: 14),
+              Expanded(child: Text(text, maxLines: 2, overflow: TextOverflow.ellipsis, style: theme.titleSmall)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

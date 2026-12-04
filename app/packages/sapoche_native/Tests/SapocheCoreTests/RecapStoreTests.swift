@@ -36,6 +36,19 @@ final class RecapStoreTests: XCTestCase {
         XCTAssertEqual(rows.tracks.count, 2)
     }
 
+    func testEveryDayIsThereWhenAskedForUpToTheEndOfTimeInAZoneEastOfGreenwich() async throws {
+        // 9999-12-31 23:59:59 UTC is the year 10000 in Tokyo: text order would put it before 2023 and find nothing
+        let before = NSTimeZone.default
+        NSTimeZone.default = TimeZone(identifier: "Asia/Tokyo")!
+        defer { NSTimeZone.default = before }
+        try await store.recordListen(song("a"), at: at)
+        try await store.addListenTime(song("a"), endAt: at, ms: 30_000, inRoom: false)
+        let rows = try await store.recapRows(from: 0, to: 253_402_300_799_000)
+        XCTAssertEqual(rows.days.count, 1)
+        XCTAssertEqual(rows.hours.count, 1)
+        XCTAssertEqual(rows.tracks.count, 1)
+    }
+
     func testPlayedTimeIsAddedToTheDayTheHourAndTheRoomTime() async throws {
         try await store.addListenTime(song("a"), endAt: at, ms: 30_000, inRoom: false)
         try await store.addListenTime(song("a"), endAt: at + 60_000, ms: 20_000, inRoom: true)

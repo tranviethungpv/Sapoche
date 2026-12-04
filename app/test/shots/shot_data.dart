@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:sapoche/data/models.dart';
 import 'package:sapoche/data/music_models.dart';
+import 'package:sapoche/data/recap/recap_rows.dart';
 
 import '../fake_backend.dart';
 
@@ -294,4 +295,42 @@ List<String> shotLog({DateTime? now}) {
     '${stamp(0, '08:14:30.000')} I [update] checking for a new version',
     '${stamp(0, '08:14:31.200')} I [update] up to date',
   ];
+}
+
+/// A year of listening for the Recap: the awkward songs above and 35 more by 11 artists, over every few days of 2026 (fixed
+/// dates, so that two runs draw the same), with evenings and nights busier, some of it in a room.
+void fillRecap(FakeBackend b) {
+  final songs = <Track>[
+    ...tracks,
+    for (var i = 0; i < 35; i++)
+      Track(
+        videoId: 'recap${i.toString().padLeft(6, '0')}',
+        title: 'Bài hát số ${i + 1}',
+        artist: ['Hà Anh Tuấn', 'Mỹ Tâm', 'Đen Vâu', 'Adele', 'Zen', 'Anna Lee', 'Orange', 'Hoàng Dũng', 'Min', 'Chillies', 'Vũ.'][i % 11],
+        durMs: 180000 + i * 4000,
+        year: '${1998 + (i * 7) % 27}',
+      ),
+  ];
+  final days = <RecapDay>[];
+  final hours = <RecapHour>[];
+  for (var n = 0; n < 60; n++) {
+    // Every fifth day from the 5th of January: 60 days up to the end of October
+    final date = DateTime.utc(2026, 1, 5).add(Duration(days: n * 5));
+    final day = '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
+    for (var k = 0; k < 3; k++) {
+      final song = songs[(n * 3 + k * 7 + (n % 4 == 0 ? 0 : k)) % songs.length];
+      days.add(RecapDay(day: day, videoId: song.videoId, plays: 1 + (n + k) % 6, ms: (190 + 40 * k + n) * 1000, roomMs: n % 3 == 0 ? 120000 : 0, firstAt: 1000000 + n * 10 + k));
+    }
+    hours.add(RecapHour(day: day, hour: 21 + n % 3, ms: 55 * 60000));
+    hours.add(RecapHour(day: day, hour: 8 + n % 2, ms: 20 * 60000));
+    if (n % 5 == 0) hours.add(RecapHour(day: day, hour: 1, ms: 25 * 60000));
+  }
+  b.recap = RecapRows(
+    days: days,
+    hours: hours,
+    tracks: {for (final t in songs) t.videoId: t},
+    exactSince: DateTime.utc(2026, 1, 5).millisecondsSinceEpoch,
+  );
+  final now = DateTime.now();
+  b.recentSongs = [HistoryEntry(track: songs.first, at: DateTime(now.year, now.month, now.day, 12), plays: 1)];
 }

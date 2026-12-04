@@ -1024,6 +1024,23 @@ class LibraryStoreTest {
     }
 
     @Test
+    fun everyDayIsThereWhenAskedForUpToTheEndOfTimeInAZoneEastOfGreenwich() = runTest {
+        // 9999-12-31 23:59:59 UTC is the year 10000 in Tokyo: text order would put it before 2023 and find nothing
+        val before = java.util.TimeZone.getDefault()
+        java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("Asia/Tokyo"))
+        try {
+            store.recordListen(song("a"), at = at)
+            store.addListenTime(song("a"), at, 30_000, inRoom = false)
+            val rows = store.recapRows(0, 253_402_300_799_000L)
+            assertEquals(1, rows.days.size)
+            assertEquals(1, rows.hours.size)
+            assertEquals(listOf("a"), rows.tracks.map { it[0] })
+        } finally {
+            java.util.TimeZone.setDefault(before)
+        }
+    }
+
+    @Test
     fun playedTimeIsAddedToTheDayTheHourAndTheRoomTime() = runTest {
         store.addListenTime(song("a"), at, 30_000, inRoom = false)
         store.addListenTime(song("a"), at + 60_000, 20_000, inRoom = true)

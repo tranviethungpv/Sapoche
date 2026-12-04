@@ -96,6 +96,14 @@ class AppSettings extends ChangeNotifier {
   void updateSheetWasShown(String version, DateTime at) =>
       _prefs.setInt('$_updateSheetKey$version', at.millisecondsSinceEpoch);
 
+  /// Whether the card of the Recap on the home page was put away for the moment [key] (see `RecapMoment.key`).
+  bool recapCardHidden(String key) => _prefs.getBool('$_recapCardKey$key') ?? false;
+
+  void hideRecapCard(String key) {
+    _prefs.setBool('$_recapCardKey$key', true);
+    notifyListeners();
+  }
+
   /// Which effects level the person picked in Settings; null while they have not chosen, when the phone's own
   /// capability decides ([Calm.level] is what is in force).
   EffectsLevel? get effects => _readEffects(_prefs);
@@ -209,6 +217,7 @@ class AppSettings extends ChangeNotifier {
   static const _playerStyleKey = 'player_style';
   static const _tvModeKey = 'tv_mode';
   static const _updateSheetKey = 'update_sheet_';
+  static const _recapCardKey = 'recap_card_';
 
   static ThemeMode _read(SharedPreferences prefs) =>
       ThemeMode.values.asNameMap()[prefs.getString(_key)] ?? ThemeMode.system;

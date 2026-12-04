@@ -22,6 +22,7 @@ import 'player/track_section.dart';
 import 'rooms_sheet.dart';
 import 'account_menu.dart';
 import 'scope.dart';
+import 'recap/recap_card.dart';
 import 'starter_artists_sheet.dart';
 import 'widgets/artwork.dart';
 import 'widgets/avatars.dart';
@@ -196,6 +197,7 @@ class _HomePageState extends State<HomePage> {
                   ),
                   children: [
                     const _Header(),
+                    const RecapHomeCard(),
                     // Rows that are empty until the network answers are kept, see [KeptAlive]
                     const KeptAlive(child: _FriendsListening()),
                     if (home.isEmpty) ...[

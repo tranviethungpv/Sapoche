@@ -329,8 +329,15 @@ class FakeBackend implements Backend {
   /// What the listening statistics hold; a test sets it, and [recapClear] empties it.
   RecapRows recap = const RecapRows();
 
+  /// When set, reading the listening statistics fails with it.
+  Object? recapError;
+
   @override
-  Future<RecapRows> recapRows(int from, int to) async => recap;
+  Future<RecapRows> recapRows(int from, int to) async {
+    final error = recapError;
+    if (error != null) throw error;
+    return recap;
+  }
 
   @override
   Future<void> recapClear() async {

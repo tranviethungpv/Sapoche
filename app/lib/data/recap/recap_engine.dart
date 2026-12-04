@@ -98,6 +98,8 @@ abstract final class RecapEngine {
     RecapArtist artist(String key, _Artist a) => a.toArtist(key, artistFirst[key] ?? a.firstDay);
 
     final topSongs = [for (final e in ranked) if (e.value.plays > 0 && !isHidden(e.value.best)) song(e.value)].take(_topSize).toList();
+    final byTime = [...songs.entries]..sort((a, b) => _byTime(a.key, a.value, b.key, b.value));
+    final topSongsByTime = [for (final e in byTime) if (e.value.ms > 0 && !isHidden(e.value.best)) song(e.value)].take(_topSize).toList();
     final topArtists = [for (final e in rankedArtists) if (!isHidden(e.value.best)) artist(e.key, e.value)].take(_topSize).toList();
 
     final songCount = songs.values.where((s) => s.plays > 0).length;
@@ -133,9 +135,11 @@ abstract final class RecapEngine {
       dataSince: dataSince,
       exactSince: estimatedMs > 0 ? RecapDays.dayOf(rows.exactSince, (offsetOf ?? RecapDays.offsetAt)(rows.exactSince)) : null,
       topSongs: topSongs,
+      topSongsByTime: topSongsByTime,
       topArtists: topArtists,
       firstSong: _firstSong(songs, isHidden)?.toSong(),
       byMonth: byMonth,
+      byDay: [for (final k in dayMs.keys.toList()..sort()) RecapBucket(k, dayMs[k]!)],
       hours: hours,
       peakHour: peakHour,
       streak: streak,
@@ -183,6 +187,13 @@ abstract final class RecapEngine {
     if (byPlays != 0) return byPlays;
     final byMs = b.ms.compareTo(a.ms);
     return byMs != 0 ? byMs : ka.compareTo(kb);
+  }
+
+  static int _byTime(String ka, _Song a, String kb, _Song b) {
+    final byMs = b.ms.compareTo(a.ms);
+    if (byMs != 0) return byMs;
+    final byPlays = b.plays.compareTo(a.plays);
+    return byPlays != 0 ? byPlays : ka.compareTo(kb);
   }
 
   static int _byArtist(String ka, _Artist a, String kb, _Artist b) {
@@ -388,5 +399,6 @@ class _Artist {
     songs: songKeys.length,
     days: days.length,
     firstDay: first,
+    thumb: best.thumb,
   );
 }

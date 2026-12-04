@@ -4,7 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sapoche/data/app_settings.dart';
+import 'package:sapoche/data/models.dart';
 import 'package:sapoche/data/music_models.dart';
+import 'package:sapoche/data/recap/recap_rows.dart';
 import 'package:sapoche/ui/player_sheet.dart';
 import 'package:sapoche/ui/artist_page.dart';
 import 'package:sapoche/ui/collection_screen.dart';
@@ -226,6 +228,25 @@ void main() {
       await tester.tap(find.byIcon(Icons.library_music_rounded).first);
       await tester.pump(const Duration(milliseconds: 600));
       await tester.pump(const Duration(milliseconds: 600));
+      expect(await openEverything(tester), isEmpty);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('the Recap and the Top 100 are reached by the arrows', (tester) async {
+      final year = DateTime.now().year;
+      final tracks = [for (var i = 0; i < 40; i++) Track(videoId: 'r${i.toString().padLeft(10, '0')}', title: 'Tune $i', artist: 'Artist ${i % 8}', durMs: 200000, year: '${1995 + i}')];
+      final rows = RecapRows(
+        days: [for (var i = 0; i < 40; i++) RecapDay(day: '$year-01-${(i % 28 + 1).toString().padLeft(2, '0')}', videoId: tracks[i].videoId, plays: 1 + i % 5, ms: (200 + i * 10) * 1000, roomMs: 0, firstAt: 1000 + i)],
+        hours: [for (var h = 0; h < 24; h++) RecapHour(day: '$year-01-02', hour: h, ms: 300000)],
+        tracks: {for (final t in tracks) t.videoId: t},
+        exactSince: 1,
+      );
+      await pumpTv(tester, prepare: (b) => b.recap = rows);
+      await tester.tap(find.byIcon(Icons.library_music_rounded).first);
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.pump(const Duration(milliseconds: 600));
+      // Each row opens its page, and the page is walked: the chips, Play, Shuffle, a song, the sheet of other times
+      expect(find.byKey(const ValueKey('recap-row')), findsOneWidget);
       expect(await openEverything(tester), isEmpty);
       expect(tester.takeException(), isNull);
     });

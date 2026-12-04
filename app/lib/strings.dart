@@ -519,6 +519,142 @@ abstract final class S {
     'Xoá thống kê nghe? Lịch sử và các bài đã thích vẫn được giữ.',
   );
   static String get recapClearAlso => _t('Also delete the listening statistics', 'Xoá cả thống kê nghe');
+  // Recap
+  static String get recapTitle => _t('Recap', 'Nhìn lại');
+  static String get recapRowSubtitle => _t('Your listening in numbers', 'Bạn đã nghe gì và bao lâu');
+  static String recapTopTitle(int year) => _t('Top 100 of $year', 'Top 100 năm $year');
+  static String get recapTopSubtitle => _t('Your most played, updated as you listen', 'Nghe nhiều nhất, cập nhật khi bạn nghe');
+  static String get recapWeeks4 => _t('4 weeks', '4 tuần');
+  static String get recapMonth => _t('This month', 'Tháng này');
+  static String get recapYear => _t('This year', 'Năm nay');
+  static String get recapAllTime => _t('All time', 'Mọi lúc');
+  static String get recapChoose => _t('Choose…', 'Chọn…');
+  static String get recapChooseTitle => _t('Show another time', 'Xem khoảng khác');
+  static String get recapChooseDates => _t('Pick dates…', 'Chọn ngày…');
+  static String get recapStats => _t('Listening statistics', 'Thống kê nghe');
+  static String recapTime(int ms) {
+    final minutes = (ms / 60000).round();
+    final hours = minutes ~/ 60;
+    final rest = minutes % 60;
+    if (hours == 0) return _t('$minutes min', '$minutes phút');
+    return _t('$hours h $rest min', '$hours giờ $rest phút');
+  }
+
+  static String recapSummary(int songs, int artists, int days) => _t(
+    '${songs == 1 ? '1 song' : '$songs songs'} · ${artists == 1 ? '1 artist' : '$artists artists'} · ${days == 1 ? '1 day' : '$days days'}',
+    '$songs bài · $artists nghệ sĩ · $days ngày',
+  );
+  static String get recapTotalLabel => _t('Time listened', 'Thời gian đã nghe');
+  static String get recapOff => _t(
+    'Recording is off, so new listening is not counted. Turn it on in Settings, under Storage.',
+    'Đang tắt ghi thống kê nên lần nghe mới không được tính. Bật lại ở Cài đặt, mục Bộ nhớ.',
+  );
+  static String recapEstimate(String day) => _t(
+    'Counted as you listen since ${recapDate(day)}. Before that it is an estimate from your history.',
+    'Tính theo thời gian nghe thật từ ${recapDate(day)}. Trước đó là ước tính từ lịch sử của bạn.',
+  );
+  static String recapSince(String day) => _t(
+    'Counting began on ${recapDate(day)}, so there is nothing before it.',
+    'Bắt đầu tính từ ${recapDate(day)}, nên trước đó chưa có số.',
+  );
+  static String get recapBelowBar => _t(
+    'A few more songs (30 songs by 5 artists) and your story opens.',
+    'Nghe thêm một chút (30 bài của 5 nghệ sĩ) là mở được phần nhìn lại.',
+  );
+  static String get recapEmptyTitle => _t('Nothing counted yet', 'Chưa có gì để tính');
+  static String get recapEmptyBody => _t(
+    'Play some songs and they will show up here.',
+    'Nghe vài bài rồi quay lại, chúng sẽ hiện ở đây.',
+  );
+  static String get recapEmptyAction => _t('Find something to play', 'Tìm bài để nghe');
+  static String get recapFailed => _t('Could not read your listening statistics.', 'Không đọc được thống kê nghe.');
+  static String get recapTopSongs => _t('Top songs', 'Bài nghe nhiều');
+  static String get recapTopArtists => _t('Top artists', 'Nghệ sĩ nghe nhiều');
+  static String get recapSeeAll => _t('See all', 'Xem tất cả');
+  static String get recapByPlays => _t('Most played', 'Nhiều lượt nhất');
+  static String get recapByTime => _t('Longest', 'Lâu nhất');
+  static String recapPlays(int n) => _t(n == 1 ? '1 play' : '$n plays', '$n lượt');
+  static String recapSongMeta(int plays, int ms) => '${recapPlays(plays)} · ${recapTime(ms)}';
+  static String recapArtistMeta(int songs, int ms) => '${songCount(songs)} · ${recapTime(ms)}';
+  static String get recapOverTime => _t('Over time', 'Theo thời gian');
+  static String get recapWhen => _t('When you listen', 'Bạn hay nghe lúc nào');
+  static String recapPeakHour(int hour) => _t('Most at ${_hourWord(hour)}', 'Nhiều nhất lúc ${hour}h');
+  static String _hourWord(int hour) => hour == 0 ? '12 am' : hour < 12 ? '$hour am' : hour == 12 ? '12 pm' : '${hour - 12} pm';
+  static String recapChartMonths(String summary) => _t('Listening by month: $summary', 'Thời gian nghe theo tháng: $summary');
+  static String recapChartDays(String summary) => _t('Listening by day: $summary', 'Thời gian nghe theo ngày: $summary');
+  static String recapChartHours(String summary) => _t('Listening by hour of the day: $summary', 'Thời gian nghe theo giờ trong ngày: $summary');
+  static String recapMonthShort(int month) => _t(
+    const ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][month - 1],
+    'T$month',
+  );
+  static String recapMonthLong(int year, int month) => _t(
+    '${const ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'][month - 1]} $year',
+    'Tháng $month/$year',
+  );
+  static String recapDate(String day) {
+    final year = int.parse(day.substring(0, 4));
+    final month = int.parse(day.substring(5, 7));
+    final d = int.parse(day.substring(8, 10));
+    return _t('${recapMonthShort(month)} $d, $year', '$d/$month/$year');
+  }
+
+  /// Two days as a stretch: the year once at the end when it is the same year ("Dec 1 – Dec 3, 2026").
+  static String recapRange(String from, String to) {
+    if (from == to) return recapDate(from);
+    final sameYear = from.substring(0, 4) == to.substring(0, 4);
+    if (!sameYear) return '${recapDate(from)} – ${recapDate(to)}';
+    final a = int.parse(from.substring(5, 7)), b = int.parse(to.substring(5, 7));
+    final da = int.parse(from.substring(8, 10)), db = int.parse(to.substring(8, 10));
+    final year = from.substring(0, 4);
+    return _t('${recapMonthShort(a)} $da – ${recapMonthShort(b)} $db, $year', '$da/$a – $db/$b/$year');
+  }
+
+  static String get recapHighlights => _t('Highlights', 'Điểm nhấn');
+  static String get recapStreak => _t('Longest streak', 'Chuỗi ngày dài nhất');
+  static String recapDays(int n) => _t(n == 1 ? '1 day' : '$n days', '$n ngày');
+  static String get recapBusiestDay => _t('Busiest day', 'Ngày nghe nhiều nhất');
+  static String get recapFirstSong => _t('First song', 'Bài đầu tiên');
+  static String get recapDayFavourite => _t('Most played in a day', 'Nghe nhiều nhất trong một ngày');
+  static String recapDayFavouriteValue(int plays, String day) => _t('${recapPlays(plays)} on ${recapDate(day)}', '${recapPlays(plays)} ngày ${recapDate(day)}');
+  static String get recapNewArtists => _t('New artists', 'Nghệ sĩ mới');
+  static String recapNewArtistsValue(int n) => _t(n == 1 ? '1 new artist' : '$n new artists', '$n nghệ sĩ mới');
+  static String get recapRoom => _t('With others in a room', 'Nghe cùng trong phòng');
+  static String recapPercent(double share) => '${(share * 100).round()}%';
+  static String get recapAge => _t('Age of your music', 'Tuổi nghe nhạc');
+  static String recapAgeWhy(int year, int decade) => _t(
+    'Half of what you hear is from $year or earlier (mostly the ${decade}s). Counted from the years of your songs, plus 18.',
+    'Một nửa nhạc bạn nghe từ năm $year trở về trước (nhiều nhất thập niên $decade). Tính từ năm của các bài, cộng 18.',
+  );
+  static String get recapYou => _t('Your listening style', 'Kiểu nghe của bạn');
+  static String recapLabel(String name) => switch (name) {
+    'loyal' => _t('Loyal', 'Trung thành'),
+    'explorer' => _t('Explorer', 'Kẻ khám phá'),
+    'nightOwl' => _t('Night owl', 'Cú đêm'),
+    'groupPerson' => _t('Group person', 'Người của nhóm'),
+    'repeater' => _t('On repeat', 'Nghe đi nghe lại'),
+    _ => _t('Balanced', 'Cân bằng'),
+  };
+  static String recapLabelWhy(String name, double value) => switch (name) {
+    'loyal' => _t('${recapPercent(value)} of your time went to your top 5 artists.', '${recapPercent(value)} thời gian nghe dành cho 5 nghệ sĩ hàng đầu.'),
+    'explorer' => _t('${recapPercent(value)} of the artists you heard were new to you.', '${recapPercent(value)} nghệ sĩ bạn nghe là mới.'),
+    'nightOwl' => _t('${recapPercent(value)} of your time was between 10 pm and 4 am.', '${recapPercent(value)} thời gian nghe nằm giữa 22 giờ và 4 giờ sáng.'),
+    'groupPerson' => _t('${recapPercent(value)} of your time was with others in a room.', '${recapPercent(value)} thời gian nghe là cùng người khác trong phòng.'),
+    'repeater' => _t('Your first song played ${value.round()} times.', 'Bài số 1 của bạn đã phát ${value.round()} lần.'),
+    _ => _t('Nothing stands out: you listen to a bit of everything.', 'Không gì nổi bật: bạn nghe đủ thứ một ít.'),
+  };
+  static String get recapBadges => _t('Milestones', 'Cột mốc');
+  static String recapBadgeArtist(String artist, int hours) => _t('$hours hours with $artist', '$hours giờ với $artist');
+  static String recapBadgeSong(String song, int plays) => _t('$plays plays of $song', '$plays lượt nghe $song');
+  static String recapBadgeStreak(int days) => _t('$days days in a row', '$days ngày liền');
+  static String recapBadgeMonth(String month, int minutes) => _t('$minutes minutes in one month (${month.length == 7 ? recapMonthLong(int.parse(month.substring(0, 4)), int.parse(month.substring(5, 7))) : month})', '$minutes phút trong một tháng (${month.length == 7 ? recapMonthLong(int.parse(month.substring(0, 4)), int.parse(month.substring(5, 7))) : month})');
+  static String get recapSaveCopy => _t('Save as playlist', 'Lưu thành danh sách phát');
+  static String recapSavedCopy(String name) => _t('Saved as “$name”', 'Đã lưu thành “$name”');
+  static String get recapSaveFailed => _t('Could not save the playlist', 'Không lưu được danh sách phát');
+  static String recapTopName(String range) => _t('Top 100 · $range', 'Top 100 · $range');
+  static String get recapCardTitleYear => _t('Your year in music is ready', 'Năm nghe nhạc của bạn đã sẵn sàng');
+  static String recapCardTitleMonth(int year, int month) => _t('Your ${recapMonthLong(year, month)}', '${recapMonthLong(year, month)} của bạn');
+  static String get recapCardBody => _t('See what you listened to most', 'Xem bạn đã nghe gì nhiều nhất');
+  static String get recapCardDismiss => _t('Hide this for now', 'Ẩn thẻ này');
   static String get playlists => _t('Playlists', 'Danh sách phát');
   static String get newPlaylist => _t('New playlist', 'Danh sách phát mới');
   static String get noPlaylistsTitle =>

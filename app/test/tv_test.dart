@@ -35,11 +35,13 @@ Future<FakeBackend> pumpTv(
   double height = 1080,
   PlayerStyle style = PlayerStyle.classic,
   bool video = false,
+  void Function(FakeBackend backend)? prepare,
 }) async {
   final (backend, _) = await pumpApp(
     tester,
     listen: false,
     prefs: {'tv_mode': 'on', 'player_style': style.name},
+    prepare: prepare,
   );
   addTearDown(() {
     Tv.mode = TvMode.auto;

@@ -6,6 +6,8 @@ import '../data/library_controller.dart';
 import '../format.dart';
 import '../data/models.dart';
 import '../strings.dart';
+import 'recap/recap_page.dart';
+import 'recap/recap_top_page.dart';
 import '../theme/theme.dart';
 import 'account_menu.dart';
 import 'collection_screen.dart';
@@ -382,6 +384,20 @@ class _Overview extends StatelessWidget {
             subtitle: S.songCount(library.recent.length),
             onTap: () => onOpen(const _Recent()),
           ),
+          _CollectionRow(
+            key: const ValueKey('recap-row'),
+            leading: const _IconTile(Icons.insights_rounded),
+            title: S.recapTitle,
+            subtitle: S.recapRowSubtitle,
+            onTap: () => openRecap(context),
+          ),
+          _CollectionRow(
+            key: const ValueKey('recap-top-row'),
+            leading: const _IconTile(Icons.emoji_events_rounded),
+            title: S.recapTopTitle(DateTime.now().year),
+            subtitle: S.recapTopSubtitle,
+            onTap: () => openRecapTop(context),
+          ),
           // A browser downloads nothing, so the list would never have a song
           if (!kIsWeb)
             // The count is told by the list of downloads, which does not tell the library
@@ -568,6 +584,7 @@ class _IconTile extends StatelessWidget {
 
 class _CollectionRow extends StatelessWidget {
   const _CollectionRow({
+    super.key,
     required this.leading,
     required this.title,
     required this.subtitle,

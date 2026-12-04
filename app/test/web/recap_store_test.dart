@@ -30,6 +30,18 @@ void main() {
     expect(rows.exactSince, at);
   });
 
+  test('every day is there when asked for up to the end of time, in a zone east of Greenwich', () {
+    // 9999-12-31 23:59:59 UTC is the year 10000 in Tokyo: text order would put it before 2023 and find nothing
+    final tokyo = LibraryStore(nowMs: () => at, offsetOf: (_) => 9 * 3600000);
+    tokyo
+      ..recordListen(song('a'))
+      ..addListenTime(song('a'), at, 30000, false);
+    final rows = tokyo.recapRows(0, 253402300799000);
+    expect(rows.days, hasLength(1));
+    expect(rows.hours, hasLength(1));
+    expect(rows.tracks.keys, ['a']);
+  });
+
   test('each listen is counted on its day with the time the first one counted', () {
     library
       ..recordListen(song('a'))

@@ -115,6 +115,10 @@ object RecapDays {
         val d = doy - (153 * mp + 2) / 5 + 1
         val m = if (mp < 10) mp + 3 else mp - 9
         val y = yoe + era * 400 + if (m <= 2) 1 else 0
+        // The days that come before the year 0 or after 9999 do not fit four digits, which text order needs: they stop there,
+        // so that "up to the end of time" (a moment in 9999 that is 10000 in a zone east of Greenwich) is still a bound
+        if (y > 9999) return "9999-12-31"
+        if (y < 0) return "0000-01-01"
         return String.format(Locale.ROOT, "%04d-%02d-%02d", y, m, d)
     }
 }

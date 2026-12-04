@@ -129,6 +129,9 @@ enum RecapDays {
         let d = doy - (153 * mp + 2) / 5 + 1
         let m = mp < 10 ? mp + 3 : mp - 9
         let y = yoe + era * 400 + (m <= 2 ? 1 : 0)
+        // Past the year 9999 or before 0 the text would not sort as dates do: stop there (see PlayClock.kt)
+        if y > 9999 { return "9999-12-31" }
+        if y < 0 { return "0000-01-01" }
         return String(format: "%04d-%02d-%02d", Int(y), Int(m), Int(d))
     }
 }

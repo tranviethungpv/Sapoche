@@ -9,7 +9,9 @@ class RecapRange {
 
   RecapRange.year(int year) : from = '${_pad(year, 4)}-01-01', to = '${_pad(year, 4)}-12-31';
 
-  RecapRange.month(int year, int month) : from = '${_pad(year, 4)}-${_pad(month, 2)}-01', to = '${_pad(year, 4)}-${_pad(month, 2)}-31';
+  RecapRange.month(int year, int month)
+    : from = '${_pad(year, 4)}-${_pad(month, 2)}-01',
+      to = '${_pad(year, 4)}-${_pad(month, 2)}-${_pad(DateTime.utc(year, month + 1, 0).day, 2)}';
 
   final String from;
   final String to;
@@ -35,7 +37,16 @@ class RecapSong {
 
 /// One artist, by the first name of the credit (see `mainArtist`).
 class RecapArtist {
-  const RecapArtist({required this.key, required this.name, required this.plays, required this.ms, required this.songs, required this.days, required this.firstDay});
+  const RecapArtist({
+    required this.key,
+    required this.name,
+    required this.plays,
+    required this.ms,
+    required this.songs,
+    required this.days,
+    required this.firstDay,
+    this.thumb,
+  });
 
   final String key;
   final String name;
@@ -48,6 +59,9 @@ class RecapArtist {
 
   /// The first day they were heard at all, not only in the range.
   final String firstDay;
+
+  /// The cover of the song of theirs that was heard the longest.
+  final String? thumb;
 }
 
 /// [ms] of listening in a bucket of time: a month (`YYYY-MM`) or a day (`YYYY-MM-DD`).
@@ -128,9 +142,11 @@ class RecapReport {
     required this.dataSince,
     required this.exactSince,
     required this.topSongs,
+    required this.topSongsByTime,
     required this.topArtists,
     required this.firstSong,
     required this.byMonth,
+    required this.byDay,
     required this.hours,
     required this.peakHour,
     required this.streak,
@@ -155,9 +171,11 @@ class RecapReport {
     dataSince: null,
     exactSince: null,
     topSongs: const [],
+    topSongsByTime: const [],
     topArtists: const [],
     firstSong: null,
     byMonth: const [],
+    byDay: const [],
     hours: List.filled(24, 0),
     peakHour: null,
     streak: null,
@@ -196,11 +214,17 @@ class RecapReport {
   final List<RecapSong> topSongs;
 
   /// Up to 100, the longest heard first.
+  final List<RecapSong> topSongsByTime;
+
+  /// Up to 100, the longest heard first.
   final List<RecapArtist> topArtists;
 
   /// The song the range was opened with (the earliest first listen), or null.
   final RecapSong? firstSong;
   final List<RecapBucket> byMonth;
+
+  /// Every day with listening in it, in order.
+  final List<RecapBucket> byDay;
 
   /// The ms heard in each hour of the day, 24 of them. Only counted time, never an estimate.
   final List<int> hours;

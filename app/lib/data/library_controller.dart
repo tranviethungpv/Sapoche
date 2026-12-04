@@ -7,6 +7,7 @@ import 'app_log.dart';
 import 'backend.dart';
 import 'models.dart';
 import 'music_models.dart';
+import 'recap/recap_rows.dart';
 import 'song_key.dart';
 
 /// The songs a person keeps: the ones they liked, what they heard, and their playlists. The truth is kept on the native side
@@ -562,6 +563,13 @@ class LibraryController extends ChangeNotifier {
   /// Whether the time and plays are being written for the listening statistics (Recap); the switch in the settings.
   bool get recapRecording => _recapRecording;
   bool _recapRecording = true;
+
+  /// Every row of the listening statistics, for the Recap page to work on.
+  Future<RecapRows> recapRows() => _backend.recapRows(0, recapEnd);
+
+  /// The last moment the rows are asked up to (the year 9999), a number every side takes. A day short of its end, so that
+  /// no zone puts it in the year 10000 (see `RecapDays`).
+  static const recapEnd = 253402214400000;
 
   Future<void> loadRecapRecording() async {
     try {

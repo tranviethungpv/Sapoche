@@ -7,6 +7,7 @@ import 'package:sapoche/data/music_models.dart';
 import 'package:sapoche/data/sync/sync_controller.dart';
 import 'package:sapoche/strings.dart';
 import 'package:sapoche/ui/now_playing_page.dart';
+import 'package:sapoche/ui/recap/recap_card.dart';
 import 'package:sapoche/ui/artist_page.dart';
 import 'package:sapoche/ui/chat_sheet.dart';
 import 'package:sapoche/ui/collection_screen.dart';
@@ -189,6 +190,47 @@ final shotScreens = <ShotScreen>[
   ShotScreen('library-empty', (t, b) async {
     await _state(t, b, const RoomSnapshot());
     await _tab(t, S.tabLibrary);
+  }),
+  ShotScreen('recap', prepare: fillRecap, (t, b) async {
+    await _state(t, b, const RoomSnapshot());
+    await _tab(t, S.tabLibrary);
+    await t.tap(find.byKey(const ValueKey('recap-row')));
+    await _settle(t);
+    await t.tap(find.byKey(const ValueKey('recap-all')));
+    await _settle(t);
+  }),
+  // The page is longer than the window: the same page scrolled down to the charts, and to the end
+  for (final (name, pixels) in [('recap-charts', 1100.0), ('recap-end', 6000.0)])
+    ShotScreen(name, prepare: fillRecap, (t, b) async {
+      await _state(t, b, const RoomSnapshot());
+      await _tab(t, S.tabLibrary);
+      await t.tap(find.byKey(const ValueKey('recap-row')));
+      await _settle(t);
+      await t.tap(find.byKey(const ValueKey('recap-all')));
+      await _settle(t);
+      // A long list is measured as it is built: a few drags, each as far as what is built allows
+      for (var i = 0; i < (pixels > 2000 ? 6 : 1); i++) {
+        await t.drag(find.byType(ListView).last, Offset(0, -(pixels > 2000 ? 1200.0 : pixels)));
+        await _settle(t);
+      }
+    }),
+  ShotScreen('recap-empty', (t, b) async {
+    await _state(t, b, const RoomSnapshot());
+    await _tab(t, S.tabLibrary);
+    await t.tap(find.byKey(const ValueKey('recap-row')));
+    await _settle(t);
+  }),
+  ShotScreen('recap-top', prepare: fillRecap, (t, b) async {
+    await _state(t, b, const RoomSnapshot());
+    await _tab(t, S.tabLibrary);
+    await t.tap(find.byKey(const ValueKey('recap-top-row')));
+    await _settle(t);
+  }),
+  // Little else on the page, so that nothing of it runs under the bar at the foot of a small window
+  ShotScreen('home-recap-card', prepare: fillRecap, (t, b) async {
+    recapCardNow = () => DateTime(2026, 12, 5);
+    addTearDown(() => recapCardNow = DateTime.now);
+    await _state(t, b, const RoomSnapshot());
   }),
   ShotScreen('liked', prepare: fillLibrary, (t, b) async {
     await _state(t, b, const RoomSnapshot());
