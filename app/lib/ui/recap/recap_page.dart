@@ -4,7 +4,9 @@ import 'package:flutter/services.dart';
 
 import '../../data/app_log.dart';
 import '../../data/models.dart';
+import '../../data/recap/recap_compare.dart';
 import '../../data/recap/recap_controller.dart';
+import '../../data/recap/recap_party.dart' show RecapParty;
 import '../../data/recap/recap_report.dart';
 import '../../data/recap/recap_story.dart' show continuousMonths;
 import '../../data/tv_mode.dart';
@@ -26,8 +28,10 @@ import '../widgets/queue_actions.dart';
 import '../widgets/sheet_tile.dart';
 import '../widgets/track_tile.dart';
 import 'recap_bars.dart';
+import 'recap_party_page.dart';
 import 'recap_share_sheet.dart';
 import 'recap_story_page.dart';
+import 'recap_time_machine.dart';
 import 'recap_top_page.dart';
 
 /// Opens the Recap in the tab that is showing, with a way back. [period] and [range] say which time it starts on.
@@ -216,6 +220,7 @@ class _Body extends StatelessWidget {
                         Text(S.recapTime(report.totalMs), style: theme.displaySmall?.copyWith(color: p.primary), maxLines: 2, overflow: TextOverflow.ellipsis),
                         const SizedBox(height: 2),
                         Text(_summary(report), style: theme.bodyMedium?.copyWith(color: p.textSecondary)),
+                        if (controller.compare case final compare?) ...[const SizedBox(height: 2), RecapVsLine(compare: compare)],
                       ],
                     ),
                   ),
@@ -256,6 +261,10 @@ class _Body extends StatelessWidget {
               if (report.topArtists.isNotEmpty) _Section(title: S.recapTopArtists),
               for (final (i, artist) in report.topArtists.take(5).indexed) _ArtistRow(artist: artist, rank: i + 1),
               if (_overTime(report) case final chart?) ...[_Section(title: S.recapOverTime), Padding(padding: const EdgeInsets.symmetric(horizontal: 20), child: chart)],
+              if (controller.period == RecapPeriod.all && RecapCompare.yearTotals(report).length >= 2) ...[
+                _Section(title: S.recapYears),
+                Padding(padding: const EdgeInsets.symmetric(horizontal: 20), child: RecapYearsChart(totals: RecapCompare.yearTotals(report))),
+              ],
               if (report.hours.any((h) => h > 0)) ...[
                 _Section(title: S.recapWhen, hint: report.peakHour == null ? null : S.recapPeakHour(report.peakHour!)),
                 Padding(
@@ -278,6 +287,11 @@ class _Body extends StatelessWidget {
                 _Section(title: S.recapBadges),
                 for (final badge in report.badges) _BadgeRow(badge: badge),
               ],
+              if (controller.compare case final compare?) ...[
+                _Section(title: S.recapTimeMachine),
+                RecapTimeMachine(key: const ValueKey('recap-time-machine'), compare: compare, report: report),
+              ],
+              if (!Tv.on.value) _PartyBlock(controller: controller, report: report),
               if (report.together != null) ...[
                 _Section(title: S.recapTogether),
                 _TogetherBlock(key: const ValueKey('recap-together'), together: report.together!),
@@ -328,6 +342,60 @@ class _Body extends StatelessWidget {
 
 /// The thin line round a card on this page: the grey of the text, so that the page is not pink at every edge.
 Color _line(Palette p) => p.text.withValues(alpha: 0.14);
+
+/// In a room: puts the Recap of the year in the room's chat, and opens the Recap of the friends who did. Nothing outside a room.
+class _PartyBlock extends StatelessWidget {
+  const _PartyBlock({required this.controller, required this.report});
+
+  final RecapController controller;
+  final RecapReport report;
+
+  @override
+  Widget build(BuildContext context) {
+    final room = AppScope.roomOf(context);
+    final theme = Theme.of(context).textTheme;
+    final p = context.palette;
+    return ListenableBuilder(
+      listenable: Listenable.merge([room, room.chat]),
+      builder: (context, _) {
+        if (!room.snapshot.inRoom || !room.hasChat) return const SizedBox.shrink();
+        final year = recapPartyYear(DateTime.now());
+        final party = RecapParty.from(room.chat.value, me: room.snapshot.you);
+        return Column(
+          key: const ValueKey('recap-party'),
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _Section(title: S.recapParty),
+            Padding(padding: const EdgeInsets.symmetric(horizontal: 20), child: Text(S.recapPartyAddSub(year), style: theme.bodyMedium?.copyWith(color: p.text))),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+              child: Wrap(
+                spacing: 12,
+                runSpacing: 8,
+                children: [
+                  FilledButton.tonalIcon(
+                    key: const ValueKey('recap-party-add'),
+                    onPressed: () => contributeRecap(context, year: year, report: controller.shownYear == year ? report : null),
+                    icon: const Icon(Icons.add_chart_rounded),
+                    label: Text(S.recapPartyAdd(year)),
+                  ),
+                  if (party != null)
+                    OutlinedButton.icon(
+                      key: const ValueKey('recap-party-open'),
+                      style: OutlinedButton.styleFrom(foregroundColor: p.text, side: BorderSide(color: _line(p))),
+                      onPressed: () => openRecapParty(context),
+                      icon: const Icon(Icons.groups_rounded),
+                      label: Text(S.recapPartyOpen),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
 
 /// The way into the Story of the time that is shown.
 class _StoryCard extends StatelessWidget {

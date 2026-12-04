@@ -151,6 +151,7 @@ abstract final class RecapEngine {
       dayFavourite: _dayFavourite(daySong, isHidden),
       roomShare: exactMs > 0 ? roomMs / exactMs : 0,
       newArtists: newArtists,
+      newArtistCount: discoveryKnown ? newAll.length : 0,
       discoveryKnown: discoveryKnown,
       age: _age(songs.values, totalMs, thisYear ?? DateTime.now().year),
       personality: enough

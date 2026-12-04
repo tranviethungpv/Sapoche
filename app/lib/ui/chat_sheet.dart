@@ -20,6 +20,7 @@ import 'chat_song_picker.dart';
 import 'chat_theme_sheet.dart';
 import 'member_profile_sheet.dart';
 import 'photo_actions.dart';
+import 'recap/recap_party_page.dart' show RecapCardBubble, openRecapParty;
 import 'rooms_sheet.dart' show pasteInviteSecret;
 import 'scope.dart';
 import 'sticker_store_page.dart';
@@ -741,6 +742,8 @@ class _ChatSheetState extends State<ChatSheet> with WidgetsBindingObserver {
             child: TextFieldTapRegion(
               child: GestureDetector(
                 behavior: HitTestBehavior.translucent,
+                // Taking the keyboard away is for a finger; a reader of the screen has no use for a nameless button over the whole list
+                excludeFromSemantics: true,
                 onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
                 child: Stack(
                   children: [
@@ -1825,6 +1828,7 @@ class _Bubble extends StatelessWidget {
     final album = extra is AlbumExtra ? extra : null;
     final song = extra is SongExtra ? extra : null;
     final sticker = extra is StickerExtra ? extra : null;
+    final recap = extra is RecapCardExtra ? extra : null;
     // The emoji that stands in for a sticker is not drawn big as well
     final bigEmoji = message.locked || sticker != null
         ? null
@@ -1912,6 +1916,29 @@ class _Bubble extends StatelessWidget {
                   child: quote,
                 ),
               ChatSongCard(controller: controller, song: song),
+            ],
+          );
+    // A friend's Recap is a card of its own, like a song; the quote of an answer keeps a bubble
+    final recapView = recap == null
+        ? null
+        : Column(
+            crossAxisAlignment: mine
+                ? CrossAxisAlignment.end
+                : CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (quote != null)
+                Container(
+                  constraints: maxWidth,
+                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 2),
+                  decoration: decoration(),
+                  child: quote,
+                ),
+              RecapCardBubble(
+                card: recap,
+                name: message.name,
+                onOpen: () => openRecapParty(context, fromChat: true),
+              ),
             ],
           );
     // A sticker is drawn with no bubble; the quote of an answer keeps a small one
@@ -2020,7 +2047,7 @@ class _Bubble extends StatelessWidget {
               ),
             ],
           );
-    final bubble = pictures ?? card ?? stickerView ?? linkCard ?? words;
+    final bubble = pictures ?? card ?? recapView ?? stickerView ?? linkCard ?? words;
     final reactions = message.reactions;
     final side = mine ? CrossAxisAlignment.end : CrossAxisAlignment.start;
     return Padding(

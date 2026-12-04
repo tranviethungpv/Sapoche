@@ -737,6 +737,66 @@ abstract final class S {
   static String storyEndBody(int n) => _t('Your $n most played songs are ready to play.', '$n bài nghe nhiều nhất của bạn đã sẵn sàng để phát.');
   static String get storyPlayTop => _t('Play your top songs', 'Phát các bài nghe nhiều nhất');
   static String get storySeeTop => _t('See the full list', 'Xem cả danh sách');
+  // Recap Time Machine
+  static String get recapTimeMachine => _t('Time Machine', 'Cỗ máy thời gian');
+  static String recapVsYear(int year, {required bool partial}) => partial
+      ? _t('vs the same days of $year', 'so với cùng kỳ năm $year')
+      : _t('vs $year', 'so với năm $year');
+  static String recapChange(int? percent, int direction) {
+    if (percent == null) return direction > 0 ? _t('New', 'Mới') : _t('Same', 'Như cũ');
+    if (direction == 0) return _t('Same', 'Như cũ');
+    return '${direction > 0 ? '▲' : '▼'} ${percent.abs()}%';
+  }
+  static String recapChangeSay(String what, int? percent, int direction) {
+    if (percent == null || direction == 0) return '$what: ${recapChange(percent, direction)}';
+    return direction > 0 ? _t('$what: up ${percent.abs()}%', '$what: tăng ${percent.abs()}%') : _t('$what: down ${percent.abs()}%', '$what: giảm ${percent.abs()}%');
+  }
+  static String get recapSongs => _t('Songs', 'Bài hát');
+  static String get recapArtists => _t('Artists', 'Nghệ sĩ');
+  static String get recapDaysListened => _t('Days listened', 'Ngày nghe');
+  static String get recapTasteShift => _t('How your taste changed', 'Gu nghe của bạn đã đổi');
+  static String get recapEntered => _t('New in your top 5', 'Mới vào top 5');
+  static String get recapLeft => _t('Out of your top 5', 'Rời khỏi top 5');
+  static String recapLabelShift(String before, String after, int previousYear) =>
+      _t('In $previousYear you were “$before”, now “$after”.', 'Năm $previousYear bạn là “$before”, giờ là “$after”.');
+  static String recapAgeShift(int age, int before, int previousYear) =>
+      _t('Age of your music: $age (it was $before in $previousYear)', 'Tuổi nghe nhạc: $age (năm $previousYear là $before)');
+  static String get recapCompareEstimate => _t('Part of these numbers is an estimate from your history.', 'Một phần các số này là ước tính từ lịch sử của bạn.');
+  static String get recapYears => _t('Your years', 'Các năm của bạn');
+  static String recapChartYears(String summary) => _t('Listening by year: $summary', 'Thời gian nghe theo năm: $summary');
+  // Recap Party
+  static String get recapParty => _t('Recap Party', 'Recap cả phòng');
+  static String get recapPartyNote => _t(
+    'Friends who add their Recap to this room are set side by side here. Nothing leaves the room.',
+    'Bạn bè nào góp Recap vào phòng này sẽ được đặt cạnh nhau ở đây. Không có gì ra ngoài phòng.',
+  );
+  static String recapPartyAdd(int year) => _t('Add my $year Recap to the room', 'Góp Recap $year của tôi vào phòng');
+  static String recapPartyAddSub(int year) =>
+      _t('Your total time, top artists and top song of $year go in the chat. You can add it again to update it.', 'Tổng thời gian, nghệ sĩ và bài nghe nhiều nhất của $year sẽ vào khung chat. Bấm lại để cập nhật.');
+  static String get recapPartyAdded => _t('Added to the room', 'Đã góp vào phòng');
+  static String get recapPartyFailed => _t('Could not add it to the room', 'Không góp được vào phòng');
+  static String get recapPartyOpen => _t('See the room\'s Recap', 'Xem Recap của cả phòng');
+  static String recapPartyMembers(int n) => _t(n == 1 ? '1 friend added theirs' : '$n friends added theirs', n == 1 ? '1 bạn đã góp' : '$n bạn đã góp');
+  static String recapPartyStandIn(int year, String name) => _t('📊 $year Recap of $name', '📊 Recap $year của $name');
+  static String recapPartyTitle(int year) => _t('Recap Party $year', 'Recap cả phòng $year');
+  static String get recapPartyBoard => _t('Most time listened', 'Nghe nhiều nhất');
+  static String get recapPartyExplorer => _t('Biggest explorer', 'Khám phá nhiều nhất');
+  static String recapPartyExplorerWhy(int n) => _t(n == 1 ? '1 new artist' : '$n new artists', n == 1 ? '1 nghệ sĩ mới' : '$n nghệ sĩ mới');
+  static String get recapPartyNight => _t('Biggest night owl', 'Cú đêm nhất');
+  static String recapPartyNightWhy(int percent) => _t('$percent% of the time at night', '$percent% thời gian nghe lúc đêm');
+  static String get recapPartyShared => _t('Artists the room shares', 'Nghệ sĩ cả phòng cùng nghe');
+  static String recapPartySharedWho(int n) => _t('$n of you', '$n người cùng nghe');
+  static String get recapPartyPair => _t('Closest taste', 'Cặp cùng gu nhất');
+  static String recapPartyMatch(int percent) => _t('$percent% alike', 'giống nhau $percent%');
+  static String get recapPartyTwin => _t('Your taste twin', 'Bạn cùng gu của bạn');
+  static String get recapPartyJoin => _t('Add yours to be set beside the others.', 'Góp Recap của bạn để được so với mọi người.');
+  static String get recapPartyNeedTwo => _t('Needs two Recaps to compare. Ask a friend to add theirs.', 'Cần hai Recap để so sánh. Rủ một người bạn góp Recap của họ.');
+  static String get recapPartyEmpty => _t('Nobody has added a Recap to this room yet.', 'Chưa ai góp Recap vào phòng này.');
+  static String get recapPartyNoRoom => _t('Join a room to see your friends\' Recap here.', 'Vào một phòng để xem Recap của bạn bè ở đây.');
+  static String get recapPartyYou => _t('You', 'Bạn');
+  static String get recapPartyLocked => _t('Recaps in a locked room that this device cannot read are left out.', 'Recap trong phòng mã hoá mà máy này chưa đọc được sẽ không hiện.');
+  static String recapCardLine(int ms, int artists) => _t('${recapTime(ms)} · $artists artists', '${recapTime(ms)} · $artists nghệ sĩ');
+  static String get recapCardOpen => _t('Tap to compare', 'Chạm để so sánh');
   // Recap together
   static String get recapTogether => _t('Listening together', 'Nghe cùng');
   static String get recapTogetherNote => _t(

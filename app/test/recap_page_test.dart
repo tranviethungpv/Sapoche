@@ -301,8 +301,8 @@ void main() {
       final handle = tester.ensureSemantics();
       await _openRecap(tester);
       expect(find.bySemanticsLabel(RegExp('^Time listened: ')), findsOneWidget);
-      await tester.scrollUntilVisible(find.textContaining('When you listen'), 300, scrollable: _scrollable);
-      await tester.drag(_scrollable, const Offset(0, -200));
+      // The chart of the hours itself, not a distance: where a drag of 200 ends depends on how much of the list is built
+      await tester.scrollUntilVisible(find.byWidgetPredicate((w) => w is RecapBars && w.values.length == 24), 300, scrollable: _scrollable);
       await tester.pumpAndSettle();
       expect(find.bySemanticsLabel(RegExp('^Listening by hour of the day: .*21h 40 min')), findsOneWidget);
       handle.dispose();

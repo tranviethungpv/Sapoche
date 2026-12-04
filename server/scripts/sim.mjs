@@ -2921,6 +2921,15 @@ async function extrasSection() {
   ann.send({ t: "chat", text: "🎵 A song", x: song, cid: "x1" });
   const got = await bob.waitFor((m) => m.t === "chat");
   check("a message carries its extra as it was sent", JSON.stringify(got.msg.x) === JSON.stringify(song) && got.msg.text === "🎵 A song");
+  // A person's Recap put in the chat (kind `recap`, the size the app makes: ten artists with names that are not plain ASCII) goes as it is
+  const recap = {
+    k: "recap", y: 2026, min: 41200, d: 301, ac: 212, nw: 120, ni: 34, ag: 27, lb: "nightOwl",
+    top: Array.from({ length: 10 }, (_, i) => ({ a: `nghệ sĩ ${i}`, n: `Nghệ Sĩ Số ${i} Đặc Biệt`.repeat(2), m: 5200 - i * 300 })),
+    s: { v: VIDEO_A, ti: "Bài hát số 1", ar: "Hà Anh Tuấn" },
+  };
+  ann.send({ t: "chat", text: "📊 2026 Recap of Ann", x: recap, cid: "x2" });
+  const gotRecap = await bob.waitFor((m) => m.t === "chat");
+  check("a Recap card goes through the room as it was sent, and is far under the size limit", JSON.stringify(gotRecap.msg.x) === JSON.stringify(recap) && JSON.stringify(recap).length < 3000, `${JSON.stringify(recap).length} characters`);
   for (const bad of [{ v: 1 }, { k: "Song" }, { k: "toolongkind" }, [1, 2], "text", { k: "album", pad: "x".repeat(12_000) }]) ann.send({ t: "chat", text: "plain", x: bad });
   const plain = [];
   for (let i = 0; i < 6; i++) plain.push(await bob.waitFor((m) => m.t === "chat"));

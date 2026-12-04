@@ -219,6 +219,7 @@ class RecapReport {
     required this.badges,
     this.together,
     this.devices = 1,
+    this.newArtistCount = 0,
   });
 
   /// A range with nothing in it.
@@ -299,6 +300,10 @@ class RecapReport {
 
   /// The artists first heard in the range, the longest heard first. Only meaningful when [discoveryKnown].
   final List<RecapArtist> newArtists;
+
+  /// How many artists were first heard in the range (all of them, where [newArtists] keeps the first hundred). Only meaningful
+  /// when [discoveryKnown].
+  final int newArtistCount;
 
   /// Whether there is data from before the range, so that "first heard in the range" says something.
   final bool discoveryKnown;

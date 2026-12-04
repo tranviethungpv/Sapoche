@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart' show StringCharacters;
 
+import '../strings.dart';
 import 'models.dart';
 
 /// What a chat message carries besides words, read from the `x` of [ChatMessage]. The kinds are the ones every platform
@@ -16,6 +17,7 @@ sealed class ChatExtra {
         SongExtra.kind => SongExtra.fromJson(x),
         AlbumExtra.kind => AlbumExtra.fromJson(x),
         StickerExtra.kind => StickerExtra.fromJson(x),
+        RecapCardExtra.kind => RecapCardExtra.fromJson(x),
         _ => null,
       };
     } on Object {
@@ -198,4 +200,111 @@ class StickerExtra extends ChatExtra {
 
   @override
   Map<String, Object?> toJson() => {'k': kind, 'p': pack, 's': sticker, 'e': emoji};
+}
+
+/// One artist on a Recap card: the key the Recap counts it under (see `mainArtist`), the name to show and the minutes.
+class RecapCardArtist {
+  const RecapCardArtist({required this.key, required this.name, required this.minutes});
+
+  final String key;
+  final String name;
+  final int minutes;
+}
+
+/// A person's Recap of a year, put in the room's chat so that the friends' listening can be set side by side:
+/// `{k:"recap", y, min, d, ac, nw?, ni, ag?, lb?, top:[{a, n, m}] (at most 10), s?:{v?, ti, ar}}`. Everything on it is what the person chose to
+/// put there; the room sees it as any other message (in a sealed room, not at all). Apps that do not know it show [standIn].
+class RecapCardExtra extends ChatExtra {
+  const RecapCardExtra({
+    required this.year,
+    required this.minutes,
+    required this.days,
+    required this.artistCount,
+    required this.top,
+    this.newArtists,
+    this.nightPercent = 0,
+    this.age,
+    this.label,
+    this.song,
+  });
+
+  static const kind = 'recap';
+
+  /// How many artists a card carries, and how long a name or a key may be (the rest is cut).
+  static const maxArtists = 10;
+  static const maxText = 80;
+
+  final int year;
+
+  /// The time listened in the year, in minutes.
+  final int minutes;
+
+  /// Days with listening, and different artists.
+  final int days;
+  final int artistCount;
+
+  /// The artists heard longest, the longest first.
+  final List<RecapCardArtist> top;
+
+  /// How many of the artists were new that year; null when there was no earlier year to say it by.
+  final int? newArtists;
+
+  /// The share of the time (0 to 100) heard between 22:00 and 04:00.
+  final int nightPercent;
+
+  /// The age of the music (see `RecapAge`), when the years of the songs were known.
+  final int? age;
+
+  /// The label of the listening (`RecapLabel.name`).
+  final String? label;
+
+  /// The song heard most: its id (only when it is a song of YouTube Music), title and artist.
+  final ({String? videoId, String title, String artist})? song;
+
+  static String _clip(String text) => text.characters.length > maxText ? text.characters.take(maxText).toString() : text;
+
+  factory RecapCardExtra.fromJson(Map<String, dynamic> json) {
+    final year = (json['y'] as num).toInt();
+    if (year < 2000 || year > 2200) throw const FormatException('not a year');
+    final artists = <RecapCardArtist>[];
+    for (final a in (json['top'] as List<dynamic>? ?? const []).take(maxArtists)) {
+      final map = a as Map<String, dynamic>;
+      final key = map['a'] as String;
+      if (key.isEmpty) continue;
+      artists.add(RecapCardArtist(key: _clip(key), name: _clip(map['n'] as String? ?? key), minutes: ((map['m'] as num?)?.toInt() ?? 0).clamp(0, 10000000)));
+    }
+    final s = json['s'] as Map<String, dynamic>?;
+    final v = s?['v'] as String?;
+    final newArtists = (json['nw'] as num?)?.toInt();
+    return RecapCardExtra(
+      year: year,
+      minutes: ((json['min'] as num?)?.toInt() ?? 0).clamp(0, 100000000),
+      days: ((json['d'] as num?)?.toInt() ?? 0).clamp(0, 366),
+      artistCount: ((json['ac'] as num?)?.toInt() ?? artists.length).clamp(0, 1000000),
+      top: artists,
+      newArtists: newArtists == null || newArtists < 0 ? null : newArtists,
+      nightPercent: ((json['ni'] as num?)?.toInt() ?? 0).clamp(0, 100),
+      age: (json['ag'] as num?)?.toInt(),
+      label: json['lb'] as String?,
+      song: s == null ? null : (videoId: v != null && SongExtra.isVideoId(v) ? v : null, title: _clip(s['ti'] as String? ?? ''), artist: _clip(s['ar'] as String? ?? '')),
+    );
+  }
+
+  /// What apps that do not know the card show in its place.
+  String standIn(String name) => S.recapPartyStandIn(year, name.characters.length > 40 ? name.characters.take(40).toString() : name);
+
+  @override
+  Map<String, Object?> toJson() => {
+    'k': kind,
+    'y': year,
+    'min': minutes,
+    'd': days,
+    'ac': artistCount,
+    'nw': ?newArtists,
+    'ni': nightPercent,
+    'ag': ?age,
+    'lb': ?label,
+    'top': [for (final a in top.take(maxArtists)) {'a': _clip(a.key), 'n': _clip(a.name), 'm': a.minutes}],
+    if (song != null) 's': {'v': ?song!.videoId, 'ti': _clip(song!.title), 'ar': _clip(song!.artist)},
+  };
 }

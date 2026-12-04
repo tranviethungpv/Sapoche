@@ -12,6 +12,7 @@ import 'package:sapoche/data/sync/sync_controller.dart';
 import 'package:sapoche/strings.dart';
 import 'package:sapoche/ui/now_playing_page.dart';
 import 'package:sapoche/ui/recap/recap_card.dart';
+import 'package:sapoche/ui/recap/recap_party_page.dart';
 import 'package:sapoche/ui/recap/recap_page.dart' show RecapScreen;
 import 'package:sapoche/ui/recap/recap_story_page.dart';
 import 'package:sapoche/ui/recap/share_covers.dart';
@@ -370,6 +371,95 @@ final shotScreens = <ShotScreen>[
       await _settle(t);
     },
   ),
+  // 2026 beside 2025: the line under the total, at the head of the page
+  ShotScreen(
+    'recap-vs',
+    prepare: fillRecapTwoYears,
+    // The page begins with one more line, so that the heading at the foot of the first screen would run under the bar: the phone windows
+    // are a little taller (as for `recap-keep`)
+    windows: const [
+      ShotSize('w360', 360, 920),
+      ShotSize('w411', 411, 960),
+      ShotSize('w393', 393, 1020, bottom: 34),
+      ShotSize('w1280', 1280, 800, dpr: 1),
+      ShotSize('w1440', 1440, 900, dpr: 1),
+    ],
+    (t, b) async {
+    await _state(t, b, const RoomSnapshot());
+    await _tab(t, S.tabLibrary);
+    await t.tap(find.byKey(const ValueKey('recap-row')));
+    await _settle(t);
+    await t.tap(find.byKey(const ValueKey('recap-choose')));
+    await _settle(t);
+    await t.tap(find.byKey(const ValueKey('recap-year-2026')));
+    await _settle(t);
+  },
+  ),
+  // The Time Machine at the foot of the page (no time with others in this data, so that it ends the page)
+  ShotScreen('recap-time-machine', prepare: fillRecapTwoYears, (t, b) async {
+    await _state(t, b, const RoomSnapshot());
+    await _tab(t, S.tabLibrary);
+    await t.tap(find.byKey(const ValueKey('recap-row')));
+    await _settle(t);
+    await t.tap(find.byKey(const ValueKey('recap-choose')));
+    await _settle(t);
+    await t.tap(find.byKey(const ValueKey('recap-year-2026')));
+    await _settle(t);
+    for (var i = 0; i < 6; i++) {
+      await t.drag(find.byType(ListView).last, const Offset(0, -1200));
+      await _settle(t);
+    }
+  }),
+  // All the time with two years in it: a bar for each year
+  ShotScreen('recap-years', prepare: fillRecapTwoYears, (t, b) async {
+    await _state(t, b, const RoomSnapshot());
+    await _tab(t, S.tabLibrary);
+    await t.tap(find.byKey(const ValueKey('recap-row')));
+    await _settle(t);
+    await t.tap(find.byKey(const ValueKey('recap-all')));
+    await _settle(t);
+    final list = find.descendant(of: find.byType(RecapScreen), matching: find.byType(Scrollable)).first;
+    await t.scrollUntilVisible(find.text(S.recapYears), 300, scrollable: list);
+    Scrollable.ensureVisible(t.element(find.text(S.recapYears)), alignment: 0.2);
+    await _settle(t);
+  }),
+  // In a room: the line that puts the Recap of the year in the chat, and opens the Recap of the friends who did
+  ShotScreen('recap-party-add', prepare: fillRecapTwoYears, (t, b) async {
+    final room = quietRoom();
+    await _state(t, b, room);
+    b.emit(ChatEvent(room: room.room!, messages: recapChat(mine: false), replace: true));
+    await _settle(t);
+    await _tab(t, S.tabLibrary);
+    await t.tap(find.byKey(const ValueKey('recap-row')));
+    await _settle(t);
+    await t.tap(find.byKey(const ValueKey('recap-choose')));
+    await _settle(t);
+    await t.tap(find.byKey(const ValueKey('recap-year-2026')));
+    await _settle(t);
+    // To the end of the page, where the line of the room is (this data has no time with others, so that it ends the page)
+    for (var i = 0; i < 6; i++) {
+      await t.drag(find.byType(ListView).last, const Offset(0, -1200));
+      await _settle(t);
+    }
+  }),
+  // The cards of two friends and of this person in the chat
+  ShotScreen('chat-recap-card', listen: true, (t, b) async {
+    final room = busyRoom();
+    await _state(t, b, room);
+    b.emit(ChatEvent(room: room.room!, messages: [recapChat().first, recapChat().last], replace: true));
+    await _settle(t);
+    showChatSheet(_shell(t));
+    await _settle(t);
+  }),
+  // The Recap of the room: three friends side by side
+  ShotScreen('recap-party', listen: true, (t, b) async {
+    final room = busyRoom();
+    await _state(t, b, room);
+    b.emit(ChatEvent(room: room.room!, messages: recapChat(), replace: true));
+    await _settle(t);
+    openRecapParty(_shell(t), fromChat: true).ignore();
+    await _settle(t);
+  }),
   // The end of the page, where listening with others is told
   ShotScreen('recap-together', prepare: fillRecap, (t, b) async {
     await _state(t, b, const RoomSnapshot());

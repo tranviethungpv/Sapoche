@@ -4,6 +4,7 @@ import '../app_log.dart';
 import '../models.dart';
 import '../music_models.dart' show BlockedItem;
 import '../song_key.dart';
+import 'recap_compare.dart';
 import 'recap_engine.dart';
 import 'recap_report.dart';
 import 'recap_rows.dart';
@@ -53,6 +54,7 @@ class RecapController extends ChangeNotifier {
   RecapRange? _custom;
   RecapRows _rows = const RecapRows();
   RecapReport? _report;
+  RecapCompare? _compare;
   bool _loading = true;
   bool _failed = false;
   bool _disposed = false;
@@ -65,6 +67,9 @@ class RecapController extends ChangeNotifier {
 
   /// Null until the first report is worked out.
   RecapReport? get report => _report;
+
+  /// The shown year beside the year before, or null when the period is not a year or there is nothing fair to say.
+  RecapCompare? get compare => _compare;
   bool get loading => _loading;
 
   /// The rows could not be read; the page says so and offers to try again.
@@ -81,6 +86,9 @@ class RecapController extends ChangeNotifier {
     };
     return found.toList()..sort((a, b) => b.compareTo(a));
   }
+
+  /// The calendar year the period is, when it is exactly one (this year, or a year picked), else null.
+  int? get shownYear => _period == RecapPeriod.year ? _now().year : customYear;
 
   /// The year of a custom range that is exactly one calendar year, or null.
   int? get customYear {
@@ -149,9 +157,12 @@ class RecapController extends ChangeNotifier {
       _notify();
       return;
     }
+    // A year is set beside the year before; a failure there only leaves the comparison out
+    final compare = await _compareWith(report, job);
     // A newer pick came while this was being worked: its report is the one to keep
     if (generation != _generation) return;
     _report = report;
+    _compare = compare;
     _loading = false;
     _failed = false;
     AppLog.k('recap', 'opened range=${_period.name} rows=${_rows.days.length} in ${watch.elapsedMilliseconds}ms');
@@ -159,6 +170,24 @@ class RecapController extends ChangeNotifier {
       AppLog.w('recap', 'below the bar: songs=${report.songCount} artists=${report.artistCount}');
     }
     _notify();
+  }
+
+  Future<RecapCompare?> _compareWith(RecapReport report, RecapJob job) async {
+    final year = shownYear;
+    if (year == null || !years.contains(year - 1)) return null;
+    try {
+      final now = _now();
+      final range = RecapCompare.previousRange(year, now);
+      final before = RecapJob(job.rows, range, job.blockedSongs, job.blockedArtists, job.thisYear);
+      final size = job.rows.days.length + job.rows.backfill.length;
+      final previous = size > isolateRows && !kIsWeb ? await compute(recapWork, before) : recapWork(before);
+      final compare = RecapCompare.of(report, previous, year: year, partial: now.year == year);
+      if (compare != null) AppLog.k('recap', 'time machine: $year beside ${year - 1}${compare.partial ? ' up to the same day' : ''}');
+      return compare;
+    } on Object catch (e) {
+      AppLog.w('recap', 'could not set the year beside the year before: ${AppLog.describe(e)}');
+      return null;
+    }
   }
 
   Set<String> _blockedSongs() => {

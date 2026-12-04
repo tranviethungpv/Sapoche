@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:sapoche/data/chat_extra.dart';
 import 'package:sapoche/data/models.dart';
 import 'package:sapoche/data/music_models.dart';
 import 'package:sapoche/data/recap/recap_rows.dart';
@@ -368,4 +369,86 @@ void fillRecapWithCovers(FakeBackend b) {
     },
     exactSince: rows.exactSince,
   );
+}
+
+/// The shot room with nothing on its queue: the same friends, and no bar of the player at the foot of the pages.
+RoomSnapshot quietRoom() {
+  final base = busyRoom();
+  return RoomSnapshot(room: base.room, link: Link.connected, you: base.you, ownerId: 'me', members: base.members);
+}
+
+/// [fillRecap] with a year before it: 2025 is 32 songs of the same 12 artists, a day each every week, before the day the time began to
+/// be counted as it plays, so that the Time Machine has a year to set 2026 beside (and an estimate to say so). No time with others,
+/// so that the Time Machine ends the page.
+void fillRecapTwoYears(FakeBackend b) {
+  fillRecap(b);
+  final rows = b.recap;
+  final songs = rows.tracks.values.toList();
+  final before = <RecapDay>[];
+  for (var n = 0; n < 32; n++) {
+    final date = DateTime.utc(2025, 1, 6).add(Duration(days: n * 7));
+    final day = '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
+    before.add(RecapDay(day: day, videoId: songs[(n * 7) % songs.length].videoId, plays: 1 + n % 4, ms: (150 + n * 12) * 1000, roomMs: 0, firstAt: 500000 + n));
+    before.add(RecapDay(day: day, videoId: songs[(n * 7 + 3) % songs.length].videoId, plays: 1, ms: 180 * 1000, roomMs: 0, firstAt: 500100 + n));
+  }
+  b.recap = RecapRows(days: [...before, ...rows.days], hours: rows.hours, backfill: rows.backfill, tracks: rows.tracks, exactSince: rows.exactSince);
+}
+
+/// The Recap cards of two friends of the shot room ("b" and "c") and of this person, as the chat of [room] has them.
+List<ChatMessage> recapChat({bool mine = true}) {
+  RecapCardArtist artist(String name, int minutes) => RecapCardArtist(key: name.toLowerCase(), name: name, minutes: minutes);
+  ChatMessage card(int id, String by, String name, RecapCardExtra extra) =>
+      ChatMessage(id: id, by: by, name: name, text: extra.standIn(name), at: 1790660600000 + id * 60000, x: extra.toJson());
+  return [
+    card(
+      1,
+      'b',
+      'Bình',
+      RecapCardExtra(
+        year: 2026,
+        minutes: 41200,
+        days: 301,
+        artistCount: 212,
+        top: [artist('Hà Anh Tuấn', 5200), artist('Mỹ Tâm', 3100), artist('Đen Vâu', 2700), artist('Adele', 1200)],
+        newArtists: 120,
+        nightPercent: 34,
+        age: 27,
+        label: 'nightOwl',
+        song: (videoId: 'dQw4w9WgXcQ', title: 'Bài hát số 1', artist: 'Hà Anh Tuấn'),
+      ),
+    ),
+    card(
+      2,
+      'c',
+      'Cường',
+      RecapCardExtra(
+        year: 2026,
+        minutes: 28800,
+        days: 244,
+        artistCount: 96,
+        top: [artist('Đen Vâu', 4800), artist('Min', 2200), artist('Hoàng Dũng', 1600), artist('Mỹ Tâm', 900)],
+        newArtists: 18,
+        nightPercent: 8,
+        age: 24,
+        label: 'loyal',
+      ),
+    ),
+    if (mine)
+      card(
+        3,
+        'me',
+        'Anna',
+        RecapCardExtra(
+          year: 2026,
+          minutes: 33900,
+          days: 270,
+          artistCount: 140,
+          top: [artist('Mỹ Tâm', 4100), artist('Hà Anh Tuấn', 3900), artist('Zen', 1800), artist('Adele', 1500)],
+          newArtists: 55,
+          nightPercent: 17,
+          age: 26,
+          label: 'explorer',
+        ),
+      ),
+  ];
 }
