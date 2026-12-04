@@ -11,6 +11,7 @@ import 'package:sapoche/ui/player_sheet.dart';
 import 'package:sapoche/ui/artist_page.dart';
 import 'package:sapoche/ui/collection_screen.dart';
 import 'package:sapoche/ui/home_shell.dart';
+import 'package:sapoche/ui/recap/recap_story_page.dart' show RecapStoryScreen;
 
 import 'tv_test.dart' show pumpTv, press, unreachable;
 
@@ -249,6 +250,43 @@ void main() {
       expect(find.byKey(const ValueKey('recap-row')), findsOneWidget);
       expect(await openEverything(tester), isEmpty);
       expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('the story is reached by the arrows, card by card, and its end opens the Top 100', (tester) async {
+      final year = DateTime.now().year;
+      final tracks = [for (var i = 0; i < 40; i++) Track(videoId: 'r${i.toString().padLeft(10, '0')}', title: 'Tune $i', artist: 'Artist ${i % 8}', durMs: 200000, year: '${1995 + i}')];
+      final rows = RecapRows(
+        days: [for (var i = 0; i < 40; i++) RecapDay(day: '$year-${(i % 3 + 1).toString().padLeft(2, '0')}-${(i % 28 + 1).toString().padLeft(2, '0')}', videoId: tracks[i].videoId, plays: 1 + i % 5, ms: (200 + i * 10) * 1000, roomMs: 0, firstAt: 1000 + i)],
+        hours: [for (var h = 0; h < 24; h++) RecapHour(day: '$year-01-02', hour: h, ms: 300000)],
+        tracks: {for (final t in tracks) t.videoId: t},
+        exactSince: 1,
+      );
+      await pumpTv(tester, prepare: (b) => b.recap = rows);
+      await tester.tap(find.byIcon(Icons.library_music_rounded).first);
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.tap(find.byKey(const ValueKey('recap-row')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('recap-story')));
+      await tester.pumpAndSettle();
+      expect(find.byType(RecapStoryScreen), findsOneWidget);
+      // On a TV the story does not run by itself: every card waits for the arrows, and every control on it is reached by them
+      var seen = 0;
+      for (var i = 0; i < 40 && find.byKey(const ValueKey('story-see-top')).evaluate().isEmpty; i++) {
+        expect(await unreachable(tester), isEmpty, reason: 'card ${i + 1}');
+        expect(tester.takeException(), isNull, reason: 'card ${i + 1}');
+        seen++;
+        await tester.tap(find.byKey(const ValueKey('story-next')));
+        await tester.pumpAndSettle();
+      }
+      expect(seen, greaterThan(10));
+      expect(await unreachable(tester), isEmpty, reason: 'the last card');
+      // "See the full list" leaves for the list
+      final see = find.byKey(const ValueKey('story-see-top'));
+      await tester.tap(see);
+      await tester.pumpAndSettle();
+      expect(find.byType(RecapStoryScreen), findsNothing);
+      expect(find.byKey(const ValueKey('recap-by-plays')), findsOneWidget);
     });
 
     testWidgets('the search is reached by the arrows', (tester) async {

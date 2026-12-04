@@ -83,6 +83,9 @@ void main() {
       expect(find.text('Top songs'), findsOneWidget);
       // Five plays are the most, and of those the longest heard come first: 39, 34, 29, 24, 19
       expect(find.text('Tune 39'), findsOneWidget);
+      // The card of the story is above the list, so the fifth song is a little further down than the window shows
+      await tester.drag(_scrollable, const Offset(0, -200));
+      await tester.pumpAndSettle();
       expect(find.text('Tune 19'), findsOneWidget);
       expect(find.text('Tune 0'), findsNothing);
       await tester.scrollUntilVisible(find.text('Top artists'), 300, scrollable: _scrollable);
@@ -303,6 +306,12 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('recap-card')));
       await tester.pumpAndSettle();
       expect(find.text('Time listened'), findsOneWidget);
+    });
+
+    testWidgets('says from the first of January that the year is complete', (tester) async {
+      await home(tester, DateTime(2027, 1, 3));
+      expect(find.text('Your 2026 is complete'), findsOneWidget);
+      expect(find.text('Your year in music is ready'), findsNothing);
     });
 
     testWidgets('is the month before on the first days of a month', (tester) async {

@@ -29,7 +29,12 @@ class RecapHomeCard extends StatelessWidget {
         }
         final p = context.palette;
         final theme = Theme.of(context).textTheme;
-        final title = moment.isYear ? S.recapCardTitleYear : S.recapCardTitleMonth(moment.year, moment.month!);
+        // From 1 January the numbers of the year are all there are: the card says it is the whole year
+        final title = !moment.isYear
+            ? S.recapCardTitleMonth(moment.year, moment.month!)
+            : today.year > moment.year
+            ? S.recapCardTitleFull(moment.year)
+            : S.recapCardTitleYear;
         return Padding(
           padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
           child: Material(

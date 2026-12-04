@@ -8,6 +8,7 @@ import 'package:sapoche/data/sync/sync_controller.dart';
 import 'package:sapoche/strings.dart';
 import 'package:sapoche/ui/now_playing_page.dart';
 import 'package:sapoche/ui/recap/recap_card.dart';
+import 'package:sapoche/ui/recap/recap_story_page.dart';
 import 'package:sapoche/ui/artist_page.dart';
 import 'package:sapoche/ui/chat_sheet.dart';
 import 'package:sapoche/ui/collection_screen.dart';
@@ -168,6 +169,41 @@ ShotScreen _notice(String name, String code) => ShotScreen('notice-$name', prepa
 });
 
 /// Every screen of the picture set. Add a screen here, and it is drawn at every size, in both themes and languages.
+/// Opens the Story of 2026 over the Recap page, still: it does not move on by itself, so that a picture is of one card.
+Future<void> _openStory(WidgetTester t, FakeBackend b) async {
+  recapStoryAutoplay = false;
+  addTearDown(() => recapStoryAutoplay = true);
+  await _state(t, b, const RoomSnapshot());
+  await _tab(t, S.tabLibrary);
+  await t.tap(find.byKey(const ValueKey('recap-row')));
+  await _settle(t);
+  await t.tap(find.byKey(const ValueKey('recap-choose')));
+  await _settle(t);
+  await t.tap(find.byKey(const ValueKey('recap-year-2026')));
+  await _settle(t);
+  await t.tap(find.byKey(const ValueKey('recap-story')));
+  await _settle(t);
+}
+
+/// Goes on through the cards, with a touch on the right of each, until [until] is on the screen; it is a mistake of the shot
+/// when the card is not there (the data of the shot does not make it).
+Future<void> _storyOn(WidgetTester t, Finder until) async {
+  final size = t.view.physicalSize / t.view.devicePixelRatio;
+  for (var i = 0; i < 30 && until.evaluate().isEmpty; i++) {
+    // The right of the card: the column of the story is at most 560 wide, in the middle of a wide window
+    await t.tapAt(Offset(size.width / 2 + (size.width / 2 < 280 ? size.width / 2 - 8 : 250), size.height / 2));
+    await _settle(t);
+  }
+  expect(until, findsWidgets, reason: 'the card of the shot is not in the Story of this data');
+}
+
+Future<void> _storyAt(WidgetTester t, FakeBackend b, Finder until, {Future<void> Function()? then}) async {
+  await _openStory(t, b);
+  await _storyOn(t, until);
+  await then?.call();
+  await _settle(t);
+}
+
 final shotScreens = <ShotScreen>[
   _notice('slow', 'load_slow'),
   _notice('offline', 'load_offline'),
@@ -232,6 +268,31 @@ final shotScreens = <ShotScreen>[
     addTearDown(() => recapCardNow = DateTime.now);
     await _state(t, b, const RoomSnapshot());
   }),
+  // The cards of the Story, still
+  ShotScreen('story-intro', prepare: fillRecap, (t, b) => _storyAt(t, b, find.text(S.storyIntroBody))),
+  ShotScreen('story-guess', prepare: fillRecap, (t, b) => _storyAt(t, b, find.byKey(const ValueKey('story-option-0')))),
+  ShotScreen('story-guess-answered', prepare: fillRecap, (t, b) async {
+    await _storyAt(t, b, find.byKey(const ValueKey('story-option-0')), then: () async {
+      await t.tap(find.byKey(const ValueKey('story-option-1')));
+    });
+  }),
+  ShotScreen('story-top-song', prepare: fillRecap, (t, b) => _storyAt(t, b, find.text(S.storyTopSongKicker))),
+  ShotScreen('story-top-songs', prepare: fillRecap, (t, b) => _storyAt(t, b, find.text(S.storyTopSongsTitle))),
+  ShotScreen('story-scratch', prepare: fillRecap, (t, b) => _storyAt(t, b, find.byKey(const ValueKey('story-scratch')))),
+  ShotScreen('story-artist', prepare: fillRecap, (t, b) async {
+    await _storyAt(t, b, find.byKey(const ValueKey('story-scratch')), then: () async {
+      await t.tap(find.byKey(const ValueKey('story-reveal')));
+    });
+  }),
+  ShotScreen('story-top-artists', prepare: fillRecap, (t, b) => _storyAt(t, b, find.text(S.storyTopArtistsTitle))),
+  ShotScreen('story-minutes', prepare: fillRecap, (t, b) => _storyAt(t, b, find.text(S.storyMinutesKicker))),
+  ShotScreen('story-months', prepare: fillRecap, (t, b) => _storyAt(t, b, find.text(S.storyMonthsKicker))),
+  ShotScreen('story-hours', prepare: fillRecap, (t, b) => _storyAt(t, b, find.text(S.storyHoursKicker))),
+  ShotScreen('story-habits', prepare: fillRecap, (t, b) => _storyAt(t, b, find.text(S.storyHabitsKicker))),
+  ShotScreen('story-age', prepare: fillRecap, (t, b) => _storyAt(t, b, find.text(S.recapAge))),
+  ShotScreen('story-personality', prepare: fillRecap, (t, b) => _storyAt(t, b, find.text(S.recapYou))),
+  ShotScreen('story-summary', prepare: fillRecap, (t, b) => _storyAt(t, b, find.text(S.storySummaryKicker))),
+  ShotScreen('story-end', prepare: fillRecap, (t, b) => _storyAt(t, b, find.byKey(const ValueKey('story-play-top')))),
   ShotScreen('liked', prepare: fillLibrary, (t, b) async {
     await _state(t, b, const RoomSnapshot());
     await _tab(t, S.tabLibrary);

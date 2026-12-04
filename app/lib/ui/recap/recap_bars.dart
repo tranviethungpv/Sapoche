@@ -13,6 +13,9 @@ class RecapBars extends StatelessWidget {
     required this.semanticsLabel,
     this.labelPerBar = false,
     this.height = 112,
+    this.barColor,
+    this.textColor,
+    this.lineColor,
   });
 
   final List<int> values;
@@ -23,13 +26,18 @@ class RecapBars extends StatelessWidget {
   final bool labelPerBar;
   final double height;
 
+  /// Colours for a chart on a ground of its own (the Story's); the page's own colours when null.
+  final Color? barColor;
+  final Color? textColor;
+  final Color? lineColor;
+
   /// The gap between two bars.
   static const _gap = 3.0;
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final style = Theme.of(context).textTheme.labelMedium?.copyWith(color: p.textSecondary);
+    final style = Theme.of(context).textTheme.labelMedium?.copyWith(color: textColor ?? p.textSecondary);
     final top = values.fold(0, (a, b) => b > a ? b : a);
     return Semantics(
       container: true,
@@ -52,7 +60,7 @@ class RecapBars extends StatelessWidget {
                           heightFactor: top == 0 ? 0 : (v / top).clamp(v > 0 ? 0.03 : 0.0, 1.0),
                           child: DecoratedBox(
                             decoration: BoxDecoration(
-                              color: p.primary,
+                              color: barColor ?? p.primary,
                               borderRadius: const BorderRadius.vertical(top: Radius.circular(3)),
                             ),
                             child: const SizedBox(width: double.infinity),
@@ -65,7 +73,7 @@ class RecapBars extends StatelessWidget {
               ),
             ),
             // A baseline, so that a bar of nothing still has a place
-            Container(height: 1.5, margin: const EdgeInsets.only(top: 2), color: p.outline),
+            Container(height: 1.5, margin: const EdgeInsets.only(top: 2), color: lineColor ?? p.outline),
             const SizedBox(height: 4),
             if (labelPerBar)
               Row(

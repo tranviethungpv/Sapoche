@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../../data/models.dart';
 import '../../data/recap/recap_controller.dart';
 import '../../data/recap/recap_report.dart';
+import '../../data/recap/recap_story.dart' show continuousMonths;
 import '../../strings.dart';
 import '../../theme/theme.dart';
 import '../home_shell.dart';
@@ -19,6 +20,7 @@ import '../widgets/queue_actions.dart';
 import '../widgets/sheet_tile.dart';
 import '../widgets/track_tile.dart';
 import 'recap_bars.dart';
+import 'recap_story_page.dart';
 import 'recap_top_page.dart';
 
 /// Opens the Recap in the tab that is showing, with a way back. [period] and [range] say which time it starts on.
@@ -38,6 +40,30 @@ Future<void> playRecapList(BuildContext context, List<Track> tracks, {required b
   if (room.snapshot.inRoom) return queueTracks(context, songs);
   HapticFeedback.selectionClick();
   await room.playTracks(songs, label: label);
+}
+
+/// Opens the Story of [report] over the Recap, full screen; when the person asks there for the full list, opens it.
+Future<void> openRecapStory(BuildContext context, {required RecapController controller, required RecapReport report, required String label}) async {
+  final seeAll = await Navigator.of(context, rootNavigator: true).push<bool>(
+    MaterialPageRoute<bool>(
+      fullscreenDialog: true,
+      builder: (_) => RecapStoryScreen(
+        report: report,
+        onPlaySong: (track) => playRecapList(context, [track], shuffle: false, label: track.title),
+        onPlayTop: () => playRecapList(context, controller.topTracks(), shuffle: false, label: S.recapTopName(label)),
+      ),
+    ),
+  );
+  if (seeAll == true && context.mounted) _openTop(context, controller, label);
+}
+
+void _openTop(BuildContext context, RecapController controller, String label) {
+  TabNavigation.push(
+    context,
+    MaterialPageRoute<void>(
+      builder: (_) => RecapTopScreen(period: controller.period, range: controller.range, label: label),
+    ),
+  );
 }
 
 /// What the person listened to over a stretch of time: how long, what, when, and what it says of them.
@@ -187,6 +213,11 @@ class _Body extends StatelessWidget {
                   padding: const EdgeInsets.only(top: 6),
                   child: _Notice(icon: Icons.lightbulb_outline_rounded, text: S.recapBelowBar),
                 ),
+              if (report.enough)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+                  child: _StoryCard(onTap: () => openRecapStory(context, controller: controller, report: report, label: label)),
+                ),
               if (report.topSongs.isNotEmpty)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
@@ -242,7 +273,7 @@ class _Body extends StatelessWidget {
     if (r.byDay.isEmpty) return null;
     // Three months or more are drawn by the month, less by the day
     if (r.byMonth.length >= 3) {
-      final months = _continuousMonths(r.byMonth);
+      final months = continuousMonths(r.byMonth);
       return RecapBars(
         values: [for (final (_, ms) in months) ms],
         labels: [for (final (month, _) in months) S.recapMonthShort(month)],
@@ -258,26 +289,6 @@ class _Body extends StatelessWidget {
     );
   }
 
-  /// The last 12 months from the first to the last that has listening, the ones with none as nothing: (month 1 to 12, ms).
-  static List<(int, int)> _continuousMonths(List<RecapBucket> months) {
-    final byKey = {for (final m in months) m.key: m.ms};
-    var year = int.parse(months.first.key.substring(0, 4));
-    var month = int.parse(months.first.key.substring(5, 7));
-    final lastYear = int.parse(months.last.key.substring(0, 4));
-    final lastMonth = int.parse(months.last.key.substring(5, 7));
-    final out = <(int, int)>[];
-    while (year < lastYear || (year == lastYear && month <= lastMonth)) {
-      final key = '${year.toString().padLeft(4, '0')}-${month.toString().padLeft(2, '0')}';
-      out.add((month, byKey[key] ?? 0));
-      month++;
-      if (month > 12) {
-        month = 1;
-        year++;
-      }
-    }
-    return out.length > 12 ? out.sublist(out.length - 12) : out;
-  }
-
   /// The last 62 days from the first to the last that has listening, the ones with none as nothing: (day, ms).
   static List<(String, int)> _continuousDays(List<RecapBucket> days) {
     final byKey = {for (final d in days) d.key: d.ms};
@@ -291,12 +302,45 @@ class _Body extends StatelessWidget {
     }
     return out.length > 62 ? out.sublist(out.length - 62) : out;
   }
+}
 
-  static void _openTop(BuildContext context, RecapController controller, String label) {
-    TabNavigation.push(
-      context,
-      MaterialPageRoute<void>(
-        builder: (_) => RecapTopScreen(period: controller.period, range: controller.range, label: label),
+/// The way into the Story of the time that is shown.
+class _StoryCard extends StatelessWidget {
+  const _StoryCard({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final theme = Theme.of(context).textTheme;
+    return Material(
+      color: p.primaryContainer,
+      borderRadius: BorderRadius.circular(SapocheTheme.artworkRadius),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        key: const ValueKey('recap-story'),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Row(
+            children: [
+              Icon(Icons.auto_stories_rounded, size: 28, color: p.primary),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(S.storyOpen, style: theme.titleMedium?.copyWith(color: p.onPrimaryContainer)),
+                    const SizedBox(height: 2),
+                    Text(S.storyOpenHint, style: theme.bodyMedium?.copyWith(color: p.onPrimaryContainer)),
+                  ],
+                ),
+              ),
+              Icon(Icons.chevron_right_rounded, color: p.onPrimaryContainer),
+            ],
+          ),
+        ),
       ),
     );
   }

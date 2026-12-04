@@ -652,9 +652,78 @@ abstract final class S {
   static String get recapSaveFailed => _t('Could not save the playlist', 'Không lưu được danh sách phát');
   static String recapTopName(String range) => _t('Top 100 · $range', 'Top 100 · $range');
   static String get recapCardTitleYear => _t('Your year in music is ready', 'Năm nghe nhạc của bạn đã sẵn sàng');
+  static String recapCardTitleFull(int year) => _t('Your $year is complete', 'Năm $year của bạn đã trọn vẹn');
   static String recapCardTitleMonth(int year, int month) => _t('Your ${recapMonthLong(year, month)}', '${recapMonthLong(year, month)} của bạn');
   static String get recapCardBody => _t('See what you listened to most', 'Xem bạn đã nghe gì nhiều nhất');
   static String get recapCardDismiss => _t('Hide this for now', 'Ẩn thẻ này');
+  // Recap story
+  static String get storyOpen => _t('Watch your story', 'Xem câu chuyện của bạn');
+  static String get storyOpenHint => _t('About two minutes, with a few guesses', 'Khoảng hai phút, có vài câu đoán');
+  static String get storyClose => _t('Close the story', 'Đóng câu chuyện');
+  static String get storyPause => _t('Pause the story', 'Tạm dừng câu chuyện');
+  static String get storyResume => _t('Go on with the story', 'Chạy tiếp câu chuyện');
+  static String get storyNext => _t('Next card', 'Thẻ sau');
+  static String get storyPrevious => _t('Previous card', 'Thẻ trước');
+  static String storyProgress(int at, int of) => _t('Card $at of $of', 'Thẻ $at trên $of');
+  static String get storyTapOn => _t('Tap to go on', 'Chạm để tiếp tục');
+  static String get storyPlaying => _t('Playing', 'Đang phát');
+  static String storyNumber(int n) {
+    final digits = n.abs().toString();
+    final out = StringBuffer(n < 0 ? '-' : '');
+    for (var i = 0; i < digits.length; i++) {
+      if (i > 0 && (digits.length - i) % 3 == 0) out.write(_t(',', '.'));
+      out.write(digits[i]);
+    }
+    return out.toString();
+  }
+
+  static String get storyKickerRange => _t('Your listening', 'Bạn đã nghe');
+  static String storyYear(int year) => _t('Your $year in music', 'Năm $year của bạn');
+  static String get storyIntroBody => _t('Here is what you listened to.', 'Cùng nhìn lại bạn đã nghe gì.');
+  static String get storyFirstKicker => _t('It started with', 'Mọi chuyện bắt đầu với');
+  static String storyFirstWhen(String day) => _t('First heard on ${recapDate(day)}', 'Nghe lần đầu ngày ${recapDate(day)}');
+  static String get storyGuessKicker => _t('Take a guess', 'Đoán thử nhé');
+  static String get storyGuessSong => _t('Which song did you play the most?', 'Bạn nghe bài nào nhiều nhất?');
+  static String get storyRight => _t('Right!', 'Đúng rồi!');
+  static String get storyWrong => _t('Not this time', 'Chưa đúng');
+  static String get storyCorrectOption => _t('Correct answer', 'Đáp án đúng');
+  static String get storyYourOption => _t('Your answer', 'Câu bạn chọn');
+  static String get storyTopSongKicker => _t('Your number 1 song', 'Bài số 1 của bạn');
+  static String get storyGuessedIt => _t('You guessed it', 'Bạn đoán đúng rồi');
+  static String get storyGuessedOther => _t('You guessed another one', 'Bạn đã đoán bài khác');
+  static String get storyTopSongsTitle => _t('Your top 5 songs', 'Top 5 bài của bạn');
+  static String get storyArtistKicker => _t('Your number 1 artist', 'Nghệ sĩ số 1 của bạn');
+  static String get storyScratch => _t('Scratch to reveal', 'Cào để xem');
+  static String get storyReveal => _t('Reveal', 'Mở ra');
+  static String get storyTapToReveal => _t('Tap to reveal', 'Chạm để mở');
+  static String get storyRevealed => _t('Revealed', 'Đã mở');
+  static String storyArtistDays(int n) => _t('Heard on $n different days', 'Nghe trong $n ngày khác nhau');
+  static String storyArtistSince(String day) => _t('First heard on ${recapDate(day)}', 'Nghe lần đầu ngày ${recapDate(day)}');
+  static String get storyTopArtistsTitle => _t('Your top 5 artists', 'Top 5 nghệ sĩ của bạn');
+  static String get storyGuessMinutes => _t('How long did you listen?', 'Bạn đã nghe bao lâu?');
+  static String storyMinutesUnder(int n) => _t('Less than ${storyNumber(n)} minutes', 'Dưới ${storyNumber(n)} phút');
+  static String storyMinutesBetween(int a, int b) => _t('${storyNumber(a)} to ${storyNumber(b)} minutes', 'Từ ${storyNumber(a)} tới ${storyNumber(b)} phút');
+  static String storyMinutesOver(int n) => _t('More than ${storyNumber(n)} minutes', 'Hơn ${storyNumber(n)} phút');
+  static String get storyMinutesKicker => _t('You listened for', 'Bạn đã nghe');
+  static String get storyMinutesUnit => _t('minutes', 'phút');
+  static String storyMinutesSay(int ms) => _t('That is ${recapTime(ms)}', 'Tức là ${recapTime(ms)}');
+  static String get storyMinutesEstimated => _t('Part of it is an estimate, from before the time was counted as you listen.', 'Một phần là ước tính, từ trước khi app đếm thời gian nghe.');
+  static String get storyMonthsKicker => _t('Your months', 'Các tháng của bạn');
+  static String storyMonthsBusiest(String month) => _t('$month was your biggest', '$month bạn nghe nhiều nhất');
+  static String get storyHoursKicker => _t('Your day', 'Một ngày của bạn');
+  static String get storyHabitsKicker => _t('Your habits', 'Thói quen của bạn');
+  static String get storyDiscoveryKicker => _t('You found', 'Bạn đã tìm ra');
+  static String get storyDiscoveryMost => _t('The ones you played most', 'Những người bạn nghe nhiều nhất');
+  static String get storyGuessAge => _t('How old is the music you listen to?', 'Nhạc bạn nghe bao nhiêu tuổi?');
+  static String storyAgeOption(int age) => _t('$age years old', '$age tuổi');
+  static String get storyAgeUnit => _t('years old', 'tuổi');
+  static String get storySummaryKicker => _t('Your story in short', 'Tóm tắt của bạn');
+  static String get storySummaryTopSong => _t('Top song', 'Bài số 1');
+  static String get storySummaryTopArtist => _t('Top artist', 'Nghệ sĩ số 1');
+  static String get storyEndTitle => _t('Keep it going', 'Nghe tiếp thôi');
+  static String storyEndBody(int n) => _t('Your $n most played songs are ready to play.', '$n bài nghe nhiều nhất của bạn đã sẵn sàng để phát.');
+  static String get storyPlayTop => _t('Play your top songs', 'Phát các bài nghe nhiều nhất');
+  static String get storySeeTop => _t('See the full list', 'Xem cả danh sách');
   static String get playlists => _t('Playlists', 'Danh sách phát');
   static String get newPlaylist => _t('New playlist', 'Danh sách phát mới');
   static String get noPlaylistsTitle =>

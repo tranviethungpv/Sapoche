@@ -49,4 +49,32 @@ void main() {
     expect(S.recapMonthShort(12), 'T12');
     expect(S.recapMonthLong(2026, 12), 'Tháng 12/2026');
   });
+
+  test('every line of the story is there in both languages, and the Vietnamese is not the English', () {
+    String say() => [
+      S.storyOpen, S.storyOpenHint, S.storyClose, S.storyPause, S.storyResume, S.storyNext, S.storyPrevious, S.storyProgress(3, 19),
+      S.storyTapOn, S.storyPlaying, S.storyKickerRange, S.storyYear(2026), S.storyIntroBody, S.storyFirstKicker, S.storyFirstWhen('2026-03-04'),
+      S.storyGuessKicker, S.storyGuessSong, S.storyRight, S.storyWrong, S.storyCorrectOption, S.storyYourOption, S.storyTopSongKicker,
+      S.storyGuessedIt, S.storyGuessedOther, S.storyTopSongsTitle, S.storyArtistKicker, S.storyScratch, S.storyReveal, S.storyTapToReveal, S.storyRevealed,
+      S.storyArtistDays(40), S.storyArtistSince('2026-03-04'), S.storyTopArtistsTitle, S.storyGuessMinutes, S.storyMinutesUnder(500),
+      S.storyMinutesBetween(500, 1500), S.storyMinutesOver(1500), S.storyMinutesKicker, S.storyMinutesUnit, S.storyMinutesSay(3600000),
+      S.storyMinutesEstimated, S.storyMonthsKicker, S.storyMonthsBusiest('March 2026'), S.storyHoursKicker, S.storyHabitsKicker,
+      S.storyDiscoveryKicker, S.storyDiscoveryMost, S.storyGuessAge, S.storyAgeOption(31), S.storyAgeUnit, S.storySummaryKicker,
+      S.storySummaryTopSong, S.storySummaryTopArtist, S.storyEndTitle, S.storyEndBody(100), S.storyPlayTop, S.storySeeTop, S.recapCardTitleFull(2026),
+    ].join('|');
+    S.current = 'en';
+    final en = say();
+    S.current = 'vi';
+    final vi = say();
+    expect(en.split('|'), everyElement(isNotEmpty));
+    expect(vi.split('|'), everyElement(isNotEmpty));
+    expect(vi, isNot(en));
+    // The lines are the same lines: each has a Vietnamese one of its own
+    final english = en.split('|');
+    final vietnamese = vi.split('|');
+    for (var i = 0; i < english.length; i++) {
+      if (RegExp(r'^[\d\W]+$').hasMatch(english[i])) continue;
+      expect(vietnamese[i], isNot(english[i]), reason: english[i]);
+    }
+  });
 }
