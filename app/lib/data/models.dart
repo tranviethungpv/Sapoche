@@ -641,32 +641,45 @@ class RoomSnapshot {
       myIndex >= 0 && myIndex < queue.length ? queue[myIndex] : null;
 
   /// The songs added by hand that come after the one playing ("Next in queue"), outside a room.
-  List<QueueEntry> get queuedUpNext => [
-    if (!inRoom)
-      for (final e in _after)
-        if (e.queued && !e.auto) e,
-  ];
+  List<QueueEntry> get queuedUpNext {
+    if (inRoom) return const [];
+    final start = myIndex + 1;
+    if (start >= queue.length) return const [];
+    return [
+      for (var i = start; i < queue.length; i++)
+        if (queue[i].queued && !queue[i].auto) queue[i],
+    ];
+  }
 
   /// The songs of the active list that come after the queued songs ("Next from: …"), or in a room the members' queue.
-  List<QueueEntry> get contextUpNext => [
-    for (final e in _after)
-      if ((inRoom || !e.queued) && !e.auto) e,
-  ];
+  List<QueueEntry> get contextUpNext {
+    final start = myIndex + 1;
+    if (start >= queue.length) return const [];
+    return [
+      for (var i = start; i < queue.length; i++)
+        if ((inRoom || !queue[i].queued) && !queue[i].auto) queue[i],
+    ];
+  }
 
   /// The songs that come after the one playing (before autoplay), in the order they will play.
-  List<QueueEntry> get upNext => [
-    for (final e in _after)
-      if (!e.auto) e,
-  ];
+  List<QueueEntry> get upNext {
+    final start = myIndex + 1;
+    if (start >= queue.length) return const [];
+    return [
+      for (var i = start; i < queue.length; i++)
+        if (!queue[i].auto) queue[i],
+    ];
+  }
 
   /// The songs autoplay lined up behind the queue and the list.
-  List<QueueEntry> get autoUpNext => [
-    for (final e in _after)
-      if (e.auto) e,
-  ];
-
-  List<QueueEntry> get _after =>
-      myIndex + 1 < queue.length ? queue.sublist(myIndex + 1) : const [];
+  List<QueueEntry> get autoUpNext {
+    final start = myIndex + 1;
+    if (start >= queue.length) return const [];
+    return [
+      for (var i = start; i < queue.length; i++)
+        if (queue[i].auto) queue[i],
+    ];
+  }
 
   /// Whether [track] is already waiting in the user's queue (in a room: playing now or queued by a member; outside a
   /// room: in the "Next in queue" group, since a song that is only in the playing list may still be queued by hand).

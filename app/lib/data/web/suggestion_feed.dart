@@ -26,6 +26,10 @@ class SuggestionFeed {
   final void Function(String line) _log;
 
   Future<bool>? _renewing;
+  Taste? _cachedTaste;
+  var _cachedRevision = -1;
+  var _cachedAt = 0;
+  static const _tasteTtlMs = 60 * 1000;
 
   /// What the library says about the person, as of now.
   /// The song a starter mark stands for, heard when it was chosen; null when the mark holds no song.
@@ -35,8 +39,14 @@ class SuggestionFeed {
   }
 
   Taste _taste() {
+    final rev = store.tasteRevision;
+    final at = _now();
+    final kept = _cachedTaste;
+    if (kept != null && _cachedRevision == rev && (at - _cachedAt).abs() < _tasteTtlMs) {
+      return kept;
+    }
     final marks = store.tasteMarks();
-    return Taste(
+    final built = Taste(
       heard: [
         for (final e in store.listens()) Stamped(TrackRef.of(e.track), e.at.millisecondsSinceEpoch, ListenSource.weight(e.source)),
         // The songs a new person started with count as heard when they were chosen
@@ -47,10 +57,14 @@ class SuggestionFeed {
       skipped: [
         for (final e in store.skipped()) Stamped(TrackRef.of(e.track), e.at.millisecondsSinceEpoch, ListenSource.weight(e.source)),
       ],
-      now: _now(),
+      now: at,
       quietSongs: {for (final m in marks) if (m.kind == TasteMarks.quietSong) m.key},
       quietArtists: {for (final m in marks) if (m.kind == TasteMarks.quietArtist) m.key},
     );
+    _cachedTaste = built;
+    _cachedRevision = rev;
+    _cachedAt = at;
+    return built;
   }
 
   Blocklist _blocklist() {

@@ -129,6 +129,10 @@ class LibraryStore(context: Context, name: String? = "library.db") : SQLiteOpenH
     /** Emits after every write, so a screen that shows the library can refresh. */
     val changes: SharedFlow<Unit> = _changes.asSharedFlow()
 
+    private val _tasteVersion = java.util.concurrent.atomic.AtomicLong(0)
+    /** Monotonic counter bumped whenever likes, listens, skips, or taste marks change. */
+    val tasteVersion: Long get() = _tasteVersion.get()
+
     override fun onConfigure(db: SQLiteDatabase) {
         db.setForeignKeyConstraintsEnabled(true)
     }
@@ -330,6 +334,7 @@ class LibraryStore(context: Context, name: String? = "library.db") : SQLiteOpenH
                 dropUnusedTracks()
             }
         }
+        _tasteVersion.incrementAndGet()
         _changes.tryEmit(Unit)
     }
 
@@ -361,6 +366,7 @@ class LibraryStore(context: Context, name: String? = "library.db") : SQLiteOpenH
             )
             dropUnusedTracks()
         }
+        _tasteVersion.incrementAndGet()
         _changes.tryEmit(Unit)
     }
 
@@ -386,6 +392,7 @@ class LibraryStore(context: Context, name: String? = "library.db") : SQLiteOpenH
             db.execSQL("DELETE FROM skips WHERE id <= (SELECT id FROM skips ORDER BY id DESC LIMIT 1 OFFSET $SKIPS_KEEP)")
             dropUnusedTracks()
         }
+        _tasteVersion.incrementAndGet()
     }
 
     /** What the person told the taste (see [TasteMarks]), the latest first. */
@@ -408,6 +415,7 @@ class LibraryStore(context: Context, name: String? = "library.db") : SQLiteOpenH
         } else {
             db.delete("taste_marks", "kind = ? AND key = ?", arrayOf(kind, key))
         }
+        _tasteVersion.incrementAndGet()
         _changes.tryEmit(Unit)
     }
 
@@ -441,6 +449,7 @@ class LibraryStore(context: Context, name: String? = "library.db") : SQLiteOpenH
             db.delete("skips", null, null)
             dropUnusedTracks()
         }
+        _tasteVersion.incrementAndGet()
         _changes.tryEmit(Unit)
     }
 
@@ -992,6 +1001,7 @@ class LibraryStore(context: Context, name: String? = "library.db") : SQLiteOpenH
             )
             dropUnusedTracks()
         }
+        _tasteVersion.incrementAndGet()
         _changes.tryEmit(Unit)
         Restored(liked, playlists, listens, downloads = downloads)
     }

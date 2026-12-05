@@ -251,6 +251,9 @@ class LibraryController extends ChangeNotifier {
       final playlists = await _backend.playlists();
       // Folders only group the playlists: without them the playlists are still all there
       final folders = await _backend.folders().catchError((_) => _folders);
+      // On the web every backend call runs on the single JS thread: yield between library lists and suggestion queries so
+      // a 1-second refresh does not pack everything into one long TimerFire turn.
+      if (kIsWeb) await Future<void>.delayed(Duration.zero);
       final forYou = await _backend.forYou();
       final seedLists = await _backend.seedLists();
       // Suggestions are extras: if they cannot be read, the library is still shown

@@ -288,14 +288,15 @@ public final class SapocheNativePlugin: NSObject, FlutterPlugin, FlutterStreamHa
     // ------------------------------------------------------------------ state stream
 
     public func onListen(withArguments arguments: Any?, eventSink events: @escaping FlutterEventSink) -> FlutterError? {
-        runtime.bridge.start { events($0) }
+        let active = UIApplication.shared.applicationState == .active
+        runtime.bridge.start(emitInitial: !active) { events($0) }
         // A link that opened the app before the screen was listening
         if let pending = UserDefaults.standard.string(forKey: Self.pendingKey), let url = URL(string: pending) {
             UserDefaults.standard.removeObject(forKey: Self.pendingKey)
             runtime.bridge.onLink(url)
         }
-        // The screen is already in front when it starts listening
-        if UIApplication.shared.applicationState == .active { runtime.bridge.setVisible(true) }
+        // The screen is already in front when it starts listening (setVisible emits state + position once)
+        if active { runtime.bridge.setVisible(true) }
         return nil
     }
 

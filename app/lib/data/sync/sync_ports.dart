@@ -90,16 +90,30 @@ class BackendKeyStore implements SyncKeyStore {
 }
 
 /// What the engine remembers between runs, in the preferences of the app.
-class PrefsSyncState implements SyncStateStore {
+class PrefsSyncState implements SyncLastSyncStore {
   const PrefsSyncState();
 
   static const _key = 'sync.state';
+  static const _lastSyncKey = 'sync.last_sync';
 
   @override
   Future<String?> read() async => (await SharedPreferences.getInstance()).getString(_key);
 
   @override
   Future<void> write(String text) async => (await SharedPreferences.getInstance()).setString(_key, text);
+
+  @override
+  Future<int?> readLastSync() async => (await SharedPreferences.getInstance()).getInt(_lastSyncKey);
+
+  @override
+  Future<void> writeLastSync(int at) async {
+    final prefs = await SharedPreferences.getInstance();
+    if (at <= 0) {
+      await prefs.remove(_lastSyncKey);
+    } else {
+      await prefs.setInt(_lastSyncKey, at);
+    }
+  }
 }
 
 /// The statistics sync of the app: this device's own rows (the native side counts them) and the other devices', beside the library

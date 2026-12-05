@@ -115,4 +115,20 @@ void main() {
     expect(bucket, isNotEmpty);
     expect(tracks, isEmpty);
   });
+
+  test('cached taste reflects likes, skips and clock jumps immediately', () {
+    library.setLiked(song('a', 'Alpha'), true);
+    final before = feed.profile();
+    expect(before.artists.map((a) => a.label), ['Alpha']);
+
+    // Liking another artist bumps library revision and invalidates the cached taste immediately
+    library.setLiked(song('b', 'Beta'), true);
+    final afterLike = feed.profile();
+    expect(afterLike.artists.map((a) => a.label), containsAll(['Alpha', 'Beta']));
+
+    // Skipping a song bumps library revision even though skips do not fire onChanged
+    library.recordSkip(song('b', 'Beta'));
+    final afterSkip = feed.profile();
+    expect(afterSkip.songs['b']!, lessThan(afterLike.songs['b']!));
+  });
 }

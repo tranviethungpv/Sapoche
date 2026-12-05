@@ -420,7 +420,7 @@ final class Bridge {
 
     // ------------------------------------------------------------------ state stream
 
-    func start(sink: @escaping (String) -> Void) {
+    func start(emitInitial: Bool = true, sink: @escaping (String) -> Void) {
         self.sink = sink
         lastState = nil
         lastStructure = nil
@@ -442,23 +442,34 @@ final class Bridge {
             pendingRecap = false
             emit(UiJson.openRecap())
         }
-        emit(UiJson.calm(platform.calm.value))
-        emit(UiJson.output(platform.output.value))
-        emit(UiJson.volume(platform.volume.value))
+        if emitInitial {
+            emit(UiJson.calm(platform.calm.value))
+            emit(UiJson.output(platform.output.value))
+            emit(UiJson.volume(platform.volume.value))
+        }
         observing?.cancel()
         let observing = Scope()
         self.observing = observing
-        observing.collect(controller.view) { [weak self] _ in self?.emitStateIfChanged() }
+        var skipFirstView = !emitInitial
+        observing.collect(controller.view) { [weak self] _ in
+            if skipFirstView {
+                skipFirstView = false
+                return
+            }
+            self?.emitStateIfChanged()
+        }
         observing.collect(controller.errors) { [weak self] error in self?.emit(UiJson.error(code: error.code, message: error.message)) }
         observing.collect(controller.notices) { [weak self] notice in self?.emit(UiJson.notice(notice)) }
         // A screen that starts listening is told the pictures that came while nobody looked
-        for avatar in controller.picturesSeen() { emit(UiJson.avatar(avatar)) }
+        if emitInitial {
+            for avatar in controller.picturesSeen() { emit(UiJson.avatar(avatar)) }
+        }
         observing.collect(controller.avatars) { [weak self] avatar in
             guard let self, self.visible else { return }
             self.emit(UiJson.avatar(avatar))
         }
         // Like the pictures: the whole chat for a screen that starts listening, then what is new
-        if let chat = controller.chatSeen() { emit(UiJson.chat(chat)) }
+        if emitInitial, let chat = controller.chatSeen() { emit(UiJson.chat(chat)) }
         observing.collect(controller.chat) { [weak self] chat in
             guard let self, self.visible else { return }
             self.emit(UiJson.chat(chat))
@@ -484,8 +495,10 @@ final class Bridge {
                 guard await self.time.wait(ms: Self.positionTickMs) else { return }
             }
         }
-        emitState()
-        emitPosition()
+        if emitInitial {
+            emitState()
+            emitPosition()
+        }
     }
 
     func stop() {
@@ -530,6 +543,14 @@ final class Bridge {
         emitState()
     }
 
+    private var stateGen: Int64 = 0
+
+    nonisolated private static func jsonArrayString(_ items: [[String: Any]]) -> String {
+        guard let data = try? JSONSerialization.data(withJSONObject: items),
+              let text = String(data: data, encoding: .utf8) else { return "[]" }
+        return text
+    }
+
     private func emitState() {
         guard sink != nil else { return }
         let view = controller.view.value
@@ -543,9 +564,29 @@ final class Bridge {
             lastQueued = queued
         }
         lastPicture = pictureInfo(controller.playerInfo())
-        let state = UiJson.state(view, trimMs: controller.trimMs, video: controller.videoMode, videoHeight: videoHeight,
-                                 playbackSpeed: controller.playbackSpeed, picture: lastPicture,
-                                 includeQueue: queueChanged, queueRev: queueRev)
+        stateGen += 1
+        let gen = stateGen
+        let trimMs = controller.trimMs
+        let video = controller.videoMode
+        let vHeight = videoHeight
+        let speed = controller.playbackSpeed
+        let pic = lastPicture
+        let rev = queueRev
+        if queueChanged && queue.count >= 100 {
+            Task { @MainActor [weak self] in
+                let state = await Task.detached {
+                    UiJson.state(view, trimMs: trimMs, video: video, videoHeight: vHeight,
+                                 playbackSpeed: speed, picture: pic, includeQueue: true, queueRev: rev)
+                }.value
+                guard let self, self.stateGen == gen, self.sink != nil else { return }
+                self.lastState = state
+                self.emit(state)
+            }
+            return
+        }
+        let state = UiJson.state(view, trimMs: trimMs, video: video, videoHeight: vHeight,
+                                 playbackSpeed: speed, picture: pic,
+                                 includeQueue: queueChanged, queueRev: rev)
         if !queueChanged && state == lastState { return }
         lastState = state
         emit(state)
@@ -738,11 +779,24 @@ final class Bridge {
         case "roomInfo":
             return await roomInfo(string("code"))
         case "libraryLiked":
-            return try await store.liked().map { $0.track.toMap() }
+            let store = self.store
+            return try await Task.detached {
+                let list = try await store.liked().map { $0.track.toMap() }
+                return Self.jsonArrayString(list)
+            }.value
         case "libraryRecent":
-            return try await store.recent().map { $0.track.toMap().merging(["at": $0.at, "plays": $0.plays]) { $1 } }
+            let store = self.store
+            return try await Task.detached {
+                let list = try await store.recent().map { $0.track.toMap().merging(["at": $0.at, "plays": $0.plays]) { $1 } }
+                return Self.jsonArrayString(list)
+            }.value
         case "libraryListens":
-            return try await store.listens(limit: JSON(args["limit"]).int ?? 600).map { $0.track.toMap().merging(["at": $0.at, "plays": $0.plays]) { $1 } }
+            let store = self.store
+            let limit = JSON(args["limit"]).int ?? 600
+            return try await Task.detached {
+                let list = try await store.listens(limit: limit).map { $0.track.toMap().merging(["at": $0.at, "plays": $0.plays]) { $1 } }
+                return Self.jsonArrayString(list)
+            }.value
         case "localStatus":
             let summary = try await store.localSummary()
             return ["enabled": prefs.bool(Self.keyLocalEnabled, default: true), "access": "granted", "count": summary.count,

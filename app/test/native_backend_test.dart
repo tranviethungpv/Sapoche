@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sapoche/data/backend.dart';
@@ -409,5 +411,39 @@ void main() {
     expect(identical(a.single, b.single), isTrue);
     await subA.cancel();
     await subB.cancel();
+  });
+
+  test('libraryLiked, libraryRecent and libraryListens accept JSON strings (inline and isolate) and legacy maps', () async {
+    final many = [
+      for (var i = 0; i < 400; i++)
+        {'videoId': 'vid${i.toString().padLeft(8, '0')}', 'title': 'Song number $i with a long title', 'artist': 'Artist $i', 'durMs': 180000},
+    ];
+    final manyJson = jsonEncode(many);
+    expect(manyJson.length, greaterThan(32 * 1024));
+
+    messenger.setMockMethodCallHandler(control, (call) async {
+      return switch (call.method) {
+        'libraryLiked' => manyJson,
+        'libraryRecent' => jsonEncode([
+          {'videoId': 'v1', 'title': 'Recent 1', 'artist': 'A', 'durMs': 120000, 'at': 1000, 'plays': 3},
+        ]),
+        'libraryListens' => [
+          {'videoId': 'v2', 'title': 'Legacy 2', 'artist': 'B', 'durMs': 150000, 'at': 2000, 'plays': 1},
+        ],
+        _ => null,
+      };
+    });
+
+    final backend = NativeBackend();
+    final liked = await backend.liked();
+    expect(liked, hasLength(400));
+    expect(liked.last.videoId, 'vid00000399');
+
+    final recent = await backend.recent();
+    expect(recent.single.track.videoId, 'v1');
+    expect(recent.single.plays, 3);
+
+    final listens = await backend.listens();
+    expect(listens.single.track.videoId, 'v2');
   });
 }

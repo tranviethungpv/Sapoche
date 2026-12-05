@@ -312,16 +312,20 @@ final class LocalSession {
     func jump(_ id: String) {
         let s = snapshot.value
         guard let at = s.queue.firstIndex(where: { $0.id == id }) else { return }
-        let item = placeTarget(at)
+        let item = placeTarget(at, loading: true)
         load(item, 0, play: true)
     }
 
     /// Moves playback to the song at `target` while keeping the three tiers after the new index in order:
     /// songs in `Snapshot.queued` stay right after the song playing unless the jump is into `Snapshot.queued` itself,
     /// in which case the queued songs before `target` are skipped past and become played.
-    private func placeTarget(_ target: Int) -> QueueItem {
+    private func placeTarget(_ target: Int, loading: Bool = false) -> QueueItem {
         let s = snapshot.value
         let chosen = s.queue[target]
+        if s.queued.isEmpty && !s.queue.prefix(target + 1).contains(where: \.auto) {
+            snapshot.update { $0.index = target; $0.finished = false; $0.loading = loading }
+            return chosen
+        }
         if s.queued.contains(chosen.id) {
             let dropped = s.queue.prefix(target + 1).compactMap { s.queued.contains($0.id) ? $0.id : nil }
             playedQueued.formUnion(dropped)
@@ -330,7 +334,7 @@ final class LocalSession {
                 if i <= target && item.auto { var c = item; c.auto = false; return c }
                 return item
             }
-            snapshot.update { $0.queue = queue; $0.index = target; $0.queued = newQueued; $0.finished = false }
+            snapshot.update { $0.queue = queue; $0.index = target; $0.queued = newQueued; $0.finished = false; $0.loading = loading }
             return queue[target]
         }
         let waiting = s.finished ? [] : s.queue.dropFirst(s.index + 1).filter { s.queued.contains($0.id) }
@@ -343,7 +347,7 @@ final class LocalSession {
         }
         let after = Array(rest.dropFirst(at + 1))
         let queue = before + waiting + after
-        snapshot.update { $0.queue = queue; $0.index = at; $0.queued = waitingIds; $0.finished = false }
+        snapshot.update { $0.queue = queue; $0.index = at; $0.queued = waitingIds; $0.finished = false; $0.loading = loading }
         return queue[at]
     }
 
@@ -730,7 +734,7 @@ final class LocalSession {
         if target < 0 {
             if delta < 0 { target = 0 } else { return finish() }
         }
-        let item = placeTarget(target)
+        let item = placeTarget(target, loading: true)
         load(item, 0, play: true)
     }
 
@@ -769,16 +773,26 @@ final class LocalSession {
         preloaded = nil
         loadedId = nil
         let s = snapshot.value
-        guard let at = s.queue.firstIndex(where: { $0.id == item.id }) else { return }
+        guard let at = (s.queue.indices.contains(s.index) && s.queue[s.index].id == item.id)
+            ? s.index
+            : s.queue.firstIndex(where: { $0.id == item.id }) else { return }
         var newQueued = s.queued
+        var queuedChanged = false
         if newQueued.remove(item.id) != nil {
             playedQueued.insert(item.id)
+            queuedChanged = true
         }
         var queue = s.queue
-        if queue[at].auto { queue[at].auto = false }
+        var queueChanged = false
+        if queue[at].auto {
+            queue[at].auto = false
+            queueChanged = true
+        }
         let loaded = queue[at]
         // The person sees the new song at once, and that it is on its way, not only when it has loaded
-        snapshot.update { $0.queue = queue; $0.index = at; $0.queued = newQueued; $0.finished = false; $0.loading = play }
+        if queueChanged || at != s.index || queuedChanged || s.finished || s.loading != play {
+            snapshot.update { $0.queue = queue; $0.index = at; $0.queued = newQueued; $0.finished = false; $0.loading = play }
+        }
         playOnLoad = play
         let again = stuckVideoIds.contains(loaded.videoId)
         // A load that takes long is said to be slow, so that waiting does not look like nothing happening

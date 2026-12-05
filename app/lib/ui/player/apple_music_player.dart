@@ -365,7 +365,6 @@ class _FullCover extends StatelessWidget {
                               size: height,
                               width: box.maxWidth,
                               radius: 0,
-                              sharp: true,
                             ),
                           ),
                         ),

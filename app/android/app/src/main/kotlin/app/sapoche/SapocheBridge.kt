@@ -103,10 +103,16 @@ class SapocheBridge(
     private var lastQueue: List<app.sapoche.sync.QueueItem>? = null
     private var lastQueued: Set<String>? = null
     private var queueRev = 0L
+    private var stateGen = 0L
 
     private fun emitState(view: GroupController.View, group: GroupController, force: Boolean = false) {
         val structured = structure(view)
-        val key = StateKey(structured, group.trimMs, group.videoMode, SapocheApp.videoMaxHeight, group.playbackSpeed, SapocheApp.picture.value)
+        val trimMs = group.trimMs
+        val videoMode = group.videoMode
+        val maxHeight = SapocheApp.videoMaxHeight
+        val speed = group.playbackSpeed
+        val pic = SapocheApp.picture.value
+        val key = StateKey(structured, trimMs, videoMode, maxHeight, speed, pic)
         if (!force && key == lastStateKey) return
         lastStateKey = key
         val inRoom = view.roomCode != null
@@ -118,18 +124,19 @@ class SapocheBridge(
             lastQueue = queue
             lastQueued = queued
         }
-        emit(
-            UiJson.state(
-                view,
-                group.trimMs,
-                group.videoMode,
-                SapocheApp.videoMaxHeight,
-                group.playbackSpeed,
-                SapocheApp.picture.value,
-                includeQueue = queueChanged,
-                queueRev = queueRev,
-            ),
-        )
+        val rev = queueRev
+        val gen = ++stateGen
+        if (queueChanged && queue.size >= 100) {
+            // Large queue JSON (e.g. 1000-track cold start or 180-track room shuffle) is built off the main thread.
+            scope.launch(Dispatchers.Default) {
+                val json = UiJson.state(view, trimMs, videoMode, maxHeight, speed, pic, includeQueue = true, queueRev = rev)
+                withContext(Dispatchers.Main.immediate) {
+                    if (gen == stateGen) emit(json)
+                }
+            }
+            return
+        }
+        emit(UiJson.state(view, trimMs, videoMode, maxHeight, speed, pic, includeQueue = queueChanged, queueRev = rev))
     }
 
     /** The library changed while the screen was off; the UI is told when it comes back. */
@@ -385,7 +392,8 @@ class SapocheBridge(
         emit(UiJson.output(outputs.current.value))
         emit(UiJson.volume(outputs.volume.value))
         observing?.cancel()
-        observing = scope.launch {
+        // Dispatch via Main (not Main.immediate) so onListen returns promptly instead of running all initial collectors in one frame.
+        observing = scope.launch(Dispatchers.Main) {
             SapocheApp.group.collectLatest { group ->
                 if (group == null) {
                     emit(UiJson.state(GroupController.View(), 0L, false, SapocheApp.videoMaxHeight))
@@ -738,9 +746,9 @@ class SapocheBridge(
             "lookup" -> return lookup(call.argument<String>("text").orEmpty())
             "checkServer" -> return checkServer()
             "roomInfo" -> return roomInfo(call.argument<String>("code").orEmpty())
-            "libraryLiked" -> return SapocheApp.library.liked().map { it.toMap() }
-            "libraryRecent" -> return SapocheApp.library.recent().map { it.toMap() }
-            "libraryListens" -> return SapocheApp.library.listens((call.argument<Number>("limit") ?: 600).toInt()).map { it.toMap() }
+            "libraryLiked" -> return org.json.JSONArray(SapocheApp.library.liked().map { it.toMap() }).toString()
+            "libraryRecent" -> return org.json.JSONArray(SapocheApp.library.recent().map { it.toMap() }).toString()
+            "libraryListens" -> return org.json.JSONArray(SapocheApp.library.listens((call.argument<Number>("limit") ?: 600).toInt()).map { it.toMap() }).toString()
             "localStatus" -> {
                 val (count, missing) = SapocheApp.library.localSummary()
                 return mapOf(
@@ -1402,8 +1410,8 @@ class SapocheBridge(
             "musicTrending", "musicHome", "musicCharts", "musicSearch", "musicNext", "musicViews", "musicRelated",
             "musicArtist", "musicSearchPage", "musicSearchMore", "musicCollection", "musicMore", "lyrics",
             "suggest", "searchPlaylists", "search", "lookup", "warm", "storage",
-            "libraryLiked", "libraryRecent", "libraryListens", "localTracks", "downloads", "playlists", "folders",
-            "playlistTracks", "librarySnapshot",
+            "libraryLiked", "libraryRecent", "libraryListens", "localTracks", "localStatus", "downloads", "playlists", "folders",
+            "playlistTracks", "librarySnapshot", "profile", "notifications",
         )
         const val KEY_LOCAL_ENABLED = "local_enabled"
         const val POSITION_TICK_MS = 1_000L

@@ -190,8 +190,22 @@ class _PlayerBackdropState extends State<PlayerBackdrop> {
         : widget.glowHeight == null
         ? CoverGlow.of(url, light: light, vivid: widget.vivid)
         : CoverGlow.top(url, light: light);
-    made.then((image) {
+    made.then((image) async {
       if (!mounted || widget.coverUrl != url || _light != light) return;
+      if (widget.moving != null && image != null && _softOf != image) {
+        final soft = await _feather(image);
+        if (!mounted || widget.coverUrl != url || _light != light) {
+          soft.dispose();
+          return;
+        }
+        setState(() {
+          _glow = image;
+          _shownFor = url;
+          _softOf = image;
+          _soft = soft;
+        });
+        return;
+      }
       setState(() {
         _glow = image;
         _shownFor = url;

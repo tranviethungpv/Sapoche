@@ -27,16 +27,11 @@ class RoomKeys internal constructor(
     constructor(context: Context) : this(context.getSharedPreferences("room_keys", Context.MODE_PRIVATE))
 
     private val lock = Any()
-    private var wrapperLoaded = false
     private var cachedWrapper: SecretKey? = null
     private val cache = HashMap<String, ByteArray?>()
 
     private fun wrapper(): SecretKey? = synchronized(lock) {
-        if (!wrapperLoaded) {
-            cachedWrapper = loadWrapper()
-            wrapperLoaded = true
-        }
-        cachedWrapper
+        cachedWrapper ?: loadWrapper()?.also { cachedWrapper = it }
     }
 
     fun has(room: String): Boolean {

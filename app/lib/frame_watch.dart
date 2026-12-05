@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show kIsWeb, visibleForTesting;
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
@@ -86,6 +86,7 @@ class SlowFrameMonitor {
   DateTime? _lastReported;
   Timer? _flushTimer;
   var _started = false;
+  var _warmedUp = false;
   void Function()? _stopWeb;
 
   /// Starts listening to Flutter frame timings (and on the web, the browser's Long Tasks API as a fallback).
@@ -102,9 +103,18 @@ class SlowFrameMonitor {
 
   void _onTimings(List<FrameTiming> timings) {
     for (final t in timings) {
+      // Skip the very first frame after startup: shader/pipeline warmup consistently rasterizes in >100 ms on cold start.
+      if (!_warmedUp) {
+        _warmedUp = true;
+        continue;
+      }
       record(build: t.buildDuration, raster: t.rasterDuration);
     }
   }
+
+  /// Exposes [_onTimings] for unit tests verifying cold-start warmup skipping.
+  @visibleForTesting
+  void handleTimings(List<FrameTiming> timings) => _onTimings(timings);
 
   /// Notes one frame (or one browser long task); ignores anything within [threshold].
   void record({required Duration build, required Duration raster, String? route}) {

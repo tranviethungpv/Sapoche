@@ -71,7 +71,7 @@ class IndexedDbDisk implements PartedLibraryDisk {
   }
 
   @override
-  Future<void> writeParts(Map<String, String> parts) async {
+  Future<void> writeParts(Map<String, String> parts, {bool dropLegacy = false}) async {
     if (parts.isEmpty) return;
     final db = await _open();
     try {
@@ -83,6 +83,9 @@ class IndexedDbDisk implements PartedLibraryDisk {
       tx.onabort = ((web.Event _) => done.completeError(StateError('IndexedDB aborted'))).toJS;
       for (final e in parts.entries) {
         store.put(e.value.toJS, '$key.${e.key}'.toJS);
+      }
+      if (dropLegacy) {
+        store.delete(key.toJS);
       }
       await done.future;
     } finally {

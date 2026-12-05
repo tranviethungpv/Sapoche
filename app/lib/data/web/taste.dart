@@ -83,10 +83,11 @@ class Taste {
       for (final s in list) {
         if (quietSongs.contains(s.track.videoId)) continue;
         final value = weight * s.weight * _decay(now - s.at, halfLifeMs);
+        final key = artistKey(s.track.artist);
         _songs.update(s.track.videoId, (v) => v + value, ifAbsent: () => value);
-        _artists.update(artistKey(s.track.artist), (v) => v + value, ifAbsent: () => value);
+        _artists.update(key, (v) => v + value, ifAbsent: () => value);
         _tracks.putIfAbsent(s.track.videoId, () => s.track);
-        _labels.putIfAbsent(artistKey(s.track.artist), () => artistLabel(s.track.artist));
+        _labels.putIfAbsent(key, () => artistLabel(s.track.artist));
       }
     }
 

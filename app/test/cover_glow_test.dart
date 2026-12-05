@@ -4,10 +4,16 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sapoche/data/backend.dart';
+import 'package:sapoche/data/models.dart';
 import 'package:sapoche/theme/palette.dart';
 import 'package:sapoche/theme/theme.dart';
 import 'package:sapoche/ui/cover_glow.dart';
+import 'package:sapoche/ui/widgets/ambient_backdrop.dart';
+import 'package:sapoche/ui/widgets/mini_player.dart';
 import 'package:sapoche/ui/widgets/player_backdrop.dart';
+
+import 'pump_app.dart';
 
 Future<ui.Image> solid(int r, int g, int b, {int size = 16}) async {
   final bytes = Uint8List(size * size * 4);
@@ -471,6 +477,45 @@ void main() {
           .height;
       expect(height * 2.625, closeTo((height * 2.625).roundToDouble(), 1e-6));
       expect(height * 2.625, lessThanOrEqualTo(2340 * 0.34));
+    });
+
+    testWidgets('AmbientBackdrop pauses cover updates while hidden behind the open player sheet', (tester) async {
+      tester.view
+        ..devicePixelRatio = 1
+        ..physicalSize = const Size(390, 844);
+      addTearDown(tester.view.reset);
+      final (backend, _) = await pumpApp(tester, mode: ThemeMode.dark);
+      RoomSnapshot withIndex(int idx) => RoomSnapshot(
+        index: idx,
+        phase: 'playing',
+        queue: const [
+          QueueEntry(id: 'q0', videoId: 'v0', title: 'Song 0', artist: 'A', thumb: 'https://example.test/0.jpg', durMs: 180000, addedBy: ''),
+          QueueEntry(id: 'q1', videoId: 'v1', title: 'Song 1', artist: 'B', thumb: 'https://example.test/1.jpg', durMs: 180000, addedBy: ''),
+        ],
+      );
+      backend.emit(StateEvent(withIndex(0)));
+      await tester.pump();
+      await tester.pump();
+
+      PlayerBackdrop ambientBackdrop() => tester.widget<PlayerBackdrop>(
+        find.descendant(
+          of: find.byType(AmbientBackdrop, skipOffstage: false),
+          matching: find.byType(PlayerBackdrop, skipOffstage: false),
+          skipOffstage: false,
+        ).first,
+      );
+
+      expect(ambientBackdrop().coverUrl, 'https://example.test/0.jpg');
+
+      // Open the full player sheet so HomeShell's AmbientBackdrop is covered (TickerMode disabled)
+      await tester.tap(find.byType(MiniPlayer));
+      await tester.pumpAndSettle();
+
+      // Advance to track 1 while covered: AmbientBackdrop keeps the old coverUrl (no CoverGlow.top work)
+      backend.emit(StateEvent(withIndex(1)));
+      await tester.pump();
+      await tester.pump();
+      expect(ambientBackdrop().coverUrl, 'https://example.test/0.jpg');
     });
   });
 }

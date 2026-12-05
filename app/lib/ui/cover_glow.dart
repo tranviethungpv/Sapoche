@@ -59,16 +59,23 @@ class CoverGlow {
     for (var i = 0; i < 256; i++) _channelToLinear(i / 255.0),
   ]);
 
+  static const _linearLutSize = 2048;
+  static final Uint8List _linearToSrgb = Uint8List.fromList([
+    for (var i = 0; i < _linearLutSize; i++) _channelToSrgb(i / (_linearLutSize - 1)),
+  ]);
+
   static double _channelToLinear(double c) =>
       c <= 0.03928 ? c / 12.92 : math.pow((c + 0.055) / 1.055, 2.4).toDouble();
 
-  static int _linearToChannel(double v) {
-    final c = v.clamp(0.0, 1.0);
+  static int _channelToSrgb(double c) {
     final s = c <= 0.0031308
         ? c * 12.92
         : 1.055 * math.pow(c, 1.0 / 2.4) - 0.055;
     return (s * 255).round().clamp(0, 255);
   }
+
+  static int _linearToChannel(double v) =>
+      _linearToSrgb[(v.clamp(0.0, 1.0) * (_linearLutSize - 1)).round()];
 
   /// Size of the picture of the glow along the top. Its shape does not matter: it is made of a few soft patches of
   /// colour, which stay soft however far they are stretched.

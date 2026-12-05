@@ -1,0 +1,4 @@
+Mở nhanh hơn và phát nhạc mượt hơn
+- Mở ứng dụng và tải thư viện lớn nhanh hơn.
+- Chuyển bài, phát và tạm dừng mượt hơn khi nghe một mình lẫn trong phòng.
+- Cập nhật thư viện trên web nhẹ hơn và sửa vài lỗi nhỏ.

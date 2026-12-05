@@ -1,0 +1,4 @@
+Faster start and smoother playback
+- Opening the app and loading large libraries feel faster.
+- Switching tracks, playing and pausing stay smoother both solo and in rooms.
+- Smoother library updates on the web and small fixes.

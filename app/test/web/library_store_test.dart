@@ -383,8 +383,14 @@ void main() {
       upgraded.setLiked(song('c'), true);
       await upgraded.flush();
       expect(partedUpgrade.writes.single, {LibraryStore.partCore, LibraryStore.partHistory, LibraryStore.partRecap});
+      expect(partedUpgrade.droppedLegacyCount, 1);
+      // Subsequent edits only write the changed part and do not drop legacy again
+      upgraded.setLiked(song('d'), true);
+      await upgraded.flush();
+      expect(partedUpgrade.writes.last, {LibraryStore.partCore});
+      expect(partedUpgrade.droppedLegacyCount, 1);
       final afterUpgrade = LibraryStore(storedParts: partedUpgrade.parts, nowMs: tick);
-      expect(afterUpgrade.likedIds(), {'b', 'c'});
+      expect(afterUpgrade.likedIds(), {'b', 'c', 'd'});
       expect(afterUpgrade.recent().map((e) => e.track.videoId), ['b']);
 
       // A brand-new store whose very first edit only touches recap still writes core once so reload finds it
@@ -393,6 +399,7 @@ void main() {
       fresh.setRecapRecording(false);
       await fresh.flush();
       expect(freshDisk.writes.single, {LibraryStore.partCore, LibraryStore.partRecap});
+      expect(freshDisk.droppedLegacyCount, 0);
       final reloadedFresh = LibraryStore(storedParts: freshDisk.parts, nowMs: tick);
       expect(reloadedFresh.recapRows(0, 1 << 50).recording, isFalse);
     });
@@ -402,6 +409,7 @@ void main() {
 class _PartedDisk implements PartedLibraryDisk {
   final parts = <String, String>{};
   final writes = <Set<String>>[];
+  var droppedLegacyCount = 0;
 
   @override
   Future<String?> read() async => null;
@@ -416,8 +424,9 @@ class _PartedDisk implements PartedLibraryDisk {
   };
 
   @override
-  Future<void> writeParts(Map<String, String> updated) async {
+  Future<void> writeParts(Map<String, String> updated, {bool dropLegacy = false}) async {
     writes.add(updated.keys.toSet());
+    if (dropLegacy) droppedLegacyCount++;
     parts.addAll(updated);
   }
 }

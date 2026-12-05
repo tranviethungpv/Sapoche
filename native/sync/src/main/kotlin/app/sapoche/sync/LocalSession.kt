@@ -255,7 +255,7 @@ class LocalSession(
         val s = snapshot.value
         val at = s.queue.indexOfFirst { it.id == id }
         if (at < 0) return
-        val item = placeTarget(at)
+        val item = placeTarget(at, loading = true)
         load(item, 0, play = true)
     }
 
@@ -264,15 +264,19 @@ class LocalSession(
      * songs in [Snapshot.queued] stay right after the song playing unless the jump is into [Snapshot.queued] itself,
      * in which case the queued songs before [target] are skipped past and become played.
      */
-    private fun placeTarget(target: Int): QueueItem {
+    private fun placeTarget(target: Int, loading: Boolean = false): QueueItem {
         val s = snapshot.value
         val chosen = s.queue[target]
+        if (s.queued.isEmpty() && (0..target).none { s.queue[it].auto }) {
+            _snapshot.update { it.copy(index = target, finished = false, loading = loading) }
+            return chosen
+        }
         if (chosen.id in s.queued) {
             val dropped = s.queue.take(target + 1).mapNotNull { it.id.takeIf(s.queued::contains) }
             playedQueued += dropped
             val newQueued = s.queued - dropped.toSet()
             val queue = s.queue.mapIndexed { i, it -> if (i <= target && it.auto) it.copy(auto = false) else it }
-            _snapshot.update { it.copy(queue = queue, index = target, queued = newQueued, finished = false) }
+            _snapshot.update { it.copy(queue = queue, index = target, queued = newQueued, finished = false, loading = loading) }
             return queue[target]
         }
         val waiting = if (s.finished) emptyList() else s.queue.drop(s.index + 1).filter { it.id in s.queued }
@@ -282,7 +286,7 @@ class LocalSession(
         val before = rest.take(at + 1).map { if (it.auto) it.copy(auto = false) else it }
         val after = rest.drop(at + 1)
         val queue = before + waiting + after
-        _snapshot.update { it.copy(queue = queue, index = at, queued = waitingIds, finished = false) }
+        _snapshot.update { it.copy(queue = queue, index = at, queued = waitingIds, finished = false, loading = loading) }
         return queue[at]
     }
 
@@ -674,7 +678,7 @@ class LocalSession(
         if (target < 0) {
             if (delta < 0) target = 0 else return finish()
         }
-        val item = placeTarget(target)
+        val item = placeTarget(target, loading = true)
         load(item, 0, play = true)
     }
 
@@ -706,7 +710,7 @@ class LocalSession(
         preloaded = null
         loadedId = null
         val s = snapshot.value
-        val at = s.queue.indexOfFirst { it.id == item.id }
+        val at = if (s.index in s.queue.indices && s.queue[s.index].id == item.id) s.index else s.queue.indexOfFirst { it.id == item.id }
         if (at < 0) return
         val newQueued = if (item.id in s.queued) {
             playedQueued += item.id
@@ -717,7 +721,9 @@ class LocalSession(
         val queue = if (s.queue[at].auto) s.queue.toMutableList().also { it[at] = it[at].copy(auto = false) } else s.queue
         val loaded = queue[at]
         // The person sees the new song at once, and that it is on its way, not only when it has loaded
-        _snapshot.update { it.copy(queue = queue, index = at, queued = newQueued, finished = false, loading = play) }
+        if (queue !== s.queue || at != s.index || newQueued !== s.queued || s.finished || s.loading != play) {
+            _snapshot.update { it.copy(queue = queue, index = at, queued = newQueued, finished = false, loading = play) }
+        }
         playOnLoad = play
         val again = loaded.videoId in stuckVideoIds
         job = scope.launch {

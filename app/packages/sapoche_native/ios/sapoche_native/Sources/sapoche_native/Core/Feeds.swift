@@ -25,6 +25,10 @@ actor SuggestionFeed {
     private let now: @Sendable () -> Int64
     private let log: @Sendable (String) -> Void
     private let renewing = AsyncMutex()
+    private var cachedTaste: Taste?
+    private var cachedTasteVersion: Int64 = -1
+    private var cachedTasteAt: Int64 = 0
+    private static let tasteTtlMs: Int64 = 60 * 1000
 
     init(store: LibraryStore, resolver: StreamResolver, music: MusicFeed,
          now: @escaping @Sendable () -> Int64 = { Int64(Date().timeIntervalSince1970 * 1000) },
@@ -38,15 +42,26 @@ actor SuggestionFeed {
 
     /// What the library says about the person, as of now.
     private func loadTaste() async throws -> Taste {
+        let version = await store.tasteVersion
+        let at = now()
+        if let kept = cachedTaste, cachedTasteVersion == version, abs(at - cachedTasteAt) < Self.tasteTtlMs {
+            return kept
+        }
         let marks = try await store.tasteMarks()
         // The songs a new person started with count as heard when they were chosen
         let starters = marks.filter { $0.kind == TasteMarks.starter }.compactMap { TasteMarks.starter(label: $0.label, at: $0.at) }
         let heard = try await store.listens().map { Stamped(track: $0.track, at: $0.at, weight: ListenSource.weight($0.source)) } + starters
         let liked = try await store.liked().map { Stamped(track: $0.track, at: $0.at) }
         let skipped = try await store.skipped().map { Stamped(track: $0.track, at: $0.at, weight: ListenSource.weight($0.source)) }
-        return Taste(heard: heard, liked: liked, skipped: skipped, now: now(),
-                     quietSongs: Set(marks.filter { $0.kind == TasteMarks.quietSong }.map(\.key)),
-                     quietArtists: Set(marks.filter { $0.kind == TasteMarks.quietArtist }.map(\.key)))
+        let built = Taste(heard: heard, liked: liked, skipped: skipped, now: at,
+                          quietSongs: Set(marks.filter { $0.kind == TasteMarks.quietSong }.map(\.key)),
+                          quietArtists: Set(marks.filter { $0.kind == TasteMarks.quietArtist }.map(\.key)))
+        if await store.tasteVersion == version {
+            cachedTaste = built
+            cachedTasteVersion = version
+            cachedTasteAt = at
+        }
+        return built
     }
 
     private func blocklist() async throws -> Blocklist {

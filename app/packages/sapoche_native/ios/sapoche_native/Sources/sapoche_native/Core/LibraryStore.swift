@@ -181,6 +181,8 @@ actor LibraryStore {
 
     private let db: SQLite
     private let onChange: @Sendable () -> Void
+    /// Monotonic counter bumped whenever likes, listens, skips, or taste marks change.
+    private(set) var tasteVersion: Int64 = 0
     private let untitled: @Sendable () -> String
 
     /// [path] of the database file, or `:memory:`. [onChange] is called after every write, so a screen that shows the
@@ -308,6 +310,7 @@ actor LibraryStore {
                 try dropUnusedTracks()
             }
         }
+        tasteVersion &+= 1
         onChange()
     }
 
@@ -331,6 +334,7 @@ actor LibraryStore {
             try db.run("DELETE FROM history WHERE id <= (SELECT id FROM history ORDER BY id DESC LIMIT 1 OFFSET \(Self.historyKeep))")
             try dropUnusedTracks()
         }
+        tasteVersion &+= 1
         onChange()
     }
 
@@ -350,6 +354,7 @@ actor LibraryStore {
             try db.run("DELETE FROM skips WHERE id <= (SELECT id FROM skips ORDER BY id DESC LIMIT 1 OFFSET \(Self.skipsKeep))")
             try dropUnusedTracks()
         }
+        tasteVersion &+= 1
     }
 
     /// What the person told the taste (see `TasteMarks`), the latest first.
@@ -366,6 +371,7 @@ actor LibraryStore {
         } else {
             try db.run("DELETE FROM taste_marks WHERE kind = ? AND key = ?", [.text(kind), .text(key)])
         }
+        tasteVersion &+= 1
         onChange()
     }
 
@@ -398,6 +404,7 @@ actor LibraryStore {
             try db.run("DELETE FROM skips")
             try dropUnusedTracks()
         }
+        tasteVersion &+= 1
         onChange()
     }
 
@@ -852,6 +859,7 @@ actor LibraryStore {
             try db.run("DELETE FROM history WHERE id IN (SELECT id FROM history ORDER BY played_at DESC, id DESC LIMIT -1 OFFSET \(Self.historyKeep))")
             try dropUnusedTracks()
         }
+        tasteVersion &+= 1
         onChange()
         return Restored(liked: liked, playlists: playlists, listens: listens, downloads: downloads)
     }

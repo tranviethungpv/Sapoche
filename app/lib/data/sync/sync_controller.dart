@@ -24,6 +24,13 @@ abstract interface class SyncStateStore {
   Future<void> write(String text);
 }
 
+/// Optional lightweight sidecar for [SyncStateStore] so a no-op sync can persist [SyncController.lastSync] without
+/// re-encoding and rewriting the whole base document.
+abstract interface class SyncLastSyncStore implements SyncStateStore {
+  Future<int?> readLastSync();
+  Future<void> writeLastSync(int at);
+}
+
 enum SyncPhase { off, idle, syncing, failed, refused }
 
 /// A copy of the library of this phone taken before something that could change a lot of it.
@@ -153,6 +160,10 @@ class SyncController extends ChangeNotifier {
             ? await compute(_decodeSyncState, text)
             : _decodeSyncState(text);
         _applyDecodedState(decoded);
+      }
+      if (_state case final SyncLastSyncStore sidecar) {
+        final savedAt = await sidecar.readLastSync() ?? 0;
+        if (_key != null && savedAt > _lastSync) _lastSync = savedAt;
       }
     } on Object catch (e) {
       AppLog.w('cloud', 'the sync state could not be read: ${AppLog.describe(e)}');
@@ -529,7 +540,11 @@ class SyncController extends ChangeNotifier {
     _lastSync = _now();
     _deviceCount = merged.devices.length;
     _pendingClear = 0;
-    if (!unchanged) await _save();
+    if (!unchanged) {
+      await _save();
+    } else if (_state case final SyncLastSyncStore sidecar) {
+      await sidecar.writeLastSync(_lastSync);
+    }
   }
 
   // ------------------------------------------------------------------ the safety net
@@ -626,6 +641,9 @@ class SyncController extends ChangeNotifier {
     final heavy = _base != null && (_base!.likes.length + _base!.history.length + _base!.playlists.length >= 150 || offloadBytes == 0);
     final encoded = offload && !kIsWeb && heavy ? await compute(_encodeSyncState, state) : _encodeSyncState(state);
     await _state.write(encoded);
+    if (_state case final SyncLastSyncStore sidecar) {
+      await sidecar.writeLastSync(_lastSync);
+    }
   }
 
   @override

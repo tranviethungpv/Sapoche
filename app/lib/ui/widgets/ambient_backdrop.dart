@@ -11,7 +11,7 @@ import 'wash.dart';
 /// under the glass bars keeps its own colours. With nothing playing it is the pink veil.
 ///
 /// It is the same picture as the player's, made once per song, so it costs no more than the veil did.
-class AmbientBackdrop extends StatelessWidget {
+class AmbientBackdrop extends StatefulWidget {
   const AmbientBackdrop({super.key, required this.child});
 
   final Widget child;
@@ -19,10 +19,21 @@ class AmbientBackdrop extends StatelessWidget {
   /// How far down the page the glow reaches.
   static const glowHeight = 0.34;
 
+  /// True while the full player sheet covers the whole screen (not docked), so the hidden backdrop skips CoverGlow.top work.
+  static final covered = ValueNotifier<bool>(false);
+
+  @override
+  State<AmbientBackdrop> createState() => _AmbientBackdropState();
+}
+
+class _AmbientBackdropState extends State<AmbientBackdrop> {
+  String? _lastCover;
+
   @override
   Widget build(BuildContext context) {
     final room = AppScope.roomOf(context);
     final p = context.palette;
+    final tickerActive = TickerMode.valuesOf(context).enabled;
     return ColoredBox(
       color: p.base,
       child: Stack(
@@ -34,19 +45,23 @@ class AmbientBackdrop extends StatelessWidget {
             const SizedBox.shrink()
           else
             ListenableBuilder(
-              listenable: room,
+              listenable: Listenable.merge([room, AmbientBackdrop.covered]),
               builder: (context, _) {
-                final cover = room.snapshot.current?.thumb;
+                // Skip generating a new CoverGlow.top while hidden behind the full player or a pushed route.
+                if (tickerActive && !AmbientBackdrop.covered.value) {
+                  _lastCover = room.snapshot.current?.thumb;
+                }
+                final cover = _lastCover;
                 if (cover == null) {
                   return const PinkWash(
                     opaque: false,
                     child: SizedBox.expand(),
                   );
                 }
-                return PlayerBackdrop(coverUrl: cover, glowHeight: glowHeight);
+                return PlayerBackdrop(coverUrl: cover, glowHeight: AmbientBackdrop.glowHeight);
               },
             ),
-          child,
+          widget.child,
         ],
       ),
     );

@@ -1,3 +1,5 @@
+import 'dart:ui' show FrameTiming;
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sapoche/frame_watch.dart';
 
@@ -57,5 +59,33 @@ void main() {
     expect(lines.length, 2);
     expect(lines.last, 'slow frames: 3 in the last 10 s, worst build=180ms raster=260ms on /settings');
     expect(lines.last, isNot(contains('77')));
+  });
+
+  test('SlowFrameMonitor skips the first cold-start frame from scheduler timings', () {
+    final clock = DateTime(2026, 12, 5, 10, 0, 0);
+    final lines = <String>[];
+    final monitor = SlowFrameMonitor(
+      report: lines.add,
+      now: () => clock,
+      route: () => '/',
+    );
+    addTearDown(monitor.dispose);
+
+    FrameTiming frame(int buildMs, int rasterMs) => FrameTiming(
+      vsyncStart: 0,
+      buildStart: 0,
+      buildFinish: buildMs * 1000,
+      rasterStart: buildMs * 1000,
+      rasterFinish: (buildMs + rasterMs) * 1000,
+      rasterFinishWallTime: (buildMs + rasterMs) * 1000,
+    );
+
+    // First frame (cold-start shader/pipeline warmup) is ignored even if raster > 100 ms
+    monitor.handleTimings([frame(2, 120)]);
+    expect(lines, isEmpty);
+
+    // Subsequent slow frames are reported normally
+    monitor.handleTimings([frame(5, 130)]);
+    expect(lines, ['slow frames: 1 in the last 10 s, worst build=5ms raster=130ms on /']);
   });
 }

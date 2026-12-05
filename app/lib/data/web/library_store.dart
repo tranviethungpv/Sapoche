@@ -18,7 +18,7 @@ abstract interface class LibraryDisk {
 /// instead of serializing the whole library (including thousands of Recap rows) on every like or playlist edit.
 abstract interface class PartedLibraryDisk implements LibraryDisk {
   Future<Map<String, String>> readParts(List<String> parts);
-  Future<void> writeParts(Map<String, String> parts);
+  Future<void> writeParts(Map<String, String> parts, {bool dropLegacy = false});
 }
 
 /// What a person keeps in the app: songs they liked, what they listened to and their playlists, in memory with the
@@ -57,6 +57,7 @@ class LibraryStore {
           _dirtyCore = true;
           _dirtyHistory = true;
           _dirtyRecap = true;
+          _hadLegacyOnDisk = true;
         }
       } on Object {
         // A document that cannot be read is an empty library, as a database that cannot be opened would be
@@ -113,6 +114,11 @@ class LibraryStore {
   var _dirtyHistory = false;
   var _dirtyRecap = false;
   var _hasCoreOnDisk = false;
+  var _hadLegacyOnDisk = false;
+  var _tasteRevision = 0;
+
+  /// Monotonic counter incremented when likes, listens, skips, or taste marks change (mirrors Android/iOS `tasteVersion`).
+  int get tasteRevision => _tasteRevision;
 
   /// The name given to a playlist or folder that has none; the app sets it to the language of the screen.
   String Function() unnamed = () => 'Untitled';
@@ -147,6 +153,7 @@ class LibraryStore {
       _likes.remove(track.videoId);
       _dropUnused();
     }
+    _tasteRevision++;
     _changed(core: true);
   }
 
@@ -179,6 +186,7 @@ class LibraryStore {
     if (_recording) _countPlay(track.videoId, at);
     if (_history.length > historyKeep) _history.removeRange(0, _history.length - historyKeep);
     if (_dropUnused()) coreChanged = true;
+    _tasteRevision++;
     _changed(core: coreChanged, history: true, recap: _recording);
   }
 
@@ -200,6 +208,7 @@ class LibraryStore {
     _skips.add((track.videoId, _now(), source));
     if (_skips.length > skipsKeep) _skips.removeRange(0, _skips.length - skipsKeep);
     if (_dropUnused()) coreChanged = true;
+    _tasteRevision++;
     _save(core: coreChanged, history: true);
   }
 
@@ -353,6 +362,7 @@ class LibraryStore {
     // What was left is part of the listening a person asked to forget
     _skips.clear();
     final coreChanged = _dropUnused();
+    _tasteRevision++;
     _changed(core: coreChanged, history: true);
   }
 
@@ -386,6 +396,7 @@ class LibraryStore {
   void setTasteMark(String kind, String key, String label, {required bool on}) {
     _marks.removeWhere((m) => m.kind == kind && m.key == key);
     if (on) _marks.add(_Blocked(kind, key, label, _now()));
+    _tasteRevision++;
     _changed();
   }
 
@@ -730,6 +741,7 @@ class LibraryStore {
       }
     }
     _dropUnused();
+    _tasteRevision++;
     _changed(core: true, history: true);
   }
 
@@ -758,8 +770,14 @@ class LibraryStore {
         parts[partRecap] = jsonEncode(_recapJson());
       }
       if (parts.isNotEmpty) {
-        await target.writeParts(parts);
+        final dropLegacy =
+            _hadLegacyOnDisk &&
+            parts.containsKey(partCore) &&
+            parts.containsKey(partHistory) &&
+            parts.containsKey(partRecap);
+        await target.writeParts(parts, dropLegacy: dropLegacy);
         if (parts.containsKey(partCore)) _hasCoreOnDisk = true;
+        if (dropLegacy) _hadLegacyOnDisk = false;
       }
       return;
     }

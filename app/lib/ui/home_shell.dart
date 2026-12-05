@@ -41,6 +41,7 @@ import 'sync_dialogs.dart';
 import 'tv/tv.dart';
 import 'tv/tv_rail.dart';
 import 'update_sheet.dart';
+import 'widgets/ambient_backdrop.dart';
 import 'widgets/artwork.dart';
 import 'widgets/cached_cover.dart';
 import 'widgets/focus_nav.dart' show focusFirstOfNewRoute, keysAreInUse;
@@ -480,6 +481,8 @@ class _HomeShellState extends State<HomeShell>
     final update = _update = AppScope.of(context).update;
     update.addListener(_scheduleNudge);
     _sheet.addListener(_scheduleNudge);
+    _sheet.position.addListener(_syncBackdropCovered);
+    _sheet.docked.addListener(_syncBackdropCovered);
     WidgetsBinding.instance.addObserver(this);
     _scheduleNudge();
     if (kIsWeb) {
@@ -574,6 +577,11 @@ class _HomeShellState extends State<HomeShell>
 
   /// The sheet about a new version waits for a quiet moment: a few seconds after the app is opened or comes back, after
   /// the player is closed, or after the version turned up.
+  void _syncBackdropCovered() {
+    AmbientBackdrop.covered.value =
+        _sheet.position.value == 1 && !_sheet.docked.value;
+  }
+
   void _scheduleNudge() {
     if (_nudgeTimer?.isActive ?? false) return;
     _nudgeTimer = Timer(const Duration(seconds: 6), _nudgeUpdate);
@@ -605,6 +613,9 @@ class _HomeShellState extends State<HomeShell>
     _versionTimer?.cancel();
     _update?.removeListener(_scheduleNudge);
     _sheet.removeListener(_scheduleNudge);
+    _sheet.position.removeListener(_syncBackdropCovered);
+    _sheet.docked.removeListener(_syncBackdropCovered);
+    AmbientBackdrop.covered.value = false;
     HardwareKeyboard.instance.removeHandler(_onKey);
     VideoFullScreen.open.removeListener(_fullScreenChanged);
     if (_statusIs == true) {

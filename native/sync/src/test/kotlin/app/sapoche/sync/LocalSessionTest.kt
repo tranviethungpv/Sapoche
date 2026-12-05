@@ -1,6 +1,7 @@
 package app.sapoche.sync
 
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.currentTime
@@ -1490,5 +1491,26 @@ class LocalSessionTest {
         val only = harness(SavedQueue(listOf(mine)))
         assertEquals(SavedQueue(), only.session.exportQueue().saved.copy(label = null))
         assertEquals(1, only.session.exportQueue().dropped)
+    }
+
+    @Test
+    fun `stepping next with no queued songs keeps the queue list instance and sets loading in one update`() = runTest {
+        val h = harness()
+        h.session.add(listOf(track(1), track(2), track(3)), next = false)
+        step()
+        val beforeQueue = h.session.snapshot.value.queue
+        val seen = mutableListOf<LocalSession.Snapshot>()
+        val collectJob = launch(kotlinx.coroutines.Dispatchers.Unconfined) {
+            h.session.snapshot.collect { seen += it }
+        }
+        seen.clear()
+
+        h.session.next()
+        // Before load finishes, snapshot moved directly to index=1 with loading=true and kept the exact same list
+        assertEquals(1, seen.size)
+        assertEquals(1, seen.single().index)
+        assertTrue(seen.single().loading)
+        assertTrue(seen.single().queue === beforeQueue)
+        collectJob.cancel()
     }
 }

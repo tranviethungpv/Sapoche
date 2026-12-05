@@ -1013,4 +1013,18 @@ void main() {
       expect(controller.avatarOf('m3'), [5, 6]);
     });
   });
+
+  test('passing initialProfile to RoomController avoids a second backend.profile() call', () async {
+    final freshBackend = FakeBackend();
+    final withInitial = RoomController(
+      freshBackend,
+      initialProfile: const Profile(name: 'Preloaded', device: 'Sharp'),
+    );
+    addTearDown(withInitial.dispose);
+
+    await withInitial.start();
+    expect(withInitial.profile.name, 'Preloaded');
+    expect(withInitial.profile.device, 'Sharp');
+    expect(freshBackend.calls.where((c) => c == 'profile'), isEmpty);
+  });
 }

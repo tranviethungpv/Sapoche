@@ -8,12 +8,13 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.Executors
 
 /**
  * The diary of the app, mirrored to logcat and kept on disk (see [DiaryFiles]: two files that take every line, one that
  * takes the key lines alone). It is the file that "Log" in Settings reads, so a line is there after the app was killed,
- * and the full history can still be pulled over adb after a long screen-off test. Lines reach the file in batches, since
- * a write per line keeps the storage awake for nothing.
+ * and the full history can still be pulled over adb after a long screen-off test. Lines reach the file in batches on a
+ * dedicated single-thread writer so logging on the main thread never blocks on disk I/O.
  */
 object EventLog {
     private const val BATCH_LINES = 25
@@ -21,6 +22,7 @@ object EventLog {
     const val STARTED = "---- process started ----"
 
     private val format = SimpleDateFormat("MM-dd HH:mm:ss.SSS", Locale.US)
+    private val writer = Executors.newSingleThreadExecutor { Thread(it, "event-log").apply { isDaemon = true } }
     private var files: DiaryFiles? = null
     private val unwritten = ArrayList<String>()
     private var lastWriteMs = System.currentTimeMillis()
@@ -58,14 +60,23 @@ object EventLog {
         val line = Diary.line(format.format(Date()), level ?: Diary.infer(tag, message), tag, message)
         Log.i("Sapoche", line)
         unwritten.add(line)
-        if (unwritten.size >= BATCH_LINES || System.currentTimeMillis() - lastWriteMs > BATCH_MS) flush()
+        if (unwritten.size >= BATCH_LINES || System.currentTimeMillis() - lastWriteMs > BATCH_MS) enqueueWrite()
     }
 
-    /** Writes what is waiting to the files; called when the app leaves the screen or the service ends, and for a crash. */
+    private fun enqueueWrite() {
+        if (unwritten.isEmpty()) return
+        val store = files ?: return
+        val batch = ArrayList(unwritten)
+        unwritten.clear()
+        lastWriteMs = System.currentTimeMillis()
+        writer.execute { runCatching { store.append(batch) } }
+    }
+
+    /** Writes what is waiting to the files and waits for pending writes; called when leaving the screen, reading logs, or crashing. */
     @Synchronized
     fun flush() {
-        if (unwritten.isNotEmpty()) runCatching { files?.append(unwritten) }
-        unwritten.clear()
+        enqueueWrite()
+        runCatching { writer.submit {}.get() }
         lastWriteMs = System.currentTimeMillis()
     }
 
@@ -79,6 +90,7 @@ object EventLog {
     @Synchronized
     fun clear() {
         unwritten.clear()
+        runCatching { writer.submit {}.get() }
         files?.clear()
         k("log", "the log was cleared")
     }

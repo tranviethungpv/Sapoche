@@ -672,7 +672,8 @@ final class BridgeTests: XCTestCase {
 
     func testLikesHistoryAndPlaylistsAreKeptAndTheScreenIsTold() async throws {
         _ = try await call("libraryLike", song(1).merging(["on": true]) { $1 })
-        let liked = try await result("libraryLiked", as: [[String: Any]].self)
+        let likedJson = try await result("libraryLiked", as: String.self)
+        let liked = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(likedJson.utf8)) as? [[String: Any]])
         XCTAssertEqual(liked.map { $0["videoId"] as? String }, ["video000001"])
         XCTAssertTrue(events.contains { $0["type"] as? String == "library" })
 
@@ -1626,6 +1627,15 @@ final class BridgeTests: XCTestCase {
         let afterAdd = try XCTUnwrap(states().last { $0["queue"] != nil })
         XCTAssertEqual((afterAdd["queue"] as? [Any])?.count, 3)
         XCTAssertGreaterThan(try XCTUnwrap(JSON(afterAdd["queueRev"]).int64), rev)
+    }
+
+    func testStartWithoutInitialEmitFollowedBySetVisibleEmitsStateOnce() async throws {
+        var emitted: [String] = []
+        bridge.stop()
+        bridge.start(emitInitial: false) { emitted.append($0) }
+        bridge.setVisible(true)
+        let stateCount = emitted.filter { $0.contains(#""type":"state""#) }.count
+        XCTAssertEqual(stateCount, 1)
     }
 }
 

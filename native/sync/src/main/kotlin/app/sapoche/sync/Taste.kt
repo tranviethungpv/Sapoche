@@ -43,10 +43,11 @@ class Taste(
             for (s in list) {
                 if (s.track.videoId in quietSongs) continue
                 val value = weight * s.weight * decay(now - s.at, halfLifeMs)
+                val key = artistKey(s.track.artist)
                 songs.merge(s.track.videoId, value, Double::plus)
-                artists.merge(artistKey(s.track.artist), value, Double::plus)
+                artists.merge(key, value, Double::plus)
                 tracks.putIfAbsent(s.track.videoId, s.track)
-                labels.putIfAbsent(artistKey(s.track.artist), artistLabel(s.track.artist))
+                labels.getOrPut(key) { artistLabel(s.track.artist) }
             }
         }
         add(heard, HEARD, PLAY_HALF_LIFE_MS)

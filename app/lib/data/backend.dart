@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show compute, kIsWeb;
 import 'package:flutter/services.dart';
 
 import '../frame_boost.dart';
@@ -1154,25 +1155,49 @@ class NativeBackend implements Backend {
   @override
   Future<void> share(String text) => _call('share', {'text': text});
 
-  @override
-  Future<List<Track>> liked() async => [
-    for (final e in await _call<List<Object?>>('libraryLiked') ?? const [])
-      Track.fromMap(e as Map<Object?, Object?>),
-  ];
+  static const _offloadBytes = 32 * 1024;
 
   @override
-  Future<List<HistoryEntry>> listens({int limit = 600}) async => [
-    for (final e
-        in await _call<List<Object?>>('libraryListens', {'limit': limit}) ??
-            const [])
-      HistoryEntry.fromMap(e as Map<Object?, Object?>),
-  ];
+  Future<List<Track>> liked() async {
+    final raw = await _call<Object?>('libraryLiked');
+    if (raw is String) {
+      return !kIsWeb && raw.length >= _offloadBytes
+          ? compute(_decodeTracksJson, raw)
+          : _decodeTracksJson(raw);
+    }
+    return [
+      for (final e in raw as List<Object?>? ?? const [])
+        Track.fromMap(e as Map<Object?, Object?>),
+    ];
+  }
 
   @override
-  Future<List<HistoryEntry>> recent() async => [
-    for (final e in await _call<List<Object?>>('libraryRecent') ?? const [])
-      HistoryEntry.fromMap(e as Map<Object?, Object?>),
-  ];
+  Future<List<HistoryEntry>> listens({int limit = 600}) async {
+    final raw = await _call<Object?>('libraryListens', {'limit': limit});
+    if (raw is String) {
+      return !kIsWeb && raw.length >= _offloadBytes
+          ? compute(_decodeHistoryJson, raw)
+          : _decodeHistoryJson(raw);
+    }
+    return [
+      for (final e in raw as List<Object?>? ?? const [])
+        HistoryEntry.fromMap(e as Map<Object?, Object?>),
+    ];
+  }
+
+  @override
+  Future<List<HistoryEntry>> recent() async {
+    final raw = await _call<Object?>('libraryRecent');
+    if (raw is String) {
+      return !kIsWeb && raw.length >= _offloadBytes
+          ? compute(_decodeHistoryJson, raw)
+          : _decodeHistoryJson(raw);
+    }
+    return [
+      for (final e in raw as List<Object?>? ?? const [])
+        HistoryEntry.fromMap(e as Map<Object?, Object?>),
+    ];
+  }
 
   @override
   Future<void> setLiked(Track track, bool liked) =>
@@ -1739,3 +1764,13 @@ class BackendException implements Exception {
   @override
   String toString() => message;
 }
+
+List<Track> _decodeTracksJson(String text) => [
+  for (final e in jsonDecode(text) as List<Object?>)
+    Track.fromMap(e as Map<Object?, Object?>),
+];
+
+List<HistoryEntry> _decodeHistoryJson(String text) => [
+  for (final e in jsonDecode(text) as List<Object?>)
+    HistoryEntry.fromMap(e as Map<Object?, Object?>),
+];

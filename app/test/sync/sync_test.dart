@@ -697,11 +697,14 @@ void main() {
       expect(notes.any((l) => l.contains('cloud: sync work took ') && l.contains('(on an isolate)')), isTrue);
       final writesAfterFirst = writes[0];
 
-      // Second sync with zero changes must skip writing state to disk
+      // Second sync with zero changes must skip writing full state to disk, while still persisting lastSync
+      final firstLastSync = iso.lastSync!;
       await iso.syncNow();
       expect(writes[0], writesAfterFirst);
+      expect(iso.lastSync!.isAfter(firstLastSync), isTrue);
+      final expectedLastSync = iso.lastSync!;
 
-      // Reload state from disk on an isolate and join from an inline phone: both end up identical
+      // Reload state from disk on an isolate and join from an inline phone: both end up identical, and lastSync survives restart
       final reloaded = SyncController(
         library: local.library,
         transport: server,
@@ -715,6 +718,7 @@ void main() {
       addTearDown(reloaded.dispose);
       await reloaded.load();
       expect(reloaded.enabled, isTrue);
+      expect(reloaded.lastSync, expectedLastSync);
 
       final inline = Phone('Inline', server, clock);
       expect(await inline.sync.join(iso.key!), isNull);
@@ -725,11 +729,12 @@ void main() {
   });
 }
 
-class _CountingStateStore implements SyncStateStore {
+class _CountingStateStore implements SyncLastSyncStore {
   _CountingStateStore(this.onWrite);
 
   final void Function() onWrite;
   String? _text;
+  int? _lastSync;
 
   @override
   Future<String?> read() async => _text;
@@ -738,5 +743,13 @@ class _CountingStateStore implements SyncStateStore {
   Future<void> write(String text) async {
     _text = text;
     onWrite();
+  }
+
+  @override
+  Future<int?> readLastSync() async => _lastSync;
+
+  @override
+  Future<void> writeLastSync(int at) async {
+    _lastSync = at <= 0 ? null : at;
   }
 }

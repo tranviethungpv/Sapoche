@@ -170,8 +170,8 @@ class UpNextView extends StatelessWidget {
     QueueEntry? current,
   ) {
     final inRoom = snapshot.inRoom;
-    final queued = snapshot.queuedUpNext;
-    final contextList = snapshot.contextUpNext;
+    final queued = inRoom ? const <QueueEntry>[] : snapshot.queuedUpNext;
+    final contextList = inRoom ? upNext : snapshot.contextUpNext;
     final label = snapshot.label;
     final contextTitle =
         !inRoom && label != null && label.isNotEmpty ? S.nextFrom(label) : S.upNext;

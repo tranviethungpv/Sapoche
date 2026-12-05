@@ -30,23 +30,43 @@ class SuggestionFeed(
     private val log: (String) -> Unit = {},
 ) {
     private val renewing = Mutex()
+    private val tasteLock = Any()
+    private var cachedTaste: Taste? = null
+    private var cachedTasteVersion = -1L
+    private var cachedTasteAt = 0L
 
     /** Weighing everything the person heard is work for the CPU: never on the caller's thread, which may draw the UI. */
     private suspend fun <T> work(block: suspend () -> T): T = withContext(Dispatchers.Default) { block() }
 
     /** What the library says about the person, as of now. */
     private suspend fun taste(): Taste {
+        val version = store.tasteVersion
+        val at = now()
+        synchronized(tasteLock) {
+            val kept = cachedTaste
+            if (kept != null && cachedTasteVersion == version && kotlin.math.abs(at - cachedTasteAt) < TASTE_TTL_MS) {
+                return kept
+            }
+        }
         val marks = store.tasteMarks()
-        return Taste(
+        val built = Taste(
             // The songs a new person started with count as heard when they were chosen
             heard = store.listens().map { Stamped(it.track, it.at, ListenSource.weight(it.source)) } +
                 marks.filter { it.kind == TasteMarks.STARTER }.mapNotNull { TasteMarks.starter(it.label, it.at) },
             liked = store.liked().map { Stamped(it.track, it.at) },
             skipped = store.skipped().map { Stamped(it.track, it.at, ListenSource.weight(it.source)) },
-            now = now(),
+            now = at,
             quietSongs = marks.filter { it.kind == TasteMarks.QUIET_SONG }.map { it.key }.toSet(),
             quietArtists = marks.filter { it.kind == TasteMarks.QUIET_ARTIST }.map { it.key }.toSet(),
         )
+        synchronized(tasteLock) {
+            if (store.tasteVersion == version) {
+                cachedTaste = built
+                cachedTasteVersion = version
+                cachedTasteAt = at
+            }
+        }
+        return built
     }
 
     private suspend fun blocklist(): Blocklist {
@@ -231,5 +251,6 @@ class SuggestionFeed(
         private const val RECENT_MS = 7L * 24 * 60 * 60 * 1000
         /** When the radios hold nothing but songs heard this week, songs heard longer ago than this are given again. */
         private const val TIRED_MS = 60L * 60 * 1000
+        private const val TASTE_TTL_MS = 60L * 1000
     }
 }

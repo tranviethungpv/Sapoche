@@ -346,7 +346,11 @@ class PlaybackService : MediaLibraryService() {
                     val inRoom = view.roomCode != null
                     val queue = if (inRoom) view.snapshot.state?.queue.orEmpty() else view.local.queue
                     val index = if (inRoom) view.snapshot.state?.index ?: 0 else view.local.index
-                    queue.drop(index).take(3).mapNotNull { it.thumb }
+                    if (index in queue.indices) {
+                        queue.subList(index, minOf(index + 3, queue.size)).mapNotNull { it.thumb }
+                    } else {
+                        emptyList()
+                    }
                 }
                 .distinctUntilChanged()
                 .collect { thumbs -> thumbs.forEach { covers.prefetch(android.net.Uri.parse(it)) } }
@@ -487,8 +491,10 @@ class PlaybackService : MediaLibraryService() {
     private fun widgetNext(view: GroupController.View): List<WidgetRow> {
         val inRoom = view.roomCode != null
         val queue = if (inRoom) view.snapshot.state?.queue.orEmpty() else view.local.queue
-        val index = if (inRoom) view.snapshot.state?.index ?: 0 else view.local.index
-        return queue.drop(index + 1).take(Widgets.NEXT_ROWS).map { WidgetRow(it.id, it.title, it.artist, it.addedBy.takeIf { _ -> inRoom && it.addedBy.isNotEmpty() }) }
+        val start = (if (inRoom) view.snapshot.state?.index ?: 0 else view.local.index) + 1
+        if (start !in queue.indices) return emptyList()
+        return queue.subList(start, minOf(start + Widgets.NEXT_ROWS, queue.size))
+            .map { WidgetRow(it.id, it.title, it.artist, it.addedBy.takeIf { _ -> inRoom && it.addedBy.isNotEmpty() }) }
     }
 
     /** The widgets of the home screen show what plays, with the queue and the room around it. */
@@ -512,7 +518,13 @@ class PlaybackService : MediaLibraryService() {
             if (leftRoom) RoomsWidgets.refresh(this)
         }
         val art = meta.artworkUri?.toString()
-        val thumbs = view.let { v -> (if (v.roomCode != null) v.snapshot.state?.queue.orEmpty() else v.local.queue).associateBy { it.id } }
+        val queue = if (view.roomCode != null) view.snapshot.state?.queue.orEmpty() else view.local.queue
+        val nextStart = (if (view.roomCode != null) view.snapshot.state?.index ?: 0 else view.local.index) + 1
+        val thumbs = if (nextStart in queue.indices) {
+            queue.subList(nextStart, minOf(nextStart + Widgets.NEXT_ROWS, queue.size)).associateBy { it.id }
+        } else {
+            emptyMap()
+        }
         val made = listOf(art, next.map { thumbs[it.id]?.thumb }, next.map { it.by }, crew.map { it.id }, group.picturesSeen().size)
         if (made == widgetPictures) return
         widgetPictures = made

@@ -74,7 +74,8 @@ Future<void> main() async {
   // The display runs at its fastest only while someone moves the screen
   FrameBoost(backend.setDisplayPace).start();
   // What this device is called in the lists of the person's devices until it is given a name: its model tells two phones apart
-  final model = (await backend.profile().catchError((Object _) => const Profile())).device;
+  final initialProfile = await backend.profile().catchError((Object _) => const Profile());
+  final model = initialProfile.device;
   final appVersion = (await PackageInfo.fromPlatform()).version;
   late final RoomController room;
   late final AccountProfile accountProfile;
@@ -118,7 +119,7 @@ Future<void> main() async {
   );
   // Before the room controller listens: what its backend says goes through the controller of the devices
   await connect.start();
-  room = RoomController(ConnectBackend(backend, connect), recents: recents)..start();
+  room = RoomController(ConnectBackend(backend, connect), recents: recents, initialProfile: initialProfile)..start();
   accountProfile = AccountProfile(room: room, settings: settings);
   // The native side keeps the picture too, but it is the person's choice that counts when the app opens
   room.shareAvatar(settings.avatar);

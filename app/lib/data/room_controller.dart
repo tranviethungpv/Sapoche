@@ -95,7 +95,9 @@ class _Unseen {
 /// Room structure notifies listeners rarely; the player position lives in [player] and is
 /// extrapolated by [positionMs], so nothing has to rebuild sixty times a second.
 class RoomController extends ChangeNotifier {
-  RoomController(this._backend, {this._recents}) {
+  RoomController(this._backend, {this._recents, Profile? initialProfile})
+      : _hasInitialProfile = initialProfile != null,
+        _profile = initialProfile ?? const Profile() {
     player.addListener(_updatePlayState);
     addListener(_updatePlayState);
     playState.addListener(_updateWatching);
@@ -103,6 +105,7 @@ class RoomController extends ChangeNotifier {
 
   final Backend _backend;
   final RecentRooms? _recents;
+  final bool _hasInitialProfile;
 
   /// The pictures of the chat: ready to send, put up, and brought back from the room.
   late final ChatMedia media = ChatMedia(_backend);
@@ -117,7 +120,7 @@ class RoomController extends ChangeNotifier {
 
   /// The pictures the other members chose, by member id.
   final _avatars = <String, Uint8List>{};
-  Profile _profile = const Profile();
+  Profile _profile;
   bool _ready = false;
 
   /// Local player state, updated about once a second while the screen is on.
@@ -241,10 +244,12 @@ class RoomController extends ChangeNotifier {
 
   Future<void> start() async {
     _subscription = _backend.events.listen(_onEvent);
-    try {
-      _profile = await _backend.profile();
-    } on Object {
-      // The name field just starts empty
+    if (!_hasInitialProfile) {
+      try {
+        _profile = await _backend.profile();
+      } on Object {
+        // The name field just starts empty
+      }
     }
     try {
       _pipSupported = await _backend.pictureInPictureSupported();

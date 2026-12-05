@@ -78,10 +78,10 @@ struct Taste {
         for stamped in list {
             if quietSongs.contains(stamped.track.videoId) { continue }
             let value = weight * stamped.weight * Taste.decay(now - stamped.at, halfLifeMs)
-            songs[stamped.track.videoId, default: 0] += value
-            artists[Taste.artistKey(stamped.track.artist), default: 0] += value
-            if tracks[stamped.track.videoId] == nil { tracks[stamped.track.videoId] = stamped.track }
             let key = Taste.artistKey(stamped.track.artist)
+            songs[stamped.track.videoId, default: 0] += value
+            artists[key, default: 0] += value
+            if tracks[stamped.track.videoId] == nil { tracks[stamped.track.videoId] = stamped.track }
             if labels[key] == nil { labels[key] = Taste.artistLabel(stamped.track.artist) }
         }
     }
