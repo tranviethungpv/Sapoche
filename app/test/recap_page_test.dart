@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sapoche/data/backend.dart';
@@ -21,8 +23,19 @@ final _year = DateTime.now().year;
 String _day(int n) => '$_year-01-${(n % 28 + 1).toString().padLeft(2, '0')}';
 
 /// 40 songs by 8 artists over some days of this year: past the bar, with years on the songs.
-RecapRows _rows({bool recording = true, int exactSince = 1, List<RecapBackfill> backfill = const [], List<RecapRoom> rooms = const [], bool hours = true}) {
-  final tracks = [for (var i = 0; i < 40; i++) Track(videoId: 'v${i.toString().padLeft(10, '0')}', title: 'Tune $i', artist: 'Artist ${i % 8}', durMs: 200000, year: '${1995 + i}')];
+RecapRows _rows({
+  bool recording = true,
+  int exactSince = 1,
+  List<RecapBackfill> backfill = const [],
+  List<RecapRoom> rooms = const [],
+  bool hours = true,
+  bool Function(int song)? hasYear,
+  int firstYear = 1995,
+}) {
+  final tracks = [
+    for (var i = 0; i < 40; i++)
+      Track(videoId: 'v${i.toString().padLeft(10, '0')}', title: 'Tune $i', artist: 'Artist ${i % 8}', durMs: 200000, year: hasYear == null || hasYear(i) ? '${firstYear + i}' : null),
+  ];
   return RecapRows(
     days: [for (var i = 0; i < 40; i++) RecapDay(day: _day(i), videoId: tracks[i].videoId, plays: 1 + i % 5, ms: (200 + i * 10) * 1000, roomMs: i % 3 == 0 ? 60000 : 0, firstAt: 1000 + i)],
     hours: hours ? [for (var h = 0; h < 24; h++) RecapHour(day: _day(h), hour: h, ms: (h == 21 ? 40 : 5) * 60000)] : const [],
@@ -95,6 +108,126 @@ void main() {
       expect(find.text('Recap'), findsWidgets);
       expect(find.text('Top 100 of $_year'), findsOneWidget);
     });
+  });
+
+  group('the chart of days', () {
+    // The two dates under it are long in English: they shrink on a narrow phone with big text instead of running off the screen
+    for (final (width, scale) in [(360.0, 1.3), (360.0, 2.0), (320.0, 2.0)]) {
+      testWidgets('keeps its dates on a $width wide phone at text $scale', (tester) async {
+        tester.platformDispatcher.textScaleFactorTestValue = scale;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        await _openRecap(tester, rows: _rows(hours: false), width: width, height: 800);
+        await tester.scrollUntilVisible(find.text('Age of your music'), 300, scrollable: _scrollable);
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+      });
+    }
+  });
+
+  group('the age of the music', () {
+    // Song i is heard for (200 + 10 i) seconds: the last twenty are 9 900 of 15 800 s, the first four 860
+    final ageCard = find.byKey(const ValueKey('recap-age-waiting'));
+    final partial = find.byKey(const ValueKey('recap-age-partial'));
+
+    // A spinner never settles, so the page is pumped for a moment instead
+    Future<void> toAge(WidgetTester tester) async {
+      await tester.scrollUntilVisible(find.text('Age of your music'), 300, scrollable: _scrollable);
+      await tester.pump(const Duration(milliseconds: 400));
+    }
+
+    testWidgets('with every year known it is told plainly, with no note and no waiting card', (tester) async {
+      await _openRecap(tester, rows: _rows(firstYear: 1980));
+      await toAge(tester);
+      expect(find.text('Age of your music'), findsOneWidget);
+      expect(partial, findsNothing);
+      expect(ageCard, findsNothing);
+    });
+
+    testWidgets('with the year known for part of the time it is told, and says how much it stands on', (tester) async {
+      await _openRecap(tester, rows: _rows(hasYear: (i) => i >= 20, firstYear: 1980));
+      await toAge(tester);
+      expect(partial, findsOneWidget);
+      expect(find.text('Based on the 63% of your listening whose year is known.'), findsOneWidget);
+      expect(ageCard, findsNothing);
+    });
+
+    testWidgets('with too little known a card says why it is not there, with the share and the share that is needed', (tester) async {
+      await _openRecap(tester, rows: _rows(hasYear: (i) => i < 4));
+      await toAge(tester);
+      expect(ageCard, findsOneWidget);
+      expect(find.text('Not enough to tell yet'), findsOneWidget);
+      expect(find.textContaining('known for 5% of your listening; 25% is needed'), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      expect(partial, findsNothing);
+    });
+
+    testWidgets('it says so in Vietnamese', (tester) async {
+      await _openRecap(tester, rows: _rows(hasYear: (i) => i < 4), language: 'vi');
+      await tester.scrollUntilVisible(find.text('Tuổi nghe nhạc'), 300, scrollable: _scrollable);
+      await tester.pumpAndSettle();
+      expect(find.text('Chưa đủ để biết'), findsOneWidget);
+      expect(find.textContaining('Mới biết năm phát hành của 5% thời gian nghe, cần ít nhất 25%'), findsOneWidget);
+    });
+
+    testWidgets('while the years are being looked up the card says so, and the age takes its place when they are in', (tester) async {
+      final gate = Completer<void>();
+      final info = RecapInfo(
+        songLookup: (id) async {
+          await gate.future;
+          return MusicTrack(videoId: id, title: 'x', artist: 'y', durMs: 1, year: '2005');
+        },
+      );
+      await _openRecap(tester, rows: _rows(hasYear: (_) => false), info: info);
+      await toAge(tester);
+      expect(ageCard, findsOneWidget);
+      expect(find.text('Looking up the years of your songs…'), findsOneWidget);
+      expect(find.text('Working it out'), findsOneWidget);
+      expect(find.text('Not enough to tell yet'), findsNothing, reason: 'it is not that there is not enough, it is that it is being worked out');
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      gate.complete();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      await toAge(tester);
+      expect(ageCard, findsNothing);
+      expect(find.text('Age of your music'), findsOneWidget);
+      expect(partial, findsNothing, reason: 'every song has its year now');
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      expect(find.textContaining('2005 or earlier'), findsOneWidget);
+    });
+
+    testWidgets('when the years cannot be had the card stays, with the share that is known', (tester) async {
+      final info = RecapInfo(songLookup: (id) async => throw StateError('no network'));
+      await _openRecap(tester, rows: _rows(hasYear: (_) => false), info: info);
+      await toAge(tester);
+      expect(ageCard, findsOneWidget);
+      expect(find.textContaining('known for 0% of your listening'), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+    });
+
+    testWidgets('below 30 songs and 5 artists there is no card of it', (tester) async {
+      final t = _rows(hasYear: (_) => false).tracks.values.take(3).toList();
+      final rows = RecapRows(
+        days: [for (final (i, x) in t.indexed) RecapDay(day: _day(i), videoId: x.videoId, plays: 1, ms: 200000, roomMs: 0)],
+        tracks: {for (final x in t) x.videoId: x},
+        exactSince: 1,
+      );
+      await _openRecap(tester, rows: rows);
+      expect(ageCard, findsNothing);
+      expect(find.text('Not enough to tell yet'), findsNothing);
+    });
+
+    for (final (width, height, language, scale) in [(320.0, 568.0, 'vi', 1.0), (360.0, 800.0, 'en', 1.3), (360.0, 800.0, 'en', 2.0), (1280.0, 800.0, 'vi', 1.3), (411.0, 914.0, 'en', 1.0)]) {
+      for (final (name, has) in <(String, bool Function(int))>[('waiting', (i) => i < 4), ('partial', (i) => i >= 20)]) {
+        testWidgets('the $name card fits a $width wide phone in $language at text $scale', (tester) async {
+          tester.platformDispatcher.textScaleFactorTestValue = scale;
+          addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+          await _openRecap(tester, rows: _rows(hasYear: has, hours: false, firstYear: 1980), width: width, height: height, language: language);
+          await tester.scrollUntilVisible(find.byKey(ValueKey(name == 'waiting' ? 'recap-age-waiting' : 'recap-age-partial')), 300, scrollable: _scrollable);
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull);
+        });
+      }
+    }
   });
 
   group('the albums', () {

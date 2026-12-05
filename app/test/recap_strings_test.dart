@@ -59,7 +59,7 @@ void main() {
       S.storyArtistDays(40), S.storyArtistSince('2026-03-04'), S.storyTopArtistsTitle, S.storyTopAlbumsTitle, S.storyGenresTitle, S.storyGenresHint(70), S.storyPassportTitle, S.storyPassportCountries(4), S.recapGenres, S.recapGenresHint, S.recapPassport, S.recapPassportHint(3), S.recapCountryMeta('Hana', 3), S.recapGenresSwitch, S.recapGenresHelp, S.recapTopAlbums, S.recapAlbumMeta('Hana', 3, 3600000), S.storyGuessMinutes, S.storyMinutesUnder(500),
       S.storyMinutesBetween(500, 1500), S.storyMinutesOver(1500), S.storyMinutesKicker, S.storyMinutesUnit, S.storyMinutesSay(3600000),
       S.storyMinutesEstimated, S.storyMonthsKicker, S.storyMonthsBusiest('March 2026'), S.storyHoursKicker, S.storyHabitsKicker,
-      S.storyDiscoveryKicker, S.storyDiscoveryMost, S.storyGuessAge, S.storyAgeOption(31), S.storyAgeUnit, S.storySummaryKicker,
+      S.recapAgePartial(63), S.recapAgeNotYet, S.recapAgeWorking, S.recapAgeLooking, S.recapAgeShort(5, 25), S.storyDiscoveryKicker, S.storyDiscoveryMost, S.storyGuessAge, S.storyAgeOption(31), S.storyAgeUnit, S.storySummaryKicker,
       S.storySummaryTopSong, S.storySummaryTopArtist, S.storyEndTitle, S.storyEndBody(100), S.storyPlayTop, S.storySeeTop, S.recapCardTitleFull(2026),
     ].join('|');
     S.current = 'en';

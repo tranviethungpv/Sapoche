@@ -17,19 +17,23 @@ enum RecapPeriod { weeks4, month, year, all, custom }
 
 /// What [RecapEngine.compute] is asked for, in a form that can be sent to an isolate (no closures).
 class RecapJob {
-  const RecapJob(this.rows, this.range, this.blockedSongs, this.blockedArtists, this.thisYear);
+  const RecapJob(this.rows, this.range, this.blockedSongs, this.blockedArtists, this.thisYear, [this.years = const {}]);
 
   final RecapRows rows;
   final RecapRange range;
   final Set<String> blockedSongs;
   final Set<String> blockedArtists;
   final int thisYear;
+
+  /// The years of the songs that the rows leave out, by the id of the song (see `RecapInfo.years`).
+  final Map<String, String> years;
 }
 
 RecapReport recapWork(RecapJob job) => RecapEngine.compute(
   job.rows,
   job.range,
   thisYear: job.thisYear,
+  years: job.years,
   hidden: (t) => job.blockedSongs.contains(t.videoId) || job.blockedArtists.contains(mainArtist(t.artist)),
 );
 
@@ -68,6 +72,9 @@ class RecapController extends ChangeNotifier {
   bool _disposed = false;
   int _generation = 0;
 
+  /// How many years of songs the report that is shown was worked out with.
+  int _yearsUsed = 0;
+
   RecapPeriod get period => _period;
 
   /// The days the report is about.
@@ -87,7 +94,16 @@ class RecapController extends ChangeNotifier {
   void _infoMoved() {
     _extras = null;
     _notify();
+    // A run of questions that found years the report was not worked out with: work it out again, without the page waiting
+    final info = _info;
+    if (info != null && !info.askingSongs && !_loading && _report != null && info.years.length != _yearsUsed) {
+      AppLog.d('recap', 'years of songs came in: ${info.years.length} (was $_yearsUsed), the report is worked out again');
+      unawaited(_compute(Stopwatch()..start(), quiet: true));
+    }
   }
+
+  /// Whether the years of the songs are being looked up, which the age of the music waits for.
+  bool get lookingUpYears => _info?.askingSongs ?? false;
 
   /// The shown year beside the year before, or null when the period is not a year or there is nothing fair to say.
   RecapCompare? get compare => _compare;
@@ -163,18 +179,24 @@ class RecapController extends ChangeNotifier {
   /// Reads again, after the statistics were cleared or the switch was changed elsewhere.
   Future<void> reload() => load();
 
-  Future<void> _compute(Stopwatch watch) async {
+  /// Works the report out. [quiet] is for a report that is worked out again behind the one that is shown: the page does not
+  /// wait, and a failure leaves the one that is shown as it is.
+  Future<void> _compute(Stopwatch watch, {bool quiet = false}) async {
     final generation = ++_generation;
-    final job = RecapJob(_rows, range, _blockedSongs(), _blockedArtists(), _now().year);
+    // What was kept about the songs on an earlier day is in the report from the first one
+    await _info?.load();
+    final years = {...?_info?.years};
+    final job = RecapJob(_rows, range, _blockedSongs(), _blockedArtists(), _now().year, years);
     RecapReport report;
     try {
       final size = _rows.days.length + _rows.backfill.length;
       report = size > isolateRows && !kIsWeb ? await compute(recapWork, job) : recapWork(job);
     } on Object catch (e) {
       if (generation != _generation) return;
+      AppLog.e('recap', 'could not work out the report: ${AppLog.describe(e)}');
+      if (quiet) return;
       _failed = true;
       _loading = false;
-      AppLog.e('recap', 'could not work out the report: ${AppLog.describe(e)}');
       _notify();
       return;
     }
@@ -187,13 +209,19 @@ class RecapController extends ChangeNotifier {
     _compare = compare;
     _loading = false;
     _failed = false;
-    AppLog.k('recap', 'opened range=${_period.name} rows=${_rows.days.length} in ${watch.elapsedMilliseconds}ms');
+    _yearsUsed = years.length;
+    AppLog.k(
+      'recap',
+      '${quiet ? 'refreshed' : 'opened'} range=${_period.name} rows=${_rows.days.length} in ${watch.elapsedMilliseconds}ms, '
+          'age ${report.age == null ? 'none' : 'told'} coverage=${(report.ageCoverage * 100).round()}% years=${years.length}',
+    );
     if (!report.enough && report.totalMs > 0) {
       AppLog.w('recap', 'below the bar: songs=${report.songCount} artists=${report.artistCount}');
     }
     _notify();
     // What the rows do not say (the album of a song) is asked in the background and comes in as it is found
-    unawaited(_info?.fill([for (final s in report.topSongsByTime) s.track.videoId]));
+    // The songs with no year come after the best-heard ones: their year is what tells the age of the music
+    unawaited(_info?.fill([for (final s in report.topSongsByTime) s.track.videoId], yearOf: report.noYear));
     // The genres and countries of the artists are asked of MusicBrainz, when the person lets it
     unawaited(_info?.fillArtists(RecapExtras.artistsOf(report)));
   }
@@ -204,7 +232,7 @@ class RecapController extends ChangeNotifier {
     try {
       final now = _now();
       final range = RecapCompare.previousRange(year, now);
-      final before = RecapJob(job.rows, range, job.blockedSongs, job.blockedArtists, job.thisYear);
+      final before = RecapJob(job.rows, range, job.blockedSongs, job.blockedArtists, job.thisYear, job.years);
       final size = job.rows.days.length + job.rows.backfill.length;
       final previous = size > isolateRows && !kIsWeb ? await compute(recapWork, before) : recapWork(before);
       final compare = RecapCompare.of(report, previous, year: year, partial: now.year == year);

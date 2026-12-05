@@ -184,6 +184,81 @@ void main() {
     expect(_run(rows).age, isNull);
   });
 
+  group('the age with the years that were asked for', () {
+    RecapReport run(RecapRows rows, {Map<String, String> years = const {}}) =>
+        RecapEngine.compute(rows, const RecapRange.all(), thisYear: 2026, offsetOf: (_) => 0, years: years);
+
+    test('a song with no year gets the one that was asked for, and the year it came with wins', () {
+      final noYear = _t('n', 'Mystery', 'Nobody', sec: 400);
+      final rows = _rows([a, noYear], [_d('2026-12-01', 'a'), _d('2026-12-01', 'n', sec: 400)]);
+      expect(run(rows).age, isNull, reason: 'a third of the time is known, and with two songs the Recap is not enough, so half is needed');
+      final told = run(rows, years: {'n': '2010', 'a': '1900'}).age!;
+      expect(told.coverage, 1.0);
+      expect(told.medianYear, 2010, reason: 'half of 600 s is 300 s: 1998 has 200 and 2010 the rest; a year given for a song that has one is not used');
+      expect(told.decade, 2010);
+    });
+
+    test('a year that is not one is not used', () {
+      final noYear = _t('n', 'Mystery', 'Nobody', sec: 100);
+      final rows = _rows([a, noYear], [_d('2026-12-01', 'a'), _d('2026-12-01', 'n', sec: 100)]);
+      for (final bad in ['abcd', '19', '1850', '2027', '']) {
+        final report = run(rows, years: {'n': bad});
+        expect(report.age!.coverage, closeTo(200 / 300, 1e-9), reason: '"$bad" is not a year of a song');
+        expect(report.noYear, ['n']);
+      }
+    });
+
+    test('from a quarter of the time on the age is told when the Recap has enough, and says how much it stands on', () {
+      final base = [for (var i = 0; i < 30; i++) _t('s$i', 'Song $i', 'Artist ${i % 5}', sec: 100, year: i < 9 ? '2000' : null)];
+      final rows = _rows(base, [for (final t in base) _d('2026-12-01', t.videoId, sec: 100)]);
+      final report = run(rows);
+      expect(report.enough, isTrue);
+      expect(report.ageCoverage, closeTo(0.3, 1e-9));
+      expect(report.age!.medianYear, 2000);
+      expect(report.age!.partial, isTrue);
+    });
+
+    test('under a quarter there is no age, but the share that is known is still said', () {
+      final base = [for (var i = 0; i < 30; i++) _t('s$i', 'Song $i', 'Artist ${i % 5}', sec: 100, year: i < 7 ? '2000' : null)];
+      final report = run(_rows(base, [for (final t in base) _d('2026-12-01', t.videoId, sec: 100)]));
+      expect(report.enough, isTrue);
+      expect(report.age, isNull);
+      expect(report.ageCoverage, closeTo(7 / 30, 1e-9));
+    });
+
+    test('a thin Recap needs half of the time known, as it always did', () {
+      final base = [for (var i = 0; i < 10; i++) _t('s$i', 'Song $i', 'Artist ${i % 5}', sec: 100, year: i < 4 ? '2000' : null)];
+      final report = run(_rows(base, [for (final t in base) _d('2026-12-01', t.videoId, sec: 100)]));
+      expect(report.enough, isFalse);
+      expect(report.age, isNull);
+      expect(report.ageCoverage, closeTo(0.4, 1e-9));
+      final half = [for (var i = 0; i < 10; i++) _t('s$i', 'Song $i', 'Artist ${i % 5}', sec: 100, year: i < 5 ? '2000' : null)];
+      expect(run(_rows(half, [for (final t in half) _d('2026-12-01', t.videoId, sec: 100)])).age!.partial, isTrue);
+    });
+
+    test('the songs with no year are listed longest first, the ones that have a year left out, at most as many as are kept', () {
+      final tracks = [
+        _t('long', 'Long', 'X', sec: 900),
+        _t('short', 'Short', 'X', sec: 100),
+        _t('mid', 'Mid', 'X', sec: 500),
+        _t('known', 'Known', 'X', sec: 2000, year: '2001'),
+        _t('asked', 'Asked', 'X', sec: 700),
+      ];
+      final rows = _rows(tracks, [for (final t in tracks) _d('2026-12-01', t.videoId, sec: t.durMs ~/ 1000)]);
+      expect(run(rows, years: {'asked': '1990'}).noYear, ['long', 'mid', 'short']);
+      final many = [for (var i = 0; i < RecapEngine.noYearKept + 50; i++) _t('m${i.toString().padLeft(3, '0')}', 'M$i', 'X')];
+      final big = run(_rows(many, [for (final t in many) _d('2026-12-01', t.videoId)]));
+      expect(big.noYear, hasLength(RecapEngine.noYearKept));
+      expect(big.noYear.first, 'm000', reason: 'ties go to the id that comes first, so that the list is the same on every device');
+    });
+
+    test('a range with nothing in it has no coverage and no songs to ask about', () {
+      final report = run(const RecapRows());
+      expect(report.ageCoverage, 0);
+      expect(report.noYear, isEmpty);
+    });
+  });
+
   group('the bar', () {
     List<Track> songs(int n, int artists) => [for (var i = 0; i < n; i++) _t('s$i', 'Song $i', 'Artist ${i % artists}', year: '2020')];
 

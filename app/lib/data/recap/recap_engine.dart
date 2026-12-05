@@ -33,6 +33,9 @@ abstract final class RecapEngine {
 
   static const _hourMs = 3600000;
   static const _topSize = 100;
+
+  /// How many songs without a year are kept for asking about, the longest heard first.
+  static const noYearKept = 200;
   static const _maxBadges = 12;
 
   /// [hidden] is for the songs that must not show in a list (blocked ones): their time still counts. [thisYear] is for the
@@ -44,6 +47,7 @@ abstract final class RecapEngine {
     bool Function(Track track)? hidden,
     int? thisYear,
     int Function(int at)? offsetOf,
+    Map<String, String> years = const {},
   }) {
     final entries = _entries(rows, offsetOf ?? RecapDays.offsetAt);
     if (entries.isEmpty && rows.hours.isEmpty) return RecapReport.empty(range);
@@ -118,6 +122,8 @@ abstract final class RecapEngine {
     final newAll = [for (final e in rankedArtists) if (e.value.plays > 0 && range.contains(artistFirst[e.key] ?? '')) e];
     final newArtists = discoveryKnown ? [for (final e in newAll) if (!isHidden(e.value.best)) artist(e.key, e.value)].take(_topSize).toList() : <RecapArtist>[];
 
+    final age = _age(songs.values, totalMs, thisYear ?? DateTime.now().year, years, enough: enough);
+
     final streak = _streak([for (final d in dayMs.entries) if (d.value > 0) d.key]);
     RecapBucket? busiestDay;
     for (final d in dayMs.entries) {
@@ -158,7 +164,9 @@ abstract final class RecapEngine {
       newArtists: newArtists,
       newArtistCount: discoveryKnown ? newAll.length : 0,
       discoveryKnown: discoveryKnown,
-      age: _age(songs.values, totalMs, thisYear ?? DateTime.now().year),
+      age: age.age,
+      ageCoverage: age.coverage,
+      noYear: age.noYear,
       personality: enough
           ? _personality(
               topFiveShare: totalMs > 0 ? rankedArtists.take(5).fold(0, (a, e) => a + e.value.ms) / totalMs : 0,
@@ -303,21 +311,33 @@ abstract final class RecapEngine {
   /// Whole days since 1970-01-01 of a `YYYY-MM-DD`.
   static int _ordinal(String day) => DateTime.utc(int.parse(day.substring(0, 4)), int.parse(day.substring(5, 7)), int.parse(day.substring(8, 10))).millisecondsSinceEpoch ~/ 86400000;
 
-  static RecapAge? _age(Iterable<_Song> songs, int totalMs, int thisYear) {
+  /// The age of the music, the share of the listening whose year is known, and the songs whose year is not. The year of a song
+  /// is the one it came with, or else [years] (what YouTube Music said of it since). The age is told from [RecapAge.bar] of the
+  /// listening known, but from half of it only when the Recap has [enough] to tell a story.
+  static ({RecapAge? age, double coverage, List<String> noYear}) _age(Iterable<_Song> songs, int totalMs, int thisYear, Map<String, String> years, {required bool enough}) {
     final byYear = <int, int>{};
+    final unknown = <String, int>{};
     for (final s in songs) {
       for (final e in s.msByTrack.entries) {
-        final year = int.tryParse(e.key.year ?? '');
-        if (year == null || year < 1900 || year > thisYear) continue;
+        final year = int.tryParse(e.key.year ?? years[e.key.videoId] ?? '');
+        if (year == null || year < 1900 || year > thisYear) {
+          unknown.update(e.key.videoId, (v) => v + e.value, ifAbsent: () => e.value);
+          continue;
+        }
         byYear.update(year, (v) => v + e.value, ifAbsent: () => e.value);
       }
     }
+    final noYear = [
+      for (final e in unknown.entries.toList()..sort((a, b) => a.value != b.value ? b.value.compareTo(a.value) : a.key.compareTo(b.key)))
+        if (e.value > 0) e.key,
+    ].take(noYearKept).toList();
     final known = byYear.values.fold(0, (a, b) => a + b);
-    if (totalMs <= 0 || known / totalMs < 0.5) return null;
-    final years = byYear.keys.toList()..sort();
+    final coverage = totalMs <= 0 ? 0.0 : known / totalMs;
+    if (totalMs <= 0 || known <= 0 || coverage < RecapAge.bar || (coverage < 0.5 && !enough)) return (age: null, coverage: coverage, noYear: noYear);
+    final yearList = byYear.keys.toList()..sort();
     var seen = 0;
-    var median = years.first;
-    for (final y in years) {
+    var median = yearList.first;
+    for (final y in yearList) {
       seen += byYear[y]!;
       if (seen * 2 >= known) {
         median = y;
@@ -327,7 +347,7 @@ abstract final class RecapEngine {
     final decades = <int, int>{};
     byYear.forEach((y, ms) => decades.update(y ~/ 10 * 10, (v) => v + ms, ifAbsent: () => ms));
     final decade = (decades.entries.toList()..sort((a, b) => b.value != a.value ? b.value.compareTo(a.value) : a.key.compareTo(b.key))).first.key;
-    return RecapAge(medianYear: median, age: thisYear - median + 18, decade: decade, coverage: known / totalMs);
+    return (age: RecapAge(medianYear: median, age: thisYear - median + 18, decade: decade, coverage: coverage), coverage: coverage, noYear: noYear);
   }
 
   static RecapPersonality _personality({

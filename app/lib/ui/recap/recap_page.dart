@@ -302,7 +302,13 @@ class _Body extends StatelessWidget {
                 _Section(title: S.recapYou),
                 Padding(padding: const EdgeInsets.symmetric(horizontal: 20), child: _PersonalityCard(personality: report.personality!)),
               ],
-              if (report.age != null) Padding(padding: const EdgeInsets.fromLTRB(20, 12, 20, 0), child: _AgeCard(age: report.age!)),
+              if (report.age != null)
+                Padding(padding: const EdgeInsets.fromLTRB(20, 12, 20, 0), child: _AgeCard(age: report.age!))
+              else if (report.enough && report.totalMs > 0)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+                  child: _AgeWaitingCard(coverage: report.ageCoverage, looking: controller.lookingUpYears),
+                ),
               if (report.badges.isNotEmpty) ...[
                 _Section(title: S.recapBadges),
                 for (final badge in report.badges) _BadgeRow(badge: badge),
@@ -1254,7 +1260,7 @@ class _AgeCard extends StatelessWidget {
     final theme = Theme.of(context).textTheme;
     return Semantics(
       container: true,
-      label: '${S.recapAge}: ${age.age}. ${S.recapAgeWhy(age.medianYear, age.decade)}',
+      label: '${S.recapAge}: ${age.age}. ${S.recapAgeWhy(age.medianYear, age.decade)}${age.partial ? ' ${S.recapAgePartial((age.coverage * 100).round())}' : ''}',
       child: ExcludeSemantics(
         child: DecoratedBox(
           decoration: BoxDecoration(color: p.surface, borderRadius: BorderRadius.circular(SapocheTheme.artworkRadius), border: Border.all(color: _line(p))),
@@ -1268,6 +1274,61 @@ class _AgeCard extends StatelessWidget {
                 Text('${age.age}', style: theme.displaySmall?.copyWith(color: p.primary)),
                 const SizedBox(height: 4),
                 Text(S.recapAgeWhy(age.medianYear, age.decade), style: theme.bodySmall?.copyWith(color: p.textSecondary)),
+                if (age.partial) ...[
+                  const SizedBox(height: 6),
+                  Text(S.recapAgePartial((age.coverage * 100).round()), key: const ValueKey('recap-age-partial'), style: theme.bodySmall?.copyWith(color: p.textSecondary)),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// What stands where the age of the music will be when too few of the songs have a year: why it is not there, and that the
+/// years are being looked up, so that the place is never an empty one.
+class _AgeWaitingCard extends StatelessWidget {
+  const _AgeWaitingCard({required this.coverage, required this.looking});
+
+  final double coverage;
+  final bool looking;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final theme = Theme.of(context).textTheme;
+    final title = looking ? S.recapAgeWorking : S.recapAgeNotYet;
+    final why = looking ? S.recapAgeLooking : S.recapAgeShort((coverage * 100).floor(), (RecapAge.bar * 100).round());
+    return Semantics(
+      container: true,
+      label: '${S.recapAge}: $title. $why',
+      child: ExcludeSemantics(
+        child: DecoratedBox(
+          key: const ValueKey('recap-age-waiting'),
+          decoration: BoxDecoration(color: p.surface, borderRadius: BorderRadius.circular(SapocheTheme.artworkRadius), border: Border.all(color: _line(p))),
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(S.recapAge, style: theme.labelMedium?.copyWith(color: p.textSecondary)),
+                      const SizedBox(height: 2),
+                      Text(title, style: theme.titleMedium?.copyWith(color: p.text)),
+                      const SizedBox(height: 4),
+                      Text(why, style: theme.bodySmall?.copyWith(color: p.textSecondary)),
+                    ],
+                  ),
+                ),
+                if (looking) ...[
+                  const SizedBox(width: 12),
+                  SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: p.textSecondary)),
+                ],
               ],
             ),
           ),

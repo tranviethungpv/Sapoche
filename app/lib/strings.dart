@@ -641,6 +641,17 @@ abstract final class S {
     'Half of what you hear is from $year or earlier (mostly the ${decade}s). Counted from the years of your songs, plus 18.',
     'Một nửa nhạc bạn nghe từ năm $year trở về trước (nhiều nhất thập niên $decade). Tính từ năm của các bài, cộng 18.',
   );
+  static String recapAgePartial(int percent) => _t(
+    'Based on the $percent% of your listening whose year is known.',
+    'Dựa trên $percent% thời gian nghe mà app biết năm của bài.',
+  );
+  static String get recapAgeNotYet => _t('Not enough to tell yet', 'Chưa đủ để biết');
+  static String get recapAgeWorking => _t('Working it out', 'Đang tính');
+  static String get recapAgeLooking => _t('Looking up the years of your songs…', 'Đang tra năm phát hành các bài của bạn…');
+  static String recapAgeShort(int percent, int need) => _t(
+    'The release year is known for $percent% of your listening; $need% is needed. Songs that are plain videos often have none.',
+    'Mới biết năm phát hành của $percent% thời gian nghe, cần ít nhất $need%. Bài là video thường thì thường không có năm.',
+  );
   static String get recapYou => _t('Your listening style', 'Kiểu nghe của bạn');
   static String recapLabel(String name) => switch (name) {
     'loyal' => _t('Loyal', 'Trung thành'),

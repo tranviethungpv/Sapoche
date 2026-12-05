@@ -104,6 +104,15 @@ class RecapAge {
 
   /// The share of the listening (0 to 1) that the years were known for.
   final double coverage;
+
+  /// The least coverage that tells the age: under it the middle year of a few songs would stand for all of them.
+  static const bar = 0.25;
+
+  /// From this on the age is told as a plain fact; between [bar] and this it says how much it stands on.
+  static const sure = 0.8;
+
+  /// Whether the age stands on only part of the listening, so that the page says how much.
+  bool get partial => coverage < sure;
 }
 
 enum RecapLabel { loyal, explorer, nightOwl, groupPerson, repeater, balanced }
@@ -220,6 +229,8 @@ class RecapReport {
     this.together,
     this.devices = 1,
     this.newArtistCount = 0,
+    this.ageCoverage = 0,
+    this.noYear = const [],
   });
 
   /// A range with nothing in it.
@@ -308,6 +319,13 @@ class RecapReport {
   /// Whether there is data from before the range, so that "first heard in the range" says something.
   final bool discoveryKnown;
   final RecapAge? age;
+
+  /// The share of the listening (0 to 1) that the year of the song is known for, whether or not it was enough to tell the age.
+  final double ageCoverage;
+
+  /// The songs of the range whose year is not known, the longest heard first, at most `RecapEngine.noYearKept`: what is asked
+  /// of YouTube Music to tell the age.
+  final List<String> noYear;
   final RecapPersonality? personality;
   final List<RecapBadge> badges;
 

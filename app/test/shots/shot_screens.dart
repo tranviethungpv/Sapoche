@@ -324,6 +324,21 @@ final shotScreens = <ShotScreen>[
         await _settle(t);
       }
     }),
+  // The age of the music when the year is known for part of the songs (it says how much it stands on), and for too few (a card says why)
+  for (final (name, every) in [('recap-age-partial', 2), ('recap-age-waiting', 12)])
+    ShotScreen(name, prepare: (b) => fillRecapSomeYears(b, every: every), (t, b) async {
+      await _state(t, b, const RoomSnapshot());
+      await _tab(t, S.tabLibrary);
+      await t.tap(find.byKey(const ValueKey('recap-row')));
+      await _settle(t);
+      await t.tap(find.byKey(const ValueKey('recap-all')));
+      await _settle(t);
+      final list = find.descendant(of: find.byType(RecapScreen), matching: find.byType(Scrollable)).first;
+      // From the heading of the card above it, so that nothing of the page runs under the bar at the top
+      await t.scrollUntilVisible(find.text(S.recapYou), 300, scrollable: list);
+      Scrollable.ensureVisible(t.element(find.text(S.recapYou)), alignment: 0.34);
+      await _settle(t);
+    }),
   // Neither signed in nor syncing: the line that asks to sign in to keep the Recap, at the top of the page (the line that says the
   // numbers come from several devices is an ordinary notice, drawn in `recap-devices` with the page at its start). Not at text 2.0: the page is then longer than the window from its first
   // line and the audit reads the text that runs under the bar as low contrast (`recap_keep_test.dart` has the 2.0 case)

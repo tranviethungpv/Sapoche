@@ -1,9 +1,11 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sapoche/data/app_log.dart';
 import 'package:sapoche/data/log_line.dart';
 import 'package:sapoche/data/models.dart';
 import 'package:sapoche/data/music_models.dart';
 import 'package:sapoche/data/recap/recap_controller.dart';
+import 'package:sapoche/data/recap/recap_info.dart';
 import 'package:sapoche/data/recap/recap_report.dart';
 import 'package:sapoche/data/recap/recap_rows.dart';
 
@@ -189,6 +191,163 @@ void main() {
       await Future.wait([first, second]);
       expect(controller.period, RecapPeriod.year);
       expect(controller.report!.totalMs, 200 * 1000);
+    });
+  });
+
+  group('the years of the songs', () {
+    String id(int n) => 'v${n.toString().padLeft(10, '0')}';
+    List<Track> tracks(int n) => [for (var i = 0; i < n; i++) _t(id(i), 'Artist ${i % 5}')];
+    List<RecapDay> days(List<Track> of, {String day = '2026-12-01'}) => [for (final t in of) _d(day, t.videoId)];
+
+    setUp(() => SharedPreferences.setMockInitialValues({}));
+
+    RecapController controllerWith(RecapRows rows, RecapInfo info) => RecapController(read: () async => rows, blocked: () => const [], now: () => DateTime(2026, 12, 20), info: info);
+
+    test('the age is told once the years have come in, without the page waiting for it', () async {
+      final own = tracks(30);
+      var asked = 0;
+      final info = RecapInfo(songLookup: (v) async {
+        asked++;
+        return MusicTrack(videoId: v, title: 'x', artist: 'y', durMs: 1, year: '1995');
+      });
+      final controller = controllerWith(_rows(own, days(own)), info);
+      final loadingSeen = <bool>[];
+      controller.addListener(() => loadingSeen.add(controller.loading));
+      await controller.load();
+      expect(controller.report!.age, isNull, reason: 'no year is in the rows');
+      expect(controller.report!.ageCoverage, 0);
+      expect(controller.report!.noYear, hasLength(30));
+      await pumpEventQueue(times: 400);
+      expect(asked, 30);
+      final age = controller.report!.age!;
+      expect(age.medianYear, 1995);
+      expect(age.coverage, 1.0);
+      expect(controller.report!.ageCoverage, 1.0);
+      expect(controller.report!.noYear, isEmpty);
+      // The page was loading once, at the start, and never again for the years
+      expect(loadingSeen.skipWhile((l) => l).contains(true), isFalse);
+      expect(controller.loading, isFalse);
+      expect(controller.lookingUpYears, isFalse);
+    });
+
+    test('it is said that the years are being looked up while they are, and not asked again when they are in', () async {
+      final own = tracks(30);
+      var asked = 0;
+      final info = RecapInfo(songLookup: (v) async {
+        asked++;
+        await Future<void>.delayed(Duration.zero);
+        return MusicTrack(videoId: v, title: 'x', artist: 'y', durMs: 1, year: '2010');
+      });
+      final controller = controllerWith(_rows(own, days(own)), info);
+      final looking = <bool>[];
+      controller.addListener(() => looking.add(controller.lookingUpYears));
+      await controller.load();
+      await pumpEventQueue(times: 800);
+      expect(looking, contains(true));
+      expect(controller.lookingUpYears, isFalse);
+      final before = asked;
+      await controller.reload();
+      await pumpEventQueue(times: 400);
+      expect(asked, before, reason: 'the years kept are the ones used, and the report is not worked out again for nothing');
+      expect(controller.report!.age!.medianYear, 2010);
+    });
+
+    test('years that were kept from before are in the first report', () async {
+      final own = tracks(30);
+      final first = RecapInfo(songLookup: (v) async => MusicTrack(videoId: v, title: 'x', artist: 'y', durMs: 1, year: '1988'));
+      await first.fill([], yearOf: [for (final t in own) t.videoId]);
+      // Another start of the app: a new info that has read nothing yet
+      final cold = RecapInfo(songLookup: (v) async => fail('asked $v again after a restart'));
+      final controller = controllerWith(_rows(own, days(own)), cold);
+      await controller.load();
+      expect(controller.report!.age!.medianYear, 1988);
+      expect(controller.report!.noYear, isEmpty);
+    });
+
+    test('when YouTube Music has no year the report stays as it was, and nothing goes on asking', () async {
+      final own = tracks(30);
+      var asked = 0;
+      final info = RecapInfo(songLookup: (v) async {
+        asked++;
+        return MusicTrack(videoId: v, title: 'x', artist: 'y', durMs: 1);
+      });
+      final controller = controllerWith(_rows(own, days(own)), info);
+      await controller.load();
+      await pumpEventQueue(times: 400);
+      expect(asked, 30);
+      expect(controller.report!.age, isNull);
+      expect(controller.report!.noYear, hasLength(30));
+      expect(controller.failed, isFalse);
+    });
+
+    test('when it cannot be asked the page is as it was', () async {
+      final own = tracks(30);
+      final info = RecapInfo(songLookup: (v) async => throw StateError('no network'));
+      final controller = controllerWith(_rows(own, days(own)), info);
+      await controller.load();
+      await pumpEventQueue(times: 400);
+      expect(controller.report!.totalMs, 30 * 200 * 1000);
+      expect(controller.report!.age, isNull);
+      expect(controller.failed, isFalse);
+      expect(controller.loading, isFalse);
+    });
+
+    test('the year before is worked out with the years too, so that the two ages can be set side by side', () async {
+      final own = tracks(30);
+      final rows = _rows(own, [...days(own), ...days(own, day: '2025-06-01')]);
+      final info = RecapInfo(songLookup: (v) async => MusicTrack(videoId: v, title: 'x', artist: 'y', durMs: 1, year: '2000'));
+      final controller = controllerWith(rows, info);
+      await controller.load();
+      await pumpEventQueue(times: 800);
+      expect(controller.compare, isNotNull);
+      expect(controller.compare!.age, 2026 - 2000 + 18);
+      expect(controller.compare!.previousAge, 2026 - 2000 + 18);
+    });
+
+    test('a year of many rows, worked out in an isolate, takes the years along', () async {
+      final own = tracks(300);
+      final rows = _rows(own, [
+        for (var n = 0; n < 12; n++)
+          for (var i = 0; i < 300; i++) _d('2026-${(n + 1).toString().padLeft(2, '0')}-${(i % 28 + 1).toString().padLeft(2, '0')}', own[i].videoId),
+      ]);
+      expect(rows.days.length, greaterThan(RecapController.isolateRows));
+      final info = RecapInfo(songLookup: (v) async => MusicTrack(videoId: v, title: 'x', artist: 'y', durMs: 1, year: '2015'));
+      await info.fill([], yearOf: [for (final t in own.take(100)) t.videoId]);
+      final controller = controllerWith(rows, info);
+      await controller.load();
+      expect(controller.report!.age!.medianYear, 2015);
+      expect(controller.report!.ageCoverage, closeTo(1 / 3, 1e-9));
+    });
+
+    test('a period picked while the years come in keeps the period that was picked', () async {
+      final own = tracks(30);
+      final rows = _rows(own, [...days(own), ...days(own, day: '2025-06-01')]);
+      final info = RecapInfo(songLookup: (v) async {
+        await Future<void>.delayed(Duration.zero);
+        return MusicTrack(videoId: v, title: 'x', artist: 'y', durMs: 1, year: '2001');
+      });
+      final controller = controllerWith(rows, info);
+      await controller.load();
+      await controller.select(RecapPeriod.all);
+      await pumpEventQueue(times: 800);
+      expect(controller.period, RecapPeriod.all);
+      expect(controller.report!.totalMs, 60 * 200 * 1000, reason: 'the report of all the time, not of the year it began with');
+      expect(controller.report!.age!.medianYear, 2001);
+    });
+
+    test('the diary says how much of the listening the years cover, and names no song', () async {
+      final lines = <String>[];
+      AppLog.attach((line, {String tag = '', LogLevel? level}) async => lines.add('$tag $line'));
+      final own = tracks(30);
+      final info = RecapInfo(songLookup: (v) async => MusicTrack(videoId: v, title: 'Secret title', artist: 'Secret artist', durMs: 1, year: '2003'));
+      final controller = controllerWith(_rows(own, days(own)), info);
+      await controller.load();
+      await pumpEventQueue(times: 400);
+      final all = lines.join('\n');
+      expect(all, contains('age none coverage=0% years=0'));
+      expect(all, contains('refreshed range=year'));
+      expect(all, contains('age told coverage=100% years=30'));
+      expect(all, isNot(contains('Secret')));
     });
   });
 }

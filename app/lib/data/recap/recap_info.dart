@@ -11,13 +11,19 @@ import '../song_key.dart';
 import 'musicbrainz.dart' show ArtistInfo;
 import 'recap_report.dart';
 
-/// What YouTube Music says of a song that the listening rows do not: the album it is on. [album] and [albumId] are both null
-/// when it was asked and there is none (a video that is not a release).
+/// What YouTube Music says of a song that the listening rows do not: the album it is on and the year it came out. [album] and
+/// [albumId] are both null when it was asked and there is none (a video that is not a release); [year] is null when it says
+/// none (four digits otherwise).
 class SongInfo {
-  const SongInfo({this.album, this.albumId, required this.day});
+  const SongInfo({this.album, this.albumId, this.year, required this.day, this.yearAsked = true});
 
   final String? album;
   final String? albumId;
+  final String? year;
+
+  /// Whether the year was asked too. Answers kept by an older version were not: a song with an album is asked once more when
+  /// its year is wanted.
+  final bool yearAsked;
 
   /// The day it was asked, counted in days since 1970-01-01.
   final int day;
@@ -232,6 +238,9 @@ class RecapInfo extends ChangeNotifier {
   /// How many songs and artists are asked in one go, how many are kept, and when an answer is asked again (days): a song that
   /// had no album, an artist nobody was sure of, and an artist that was found.
   static const maxAsks = 100;
+
+  /// How many more songs are asked for their year, those whose year the listening does not say.
+  static const maxYearAsks = 100;
   static const maxArtistAsks = 50;
   static const maxKept = 1500;
   static const askAgainDays = 30;
@@ -248,15 +257,24 @@ class RecapInfo extends ChangeNotifier {
 
   final Map<String, SongInfo> songs = {};
 
+  /// The year of each song that YouTube Music gave one for, by the id of the song.
+  Map<String, String> get years => {
+    for (final e in songs.entries)
+      if (e.value.year != null) e.key: e.value.year!,
+  };
+
   /// By the key of the artist (see `artistCredits`).
   final Map<String, ArtistInfo> artists = {};
-  bool _loaded = false;
+  Future<void>? _reading;
   bool _disposed = false;
   int _songRun = 0;
   int _artistRun = 0;
 
   /// How many songs and artists are still being asked, for the page to say so; 0 when nothing is.
   int get asking => _asking + _askingArtists;
+
+  /// Whether songs are still being asked: the years of them are what the age of the music waits for.
+  bool get askingSongs => _asking > 0;
   int _asking = 0;
   int _askingArtists = 0;
 
@@ -268,10 +286,10 @@ class RecapInfo extends ChangeNotifier {
 
   int get _today => _now().toUtc().millisecondsSinceEpoch ~/ 86400000;
 
-  /// Reads what was kept; harmless to call again.
-  Future<void> load() async {
-    if (_loaded) return;
-    _loaded = true;
+  /// Reads what was kept; harmless to call again, and a second call waits for the first to be done.
+  Future<void> load() => _reading ??= _read();
+
+  Future<void> _read() async {
     try {
       final prefs = await SharedPreferences.getInstance();
       final songText = prefs.getString(_songsKey);
@@ -279,7 +297,8 @@ class RecapInfo extends ChangeNotifier {
         final map = jsonDecode(songText) as Map<String, Object?>;
         for (final e in map.entries) {
           final v = e.value as List<Object?>;
-          songs[e.key] = SongInfo(album: v[0] as String?, albumId: v[1] as String?, day: (v[2] as num).toInt());
+          // Answers kept before the year was asked have three parts; the year is the fourth
+          songs[e.key] = SongInfo(album: v[0] as String?, albumId: v[1] as String?, day: (v[2] as num).toInt(), year: v.length > 3 ? v[3] as String? : null, yearAsked: v.length > 3);
         }
       }
       final artistText = prefs.getString(_artistsKey);
@@ -297,15 +316,26 @@ class RecapInfo extends ChangeNotifier {
     }
   }
 
-  /// Which of [videoIds] are still to be asked, at most [maxAsks], the earlier ones first.
-  List<String> missing(Iterable<String> videoIds) {
+  /// Which of [videoIds] are still to be asked, at most [maxAsks], the earlier ones first, and then which of [yearOf] (the
+  /// songs whose year the listening does not say), at most [maxYearAsks] more.
+  List<String> missing(Iterable<String> videoIds, {Iterable<String> yearOf = const []}) {
     final out = <String>[];
+    final wantYear = yearOf.toSet();
     for (final id in videoIds) {
       if (out.length >= maxAsks) break;
       if (!SongExtra.isVideoId(id) || out.contains(id)) continue;
       final known = songs[id];
-      if (known != null && (known.hasAlbum || _today - known.day < askAgainDays)) continue;
+      if (known != null && (known.hasAlbum || _today - known.day < askAgainDays) && !(wantYear.contains(id) && !known.yearAsked)) continue;
       out.add(id);
+    }
+    var yearAsks = 0;
+    for (final id in wantYear) {
+      if (yearAsks >= maxYearAsks) break;
+      if (!SongExtra.isVideoId(id) || out.contains(id)) continue;
+      final known = songs[id];
+      if (known != null && known.yearAsked && _today - known.day < askAgainDays) continue;
+      out.add(id);
+      yearAsks++;
     }
     return out;
   }
@@ -324,9 +354,9 @@ class RecapInfo extends ChangeNotifier {
   }
 
   /// Asks for the songs of [videoIds] that are not known yet. Asking again while a run goes on starts a new one in its place.
-  Future<void> fill(Iterable<String> videoIds) async {
+  Future<void> fill(Iterable<String> videoIds, {Iterable<String> yearOf = const []}) async {
     await load();
-    final todo = missing(videoIds);
+    final todo = missing(videoIds, yearOf: yearOf);
     final run = ++_songRun;
     if (todo.isEmpty) {
       _asking = 0;
@@ -336,6 +366,7 @@ class RecapInfo extends ChangeNotifier {
     _asking = todo.length;
     _notify();
     var found = 0;
+    var yearsFound = 0;
     final asked = await _ask<String>(
       todo: todo,
       parallelAsks: parallel,
@@ -343,9 +374,10 @@ class RecapInfo extends ChangeNotifier {
       one: (id) async {
         final song = await _songLookup(id);
         if (run != _songRun || _disposed) return;
-        final info = SongInfo(album: song?.album, albumId: song?.albumId, day: _today);
+        final info = SongInfo(album: song?.album, albumId: song?.albumId, year: _yearOf(song?.year), day: _today);
         songs[id] = info;
         if (info.hasAlbum) found++;
+        if (info.year != null) yearsFound++;
       },
       left: (n) => _asking = n,
       what: 'song info',
@@ -354,7 +386,7 @@ class RecapInfo extends ChangeNotifier {
     _asking = 0;
     if (asked > 0) {
       await _save();
-      AppLog.k('recap', 'song info asked=$asked found=$found in ${watch.elapsedMilliseconds}ms');
+      AppLog.k('recap', 'song info asked=$asked found=$found years=$yearsFound in ${watch.elapsedMilliseconds}ms');
     }
     _notify();
   }
@@ -435,6 +467,9 @@ class RecapInfo extends ChangeNotifier {
     return asked;
   }
 
+  /// The year as four digits, or null when YouTube Music said none or something else.
+  static String? _yearOf(String? text) => text != null && RegExp(r'^\d{4}$').hasMatch(text) ? text : null;
+
   Future<void> _save() async {
     try {
       // The oldest answers go first, so that a person who listens to new songs does not keep asking about old ones
@@ -451,7 +486,7 @@ class RecapInfo extends ChangeNotifier {
         }
       }
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(_songsKey, jsonEncode({for (final e in songs.entries) e.key: [e.value.album, e.value.albumId, e.value.day]}));
+      await prefs.setString(_songsKey, jsonEncode({for (final e in songs.entries) e.key: [e.value.album, e.value.albumId, e.value.day, e.value.year]}));
       await prefs.setString(
         _artistsKey,
         jsonEncode({for (final e in artists.entries) e.key: [e.value.genres, e.value.country, e.value.matched ? 1 : 0, e.value.day]}),

@@ -87,7 +87,10 @@ class RecapBars extends StatelessWidget {
             else
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [for (final text in labels) Text(text, style: style, maxLines: 1)],
+                // The dates of a chart of days are long words in some languages: on a narrow phone with big text they shrink
+                children: [
+                  for (final text in labels) Flexible(child: FittedBox(fit: BoxFit.scaleDown, child: Text(text, style: style, maxLines: 1))),
+                ],
               ),
           ],
         ),

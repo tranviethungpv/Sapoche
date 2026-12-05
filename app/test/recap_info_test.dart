@@ -15,8 +15,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// A video id of 11 characters, as YouTube makes them.
 String _id(int n) => 'v${n.toString().padLeft(10, '0')}';
 
-MusicTrack _song(String id, {String? album, String? albumId}) =>
-    MusicTrack(videoId: id, title: 'Song $id', artist: 'Artist', durMs: 200000, album: album, albumId: albumId);
+MusicTrack _song(String id, {String? album, String? albumId, String? year}) =>
+    MusicTrack(videoId: id, title: 'Song $id', artist: 'Artist', durMs: 200000, album: album, albumId: albumId, year: year);
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
@@ -167,6 +167,133 @@ void main() {
       await info.load();
       expect(info.songs, isEmpty);
       expect(lines.where((l) => l.contains('could not read what was kept')), hasLength(1));
+    });
+  });
+
+  group('the years', () {
+    test('the year of a song is kept with its answer, and only when it is four digits', () async {
+      final info = RecapInfo(
+        songLookup: (id) async => _song(id, album: 'A', albumId: 'MPRE1', year: id == _id(2) ? 'soon' : (id == _id(3) ? '99' : '1987')),
+      );
+      await info.fill([_id(1), _id(2), _id(3)]);
+      expect(info.years, {_id(1): '1987'});
+      final later = RecapInfo(songLookup: (id) async => fail('asked $id again after a restart'));
+      await later.fill([_id(1)]);
+      expect(later.years, {_id(1): '1987'}, reason: 'the year is there after a restart');
+    });
+
+    test('two calls to load at once both wait for what was kept', () async {
+      final first = RecapInfo(songLookup: (id) async => _song(id, album: 'A', albumId: 'MPRE1', year: '1990'));
+      await first.fill([_id(1), _id(2)]);
+      final later = RecapInfo(songLookup: (id) async => fail('asked $id again'));
+      final one = later.load();
+      final two = later.load();
+      await two;
+      expect(later.years, hasLength(2), reason: 'the second call is not done before the first');
+      await one;
+      await later.fill([_id(1), _id(2)]);
+    });
+
+    test('the songs with no year are asked after the others, with a count of their own', () async {
+      final asked = <String>[];
+      final info = RecapInfo(songLookup: (id) async {
+        asked.add(id);
+        return _song(id, year: '2001');
+      });
+      final top = [for (var i = 0; i < 250; i++) _id(i)];
+      final noYear = [for (var i = 1000; i < 1250; i++) _id(i)];
+      await info.fill(top, yearOf: noYear);
+      expect(asked, hasLength(RecapInfo.maxAsks + RecapInfo.maxYearAsks));
+      expect(asked.take(RecapInfo.maxAsks), top.take(RecapInfo.maxAsks), reason: 'the best heard come first');
+      expect(asked.skip(RecapInfo.maxAsks), noYear.take(RecapInfo.maxYearAsks));
+      expect(info.years, hasLength(200));
+      // The next run goes on with the rest of both
+      await info.fill(top, yearOf: noYear);
+      expect(asked, hasLength(2 * (RecapInfo.maxAsks + RecapInfo.maxYearAsks)));
+    });
+
+    test('a song asked for its year that has none is asked again only after a month', () async {
+      var day = DateTime.utc(2026, 12, 1);
+      var asked = 0;
+      final info = RecapInfo(
+        songLookup: (id) async {
+          asked++;
+          return _song(id, album: 'A', albumId: 'MPRE1');
+        },
+        now: () => day,
+      );
+      await info.fill([], yearOf: [_id(1)]);
+      expect(asked, 1);
+      expect(info.songs[_id(1)]!.yearAsked, isTrue);
+      expect(info.years, isEmpty);
+      day = day.add(const Duration(days: 29));
+      await info.fill([], yearOf: [_id(1)]);
+      expect(asked, 1);
+      day = day.add(const Duration(days: 2));
+      await info.fill([], yearOf: [_id(1)]);
+      expect(asked, 2);
+    });
+
+    test('an answer kept before the year was asked is asked once more when its year is wanted, not otherwise', () async {
+      SharedPreferences.setMockInitialValues({
+        'recapSongInfo': '{"${_id(1)}":["A","MPRE1",${DateTime.now().toUtc().millisecondsSinceEpoch ~/ 86400000}]}',
+      });
+      final asked = <String>[];
+      final info = RecapInfo(songLookup: (id) async {
+        asked.add(id);
+        return _song(id, album: 'A', albumId: 'MPRE1', year: '1999');
+      });
+      await info.fill([_id(1)]);
+      expect(asked, isEmpty, reason: 'it has its album, and nobody wants its year');
+      expect(info.songs[_id(1)]!.yearAsked, isFalse);
+      await info.fill([_id(1)], yearOf: [_id(1)]);
+      expect(asked, [_id(1)]);
+      expect(info.years, {_id(1): '1999'});
+      await info.fill([_id(1)], yearOf: [_id(1)]);
+      expect(asked, [_id(1)], reason: 'and only once');
+    });
+
+    test('a song that is not a video id or is on the phone is not asked for its year', () {
+      final info = RecapInfo(songLookup: (id) async => null);
+      expect(info.missing([], yearOf: ['local:abc', 'not an id', _id(1)]), [_id(1)]);
+    });
+
+    test('the songs are said to be asked while it goes on, not after, and the years are there when it is over', () async {
+      final gate = Completer<void>();
+      final info = RecapInfo(songLookup: (id) async {
+        await gate.future;
+        return _song(id, year: '2005');
+      });
+      final states = <(bool, int)>[];
+      info.addListener(() => states.add((info.askingSongs, info.years.length)));
+      final run = info.fill([], yearOf: [_id(1), _id(2)]);
+      await Future<void>.delayed(Duration.zero);
+      expect(info.askingSongs, isTrue);
+      gate.complete();
+      await run;
+      expect(info.askingSongs, isFalse);
+      expect(states.last, (false, 2), reason: 'the last thing said is that it is over, with both years in');
+    });
+
+    test('the diary counts the years and names no song', () async {
+      final lines = <String>[];
+      AppLog.attach((line, {String tag = '', LogLevel? level}) async => lines.add('$tag $line'));
+      final info = RecapInfo(songLookup: (id) async => _song(id, year: id == _id(1) ? '2001' : null));
+      await info.fill([], yearOf: [_id(1), _id(2)]);
+      final line = lines.singleWhere((l) => l.contains('song info asked'));
+      expect(line, contains('asked=2'));
+      expect(line, contains('years=1'));
+      expect(lines.join('\n'), isNot(contains('Song ')));
+    });
+
+    test('clear forgets the years too', () async {
+      final info = RecapInfo(songLookup: (id) async => _song(id, year: '2001'));
+      await info.fill([], yearOf: [_id(1)]);
+      await info.clear();
+      expect(info.years, isEmpty);
+      final later = RecapInfo(songLookup: (id) async => null);
+      await later.load();
+      expect(later.years, isEmpty);
     });
   });
 

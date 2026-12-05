@@ -358,6 +358,23 @@ List<RecapRoom> _recapRooms() {
 }
 
 /// [fillRecap] with a cover on every song, as the ones from YouTube have, so that the pictures to share have covers to draw.
+/// The Recap with the year of only some of the songs: the one in [every] keeps it, the others have none. No time with others, so
+/// that the page ends a little below the age of the music.
+void fillRecapSomeYears(FakeBackend b, {required int every}) {
+  fillRecap(b);
+  final rows = b.recap;
+  b.recap = RecapRows(
+    days: rows.days,
+    hours: rows.hours,
+    backfill: rows.backfill,
+    tracks: {
+      for (final (i, t) in rows.tracks.values.indexed)
+        t.videoId: Track(videoId: t.videoId, title: t.title, artist: t.artist, durMs: t.durMs, thumb: t.thumb, year: i % every == 0 ? t.year : null),
+    },
+    exactSince: rows.exactSince,
+  );
+}
+
 void fillRecapWithCovers(FakeBackend b) {
   fillRecap(b);
   final rows = b.recap;

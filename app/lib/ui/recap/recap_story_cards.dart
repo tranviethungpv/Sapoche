@@ -1295,6 +1295,10 @@ class _Age extends StatelessWidget {
         ],
         const SizedBox(height: 16),
         Text(S.recapAgeWhy(card.age.medianYear, card.age.decade), style: _body(context)),
+        if (card.age.partial) ...[
+          const SizedBox(height: 10),
+          Text(S.recapAgePartial((card.age.coverage * 100).round()), style: theme.bodySmall?.copyWith(color: StoryInk.soft)),
+        ],
       ],
     );
   }

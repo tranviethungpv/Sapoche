@@ -356,6 +356,49 @@ void main() {
     });
   });
 
+  group('the age card', () {
+    // The first fifteen songs have no year: the rest of the time is the part of the listening that the age stands on
+    RecapReport partialReport() {
+      final base = storyRows();
+      final rows = RecapRows(
+        days: base.days,
+        hours: base.hours,
+        backfill: base.backfill,
+        rooms: base.rooms,
+        exactSince: base.exactSince,
+        tracks: {
+          for (final e in base.tracks.entries)
+            e.key: Track(videoId: e.key, title: e.value.title, artist: e.value.artist, durMs: e.value.durMs, year: int.parse(e.key.substring(1)) < 15 ? null : e.value.year),
+        },
+      );
+      return storyReport(rows);
+    }
+
+    int ageAt(RecapReport report) => RecapStory.build(report).indexWhere((c) => c is StoryAge);
+
+    testWidgets('says how much of the listening it stands on when that is part of it', (tester) async {
+      final report = partialReport();
+      expect(report.age!.partial, isTrue, reason: 'the fixture is partial');
+      await _story(tester, index: ageAt(report), report: report);
+      final percent = (report.age!.coverage * 100).round();
+      expect(find.text('Based on the $percent% of your listening whose year is known.'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('says it in Vietnamese, and fits a narrow phone with big text', (tester) async {
+      final report = partialReport();
+      await _story(tester, index: ageAt(report), report: report, language: 'vi', width: 320, height: 568, textScale: 1.3);
+      expect(find.textContaining('thời gian nghe mà app biết năm của bài'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('has no such line when the years are known for nearly all of it', (tester) async {
+      expect(_report.age!.partial, isFalse);
+      await _story(tester, index: _at<StoryAge>());
+      expect(find.textContaining('whose year is known'), findsNothing);
+    });
+  });
+
   group('a question', () {
     testWidgets('waits, and takes the answer once, showing which was right', (tester) async {
       await _story(tester, index: _at<StoryGuessSong>());
