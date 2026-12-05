@@ -734,7 +734,10 @@ class RoomSnapshot {
     return '';
   }
 
-  factory RoomSnapshot.fromJson(Map<String, dynamic> json) => RoomSnapshot(
+  factory RoomSnapshot.fromJson(
+    Map<String, dynamic> json, {
+    List<QueueEntry>? previousQueue,
+  }) => RoomSnapshot(
     room: json['room'] as String?,
     link: _link(json['connection'] as String?),
     you: json['you'] as String?,
@@ -766,10 +769,12 @@ class RoomSnapshot {
     encrypted: json['encrypted'] as bool? ?? false,
     encryptionKey: json['encryptionKey'] as bool? ?? false,
     label: json['label'] as String?,
-    queue: [
-      for (final e in json['queue'] as List<dynamic>? ?? const [])
-        QueueEntry.fromJson(e as Map<String, dynamic>),
-    ],
+    queue: json['queue'] == null
+        ? (previousQueue ?? const [])
+        : [
+            for (final e in json['queue'] as List<dynamic>)
+              QueueEntry.fromJson(e as Map<String, dynamic>),
+          ],
     members: [
       for (final e in json['members'] as List<dynamic>? ?? const [])
         Member.fromJson(e as Map<String, dynamic>),

@@ -55,6 +55,7 @@ class RecapSync extends ChangeNotifier {
     required this._store,
     int Function()? nowMs,
     this.offload = true,
+    this.offloadBytes = 16 * 1024,
     this.pushGap = const Duration(hours: 1),
     this.openGap = const Duration(days: 1),
     this.pageGap = const Duration(minutes: 5),
@@ -70,8 +71,11 @@ class RecapSync extends ChangeNotifier {
   final RecapStateStore _store;
   final int Function() _now;
 
-  /// Whether the document is sealed and opened on an isolate of its own (a test in fake time cannot wait for one).
+  /// Whether the document is sealed, opened and packed on an isolate of its own (a test in fake time cannot wait for one).
   final bool offload;
+
+  /// Minimum text size (bytes) before spinning up an isolate for packing/unpacking stored statistics.
+  final int offloadBytes;
 
   /// The time that must have passed since the last run before the app, on its way to the background, starts another.
   final Duration pushGap;
@@ -97,6 +101,7 @@ class RecapSync extends ChangeNotifier {
   String? _epochDoc;
   var _syncedAt = 0;
   var _loaded = false;
+  Future<void>? _loading;
   Future<bool>? _running;
   String? _watching;
 
@@ -108,16 +113,19 @@ class RecapSync extends ChangeNotifier {
 
   // ------------------------------------------------------------------ start
 
-  Future<void> load() async {
+  Future<void> load() => _loading ??= _loadOnce().whenComplete(() => _loading = null);
+
+  Future<void> _loadOnce() async {
     try {
       final text = await _store.read();
       if (text != null) {
-        final json = (jsonDecode(text) as Map).cast<String, Object?>();
-        _device = json['device'] as String? ?? '';
-        _epochDoc = json['doc'] as String?;
-        _syncedAt = (json['at'] as num?)?.toInt() ?? 0;
-        final known = json['known'] as String?;
-        if (known != null) _known = RecapDoc.fromJson(_unpack(known));
+        final decoded = offload && !kIsWeb && text.length >= offloadBytes
+            ? await compute(_decodeRecapState, text)
+            : _decodeRecapState(text);
+        _device = decoded.device;
+        _epochDoc = decoded.epochDoc;
+        _syncedAt = decoded.syncedAt;
+        _known = decoded.known;
       }
     } on Object catch (e) {
       // What cannot be read is as if it were not there: the next run makes it again from the server
@@ -331,14 +339,17 @@ class RecapSync extends ChangeNotifier {
     if (doc.isEmpty) return null;
     final devices = doc.parts.values.where((p) => !p.isEmpty).length;
     AppLog.k('recap', 'recap in backup: devices=$devices');
-    return (text: _pack(doc.toJson()), devices: devices);
+    final packed = offload && !kIsWeb && _isHeavy(doc) ? await compute(_packDoc, doc) : _packDoc(doc);
+    return (text: packed, devices: devices);
   }
 
   /// Puts the statistics a backup file holds with what this device has. Putting the same file in twice, or a file and then the
   /// server's copy, adds nothing twice: a device's part is taken once, the larger figure of each.
   Future<RecapRestored> restore(String text) async {
     if (!_loaded) await load();
-    final doc = RecapDoc.fromJson(_unpack(text));
+    final doc = offload && !kIsWeb && text.length >= offloadBytes
+        ? await compute(_unpackDoc, text)
+        : _unpackDoc(text);
     var added = 0;
     final before = _fingerprint(_known);
     for (final e in doc.parts.entries) {
@@ -365,9 +376,20 @@ class RecapSync extends ChangeNotifier {
 
   // ------------------------------------------------------------------ what is remembered
 
+  bool _isHeavy(RecapDoc doc) {
+    if (offloadBytes == 0) return true;
+    var rows = 0;
+    for (final p in doc.parts.values) {
+      rows += p.days.length + p.hours.length + p.rooms.length + p.backfill.length;
+    }
+    return rows >= 300;
+  }
+
   Future<void> _save() async {
     try {
-      await _store.write(jsonEncode({'device': _device, 'doc': _epochDoc, 'at': _syncedAt, 'known': _pack(_known.toJson())}));
+      final job = (_device, _epochDoc, _syncedAt, _known.copy());
+      final encoded = offload && !kIsWeb && _isHeavy(_known) ? await compute(_encodeRecapState, job) : _encodeRecapState(job);
+      await _store.write(encoded);
     } on Object catch (e) {
       AppLog.w('recap', 'the sync state could not be saved: ${AppLog.describe(e)}');
     }
@@ -389,3 +411,32 @@ class RecapSync extends ChangeNotifier {
     return [for (var i = 0; i < 16; i++) random.nextInt(16).toRadixString(16)].join();
   }
 }
+
+class _DecodedRecapState {
+  const _DecodedRecapState({required this.device, required this.epochDoc, required this.syncedAt, required this.known});
+
+  final String device;
+  final String? epochDoc;
+  final int syncedAt;
+  final RecapDoc known;
+}
+
+_DecodedRecapState _decodeRecapState(String text) {
+  final json = (jsonDecode(text) as Map).cast<String, Object?>();
+  final known = json['known'] as String?;
+  return _DecodedRecapState(
+    device: json['device'] as String? ?? '',
+    epochDoc: json['doc'] as String?,
+    syncedAt: (json['at'] as num?)?.toInt() ?? 0,
+    known: known == null ? RecapDoc() : RecapDoc.fromJson(RecapSync._unpack(known)),
+  );
+}
+
+String _encodeRecapState((String, String?, int, RecapDoc) job) {
+  final (device, epochDoc, syncedAt, known) = job;
+  return jsonEncode({'device': device, 'doc': epochDoc, 'at': syncedAt, 'known': RecapSync._pack(known.toJson())});
+}
+
+String _packDoc(RecapDoc doc) => RecapSync._pack(doc.toJson());
+
+RecapDoc _unpackDoc(String text) => RecapDoc.fromJson(RecapSync._unpack(text));

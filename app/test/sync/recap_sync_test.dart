@@ -741,6 +741,62 @@ void main() {
       expect(rows.days.length, greaterThan(40000));
       expect(run + put, lessThan(5000));
     });
+
+    test('load, save, backup and restore give the same statistics when offloaded to an isolate', () async {
+      final server = FakeServer();
+      final key = _Key()..key = SyncKey.generate();
+      final store = _Memory();
+      final rowsA = const RecapRows(exactSince: 1000);
+      var currentRows = RecapRows(
+        exactSince: rowsA.exactSince,
+        days: const [RecapDay(day: '2026-06-01', videoId: 'v1', plays: 3, ms: 600000, roomMs: 0, firstAt: 2000)],
+        tracks: const {'v1': Track(videoId: 'v1', title: 'Song 1', artist: 'Artist', durMs: 200000)},
+      );
+      final iso = RecapSync(
+        ownRows: () async => currentRows,
+        clearOwn: () async => currentRows = const RecapRows(exactSince: 1000),
+        key: () => key.key,
+        transport: server,
+        store: store,
+        nowMs: () => 5000000,
+        offload: true,
+        offloadBytes: 0,
+      );
+      await iso.load();
+      await iso.sync('test');
+      final packed = await iso.backup();
+      expect(packed, isNotNull);
+
+      final otherStore = _Memory();
+      final other = RecapSync(
+        ownRows: () async => const RecapRows(exactSince: 1000),
+        clearOwn: () async {},
+        key: () => null,
+        transport: server,
+        store: otherStore,
+        nowMs: () => 5000000,
+        offload: true,
+        offloadBytes: 0,
+      );
+      final restored = await other.restore(packed!.text);
+      expect(restored.devices, 1);
+      expect(restored.added, 1);
+
+      // Reload persisted state via isolate and check plays match
+      final reloaded = RecapSync(
+        ownRows: () async => const RecapRows(exactSince: 1000),
+        clearOwn: () async {},
+        key: () => null,
+        transport: server,
+        store: otherStore,
+        nowMs: () => 5000000,
+        offload: true,
+        offloadBytes: 0,
+      );
+      await reloaded.load();
+      final after = await reloaded.rows();
+      expect(after.days.single.plays, 3);
+    });
   });
 }
 

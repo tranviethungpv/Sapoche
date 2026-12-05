@@ -167,6 +167,7 @@ final class Bridge {
     private let http: HTTPClient
     private let time: TimeSource
     private let missedReactions: MissedReactions
+    private let watchdog: MainWatchdog?
     private let scope = Scope()
 
     /// The player of the stretches of songs the Story plays; set once the app has made it (nil where there is none).
@@ -190,6 +191,9 @@ final class Bridge {
     /// Last structure of the room sent, so an unchanged room is not sent again.
     private var lastState: String?
     private var lastStructure: GroupController.View?
+    private var lastQueue: [QueueItem]?
+    private var lastQueued: Set<String>?
+    private var queueRev: Int64 = 0
 
     /// The library changed while the screen was off; the UI is told when it comes back.
     private var libraryDirty = false
@@ -214,8 +218,9 @@ final class Bridge {
 
     init(controller: GroupController, prefs: KeyValueStore, platform: PlatformServices, store: LibraryStore, resolver: StreamResolver,
          streams: StreamCache, music: MusicFeed, suggestions: SuggestionFeed, media: MediaLibrary, files: MediaFiles,
-         downloader: Downloader, http: HTTPClient, time: TimeSource? = nil, libraryOpened: Bool = true) {
+         downloader: Downloader, http: HTTPClient, time: TimeSource? = nil, libraryOpened: Bool = true, watchdog: MainWatchdog? = nil) {
         self.libraryOpened = libraryOpened
+        self.watchdog = watchdog
         self.controller = controller
         self.prefs = prefs
         self.platform = platform
@@ -337,6 +342,8 @@ final class Bridge {
             platform.clearNotices() // what was said is on the screen now
             lastState = nil // a UI that just came back wants the full picture again
             lastStructure = nil
+            lastQueue = nil
+            lastQueued = nil
             if libraryDirty {
                 libraryDirty = false
                 emit(UiJson.library())
@@ -357,6 +364,7 @@ final class Bridge {
             kickDownloads(waiting: true)
         }
         visible = value
+        watchdog?.setVisible(value)
         controller.setUiVisible(value)
         if value {
             emitState()
@@ -416,6 +424,8 @@ final class Bridge {
         self.sink = sink
         lastState = nil
         lastStructure = nil
+        lastQueue = nil
+        lastQueued = nil
         if let code = pendingInvite {
             pendingInvite = nil
             emit(UiJson.invite(code))
@@ -522,10 +532,21 @@ final class Bridge {
 
     private func emitState() {
         guard sink != nil else { return }
+        let view = controller.view.value
+        let inRoom = view.roomCode != nil
+        let queue = inRoom ? view.snapshot.state?.queue ?? [] : view.local.queue
+        let queued = inRoom ? Set<String>() : view.local.queued
+        let queueChanged = lastQueue == nil || lastQueue != queue || lastQueued != queued
+        if queueChanged {
+            queueRev += 1
+            lastQueue = queue
+            lastQueued = queued
+        }
         lastPicture = pictureInfo(controller.playerInfo())
-        let state = UiJson.state(controller.view.value, trimMs: controller.trimMs, video: controller.videoMode, videoHeight: videoHeight,
-                                 playbackSpeed: controller.playbackSpeed, picture: lastPicture)
-        if state == lastState { return }
+        let state = UiJson.state(view, trimMs: controller.trimMs, video: controller.videoMode, videoHeight: videoHeight,
+                                 playbackSpeed: controller.playbackSpeed, picture: lastPicture,
+                                 includeQueue: queueChanged, queueRev: queueRev)
+        if !queueChanged && state == lastState { return }
         lastState = state
         emit(state)
     }
@@ -559,6 +580,10 @@ final class Bridge {
             guard let map, let found = TrackRef(map: map) else { throw BridgeError(code: "failed", message: "Not a song") }
             return found
         }
+
+        let previousHint = watchdog?.activeHint
+        watchdog?.activeHint = "bridge.\(method)"
+        defer { watchdog?.activeHint = previousHint }
 
         switch method {
         case "profile":
@@ -952,7 +977,7 @@ final class Bridge {
             platform.share(string("text"))
             return nil
         case "log":
-            return EventLog.shared.lines()
+            return await Task.detached { EventLog.shared.lines() }.value
         case "logInfo":
             return await platform.logInfo()
         case "logMark":

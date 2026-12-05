@@ -90,7 +90,47 @@ class SapocheBridge(
     private var noticeAnswer: kotlinx.coroutines.CompletableDeferred<Boolean>? = null
 
     /** Last structural state sent, so an unchanged room is not sent again. */
-    private var lastState: String? = null
+    private data class StateKey(
+        val view: GroupController.View,
+        val trimMs: Long,
+        val videoMode: Boolean,
+        val videoHeight: Int,
+        val playbackSpeed: Float,
+        val picture: app.sapoche.core.PictureInfo,
+    )
+
+    private var lastStateKey: StateKey? = null
+    private var lastQueue: List<app.sapoche.sync.QueueItem>? = null
+    private var lastQueued: Set<String>? = null
+    private var queueRev = 0L
+
+    private fun emitState(view: GroupController.View, group: GroupController, force: Boolean = false) {
+        val structured = structure(view)
+        val key = StateKey(structured, group.trimMs, group.videoMode, SapocheApp.videoMaxHeight, group.playbackSpeed, SapocheApp.picture.value)
+        if (!force && key == lastStateKey) return
+        lastStateKey = key
+        val inRoom = view.roomCode != null
+        val queue = (if (inRoom) view.snapshot.state?.queue else view.local.queue).orEmpty()
+        val queued = if (inRoom) emptySet() else view.local.queued
+        val queueChanged = lastQueue == null || (lastQueue !== queue && lastQueue != queue) || (lastQueued !== queued && lastQueued != queued)
+        if (queueChanged) {
+            queueRev++
+            lastQueue = queue
+            lastQueued = queued
+        }
+        emit(
+            UiJson.state(
+                view,
+                group.trimMs,
+                group.videoMode,
+                SapocheApp.videoMaxHeight,
+                group.playbackSpeed,
+                SapocheApp.picture.value,
+                includeQueue = queueChanged,
+                queueRev = queueRev,
+            ),
+        )
+    }
 
     /** The library changed while the screen was off; the UI is told when it comes back. */
     private var libraryDirty = false
@@ -232,7 +272,9 @@ class SapocheBridge(
 
     fun setVisible(value: Boolean) {
         if (value) {
-            lastState = null // a UI that just came back wants the full picture again
+            lastStateKey = null // a UI that just came back wants the full picture again
+            lastQueue = null
+            lastQueued = null
             if (libraryDirty) {
                 libraryDirty = false
                 emit(UiJson.library())
@@ -319,7 +361,9 @@ class SapocheBridge(
 
     override fun onListen(arguments: Any?, events: EventChannel.EventSink) {
         sink = events
-        lastState = null
+        lastStateKey = null
+        lastQueue = null
+        lastQueued = null
         pendingInvite?.let {
             pendingInvite = null
             emit(UiJson.invite(it))
@@ -353,13 +397,7 @@ class SapocheBridge(
                         // off too (the other devices of the person show it); `shown` is here so that a screen that comes back
                         // is told again (see setVisible)
                         combine(group.view.map(::structure).distinctUntilChanged(), shown, SapocheApp.picture) { view, _, _ -> view }
-                            .collect { view ->
-                                val state = UiJson.state(view, group.trimMs, group.videoMode, SapocheApp.videoMaxHeight, group.playbackSpeed, SapocheApp.picture.value)
-                                if (state != lastState) {
-                                    lastState = state
-                                    emit(state)
-                                }
-                            }
+                            .collect { view -> emitState(view, group) }
                     }
                     launch { group.errors.collect { emit(UiJson.error(it.code, it.message)) } }
                     launch { group.notices.collect { emit(UiJson.notice(it)) } }
@@ -1032,13 +1070,11 @@ class SapocheBridge(
             "setTrim" -> {
                 group.setTrim((call.argument<Number>("ms") ?: 0).toLong())
                 // The trim is part of the state the UI shows, but the room itself did not change
-                lastState = null
-                emit(UiJson.state(group.view.value, group.trimMs, group.videoMode, SapocheApp.videoMaxHeight, group.playbackSpeed, SapocheApp.picture.value))
+                emitState(group.view.value, group, force = true)
             }
             "videoMode" -> {
                 group.setVideoMode(call.argument<Boolean>("on") == true)
-                lastState = null
-                emit(UiJson.state(group.view.value, group.trimMs, group.videoMode, SapocheApp.videoMaxHeight, group.playbackSpeed, SapocheApp.picture.value))
+                emitState(group.view.value, group, force = true)
             }
             "videoVisible" -> {
                 pictureShown = call.argument<Boolean>("visible") == true
@@ -1051,13 +1087,11 @@ class SapocheBridge(
                 prefs.edit().putInt("video_height", height).apply()
                 // The song that plays goes to the new height by itself (see PictureTrackSelector), with no loading of it again
                 SapocheApp.refreshPicture?.invoke()
-                lastState = null
-                emit(UiJson.state(group.view.value, group.trimMs, group.videoMode, SapocheApp.videoMaxHeight, group.playbackSpeed, SapocheApp.picture.value))
+                emitState(group.view.value, group, force = true)
             }
             "playbackSpeed" -> {
                 group.setPlaybackSpeed((call.argument<Number>("speed") ?: 1).toFloat())
-                lastState = null
-                emit(UiJson.state(group.view.value, group.trimMs, group.videoMode, SapocheApp.videoMaxHeight, group.playbackSpeed, SapocheApp.picture.value))
+                emitState(group.view.value, group, force = true)
             }
             else -> {
                 when (call.method) {

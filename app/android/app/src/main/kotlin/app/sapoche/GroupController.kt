@@ -253,25 +253,52 @@ class GroupController(
     @Volatile
     private var chatMore = false
 
+    /** Already-opened sealed messages of the current room, so returning to the screen does not decrypt the whole log again. */
+    private val openedChat = app.sapoche.sync.OpenedChatCache()
+
     /** The whole chat, for a screen that comes back after messages arrived. */
     fun chatSeen(): Chat? {
         val code = roomCode ?: return null
-        return chatLog?.let { Chat(code, open(code, it), replace = true, receipts = receiptsLog, more = chatMore) }
+        val log = chatLog ?: return null
+        val t0 = SystemClock.elapsedRealtime()
+        val batch = openBatch(code, log)
+        if (batch.sealed > 0) {
+            val ms = SystemClock.elapsedRealtime() - t0
+            EventLog.v("chat", "opened ${batch.sealed} sealed messages in ${ms}ms (${batch.fromMemory} from memory)")
+        }
+        return Chat(code, batch.messages, replace = true, receipts = receiptsLog, more = chatMore)
     }
 
     /** [messages] as the room sent them, with the words of sealed ones read when this device has the room's secret. */
-    private fun open(room: String, messages: List<ChatMessage>): List<ChatMessage> = messages.map { open(room, it) }
+    private fun open(room: String, messages: List<ChatMessage>): List<ChatMessage> = openBatch(room, messages).messages
+
+    private fun openBatch(room: String, messages: List<ChatMessage>): app.sapoche.sync.OpenedChatCache.Batch {
+        var secretLoaded = false
+        var secret: ByteArray? = null
+        return openedChat.openAll(room, messages) { message ->
+            if (!secretLoaded) {
+                secret = SapocheApp.roomKeys.get(room)
+                secretLoaded = true
+            }
+            decryptAndNote(room, message, secret)
+        }
+    }
 
     private fun open(room: String, message: ChatMessage): ChatMessage {
         if (message.ct == null) return message
-        val secret = SapocheApp.roomKeys.get(room)
+        return openedChat.open(room, message) { m ->
+            decryptAndNote(room, m, SapocheApp.roomKeys.get(room))
+        }.first
+    }
+
+    private fun decryptAndNote(room: String, message: ChatMessage, secret: ByteArray?): ChatMessage? {
         val opened = secret?.let { ChatCipher.openMessage(it, room, message) }
         if (opened == null) {
             // Once for a room and a reason, not for every message: a screen that comes back opens the whole chat again
             val why = if (secret == null) "this device has no secret for the room" else "the secret of the room does not open it"
             if (lockedNoted.add("$room/$why")) EventLog.w("chat", "a sealed message cannot be read: $why")
         }
-        return opened ?: message.copy(text = "", re = null, locked = true)
+        return opened
     }
 
     private val lockedNoted = HashSet<String>()
@@ -283,6 +310,7 @@ class GroupController(
     fun roomSecretChanged(code: String) {
         EventLog.k("chat", "a secret for the room was kept on this device")
         lockedNoted.clear()
+        openedChat.clear()
         if (code.uppercase() != roomCode) return
         publish()
         chatSeen()?.let { _chat.tryEmit(it) }
@@ -298,6 +326,7 @@ class GroupController(
         val snapshot = session?.snapshot?.value ?: return false
         if (snapshot.state?.enc == true || snapshot.state?.ownerId != snapshot.you) return false
         SapocheApp.roomKeys.put(code, ChatCipher.newSecret())
+        openedChat.clear()
         publish()
         return send(Protocol.roomEncrypt())
     }
@@ -926,6 +955,7 @@ class GroupController(
         pending.clear()
         pictures.clear()
         chatLog = null
+        openedChat.clear()
         chatMore = false
         receiptsLog = emptyMap()
         deliveredUpTo = 0

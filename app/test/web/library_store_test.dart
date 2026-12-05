@@ -348,5 +348,76 @@ void main() {
       expect(cl.explicit, isFalse);
       expect(cl.year, isNull);
     });
+
+    test('parted disk writes only changed parts and upgrades legacy single-document storage', () async {
+      final disk = _PartedDisk();
+      final first = LibraryStore(disk: disk, nowMs: tick);
+      first.setLiked(song('a'), true);
+      await first.flush();
+      expect(disk.writes.last, {LibraryStore.partCore});
+
+      // Adding listening time for a song already in tracks only writes recap (not core or history)
+      first.addListenTime(song('a'), 1_770_000_000_000, 60_000, false);
+      await first.flush();
+      expect(disk.writes.last, {LibraryStore.partRecap});
+
+      // Recording a skip of a known song only writes history
+      first.recordSkip(song('a'));
+      await first.flush();
+      expect(disk.writes.last, {LibraryStore.partHistory});
+
+      // Reloading from parted storage keeps likes, skips and recap rows intact
+      final reloaded = LibraryStore(storedParts: disk.parts, nowMs: tick);
+      expect(reloaded.liked().map((t) => t.videoId), ['a']);
+      expect(reloaded.skipped().map((e) => e.track.videoId), ['a']);
+      expect(reloaded.recapRows(0, 1 << 50).days.single.ms, 60_000);
+
+      // Upgrading from legacy single JSON writes all three parts on first flush
+      final legacyDisk = _Disk();
+      final legacyStore = LibraryStore(disk: legacyDisk, nowMs: tick)
+        ..setLiked(song('b'), true)
+        ..recordListen(song('b'));
+      await legacyStore.flush();
+      final partedUpgrade = _PartedDisk();
+      final upgraded = LibraryStore(disk: partedUpgrade, stored: legacyDisk.json, nowMs: tick);
+      upgraded.setLiked(song('c'), true);
+      await upgraded.flush();
+      expect(partedUpgrade.writes.single, {LibraryStore.partCore, LibraryStore.partHistory, LibraryStore.partRecap});
+      final afterUpgrade = LibraryStore(storedParts: partedUpgrade.parts, nowMs: tick);
+      expect(afterUpgrade.likedIds(), {'b', 'c'});
+      expect(afterUpgrade.recent().map((e) => e.track.videoId), ['b']);
+
+      // A brand-new store whose very first edit only touches recap still writes core once so reload finds it
+      final freshDisk = _PartedDisk();
+      final fresh = LibraryStore(disk: freshDisk, nowMs: tick);
+      fresh.setRecapRecording(false);
+      await fresh.flush();
+      expect(freshDisk.writes.single, {LibraryStore.partCore, LibraryStore.partRecap});
+      final reloadedFresh = LibraryStore(storedParts: freshDisk.parts, nowMs: tick);
+      expect(reloadedFresh.recapRows(0, 1 << 50).recording, isFalse);
+    });
   });
+}
+
+class _PartedDisk implements PartedLibraryDisk {
+  final parts = <String, String>{};
+  final writes = <Set<String>>[];
+
+  @override
+  Future<String?> read() async => null;
+
+  @override
+  Future<void> write(String json) async {}
+
+  @override
+  Future<Map<String, String>> readParts(List<String> names) async => {
+    for (final n in names)
+      if (parts.containsKey(n)) n: parts[n]!,
+  };
+
+  @override
+  Future<void> writeParts(Map<String, String> updated) async {
+    writes.add(updated.keys.toSet());
+    parts.addAll(updated);
+  }
 }

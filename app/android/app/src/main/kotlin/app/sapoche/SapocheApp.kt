@@ -291,8 +291,12 @@ class SapocheApp : Application() {
         /** The screen is on and the app is in front; the service lets go of things when nobody looks for long. */
         val uiVisible: StateFlow<Boolean> get() = visibleFlow
 
+        /** Watches the main thread while the app is on screen and logs stalls over 200 ms. */
+        val mainWatchdog = MainWatchdog()
+
         fun setUiVisible(value: Boolean) {
             visibleFlow.value = value
+            mainWatchdog.setVisible(value)
             // What was said is on the screen now
             if (value) chatNotifier.clear()
         }

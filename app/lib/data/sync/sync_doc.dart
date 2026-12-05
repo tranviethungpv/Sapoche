@@ -263,4 +263,63 @@ class SyncDoc {
     }
     return found;
   }
+
+  /// True when [a] and [b] carry the exact same library content (ignoring `devices`), checked structurally without encoding JSON.
+  static bool sameContent(SyncDoc a, SyncDoc b) {
+    if (identical(a, b)) return true;
+    if (a.historyClearedAt != b.historyClearedAt) return false;
+    if (a.likes.length != b.likes.length ||
+        a.downloads.length != b.downloads.length ||
+        a.history.length != b.history.length ||
+        a.folders.length != b.folders.length ||
+        a.playlists.length != b.playlists.length ||
+        a.blocked.length != b.blocked.length ||
+        a.marks.length != b.marks.length ||
+        a.songs.length != b.songs.length) {
+      return false;
+    }
+    for (final e in a.likes.entries) {
+      if (b.likes[e.key] != e.value) return false;
+    }
+    for (final e in a.downloads.entries) {
+      if (b.downloads[e.key] != e.value) return false;
+    }
+    if (!a.history.containsAll(b.history)) return false;
+    for (final e in a.folders.entries) {
+      final o = b.folders[e.key];
+      if (o == null ||
+          o.name != e.value.name ||
+          o.createdAt != e.value.createdAt ||
+          o.updatedAt != e.value.updatedAt ||
+          o.offline != e.value.offline) {
+        return false;
+      }
+    }
+    for (final e in a.playlists.entries) {
+      final o = b.playlists[e.key];
+      if (o == null ||
+          o.name != e.value.name ||
+          o.folder != e.value.folder ||
+          o.createdAt != e.value.createdAt ||
+          o.updatedAt != e.value.updatedAt ||
+          o.offline != e.value.offline ||
+          !listEquals(o.songs, e.value.songs)) {
+        return false;
+      }
+    }
+    if (!_sameMarks(a.blocked, b.blocked) || !_sameMarks(a.marks, b.marks)) return false;
+    for (final e in a.songs.entries) {
+      final o = b.songs[e.key];
+      if (o == null || !mapEquals(o, e.value)) return false;
+    }
+    return true;
+  }
+
+  static bool _sameMarks(Map<String, SyncMark> a, Map<String, SyncMark> b) {
+    for (final e in a.entries) {
+      final o = b[e.key];
+      if (o == null || o.label != e.value.label || o.at != e.value.at) return false;
+    }
+    return true;
+  }
 }

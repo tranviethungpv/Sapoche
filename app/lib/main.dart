@@ -40,6 +40,7 @@ import 'data/tv_mode.dart';
 import 'data/update_controller.dart';
 import 'frame_boost.dart';
 import 'frame_stats.dart';
+import 'frame_watch.dart';
 import 'ui/scope.dart';
 import 'ui/widgets/cached_cover.dart';
 
@@ -65,6 +66,8 @@ Future<void> main() async {
   CoverFiles.localCover = (id) => backend.localCover(id).catchError((Object _) => null);
   // Where there is no cable to read the frame statistics from, they go into the log of the app
   watchFrames(report: backend.note);
+  // Real stutters (> 100 ms build or raster) leave a coalesced warning in the diary, in release builds too
+  SlowFrameMonitor().start();
   final settings = await AppSettings.load();
   final recents = await RecentRooms.load();
   final searches = await RecentSearches.load();
@@ -72,6 +75,7 @@ Future<void> main() async {
   FrameBoost(backend.setDisplayPace).start();
   // What this device is called in the lists of the person's devices until it is given a name: its model tells two phones apart
   final model = (await backend.profile().catchError((Object _) => const Profile())).device;
+  final appVersion = (await PackageInfo.fromPlatform()).version;
   late final RoomController room;
   late final AccountProfile accountProfile;
   final sync = createSyncController(
@@ -110,7 +114,7 @@ Future<void> main() async {
     store: const PrefsConnectStore(),
     kind: _deviceKind,
     defaultName: () => kIsWeb || Tv.on.value || model.isEmpty ? _deviceLabel() : model,
-    appVersion: (await PackageInfo.fromPlatform()).version,
+    appVersion: appVersion,
   );
   // Before the room controller listens: what its backend says goes through the controller of the devices
   await connect.start();
@@ -124,9 +128,9 @@ Future<void> main() async {
   // The album of the songs of the Recap, asked of YouTube Music in the background and kept on this device; the genre and country
   // of the artists heard most, asked of MusicBrainz (the names only) while the person lets it
   final music = MusicController(backend);
-  final musicBrainz = MusicBrainz(userAgent: 'Sapoche/${(await PackageInfo.fromPlatform()).version} (https://github.com/tranviethungpv/Sapoche)');
+  final musicBrainz = MusicBrainz(userAgent: 'Sapoche/$appVersion (https://github.com/tranviethungpv/Sapoche)');
   library.recapInfo = RecapInfo(songLookup: music.songDetails, artistLookup: musicBrainz.artist, genresOn: () => settings.recapGenres);
-  library.recapImport = RecapImporter(reader: ListenBrainzReader(userAgent: 'Sapoche/${(await PackageInfo.fromPlatform()).version} (https://github.com/tranviethungpv/Sapoche)'));
+  library.recapImport = RecapImporter(reader: ListenBrainzReader(userAgent: 'Sapoche/$appVersion (https://github.com/tranviethungpv/Sapoche)'));
   AppLog.head(() => 'musicbrainz: ${settings.recapGenres ? 'on' : 'off'}');
   // A notice on 1 December, set on the phone, when there is enough listening to tell
   library.recapReminder = RecapReminder(
@@ -159,9 +163,14 @@ Future<void> main() async {
   backend.events.where((e) => e is LibraryEvent).listen((_) => sync.libraryChanged());
   library.onHistoryCleared = sync.historyCleared;
   WidgetsBinding.instance.addObserver(_SyncOnLifecycle(sync, connect, library.recapSync!, library.recapReminder!));
-  unawaited(library.recapSync!.load());
-  // The key is read by now: the statistics look whether they are due (a day since the last run)
-  unawaited(sync.load().then((_) => library.recapSync!.appMoved(resumed: true)));
+  // Let the first frame and HomeShell settle before reading sync state, gunzipping Recap and starting the background sync
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    Future<void>.delayed(const Duration(milliseconds: 250), () {
+      unawaited(library.recapSync!.load());
+      // The key is read by now: the statistics look whether they are due (a day since the last run)
+      unawaited(sync.load().then((_) => library.recapSync!.appMoved(resumed: true)));
+    });
+  });
   unawaited(account.load());
   runApp(
     SapocheApp(

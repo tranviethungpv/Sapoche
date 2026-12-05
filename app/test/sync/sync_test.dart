@@ -645,5 +645,98 @@ void main() {
       expect(await c.sync.join(a.sync.key!), isNull);
       expect(c.library.asked, ['x']);
     });
+
+    test('SyncDoc.sameContent checks every library field structurally and ignores devices', () {
+      SyncDoc make({int cleared = 10, int likeAt = 5, String folderName = 'F', String markLabel = 'L', int markAt = 1, String title = 'T'}) => SyncDoc(
+        songs: {'a': {'title': title, 'artist': 'Ar', 'durMs': 100}},
+        likes: {'a': likeAt},
+        folders: {'f1': SyncFolder(name: folderName, createdAt: 1, updatedAt: 2, offline: true)},
+        playlists: {'p1': const SyncPlaylist(name: 'P', createdAt: 1, updatedAt: 2, folder: 'f1', songs: ['a'], offline: false)},
+        history: {('a', 100)},
+        historyClearedAt: cleared,
+        blocked: {'song|b': SyncMark(label: markLabel, at: markAt)},
+        marks: {'artist|x': SyncMark(label: 'X', at: 2)},
+        downloads: {'a': 7},
+        devices: {'d1': const SyncDevice(label: 'Phone', seenAt: 100)},
+      );
+
+      final x = make();
+      final y = make()..devices['d2'] = const SyncDevice(label: 'Other', seenAt: 999);
+      expect(SyncDoc.sameContent(x, y), isTrue);
+      expect(SyncDoc.sameContent(x, make(cleared: 11)), isFalse);
+      expect(SyncDoc.sameContent(x, make(likeAt: 6)), isFalse);
+      expect(SyncDoc.sameContent(x, make(folderName: 'G')), isFalse);
+      expect(SyncDoc.sameContent(x, make(markLabel: 'M')), isFalse);
+      expect(SyncDoc.sameContent(x, make(markAt: 9)), isFalse);
+      expect(SyncDoc.sameContent(x, make(title: 'Other')) , isFalse);
+    });
+
+    test('isolate offload and inline paths produce the same result, log timing and skip saving when nothing changed', () async {
+      final notes = <String>[];
+      AppLog.attach((line, {tag = 'ui', level}) async => notes.add('$tag: $line'));
+
+      final writes = <int>[0];
+      final stateStore = _CountingStateStore(() => writes[0]++);
+      final keyStore = MemoryKeys();
+      final local = Phone('Iso', server, clock);
+      local.store.setLiked(song('s1'), true);
+      local.store.createPlaylist('Road', [song('s1'), song('s2')]);
+      final iso = SyncController(
+        library: local.library,
+        transport: server,
+        keys: keyStore,
+        state: stateStore,
+        deviceLabel: () => 'Iso',
+        nowMs: () => clock.now += 1000,
+        offload: true,
+        offloadBytes: 0,
+      );
+      addTearDown(iso.dispose);
+
+      expect(await iso.enable(), isNull);
+      expect(notes.any((l) => l.contains('cloud: sync work took ') && l.contains('(on an isolate)')), isTrue);
+      final writesAfterFirst = writes[0];
+
+      // Second sync with zero changes must skip writing state to disk
+      await iso.syncNow();
+      expect(writes[0], writesAfterFirst);
+
+      // Reload state from disk on an isolate and join from an inline phone: both end up identical
+      final reloaded = SyncController(
+        library: local.library,
+        transport: server,
+        keys: keyStore,
+        state: stateStore,
+        deviceLabel: () => 'Iso',
+        nowMs: () => clock.now += 1000,
+        offload: true,
+        offloadBytes: 0,
+      );
+      addTearDown(reloaded.dispose);
+      await reloaded.load();
+      expect(reloaded.enabled, isTrue);
+
+      final inline = Phone('Inline', server, clock);
+      expect(await inline.sync.join(iso.key!), isNull);
+      expect(inline.store.liked().map((t) => t.videoId), ['s1']);
+      expect(inline.store.playlists().map((p) => p.name), ['Road']);
+      expect(notes.any((l) => l.contains('cloud: sync work took ') && l.contains('(here)')), isTrue);
+    });
   });
+}
+
+class _CountingStateStore implements SyncStateStore {
+  _CountingStateStore(this.onWrite);
+
+  final void Function() onWrite;
+  String? _text;
+
+  @override
+  Future<String?> read() async => _text;
+
+  @override
+  Future<void> write(String text) async {
+    _text = text;
+    onWrite();
+  }
 }

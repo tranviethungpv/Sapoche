@@ -1,0 +1,4 @@
+Smoother everywhere
+- Returning to encrypted rooms, skipping through long queues and syncing your library feel smoother.
+- Faster saving on the web and a smaller Android app.
+- Small fixes.

@@ -6,7 +6,8 @@ enum UiJson {
     /// Structure of what is playing: the room, or outside one the personal queue in the same shape (no room code, no
     /// members). Changes rarely, so the UI only rebuilds when this differs.
     static func state(_ view: GroupController.View, trimMs: Int64, video: Bool = false, videoHeight: Int = 720,
-                      playbackSpeed: Float = 1, picture: PictureInfo = PictureInfo()) -> String {
+                      playbackSpeed: Float = 1, picture: PictureInfo = PictureInfo(),
+                      includeQueue: Bool = true, queueRev: Int64 = 0) -> String {
         let snap = view.snapshot
         let state = snap.state
         let local = view.local
@@ -14,7 +15,7 @@ enum UiJson {
         let queue = inRoom ? state?.queue ?? [] : local.queue
         // Outside a room whether it plays is the player's business; this only says whether there is something to play
         let phase = inRoom ? state?.phase ?? "idle" : (local.queue.isEmpty || local.finished ? "idle" : "paused")
-        let object: [String: Any] = [
+        var object: [String: Any] = [
             "type": "state",
             "room": view.roomCode ?? NSNull(),
             "connection": connectionName(view),
@@ -50,12 +51,15 @@ enum UiJson {
             // A song is on its way to play on this device: outside a room, or while listening alone in one
             "loading": inRoom ? snap.loading : local.loading,
             "label": (inRoom ? nil : local.label) ?? NSNull(),
-            "queue": queue.map { item($0, queued: !inRoom && local.queued.contains($0.id)) },
+            "queueRev": queueRev,
             "members": snap.members.map {
                 ["id": $0.id, "name": $0.name, "ready": $0.ready, "solo": $0.solo, "away": $0.away, "owner": $0.owner,
                  "app": $0.app ?? NSNull(), "weak": $0.weak] as [String: Any]
             },
         ]
+        if includeQueue {
+            object["queue"] = queue.map { item($0, queued: !inRoom && local.queued.contains($0.id)) }
+        }
         return JSONText.encode(object)
     }
 

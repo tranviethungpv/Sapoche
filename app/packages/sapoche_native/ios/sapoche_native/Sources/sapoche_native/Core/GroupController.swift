@@ -262,21 +262,93 @@ final class GroupController {
     /// Asks the room for the messages older than number [before]; false when there is no connection to ask on.
     func loadOlderChat(before: Int64) -> Bool { client?.send(Wire.chatBefore(before)) ?? false }
 
+    private struct OpenedPayload {
+        let ct: String
+        let text: String
+        let re: ChatQuote?
+        let x: String?
+    }
+
+    /// Already-opened sealed messages of the current room, so returning to the screen does not decrypt the whole log again.
+    private var openedChatRoom: String?
+    private var openedChat: [Int64: OpenedPayload] = [:]
+    private var openedChatOrder: [Int64] = []
+    private static let openedChatMax = 256
+
+    private func clearOpenedChat() {
+        openedChatRoom = nil
+        openedChat.removeAll()
+        openedChatOrder.removeAll()
+    }
+
     /// The whole chat, for a screen that comes back after messages arrived.
     func chatSeen() -> Chat? {
         guard let roomCode, let chatLog else { return nil }
-        return Chat(room: roomCode, messages: open(roomCode, chatLog), replace: true, receipts: receiptsLog, more: chatMore)
+        let t0 = Self.wallClockMs()
+        let batch = openBatch(roomCode, chatLog)
+        if batch.sealed > 0 {
+            let ms = max(0, Self.wallClockMs() - t0)
+            EventLog.v("chat", "opened \(batch.sealed) sealed messages in \(ms)ms (\(batch.fromMemory) from memory)")
+        }
+        return Chat(room: roomCode, messages: batch.messages, replace: true, receipts: receiptsLog, more: chatMore)
     }
 
     /// [messages] as the room sent them, with the words of sealed ones read when this device has the room's secret.
-    private func open(_ room: String, _ messages: [ChatMessage]) -> [ChatMessage] { messages.map { open(room, $0) } }
+    private func open(_ room: String, _ messages: [ChatMessage]) -> [ChatMessage] { openBatch(room, messages).messages }
+
+    private func openBatch(_ room: String, _ messages: [ChatMessage]) -> (messages: [ChatMessage], sealed: Int, fromMemory: Int) {
+        var secretLoaded = false
+        var secret: Data?
+        var sealed = 0
+        var fromMemory = 0
+        var out: [ChatMessage] = []
+        out.reserveCapacity(messages.count)
+        for message in messages {
+            if message.ct != nil { sealed += 1 }
+            let result = openOne(room, message) {
+                if !secretLoaded {
+                    secret = secrets.secret(for: room)
+                    secretLoaded = true
+                }
+                return secret
+            }
+            if result.fromMemory { fromMemory += 1 }
+            out.append(result.message)
+        }
+        return (out, sealed, fromMemory)
+    }
 
     private var lockedNoted = Set<String>()
 
     private func open(_ room: String, _ message: ChatMessage) -> ChatMessage {
         guard message.ct != nil else { return message }
-        let secret = secrets.secret(for: room)
-        if let secret, let opened = ChatCipher.openMessage(secret: secret, room: room, message: message) { return opened }
+        return openOne(room, message) { secrets.secret(for: room) }.message
+    }
+
+    private func openOne(_ room: String, _ message: ChatMessage, loadSecret: () -> Data?) -> (message: ChatMessage, fromMemory: Bool) {
+        guard let ct = message.ct else { return (message, false) }
+        if openedChatRoom != room {
+            clearOpenedChat()
+            openedChatRoom = room
+        }
+        if let cached = openedChat[message.id], cached.ct == ct {
+            var restored = message
+            restored.text = cached.text
+            restored.re = cached.re
+            restored.x = cached.x
+            restored.locked = false
+            return (restored, true)
+        }
+        let secret = loadSecret()
+        if let secret, let opened = ChatCipher.openMessage(secret: secret, room: room, message: message) {
+            if openedChat[message.id] == nil { openedChatOrder.append(message.id) }
+            openedChat[message.id] = OpenedPayload(ct: ct, text: opened.text, re: opened.re, x: opened.x)
+            while openedChat.count > Self.openedChatMax, !openedChatOrder.isEmpty {
+                let oldest = openedChatOrder.removeFirst()
+                openedChat.removeValue(forKey: oldest)
+            }
+            return (opened, false)
+        }
         // Once for a room and a reason, not for every message: a screen that comes back opens the whole chat again
         let why = secret == nil ? "this device has no secret for the room" : "the secret of the room does not open it"
         if lockedNoted.insert("\(room)/\(why)").inserted { EventLog.w("chat", "a sealed message cannot be read: \(why)") }
@@ -284,7 +356,7 @@ final class GroupController {
         locked.text = ""
         locked.re = nil
         locked.locked = true
-        return locked
+        return (locked, false)
     }
 
     /// A secret for room [code] came (from an invitation link, or this device made it): the chat is shown again, now that
@@ -292,6 +364,7 @@ final class GroupController {
     func roomSecretChanged(_ code: String) {
         EventLog.k("chat", "a secret for the room was kept on this device")
         lockedNoted.removeAll()
+        clearOpenedChat()
         guard code.uppercased() == roomCode else { return }
         publish()
         if let seen = chatSeen() { chat.emit(seen) }
@@ -304,6 +377,7 @@ final class GroupController {
         guard let code = roomCode, let snapshot = session?.snapshot.value else { return false }
         if snapshot.state?.enc == true || snapshot.state?.ownerId != snapshot.you { return false }
         secrets.save(ChatCipher.newSecret(), for: code)
+        clearOpenedChat()
         publish()
         return send(Wire.roomEncrypt())
     }
@@ -969,6 +1043,7 @@ final class GroupController {
         pending.removeAll()
         pictures.removeAll()
         chatLog = nil
+        clearOpenedChat()
         chatMore = false
         receiptsLog = [:]
         deliveredUpTo = 0

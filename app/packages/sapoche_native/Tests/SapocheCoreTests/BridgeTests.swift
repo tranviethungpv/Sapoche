@@ -297,6 +297,11 @@ final class BridgeTests: XCTestCase {
 
     private func states() -> [[String: Any]] { events.filter { $0["type"] as? String == "state" } }
 
+    /// The latest queue carried in a `state` event (subsequent state updates omit `queue` while `queueRev` is unchanged).
+    private func latestQueue() -> [[String: Any]]? {
+        states().reversed().compactMap { $0["queue"] as? [[String: Any]] }.first
+    }
+
     /// Lets the library and the other actors answer.
     private func settle() async {
         for _ in 0..<20 {
@@ -512,14 +517,14 @@ final class BridgeTests: XCTestCase {
         XCTAssertTrue(engine.playing)
         let state = try XCTUnwrap(states().last)
         XCTAssertEqual(state["phase"] as? String, "paused", "outside a room whether it plays is the player's business")
-        let queue = try XCTUnwrap(state["queue"] as? [[String: Any]])
+        let queue = try XCTUnwrap(latestQueue())
         XCTAssertEqual(queue.map { $0["title"] as? String }, ["Song 1"])
         XCTAssertEqual(state["index"] as? Int, 0)
         XCTAssertTrue(state["room"] is NSNull)
 
         _ = try await call("addMany", ["tracks": [song(2), song(3)], "next": false])
         await time.advance(100)
-        let queued = try XCTUnwrap(states().last?["queue"] as? [[String: Any]])
+        let queued = try XCTUnwrap(latestQueue())
         XCTAssertEqual(queued.count, 3)
         _ = try await call("pause")
         XCTAssertFalse(engine.playing)
@@ -534,7 +539,7 @@ final class BridgeTests: XCTestCase {
         _ = try await call("playList", ["tracks": [song(1), song(2), song(3)], "start": 1])
         await time.advance(100)
         let state = try XCTUnwrap(states().last)
-        let queue = try XCTUnwrap(state["queue"] as? [[String: Any]])
+        let queue = try XCTUnwrap(latestQueue())
         XCTAssertEqual(queue.map { $0["title"] as? String }, ["Song 1", "Song 2", "Song 3"])
         XCTAssertEqual(state["index"] as? Int, 1)
         XCTAssertEqual(engine.loaded?.title, "Song 2")
@@ -544,7 +549,7 @@ final class BridgeTests: XCTestCase {
     func testTheOtherReleaseIsMadeReadyBeforeItReplacesTheSongThatPlays() async throws {
         _ = try await call("add", song(1))
         await time.advance(100)
-        let id = try XCTUnwrap((states().last?["queue"] as? [[String: Any]])?.first?["id"] as? String)
+        let id = try XCTUnwrap(latestQueue()?.first?["id"] as? String)
         engine.events = []
         var other = song(2)
         other["title"] = "Song 1 (Video)"
@@ -630,7 +635,7 @@ final class BridgeTests: XCTestCase {
         bridge.setVisible(false)
         _ = try await call("add", song(1))
         await time.advance(1500)
-        XCTAssertEqual(states().last?["queue"].flatMap { ($0 as? [Any])?.count }, 1, "the other devices of the person show it")
+        XCTAssertEqual(latestQueue()?.count, 1, "the other devices of the person show it")
         let positions = { self.events.filter { $0["type"] as? String == "position" }.count }
         let told = positions()
         await time.advance(5000)
@@ -1596,6 +1601,31 @@ final class BridgeTests: XCTestCase {
         EventLog.d("test", "something happened")
         let lines = try await result("log", as: [String].self)
         XCTAssertTrue(lines.contains { $0.hasSuffix(" I [test] something happened") })
+    }
+
+    func testStateOmitsUnchangedQueueAndKeepsQueueRev() async throws {
+        _ = try await call("add", song(1))
+        _ = try await call("add", song(2))
+        await time.advance(200)
+        let withQueue = try XCTUnwrap(states().last { $0["queue"] != nil })
+        XCTAssertEqual((withQueue["queue"] as? [Any])?.count, 2)
+        let rev = try XCTUnwrap(JSON(withQueue["queueRev"]).int64)
+        XCTAssertGreaterThan(rev, 0)
+
+        let beforeCount = states().count
+        _ = try await call("playbackSpeed", ["speed": 1.25])
+        let afterSpeed = try XCTUnwrap(states().last)
+        XCTAssertGreaterThan(states().count, beforeCount)
+        XCTAssertNil(afterSpeed["queue"], "unchanged queue is omitted")
+        XCTAssertEqual(JSON(afterSpeed["queueRev"]).int64, rev)
+        XCTAssertEqual(JSON(afterSpeed["playbackSpeed"]).double, 1.25)
+
+        // Adding another track bumps queueRev and sends the queue again
+        _ = try await call("add", song(3))
+        await time.advance(200)
+        let afterAdd = try XCTUnwrap(states().last { $0["queue"] != nil })
+        XCTAssertEqual((afterAdd["queue"] as? [Any])?.count, 3)
+        XCTAssertGreaterThan(try XCTUnwrap(JSON(afterAdd["queueRev"]).int64), rev)
     }
 }
 

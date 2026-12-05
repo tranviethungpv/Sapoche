@@ -15,12 +15,21 @@ object UiJson {
      * Structure of what is playing: the room, or outside one the personal queue in the same shape (no
      * room code, no members). Changes rarely, so the UI only rebuilds when this differs.
      */
-    fun state(view: GroupController.View, trimMs: Long, video: Boolean = false, videoHeight: Int = 720, playbackSpeed: Float = 1f, picture: PictureInfo = PictureInfo()): String {
+    fun state(
+        view: GroupController.View,
+        trimMs: Long,
+        video: Boolean = false,
+        videoHeight: Int = 720,
+        playbackSpeed: Float = 1f,
+        picture: PictureInfo = PictureInfo(),
+        includeQueue: Boolean = true,
+        queueRev: Long = 0L,
+    ): String {
         val snap = view.snapshot
         val state = snap.state
         val local = view.local
         val inRoom = view.roomCode != null
-        return JSONObject()
+        val json = JSONObject()
             .put("type", "state")
             .put("room", view.roomCode ?: JSONObject.NULL)
             .put("connection", connectionName(view))
@@ -60,7 +69,7 @@ object UiJson {
             // A song is on its way to play on this device: outside a room, or while listening alone in one
             .put("loading", if (inRoom) snap.loading else local.loading)
             .put("label", if (inRoom) JSONObject.NULL else local.label ?: JSONObject.NULL)
-            .put("queue", JSONArray().also { array -> (if (inRoom) state?.queue else local.queue)?.forEach { array.put(item(it, !inRoom && it.id in local.queued)) } })
+            .put("queueRev", queueRev)
             .put(
                 "members",
                 JSONArray().also { array ->
@@ -79,7 +88,10 @@ object UiJson {
                     }
                 },
             )
-            .toString()
+        if (includeQueue) {
+            json.put("queue", JSONArray().also { array -> (if (inRoom) state?.queue else local.queue)?.forEach { array.put(item(it, !inRoom && it.id in local.queued)) } })
+        }
+        return json.toString()
     }
 
     /**

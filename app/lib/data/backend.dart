@@ -706,13 +706,51 @@ class NativeBackend implements Backend {
   static const _control = MethodChannel('app.sapoche/control');
   static const _state = EventChannel('app.sapoche/state');
 
+  List<QueueEntry> _lastQueue = const [];
+  StreamSubscription<dynamic>? _rawSub;
+  StreamController<BackendEvent>? _eventController;
+
   /// One subscription to the platform channel, shared by everyone who listens: a second call to
-  /// receiveBroadcastStream would take the stream over from the first listener.
+  /// receiveBroadcastStream would take the stream over from the first listener, and decoding once inside
+  /// a broadcast controller ensures every subscriber gets the same parsed event instead of running `jsonDecode`
+  /// once per listener.
   @override
-  late final Stream<BackendEvent> events = _state.receiveBroadcastStream().map((
-    raw,
-  ) {
-    final json = jsonDecode(raw as String) as Map<String, dynamic>;
+  Stream<BackendEvent> get events {
+    final existing = _eventController;
+    if (existing != null) return existing.stream;
+    late final StreamController<BackendEvent> controller;
+    controller = StreamController<BackendEvent>.broadcast(
+      sync: true,
+      onListen: () {
+        if (_rawSub != null) return;
+        _rawSub = _state.receiveBroadcastStream().listen(
+          (raw) {
+            try {
+              controller.add(_parseEvent(raw as String));
+            } on Object catch (e, st) {
+              controller.addError(e, st);
+            }
+          },
+          onError: controller.addError,
+          onDone: () {
+            _rawSub = null;
+            _lastQueue = const [];
+            controller.close();
+          },
+        );
+      },
+      onCancel: () {
+        _rawSub?.cancel();
+        _rawSub = null;
+        _lastQueue = const [];
+      },
+    );
+    _eventController = controller;
+    return controller.stream;
+  }
+
+  BackendEvent _parseEvent(String raw) {
+    final json = jsonDecode(raw) as Map<String, dynamic>;
     return switch (json['type']) {
       'position' => PositionEvent(PlayerPosition.fromJson(json)),
       'library' => const LibraryEvent(),
@@ -772,9 +810,15 @@ class NativeBackend implements Backend {
       'error' => ErrorEvent(
         ServerError(json['code'] as String, json['message'] as String),
       ),
-      _ => StateEvent(RoomSnapshot.fromJson(json)),
+      _ => _parseState(json),
     };
-  });
+  }
+
+  StateEvent _parseState(Map<String, dynamic> json) {
+    final snap = RoomSnapshot.fromJson(json, previousQueue: _lastQueue);
+    _lastQueue = snap.queue;
+    return StateEvent(snap);
+  }
 
   Future<T?> _call<T>(String method, [Map<String, Object?>? args]) async {
     try {

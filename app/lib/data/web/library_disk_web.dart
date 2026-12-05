@@ -5,9 +5,9 @@ import 'package:web/web.dart' as web;
 
 import 'library_store.dart';
 
-/// The library in the IndexedDB of the browser: one record in one store. Unlike the `localStorage` that holds the small
-/// settings it has no limit of a few megabytes, and its writes do not stop the page.
-class IndexedDbDisk implements LibraryDisk {
+/// The library in the IndexedDB of the browser: split into parts (`library.core`, `library.history`, `library.recap`) so a
+/// change only encodes and writes its own part, while still reading legacy single-record `library` documents on upgrade.
+class IndexedDbDisk implements PartedLibraryDisk {
   IndexedDbDisk({this.name = 'sapoche', this.key = 'library'});
 
   final String name;
@@ -43,4 +43,50 @@ class IndexedDbDisk implements LibraryDisk {
 
   @override
   Future<void> write(String json) => _run('readwrite', (s) => s.put(json.toJS, key.toJS), (_) {});
+
+  @override
+  Future<Map<String, String>> readParts(List<String> parts) async {
+    final db = await _open();
+    try {
+      final tx = db.transaction(_store.toJS, 'readonly');
+      final store = tx.objectStore(_store);
+      final out = <String, String>{};
+      final pending = <Future<void>>[];
+      for (final part in parts) {
+        final done = Completer<void>();
+        final req = store.get('$key.$part'.toJS);
+        req.onsuccess = ((web.Event _) {
+          final text = (req.result as JSString?)?.toDart;
+          if (text != null) out[part] = text;
+          done.complete();
+        }).toJS;
+        req.onerror = ((web.Event _) => done.completeError(StateError('IndexedDB failed: ${req.error?.message}'))).toJS;
+        pending.add(done.future);
+      }
+      await Future.wait(pending);
+      return out;
+    } finally {
+      db.close();
+    }
+  }
+
+  @override
+  Future<void> writeParts(Map<String, String> parts) async {
+    if (parts.isEmpty) return;
+    final db = await _open();
+    try {
+      final tx = db.transaction(_store.toJS, 'readwrite');
+      final store = tx.objectStore(_store);
+      final done = Completer<void>();
+      tx.oncomplete = ((web.Event _) => done.complete()).toJS;
+      tx.onerror = ((web.Event _) => done.completeError(StateError('IndexedDB failed: ${tx.error?.message}'))).toJS;
+      tx.onabort = ((web.Event _) => done.completeError(StateError('IndexedDB aborted'))).toJS;
+      for (final e in parts.entries) {
+        store.put(e.value.toJS, '$key.${e.key}'.toJS);
+      }
+      await done.future;
+    } finally {
+      db.close();
+    }
+  }
 }

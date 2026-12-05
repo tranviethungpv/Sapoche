@@ -6,6 +6,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'data/calm.dart';
 import 'data/tv_mode.dart';
+import 'frame_watch.dart';
 import 'strings.dart';
 import 'theme/palette.dart';
 import 'theme/theme.dart';
@@ -142,7 +143,7 @@ class _SapocheAppState extends State<SapocheApp> with WidgetsBindingObserver {
               return ui.Locale(code);
             },
             // A dialog, a sheet or a page over the shell has the focus put on its first control while keys are in use
-            navigatorObservers: [LandOnPush()],
+            navigatorObservers: [LandOnPush(), RouteTracker.instance],
             home: const _Root(),
             builder: (context, child) => PipHost(
               controller: model.room,

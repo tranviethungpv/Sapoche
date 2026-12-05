@@ -50,6 +50,7 @@ class SyncController extends ChangeNotifier {
     int Function()? nowMs,
     this.settle = const Duration(seconds: 5),
     this.offload = true,
+    this.offloadBytes = 32 * 1024,
   }) : _label = deviceLabel,
        _now = nowMs ?? (() => DateTime.now().millisecondsSinceEpoch);
 
@@ -63,9 +64,11 @@ class SyncController extends ChangeNotifier {
   /// How long after a change of the library a sync waits, so that a run of changes makes one.
   final Duration settle;
 
-  /// Whether the library is sealed and opened on an isolate of its own (see [SyncSeal.seal]); a test that runs in fake time
-  /// cannot wait for one.
+  /// Whether the library is sealed, merged and encoded on an isolate of its own; a test that runs in fake time cannot wait for one.
   final bool offload;
+
+  /// Minimum JSON size (bytes) before spinning up an isolate: tiny libraries finish in under a millisecond inline.
+  final int offloadBytes;
 
   /// A device that has not been heard of for this long is no longer listed.
   static const _deviceStale = Duration(days: 120);
@@ -93,6 +96,7 @@ class SyncController extends ChangeNotifier {
   SyncRefused? _refused;
   Timer? _timer;
   Future<void>? _running;
+  Future<void>? _loading;
   var _again = false;
   var _quietUntil = 0;
   var _loaded = false;
@@ -136,13 +140,20 @@ class SyncController extends ChangeNotifier {
   // ------------------------------------------------------------------ start and stop
 
   /// Reads the key and what was remembered; syncs when there is a key.
-  Future<void> load() async {
+  Future<void> load() => _loading ??= _loadOnce().whenComplete(() => _loading = null);
+
+  Future<void> _loadOnce() async {
     try {
       final code = await _keys.read();
       _key = code == null ? null : SyncKey.parse(code);
       _secrets = await _key?.derive();
       final text = await _state.read();
-      if (text != null) _readState(jsonDecode(text) as Map<String, Object?>);
+      if (text != null) {
+        final decoded = offload && !kIsWeb && text.length >= offloadBytes
+            ? await compute(_decodeSyncState, text)
+            : _decodeSyncState(text);
+        _applyDecodedState(decoded);
+      }
     } on Object catch (e) {
       AppLog.w('cloud', 'the sync state could not be read: ${AppLog.describe(e)}');
       // What cannot be read is as if it were not there: the next sync makes it again from the server
@@ -394,35 +405,63 @@ class SyncController extends ChangeNotifier {
 
   Future<void> _once(bool force) async {
     final secrets = _secrets!;
-    final localLib = LocalLibrary.fromJson(await _library.snapshot());
+    final snapJson = await _library.snapshot();
     final blob = await _transport.get(secrets.docId);
     final remote = blob == null ? null : await SyncSeal.open(blob.bytes, secrets, offload: offload);
     // A library the server no longer has was deleted from another phone: this one puts its own up again, losing nothing
     final base = remote == null ? null : _base;
-    if (base == null && remote != null) _adoptByName(localLib, remote);
-    final local = _map.toDoc(localLib);
-    if (!_library.canDownload) _leaveOffline(local, base ?? remote);
-
-    if (base != null && !force) {
-      final loss = SyncLoss.between(base, local);
-      if (loss.tooMuch(base)) throw SyncRefused(loss, fromHere: true);
+    final now = _now();
+    final prevMapPlaylists = Map<String, int>.of(_map.playlists);
+    final prevMapFolders = Map<String, int>.of(_map.folders);
+    final useIsolate = offload && !kIsWeb && snapJson.length >= offloadBytes;
+    final workWatch = Stopwatch()..start();
+    final input = _SyncPlanInput(
+      snapJson: snapJson,
+      remote: remote,
+      base: base,
+      mapPlaylists: prevMapPlaylists,
+      mapFolders: prevMapFolders,
+      canDownload: _library.canDownload,
+      force: force,
+      now: now,
+      pendingClear: _pendingClear,
+      deviceId: _deviceId,
+      deviceLabel: _label(),
+      etag: blob?.etag,
+      beatMs: _beat.inMilliseconds,
+      deviceStaleMs: _deviceStale.inMilliseconds,
+    );
+    final plan = useIsolate ? await compute(_planSync, input) : _planSync(input);
+    workWatch.stop();
+    final workMs = workWatch.elapsedMilliseconds;
+    final workNote = 'sync work took ${workMs}ms (${useIsolate ? 'on an isolate' : 'here'})';
+    if (workMs > 100) {
+      AppLog.i('cloud', workNote);
+    } else {
+      AppLog.d('cloud', workNote);
     }
-    if (base == null && !local.isEmpty) await _keepCopy('first', local);
 
-    final merged = mergeDocs(base: base, local: local, remote: remote ?? SyncDoc(), now: _now(), localClearedAt: _pendingClear);
-    _summarise(base == null ? (remote == null ? 'first, no library on the server' : 'first, joined the library there') : 'regular', local, remote, merged, force);
-    final etag = await _publish(secrets, merged, remote, blob?.etag);
-
-    if (base != null && !force) {
-      final loss = SyncLoss.between(local, merged);
-      if (loss.tooMuch(local)) throw SyncRefused(loss, fromHere: false);
+    _map = UidMap(playlists: plan.mapPlaylists, folders: plan.mapFolders);
+    if (plan.refusedFromHere != null) throw plan.refusedFromHere!;
+    if (plan.firstCopyData != null) {
+      _safety = [
+        SyncSafety(at: now, kind: 'first', data: plan.firstCopyData!),
+        ..._safety.where((s) => s.kind != 'first'),
+      ];
+      await _save();
     }
+
+    final merged = plan.merged;
+    _summarise(base == null ? (remote == null ? 'first, no library on the server' : 'first, joined the library there') : 'regular', plan.local, remote, merged, force);
+    final etag = await _publish(secrets, merged, blob?.etag, needPublish: plan.needPublish);
+
+    if (plan.refusedFromServer != null) throw plan.refusedFromServer!;
     final othersCleared = base != null && _pendingClear == 0 && merged.historyClearedAt > base.historyClearedAt;
     if (othersCleared) AppLog.k('cloud', 'the history was cleared on another device: cleared here too');
     _quietUntil = _now() + 4000;
     final unasked = await applyMerged(
       library: _library,
-      local: localLib,
+      local: plan.localLib,
       merged: merged,
       map: _map,
       base: base,
@@ -430,7 +469,8 @@ class SyncController extends ChangeNotifier {
       saveMap: _save,
     );
     _quietUntil = _now() + 4000;
-    await _remember(merged, etag, unasked);
+    final mapChanged = !mapEquals(prevMapPlaylists, _map.playlists) || !mapEquals(prevMapFolders, _map.folders);
+    await _remember(merged, etag, unasked: unasked, mapChanged: mapChanged);
   }
 
   /// One line for a run: what this phone had, what the server had and what came of the two, as counts. A run that changes nothing
@@ -452,47 +492,9 @@ class SyncController extends ChangeNotifier {
     }
   }
 
-  /// A phone that cannot download has no say in what is kept on phones: what it reads of the switches is taken as it was.
-  void _leaveOffline(SyncDoc local, SyncDoc? known) {
-    for (final e in local.playlists.entries.toList()) {
-      local.playlists[e.key] = e.value.copyWith(offline: known?.playlists[e.key]?.offline ?? false);
-    }
-    for (final e in local.folders.entries.toList()) {
-      local.folders[e.key] = SyncFolder(
-        name: e.value.name,
-        createdAt: e.value.createdAt,
-        updatedAt: e.value.updatedAt,
-        offline: known?.folders[e.key]?.offline ?? false,
-      );
-    }
-  }
-
-  /// The first time this phone meets a library, a playlist or folder of the same name on both sides is taken for one (as a
-  /// restored backup does), and so is one whose making a killed run did not get to note: they are joined, not made twice.
-  void _adoptByName(LocalLibrary local, SyncDoc remote) {
-    void adopt(Map<String, int> map, Iterable<(int, String)> mine, Map<String, String> remoteNames) {
-      final bound = map.values.toSet();
-      for (final (id, name) in mine) {
-        if (bound.contains(id)) continue;
-        final uid = remoteNames.entries.where((e) => e.value == name && !map.containsKey(e.key)).map((e) => e.key).firstOrNull;
-        if (uid != null) map[uid] = id;
-      }
-    }
-
-    adopt(_map.playlists, [for (final p in local.playlists) (p.id, p.name)], {for (final e in remote.playlists.entries) e.key: e.value.name});
-    adopt(_map.folders, [for (final f in local.folders) (f.id, f.name)], {for (final e in remote.folders.entries) e.key: e.value.name});
-  }
-
   /// Puts [merged] on the server unless it says what the server already has; gives the tag of what is there after.
-  Future<String> _publish(SyncSecrets secrets, SyncDoc merged, SyncDoc? remote, String? etag) async {
-    final now = _now();
-    final mine = remote?.devices[_deviceId];
-    final stale = mine == null || now - mine.seenAt > _beat.inMilliseconds;
-    if (remote != null && etag != null && !stale && _sameContent(merged, remote)) {
-      return etag;
-    }
-    merged.devices[_deviceId] = SyncDevice(label: _label(), seenAt: now);
-    merged.devices.removeWhere((_, d) => now - d.seenAt > _deviceStale.inMilliseconds);
+  Future<String> _publish(SyncSecrets secrets, SyncDoc merged, String? etag, {required bool needPublish}) async {
+    if (!needPublish && etag != null) return etag;
     final sealed = await SyncSeal.seal(merged, secrets, offload: offload);
     AppLog.i(
       'cloud',
@@ -502,12 +504,10 @@ class SyncController extends ChangeNotifier {
     return _transport.put(secrets.docId, secrets.token, sealed, ifMatch: etag);
   }
 
-  bool _sameContent(SyncDoc a, SyncDoc b) =>
-      jsonEncode((a.toJson()..remove('devices'))) == jsonEncode((b.toJson()..remove('devices')));
-
   /// [unasked] are the downloads this phone could not ask for yet: they stay out of the copy, so the next run asks again.
-  Future<void> _remember(SyncDoc merged, String etag, [Set<String> unasked = const {}]) async {
-    _base = SyncDoc(
+  Future<void> _remember(SyncDoc merged, String etag, {Set<String> unasked = const {}, bool mapChanged = false}) async {
+    final prevBase = _base;
+    final nextBase = SyncDoc(
       likes: merged.likes,
       folders: merged.folders,
       playlists: merged.playlists,
@@ -517,11 +517,19 @@ class SyncController extends ChangeNotifier {
       marks: merged.marks,
       downloads: {for (final e in merged.downloads.entries) if (!unasked.contains(e.key)) e.key: e.value},
     );
+    final unchanged = prevBase != null &&
+        !mapChanged &&
+        _etag == etag &&
+        _deviceCount == merged.devices.length &&
+        _pendingClear == 0 &&
+        _lastSync > 0 &&
+        SyncDoc.sameContent(prevBase, nextBase);
+    _base = nextBase;
     _etag = etag;
     _lastSync = _now();
     _deviceCount = merged.devices.length;
     _pendingClear = 0;
-    await _save();
+    if (!unchanged) await _save();
   }
 
   // ------------------------------------------------------------------ the safety net
@@ -551,7 +559,7 @@ class SyncController extends ChangeNotifier {
       final etag = await _transport.put(secrets.docId, secrets.token, await SyncSeal.seal(old, secrets, offload: offload), ifMatch: current?.etag);
       _quietUntil = _now() + 4000;
       final unasked = await applyMerged(library: _library, local: localLib, merged: old, map: _map, clearHistory: true, saveMap: _save);
-      await _remember(old, etag, unasked);
+      await _remember(old, etag, unasked: unasked);
       _phase = SyncPhase.idle;
       AppLog.k('cloud', 'an older library was put back');
       notifyListeners();
@@ -578,9 +586,10 @@ class SyncController extends ChangeNotifier {
   }
 
   Future<void> _keepCopy(String kind, SyncDoc local) async {
-    final packed = GZipEncoder().encode(utf8.encode(jsonEncode(local.toJson())));
+    final heavy = local.songs.length + local.history.length >= 150 || offloadBytes == 0;
+    final data = offload && !kIsWeb && heavy ? await compute(_packSafetyCopy, local) : _packSafetyCopy(local);
     _safety = [
-      SyncSafety(at: _now(), kind: kind, data: base64Encode(Uint8List.fromList(packed))),
+      SyncSafety(at: _now(), kind: kind, data: data),
       ..._safety.where((s) => s.kind != kind),
     ];
     await _save();
@@ -588,43 +597,247 @@ class SyncController extends ChangeNotifier {
 
   // ------------------------------------------------------------------ what is remembered
 
-  void _readState(Map<String, Object?> json) {
-    final base = json['base'];
-    _base = base == null ? null : SyncDoc.fromJson((base as Map).cast<String, Object?>());
-    _etag = json['etag'] as String?;
-    _map = UidMap.fromJson((json['map'] as Map?)?.cast<String, Object?>() ?? const {});
-    _deviceId = json['device'] as String? ?? '';
-    _lastSync = (json['lastSync'] as num?)?.toInt() ?? 0;
-    _deviceCount = (json['devices'] as num?)?.toInt() ?? 0;
-    _pendingClear = (json['pendingClear'] as num?)?.toInt() ?? 0;
-    _saved = json['saved'] == true;
-    _cardDismissed = json['cardDismissed'] == true;
-    _safety = [
-      for (final s in json['safety'] as List? ?? const [])
-        SyncSafety(kind: (s as Map)['kind'] as String, at: (s['at'] as num).toInt(), data: s['data'] as String),
-    ];
+  void _applyDecodedState(_DecodedSyncState decoded) {
+    _base = decoded.base;
+    _etag = decoded.etag;
+    _map = decoded.map;
+    _deviceId = decoded.deviceId;
+    _lastSync = decoded.lastSync;
+    _deviceCount = decoded.deviceCount;
+    _pendingClear = decoded.pendingClear;
+    _saved = decoded.saved;
+    _cardDismissed = decoded.cardDismissed;
+    _safety = decoded.safety;
   }
 
-  Future<void> _save() => _state.write(
-    jsonEncode({
-      'base': _base?.toJson(),
-      'etag': _etag,
-      'map': _map.toJson(),
-      'device': _deviceId,
-      'lastSync': _lastSync,
-      'devices': _deviceCount,
-      'pendingClear': _pendingClear,
-      'saved': _saved,
-      'cardDismissed': _cardDismissed,
-      'safety': [
-        for (final s in _safety) {'kind': s.kind, 'at': s.at, 'data': s.data},
-      ],
-    }),
-  );
+  Future<void> _save() async {
+    final state = _DecodedSyncState(
+      base: _base,
+      etag: _etag,
+      map: UidMap(playlists: Map<String, int>.of(_map.playlists), folders: Map<String, int>.of(_map.folders)),
+      deviceId: _deviceId,
+      lastSync: _lastSync,
+      deviceCount: _deviceCount,
+      pendingClear: _pendingClear,
+      saved: _saved,
+      cardDismissed: _cardDismissed,
+      safety: List<SyncSafety>.of(_safety),
+    );
+    final heavy = _base != null && (_base!.likes.length + _base!.history.length + _base!.playlists.length >= 150 || offloadBytes == 0);
+    final encoded = offload && !kIsWeb && heavy ? await compute(_encodeSyncState, state) : _encodeSyncState(state);
+    await _state.write(encoded);
+  }
 
   @override
   void dispose() {
     _timer?.cancel();
     super.dispose();
   }
+}
+
+class _DecodedSyncState {
+  const _DecodedSyncState({
+    required this.base,
+    required this.etag,
+    required this.map,
+    required this.deviceId,
+    required this.lastSync,
+    required this.deviceCount,
+    required this.pendingClear,
+    required this.saved,
+    required this.cardDismissed,
+    required this.safety,
+  });
+
+  final SyncDoc? base;
+  final String? etag;
+  final UidMap map;
+  final String deviceId;
+  final int lastSync;
+  final int deviceCount;
+  final int pendingClear;
+  final bool saved;
+  final bool cardDismissed;
+  final List<SyncSafety> safety;
+}
+
+_DecodedSyncState _decodeSyncState(String text) {
+  final json = jsonDecode(text) as Map<String, Object?>;
+  final base = json['base'];
+  return _DecodedSyncState(
+    base: base == null ? null : SyncDoc.fromJson((base as Map).cast<String, Object?>()),
+    etag: json['etag'] as String?,
+    map: UidMap.fromJson((json['map'] as Map?)?.cast<String, Object?>() ?? const {}),
+    deviceId: json['device'] as String? ?? '',
+    lastSync: (json['lastSync'] as num?)?.toInt() ?? 0,
+    deviceCount: (json['devices'] as num?)?.toInt() ?? 0,
+    pendingClear: (json['pendingClear'] as num?)?.toInt() ?? 0,
+    saved: json['saved'] == true,
+    cardDismissed: json['cardDismissed'] == true,
+    safety: [
+      for (final s in json['safety'] as List? ?? const [])
+        SyncSafety(kind: (s as Map)['kind'] as String, at: (s['at'] as num).toInt(), data: s['data'] as String),
+    ],
+  );
+}
+
+String _encodeSyncState(_DecodedSyncState s) => jsonEncode({
+  'base': s.base?.toJson(),
+  'etag': s.etag,
+  'map': s.map.toJson(),
+  'device': s.deviceId,
+  'lastSync': s.lastSync,
+  'devices': s.deviceCount,
+  'pendingClear': s.pendingClear,
+  'saved': s.saved,
+  'cardDismissed': s.cardDismissed,
+  'safety': [
+    for (final item in s.safety) {'kind': item.kind, 'at': item.at, 'data': item.data},
+  ],
+});
+
+String _packSafetyCopy(SyncDoc local) {
+  final packed = GZipEncoder().encode(utf8.encode(jsonEncode(local.toJson())));
+  return base64Encode(Uint8List.fromList(packed));
+}
+
+class _SyncPlanInput {
+  const _SyncPlanInput({
+    required this.snapJson,
+    required this.remote,
+    required this.base,
+    required this.mapPlaylists,
+    required this.mapFolders,
+    required this.canDownload,
+    required this.force,
+    required this.now,
+    required this.pendingClear,
+    required this.deviceId,
+    required this.deviceLabel,
+    required this.etag,
+    required this.beatMs,
+    required this.deviceStaleMs,
+  });
+
+  final String snapJson;
+  final SyncDoc? remote;
+  final SyncDoc? base;
+  final Map<String, int> mapPlaylists;
+  final Map<String, int> mapFolders;
+  final bool canDownload;
+  final bool force;
+  final int now;
+  final int pendingClear;
+  final String deviceId;
+  final String deviceLabel;
+  final String? etag;
+  final int beatMs;
+  final int deviceStaleMs;
+}
+
+class _SyncPlanOutput {
+  const _SyncPlanOutput({
+    required this.localLib,
+    required this.local,
+    required this.merged,
+    required this.mapPlaylists,
+    required this.mapFolders,
+    required this.needPublish,
+    this.firstCopyData,
+    this.refusedFromHere,
+    this.refusedFromServer,
+  });
+
+  final LocalLibrary localLib;
+  final SyncDoc local;
+  final SyncDoc merged;
+  final Map<String, int> mapPlaylists;
+  final Map<String, int> mapFolders;
+  final bool needPublish;
+  final String? firstCopyData;
+  final SyncRefused? refusedFromHere;
+  final SyncRefused? refusedFromServer;
+}
+
+/// Pure-compute core of a library sync: runs in an isolate above [SyncController.offloadBytes] on native platforms so the UI
+/// thread never blocks on JSON parsing, three-way merging, structural diffing or gzipping a large library.
+_SyncPlanOutput _planSync(_SyncPlanInput input) {
+  final localLib = LocalLibrary.fromJson(input.snapJson);
+  final map = UidMap(playlists: Map<String, int>.of(input.mapPlaylists), folders: Map<String, int>.of(input.mapFolders));
+  final base = input.base;
+  final remote = input.remote;
+  if (base == null && remote != null) _adoptByNameStatic(map, localLib, remote);
+  final local = map.toDoc(localLib);
+  if (!input.canDownload) _leaveOfflineStatic(local, base ?? remote);
+
+  if (base != null && !input.force) {
+    final loss = SyncLoss.between(base, local);
+    if (loss.tooMuch(base)) {
+      return _SyncPlanOutput(
+        localLib: localLib,
+        local: local,
+        merged: SyncDoc(),
+        mapPlaylists: map.playlists,
+        mapFolders: map.folders,
+        needPublish: false,
+        refusedFromHere: SyncRefused(loss, fromHere: true),
+      );
+    }
+  }
+
+  final firstCopyData = base == null && !local.isEmpty ? _packSafetyCopy(local) : null;
+  final merged = mergeDocs(base: base, local: local, remote: remote ?? SyncDoc(), now: input.now, localClearedAt: input.pendingClear);
+
+  final mine = remote?.devices[input.deviceId];
+  final stale = mine == null || input.now - mine.seenAt > input.beatMs;
+  final needPublish = remote == null || input.etag == null || stale || !SyncDoc.sameContent(merged, remote);
+  if (needPublish) {
+    merged.devices[input.deviceId] = SyncDevice(label: input.deviceLabel, seenAt: input.now);
+    merged.devices.removeWhere((_, d) => input.now - d.seenAt > input.deviceStaleMs);
+  }
+
+  SyncRefused? refusedFromServer;
+  if (base != null && !input.force) {
+    final loss = SyncLoss.between(local, merged);
+    if (loss.tooMuch(local)) refusedFromServer = SyncRefused(loss, fromHere: false);
+  }
+
+  return _SyncPlanOutput(
+    localLib: localLib,
+    local: local,
+    merged: merged,
+    mapPlaylists: map.playlists,
+    mapFolders: map.folders,
+    needPublish: needPublish,
+    firstCopyData: firstCopyData,
+    refusedFromServer: refusedFromServer,
+  );
+}
+
+void _leaveOfflineStatic(SyncDoc local, SyncDoc? known) {
+  for (final e in local.playlists.entries.toList()) {
+    local.playlists[e.key] = e.value.copyWith(offline: known?.playlists[e.key]?.offline ?? false);
+  }
+  for (final e in local.folders.entries.toList()) {
+    local.folders[e.key] = SyncFolder(
+      name: e.value.name,
+      createdAt: e.value.createdAt,
+      updatedAt: e.value.updatedAt,
+      offline: known?.folders[e.key]?.offline ?? false,
+    );
+  }
+}
+
+void _adoptByNameStatic(UidMap map, LocalLibrary local, SyncDoc remote) {
+  void adopt(Map<String, int> m, Iterable<(int, String)> mine, Map<String, String> remoteNames) {
+    final bound = m.values.toSet();
+    for (final (id, name) in mine) {
+      if (bound.contains(id)) continue;
+      final uid = remoteNames.entries.where((e) => e.value == name && !m.containsKey(e.key)).map((e) => e.key).firstOrNull;
+      if (uid != null) m[uid] = id;
+    }
+  }
+
+  adopt(map.playlists, [for (final p in local.playlists) (p.id, p.name)], {for (final e in remote.playlists.entries) e.key: e.value.name});
+  adopt(map.folders, [for (final f in local.folders) (f.id, f.name)], {for (final e in remote.folders.entries) e.key: e.value.name});
 }

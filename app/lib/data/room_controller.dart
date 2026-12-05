@@ -365,13 +365,7 @@ class RoomController extends ChangeNotifier {
       case ReactionEvent():
         break; // one a newer app sent, which this one cannot show
       case AvatarEvent(:final id, :final bytes):
-        if (id == backgroundId) _backgroundRoom = _snapshot.room;
-        if (bytes == null) {
-          _avatars.remove(id);
-        } else {
-          _avatars[id] = bytes;
-        }
-        notifyListeners();
+        if (_applyAvatar(id, bytes)) _notifyAvatarsSoon();
       case OutputEvent(:final output):
         _output = output;
         notifyListeners();
@@ -1708,8 +1702,56 @@ class RoomController extends ChangeNotifier {
     }
   }
 
+  var _disposed = false;
+  Timer? _avatarNotifyTimer;
+
+  /// Updates the picture of [id]; false when the bytes are identical to what is already kept, so `MemoryImage` keeps hitting
+  /// the image cache and screens do not rebuild for a screen-on resend.
+  bool _applyAvatar(String id, Uint8List? bytes) {
+    final prevRoom = id == backgroundId ? _backgroundRoom : null;
+    if (id == backgroundId) _backgroundRoom = _snapshot.room;
+    final prev = _avatars[id];
+    if (bytes == null) {
+      if (prev == null) return id == backgroundId && prevRoom != _backgroundRoom;
+      _avatars.remove(id);
+      return true;
+    }
+    if (prev != null && _sameBytes(prev, bytes)) {
+      return id == backgroundId && prevRoom != _backgroundRoom;
+    }
+    _avatars[id] = bytes;
+    return true;
+  }
+
+  static bool _sameBytes(Uint8List a, Uint8List b) {
+    if (identical(a, b)) return true;
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
+  }
+
+  /// Coalesces a burst of avatar events (such as every member's picture arriving together) into one listener notification.
+  void _notifyAvatarsSoon() {
+    if (_avatarNotifyTimer != null || _disposed) return;
+    _avatarNotifyTimer = Timer(Duration.zero, () {
+      _avatarNotifyTimer = null;
+      if (!_disposed) super.notifyListeners();
+    });
+  }
+
+  @override
+  void notifyListeners() {
+    _avatarNotifyTimer?.cancel();
+    _avatarNotifyTimer = null;
+    super.notifyListeners();
+  }
+
   @override
   void dispose() {
+    _disposed = true;
+    _avatarNotifyTimer?.cancel();
     _subscription?.cancel();
     _seekTimer?.cancel();
     _messages.close();

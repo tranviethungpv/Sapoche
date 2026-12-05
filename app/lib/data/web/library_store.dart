@@ -14,24 +14,50 @@ abstract interface class LibraryDisk {
   Future<void> write(String json);
 }
 
+/// Optional split storage so a browser only JSON-encodes and writes the parts that actually changed (`core`, `history`, `recap`)
+/// instead of serializing the whole library (including thousands of Recap rows) on every like or playlist edit.
+abstract interface class PartedLibraryDisk implements LibraryDisk {
+  Future<Map<String, String>> readParts(List<String> parts);
+  Future<void> writeParts(Map<String, String> parts);
+}
+
 /// What a person keeps in the app: songs they liked, what they listened to and their playlists, in memory with the
-/// whole of it saved to [disk] a moment after each change. Dart counterpart of `LibraryStore.kt` and `LibraryStore.swift`
+/// changed parts saved to [disk] a moment after each change. Dart counterpart of `LibraryStore.kt` and `LibraryStore.swift`
 /// for the parts a browser has (no downloads and no files on the device).
 ///
 /// [tracks] holds the details of every song something points to, so lists can be shown without the network; a song
 /// nothing points to any more is dropped.
 class LibraryStore {
+  static const partCore = 'core';
+  static const partHistory = 'history';
+  static const partRecap = 'recap';
+  static const allParts = [partCore, partHistory, partRecap];
+
   LibraryStore({
     this.disk,
     String? stored,
+    Map<String, String>? storedParts,
     int Function()? nowMs,
     this.saveAfter = const Duration(milliseconds: 400),
     this.offsetOf = RecapDays.offsetAt,
   }) : _now = nowMs ?? (() => DateTime.now().millisecondsSinceEpoch) {
     _exactSince = _now();
-    if (stored != null) {
+    if (storedParts != null && storedParts.containsKey(partCore)) {
+      _hasCoreOnDisk = true;
+      try {
+        _loadParts(storedParts);
+      } on Object {
+        // A document that cannot be read is an empty library, as a database that cannot be opened would be
+      }
+    } else if (stored != null) {
       try {
         _load(jsonDecode(stored) as Map<String, Object?>);
+        // Legacy single-document upgrade: write all three parted keys on the first flush when backed by PartedLibraryDisk
+        if (disk is PartedLibraryDisk) {
+          _dirtyCore = true;
+          _dirtyHistory = true;
+          _dirtyRecap = true;
+        }
       } on Object {
         // A document that cannot be read is an empty library, as a database that cannot be opened would be
       }
@@ -83,6 +109,10 @@ class LibraryStore {
   var _nextId = 1;
   Timer? _saving;
   var _dirty = false;
+  var _dirtyCore = false;
+  var _dirtyHistory = false;
+  var _dirtyRecap = false;
+  var _hasCoreOnDisk = false;
 
   /// The name given to a playlist or folder that has none; the app sets it to the language of the screen.
   String Function() unnamed = () => 'Untitled';
@@ -117,7 +147,7 @@ class LibraryStore {
       _likes.remove(track.videoId);
       _dropUnused();
     }
-    _changed();
+    _changed(core: true);
   }
 
   // ------------------------------------------------------------------ history
@@ -143,13 +173,13 @@ class LibraryStore {
 
   /// [track] was heard. Only the last [historyKeep] listens are kept.
   void recordListen(Track track, {String? source}) {
-    _remember(track);
+    var coreChanged = _remember(track);
     final at = _now();
     _history.add((track.videoId, at, source));
     if (_recording) _countPlay(track.videoId, at);
     if (_history.length > historyKeep) _history.removeRange(0, _history.length - historyKeep);
-    _dropUnused();
-    _changed();
+    if (_dropUnused()) coreChanged = true;
+    _changed(core: coreChanged, history: true, recap: _recording);
   }
 
   /// Every listen, the latest first, each with its own time: what the taste is worked out from.
@@ -166,11 +196,11 @@ class LibraryStore {
 
   /// [track] was left after a few seconds. Only the last [skipsKeep] are kept. It is not announced: nothing shows it.
   void recordSkip(Track track, {String? source}) {
-    _remember(track);
+    var coreChanged = _remember(track);
     _skips.add((track.videoId, _now(), source));
     if (_skips.length > skipsKeep) _skips.removeRange(0, _skips.length - skipsKeep);
-    _dropUnused();
-    _save();
+    if (_dropUnused()) coreChanged = true;
+    _save(core: coreChanged, history: true);
   }
 
   /// Songs left after a few seconds, the latest first, each time one entry.
@@ -216,7 +246,7 @@ class LibraryStore {
   /// hour or a day is cut there), and to the time in a room when [inRoom]. Not announced: nothing shows it at once.
   void addListenTime(Track track, int endAt, int ms, bool inRoom) {
     if (ms <= 0 || !_recording) return;
-    _remember(track);
+    final coreChanged = _remember(track);
     for (final (day, hour, part) in RecapDays.slices(endAt, ms, offsetOf)) {
       final row = _days.putIfAbsent('$day|${track.videoId}', _ListenDay.new);
       row.ms += part;
@@ -224,7 +254,7 @@ class LibraryStore {
       final h = _hours.putIfAbsent('$day|$hour', () => [day, hour, 0]);
       h[2] = (h[2] as int) + part;
     }
-    _save();
+    _save(core: coreChanged, recap: true);
   }
 
   /// [ms] of listening that ended at [endAt] were spent in the room [here] with somebody else listening along: added, on the
@@ -242,14 +272,14 @@ class LibraryStore {
         _roomRow(e.key, here.key, person.id, person.name, e.value, 0);
       }
     }
-    _save();
+    _save(recap: true);
   }
 
   /// A song that [adder] put on the queue of the room with the key [roomKey] was heard, at [at]: one more of theirs.
   void addRoomAdded(String roomKey, TogetherPerson adder, int at) {
     if (!_recording) return;
     _roomRow(RecapDays.dayOf(at, offsetOf(at)), roomKey, adder.id, adder.name, 0, 1);
-    _save();
+    _save(recap: true);
   }
 
   /// One row of the rooms, made when it is not there; a name that is not empty replaces the one the row had.
@@ -304,7 +334,7 @@ class LibraryStore {
   /// Switches the writing of the statistics on or off. What is there stays.
   void setRecapRecording(bool on) {
     _recording = on;
-    _save();
+    _save(recap: true);
   }
 
   /// Forgets every statistic, and begins counting again from now. The history of listens is not touched.
@@ -314,16 +344,16 @@ class LibraryStore {
     _rooms.clear();
     _backfill.clear();
     _exactSince = _now();
-    _dropUnused();
-    _changed();
+    final coreChanged = _dropUnused();
+    _changed(core: coreChanged, recap: true);
   }
 
   void clearHistory() {
     _history.clear();
     // What was left is part of the listening a person asked to forget
     _skips.clear();
-    _dropUnused();
-    _changed();
+    final coreChanged = _dropUnused();
+    _changed(core: coreChanged, history: true);
   }
 
   // ------------------------------------------------------------------ blocked
@@ -547,9 +577,9 @@ class LibraryStore {
     return clean.length > maxName ? clean.substring(0, maxName) : clean;
   }
 
-  void _remember(Track track) {
+  bool _remember(Track track) {
     final prev = _tracks[track.videoId];
-    _tracks[track.videoId] = Track(
+    final next = Track(
       videoId: track.videoId,
       title: track.title,
       artist: track.artist,
@@ -558,9 +588,21 @@ class LibraryStore {
       explicit: track.explicit || (prev?.explicit ?? false),
       year: track.year ?? prev?.year,
     );
+    if (prev != null &&
+        prev.title == next.title &&
+        prev.artist == next.artist &&
+        prev.thumb == next.thumb &&
+        prev.durMs == next.durMs &&
+        prev.explicit == next.explicit &&
+        prev.year == next.year) {
+      return false;
+    }
+    _tracks[track.videoId] = next;
+    return true;
   }
 
-  void _dropUnused() {
+  bool _dropUnused() {
+    final before = _tracks.length;
     final used = {
       ..._likes.keys,
       for (final (id, _, _) in _history) id,
@@ -570,16 +612,27 @@ class LibraryStore {
       for (final p in _playlists) ...p.items,
     };
     _tracks.removeWhere((id, _) => !used.contains(id));
+    return _tracks.length != before;
   }
 
-  void _changed() {
+  void _changed({bool core = false, bool history = false, bool recap = false}) {
     onChanged?.call();
-    _save();
+    // Callers that did not name a part (playlists, folders, blocks, marks, suggestions) modify core
+    final any = core || history || recap;
+    _save(core: any ? core : true, history: history, recap: recap);
   }
 
-  /// Writes the library after the pause, without telling the screens: nothing they show changed.
-  void _save() {
+  /// Writes the changed parts of the library after the pause, without telling the screens: nothing they show changed.
+  void _save({bool core = false, bool history = false, bool recap = false}) {
     if (disk == null) return;
+    final any = core || history || recap;
+    if (!any) {
+      _dirtyCore = true;
+    } else {
+      if (core) _dirtyCore = true;
+      if (history) _dirtyHistory = true;
+      if (recap) _dirtyRecap = true;
+    }
     _dirty = true;
     _saving?.cancel();
     _saving = Timer(saveAfter, flush);
@@ -677,7 +730,7 @@ class LibraryStore {
       }
     }
     _dropUnused();
-    _changed();
+    _changed(core: true, history: true);
   }
 
   /// Writes what changed now rather than after the pause, for a page that is going away.
@@ -685,10 +738,38 @@ class LibraryStore {
     if (!_dirty) return;
     _dirty = false;
     _saving?.cancel();
-    await disk?.write(jsonEncode(_toJson()));
+    final target = disk;
+    if (target == null) return;
+    if (target is PartedLibraryDisk) {
+      if (!_hasCoreOnDisk) {
+        _dirtyCore = true;
+      }
+      final parts = <String, String>{};
+      if (_dirtyCore) {
+        _dirtyCore = false;
+        parts[partCore] = jsonEncode(_coreJson());
+      }
+      if (_dirtyHistory) {
+        _dirtyHistory = false;
+        parts[partHistory] = jsonEncode(_historyJson());
+      }
+      if (_dirtyRecap) {
+        _dirtyRecap = false;
+        parts[partRecap] = jsonEncode(_recapJson());
+      }
+      if (parts.isNotEmpty) {
+        await target.writeParts(parts);
+        if (parts.containsKey(partCore)) _hasCoreOnDisk = true;
+      }
+      return;
+    }
+    _dirtyCore = false;
+    _dirtyHistory = false;
+    _dirtyRecap = false;
+    await target.write(jsonEncode(_toJson()));
   }
 
-  Map<String, Object?> _toJson() => {
+  Map<String, Object?> _coreJson() => {
     'v': 4,
     'next': _nextId,
     'tracks': [
@@ -696,8 +777,6 @@ class LibraryStore {
         [t.videoId, t.title, t.artist, t.thumb, t.durMs, if (t.explicit || t.year != null) ...[t.explicit, t.year]],
     ],
     'likes': [for (final e in _likes.entries) [e.key, e.value]],
-    'history': [for (final (id, at, source) in _history) [id, at, source]],
-    'skips': [for (final (id, at, source) in _skips) [id, at, source]],
     'blocked': [
       for (final b in _blocked) [b.kind, b.key, b.label, b.at],
     ],
@@ -721,19 +800,43 @@ class LibraryStore {
     'folders': [
       for (final f in _folders) {'id': f.id, 'name': f.name, 'updated': f.updatedAt},
     ],
-    'recap': {
-      'since': _exactSince,
-      'rec': _recording,
-      'days': [
-        for (final e in _days.entries) [e.key.substring(0, 10), e.key.substring(11), e.value.plays, e.value.ms, e.value.roomMs, e.value.firstAt],
-      ],
-      'hours': [for (final h in _hours.values) h],
-      'rooms': [
-        for (final r in _rooms.values) [r.day, r.roomKey, r.memberId, r.name, r.ms, r.added],
-      ],
-      'backfill': [for (final (id, at) in _backfill) [id, at]],
-    },
   };
+
+  Map<String, Object?> _historyJson() => {
+    'history': [for (final (id, at, source) in _history) [id, at, source]],
+    'skips': [for (final (id, at, source) in _skips) [id, at, source]],
+  };
+
+  Map<String, Object?> _recapJson() => {
+    'since': _exactSince,
+    'rec': _recording,
+    'days': [
+      for (final e in _days.entries) [e.key.substring(0, 10), e.key.substring(11), e.value.plays, e.value.ms, e.value.roomMs, e.value.firstAt],
+    ],
+    'hours': [for (final h in _hours.values) h],
+    'rooms': [
+      for (final r in _rooms.values) [r.day, r.roomKey, r.memberId, r.name, r.ms, r.added],
+    ],
+    'backfill': [for (final (id, at) in _backfill) [id, at]],
+  };
+
+  Map<String, Object?> _toJson() => {
+    ..._coreJson(),
+    ..._historyJson(),
+    'recap': _recapJson(),
+  };
+
+  void _loadParts(Map<String, String> parts) {
+    final core = jsonDecode(parts[partCore]!) as Map<String, Object?>;
+    final history = parts[partHistory] == null ? const <String, Object?>{} : jsonDecode(parts[partHistory]!) as Map<String, Object?>;
+    final recap = parts[partRecap] == null ? null : jsonDecode(parts[partRecap]!) as Map<String, Object?>;
+    _load({
+      ...core,
+      'history': history['history'] ?? const [],
+      'skips': history['skips'] ?? const [],
+      'recap': ?recap,
+    });
+  }
 
   void _load(Map<String, Object?> json) {
     for (final row in json['tracks'] as List) {
@@ -812,7 +915,7 @@ class LibraryStore {
       }
       _upgradeNote = 'recap tables ready (v4), backfilled ${_backfill.length} listens from '
           '${_backfill.isEmpty ? '-' : RecapDays.dayOf(_backfill.map((f) => f.$2).reduce((a, b) => a < b ? a : b), offsetOf(_backfill.map((f) => f.$2).reduce((a, b) => a < b ? a : b))).substring(0, 7)}';
-      _save();
+      _save(core: true, history: true, recap: true);
       return;
     }
     _exactSince = (recap['since'] as num).toInt();

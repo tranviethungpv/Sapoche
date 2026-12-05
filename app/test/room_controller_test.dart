@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sapoche/data/backend.dart';
 import 'package:sapoche/data/calm.dart';
@@ -954,6 +956,61 @@ void main() {
       expect(controller.snapshot.isQueued(song('a')), isFalse);
       await controller.add(song('a'));
       expect(backend.calls.last, 'add a next=false');
+    });
+  });
+
+  group('avatar events', () {
+    Future<void> flushAvatars() async {
+      await settle();
+      await settle();
+    }
+
+    test('the same picture again does not notify and keeps the previous Uint8List', () async {
+      final first = Uint8List.fromList([1, 2, 3, 4]);
+      var notifications = 0;
+      controller.addListener(() => notifications++);
+
+      backend.emit(AvatarEvent('m1', first));
+      await flushAvatars();
+      expect(notifications, 1);
+      expect(identical(controller.avatarOf('m1'), first), isTrue);
+
+      // A new buffer with identical bytes (e.g. resent on screen wake) must not rebuild or replace the buffer
+      backend.emit(AvatarEvent('m1', Uint8List.fromList([1, 2, 3, 4])));
+      await flushAvatars();
+      expect(notifications, 1);
+      expect(identical(controller.avatarOf('m1'), first), isTrue);
+
+      // Different bytes notify and update
+      final second = Uint8List.fromList([1, 2, 3, 9]);
+      backend.emit(AvatarEvent('m1', second));
+      await flushAvatars();
+      expect(notifications, 2);
+      expect(identical(controller.avatarOf('m1'), second), isTrue);
+
+      // Removing a missing avatar does not notify; removing an existing one does
+      backend.emit(const AvatarEvent('missing', null));
+      await flushAvatars();
+      expect(notifications, 2);
+
+      backend.emit(const AvatarEvent('m1', null));
+      await flushAvatars();
+      expect(notifications, 3);
+      expect(controller.avatarOf('m1'), isNull);
+    });
+
+    test('adjacent avatar events coalesce into one notification', () async {
+      var notifications = 0;
+      controller.addListener(() => notifications++);
+
+      backend.emit(AvatarEvent('m1', Uint8List.fromList([1, 2])));
+      backend.emit(AvatarEvent('m2', Uint8List.fromList([3, 4])));
+      backend.emit(AvatarEvent('m3', Uint8List.fromList([5, 6])));
+      await flushAvatars();
+      expect(notifications, 1);
+      expect(controller.avatarOf('m1'), [1, 2]);
+      expect(controller.avatarOf('m2'), [3, 4]);
+      expect(controller.avatarOf('m3'), [5, 6]);
     });
   });
 }

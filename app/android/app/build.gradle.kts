@@ -31,6 +31,11 @@ android {
         buildConfig = true
     }
 
+    // Only keep English and Vietnamese resources from AndroidX/Media3/Google libraries (the app only speaks en and vi)
+    androidResources {
+        localeFilters += listOf("en", "vi")
+    }
+
     // minSdk is below what some calls need (`readNBytes`, `getLongVersionCode`): a crash only older phones show
     lint {
         checkOnly += "NewApi"

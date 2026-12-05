@@ -374,4 +374,40 @@ void main() {
       expect((received[3] as StateEvent).snapshot.playbackSpeed, 1.0);
     },
   );
+
+  test('reuses the previous queue when the native side omits it and parses each event once across subscribers', () async {
+    final received = await receive([
+      '{"type":"state","room":null,"phase":"paused","index":0,"queueRev":1,"queue":[{"id":"q1","videoId":"aaaaaaaaaaa","title":"One","artist":"A","durMs":1000,"addedBy":""},{"id":"q2","videoId":"bbbbbbbbbbb","title":"Two","artist":"B","durMs":2000,"addedBy":""}],"members":[]}',
+      '{"type":"state","room":null,"phase":"paused","index":1,"queueRev":1,"members":[]}',
+      '{"type":"state","room":null,"phase":"paused","index":0,"queueRev":2,"queue":[{"id":"q3","videoId":"ccccccccccc","title":"Three","artist":"C","durMs":3000,"addedBy":""}],"members":[]}',
+    ]);
+    final first = (received[0] as StateEvent).snapshot;
+    final second = (received[1] as StateEvent).snapshot;
+    final third = (received[2] as StateEvent).snapshot;
+    expect(first.queue.map((e) => e.id), ['q1', 'q2']);
+    expect(second.index, 1);
+    expect(identical(second.queue, first.queue), isTrue);
+    expect(third.queue.map((e) => e.id), ['q3']);
+
+    // Two listeners receive the exact same parsed BackendEvent instance (decoded once, not once per subscriber)
+    messenger.setMockStreamHandler(
+      events,
+      MockStreamHandler.inline(
+        onListen: (arguments, sink) {
+          sink.success('{"type":"state","room":null,"phase":"paused","index":0,"queue":[],"members":[]}');
+          sink.endOfStream();
+        },
+      ),
+    );
+    final backend = NativeBackend();
+    final a = <BackendEvent>[];
+    final b = <BackendEvent>[];
+    final subA = backend.events.listen(a.add);
+    final subB = backend.events.listen(b.add);
+    await Future<void>.delayed(Duration.zero);
+    expect(a, hasLength(1));
+    expect(identical(a.single, b.single), isTrue);
+    await subA.cancel();
+    await subB.cancel();
+  });
 }

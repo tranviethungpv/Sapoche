@@ -1,0 +1,4 @@
+Mượt hơn trên mọi máy
+- Mở lại phòng mã hoá, chuyển bài trên hàng đợi dài và đồng bộ thư viện mượt hơn.
+- Lưu thư viện trên web nhẹ hơn, ứng dụng Android gọn hơn.
+- Sửa lỗi nhỏ.

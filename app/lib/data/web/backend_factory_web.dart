@@ -38,11 +38,17 @@ Future<Backend> createBackend() async {
   if (invite != null || syncCode != null) web.window.history.replaceState(null, '', web.window.location.pathname);
   final disk = IndexedDbDisk();
   String? stored;
+  Map<String, String>? storedParts;
   var keeping = true;
   String? unread;
   try {
     // A browser that never answers (IndexedDB can hang, in a private window or in Safari) must not keep the app waiting
-    stored = await disk.read().timeout(const Duration(seconds: 4));
+    final parts = await disk.readParts(LibraryStore.allParts).timeout(const Duration(seconds: 4));
+    if (parts.containsKey(LibraryStore.partCore)) {
+      storedParts = parts;
+    } else {
+      stored = await disk.read().timeout(const Duration(seconds: 4));
+    }
   } on Object catch (e) {
     // The library then lasts until the page closes: it is not written over what the browser may still hold
     keeping = false;
@@ -52,7 +58,7 @@ Future<Backend> createBackend() async {
   // Read from the build the page came from; a page that cannot say still opens, it just does not tell its version
   final appVersion = await PackageInfo.fromPlatform().then<String?>((info) => info.version, onError: (_) => null);
   final backend = WebBackend(
-  library: LibraryStore(disk: keeping ? disk : null, stored: stored),
+  library: LibraryStore(disk: keeping ? disk : null, stored: stored, storedParts: storedParts),
   player: YoutubePlayer(),
   prefs: prefs,
   // The room server serves this app, so its address is where the page came from

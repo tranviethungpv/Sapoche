@@ -173,7 +173,7 @@ final class SapocheRuntime {
         )
         bridge = Bridge(controller: controller, prefs: prefs, platform: platform, store: store, resolver: resolver, streams: streams,
                         music: feed, suggestions: suggestions, media: media, files: files, downloader: downloader, http: http,
-                        libraryOpened: libraryOpened)
+                        libraryOpened: libraryOpened, watchdog: MainWatchdog())
         let bridge = bridge
         // The stretches of songs the Story of the Recap plays, on a player of their own
         bridge.preview = AVPreviewPlayer(library: media)

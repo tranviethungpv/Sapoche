@@ -49,5 +49,7 @@ void main() {
     expect(LogGroup.of('music'), LogGroup.play);
     expect(LogGroup.of('comments'), LogGroup.play);
     expect(LogGroup.of('files'), LogGroup.play);
+    expect(LogGroup.of('frame'), LogGroup.ui);
+    expect(LogGroup.of('main'), LogGroup.system);
   });
 }
