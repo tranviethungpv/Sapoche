@@ -114,6 +114,8 @@ class SapocheBridge(
     private var dropPictureListener: (() -> Unit)? = null
 
     private val pip = PictureInPicture(activity)
+    private val preview = PreviewPlayer(activity)
+    private val recapVideo = RecapVideoMaker(activity)
 
     /** The UI shows the picture. The small window shows it too, whatever the UI last said. */
     private var pictureShown = false
@@ -307,6 +309,7 @@ class SapocheBridge(
         }
         picture = null
         observing?.cancel()
+        preview.release()
         outputs.release()
         releaseService()
         scope.cancel()
@@ -791,6 +794,28 @@ class SapocheBridge(
                     RecapReminderWorker.schedule(activity, at, call.argument<String>("title").orEmpty(), call.argument<String>("body").orEmpty())
                 }
                 return SapocheApp.chatNotifier.info()["permission"]
+            }
+            "recapVideo" -> {
+                val made = try {
+                    recapVideo.make(
+                        call.argument<List<ByteArray>>("frames").orEmpty(),
+                        (call.argument<Number>("holdMs") ?: 0).toLong(),
+                        call.argument<String>("videoId"),
+                        (call.argument<Number>("startMs") ?: 0).toLong(),
+                    )
+                } catch (e: RecapVideoMaker.Failure) {
+                    throw CodedException(e.code, e.code)
+                }
+                return mapOf("path" to made.path, "durMs" to made.durMs, "music" to made.music)
+            }
+            "recapVideoCancel" -> {
+                recapVideo.cancel()
+                return null
+            }
+            "previewPlay" -> return preview.start(call.argument<String>("videoId").orEmpty(), (call.argument<Number>("startMs") ?: 0).toLong())
+            "previewStop" -> {
+                preview.stop()
+                return null
             }
             "setNotificationPreview" -> {
                 SapocheApp.chatNotifier.preview = call.argument<Boolean>("on") == true

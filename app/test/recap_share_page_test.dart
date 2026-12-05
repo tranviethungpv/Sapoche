@@ -79,6 +79,11 @@ Future<void> _until(WidgetTester tester, bool Function() done) async {
 
 final _report = _withCovers();
 
+/// The app the last sheet was opened on: what its device was asked to make.
+late FakeBackend _device;
+
+FakeBackend _deviceOf(WidgetTester tester) => _device;
+
 Future<_Spy> _open(
   WidgetTester tester, {
   RecapReport? report,
@@ -95,6 +100,7 @@ Future<_Spy> _open(
   await tester.pumpWidget(const SizedBox.shrink());
   final spy = _Spy();
   final (backend, _) = await pumpApp(tester, listen: false, photoSaver: spy.save, imageSharer: spy.share);
+  _device = backend;
   S.current = language;
   shareCoverFetch = covers ? (_) async => _pixel : (_) async => null;
   addTearDown(() => shareCoverFetch = fetchCoverBytes);
@@ -407,6 +413,155 @@ void main() {
       final images = await _share(tester, spy);
       expect(_sizeOf(images.single.bytes), (1080, 1920));
       expect(images.single.name, 'sapoche-recap-2026-card-9x16.png');
+    });
+  });
+
+  group('the video', () {
+    final plan = videoPlanOf(_report);
+
+    testWidgets('is a choice next to the pictures, with what it is made of said under them', (tester) async {
+      await _open(tester);
+      expect(_key('share-kind-video'), findsOneWidget);
+      expect(find.byKey(const ValueKey('share-video-help')), findsNothing);
+      await _tapKey(tester, 'share-kind-video');
+      expect(find.text(S.shareVideoHelp(plan.length, (plan.length * videoHoldMs(plan.length) / 1000).round())), findsOneWidget);
+      expect(_key('share-video-music'), findsOneWidget);
+      expect(tester.widget<SwitchListTile>(_key('share-video-music')).value, isTrue);
+      expect(_key('share-shape'), findsNothing, reason: 'a video is tall');
+      expect(_key('share-room'), findsNothing);
+      await _tapKey(tester, 'share-kind-summary');
+      expect(find.byKey(const ValueKey('share-video-help')), findsNothing);
+    });
+
+    testWidgets('is not offered where this device cannot make one, on a TV, nor when there are too few pictures', (tester) async {
+      await tester.pumpWidget(const SizedBox.shrink());
+      final (backend, _) = await pumpApp(tester, listen: false, photoSaver: _Spy().save, imageSharer: _Spy().share);
+      backend.recapVideoSupportedValue = false;
+      backend.emit(const StateEvent(RoomSnapshot()));
+      backend.emit(const LibraryEvent());
+      await tester.pumpAndSettle();
+      unawaited(showRecapShare(tester.element(find.byType(HomeShell)), report: _report));
+      await _until(tester, () => find.byKey(const ValueKey('share-preview')).evaluate().isNotEmpty);
+      await tester.pumpAndSettle();
+      expect(_key('share-kind-video'), findsNothing);
+    });
+
+    test('the plan begins with the quiz and ends on the summary, is 15 to 30 seconds, and a report below the bar has none', () {
+      expect(plan.first, (kind: ShareKind.quiz, part: 0));
+      expect(plan[1], (kind: ShareKind.quiz, part: 1));
+      expect(plan.last.kind, ShareKind.summary);
+      expect(videoHoldMs(plan.length) * plan.length, inInclusiveRange(15000, 30000));
+      expect(videoPlanOf(storyReport(storyRows(songs: 3, earlier: false))), isEmpty);
+    });
+
+    testWidgets('makes a video of every picture of the plan, with the song of the year from the middle of it, and hands it on', (tester) async {
+      _log();
+      final spy = await _open(tester);
+      await _tapKey(tester, 'share-kind-video');
+      final images = await _share(tester, spy);
+      expect(images, hasLength(1));
+      expect(images.single.mime, 'video/mp4');
+      expect(images.single.name, 'sapoche-recap-2026-video-9x16.mp4');
+      expect(images.single.bytes, hasLength(2048));
+      final song = videoSongOf(_report)!;
+      expect(_deviceOf(tester).videosMade.single.frames, plan.length);
+      expect(_deviceOf(tester).videosMade.single.holdMs, videoHoldMs(plan.length));
+      expect(_deviceOf(tester).videosMade.single.videoId, song.videoId);
+      expect(_deviceOf(tester).videosMade.single.startMs, 80000);
+      expect(_lines.where((l) => l.contains('share kind=video frames=${plan.length} music=on action=share')), hasLength(1));
+      expect(find.byKey(const ValueKey('share-status')), findsNothing);
+    });
+
+    testWidgets('leaves the sheet as it was after the pictures were taken', (tester) async {
+      final spy = await _open(tester, kind: ShareKind.receipt);
+      await _tapKey(tester, 'share-kind-video');
+      await _share(tester, spy);
+      await tester.pumpAndSettle();
+      expect(tester.widget<ChoiceChip>(_key('share-kind-video')).selected, isTrue);
+      await _tapKey(tester, 'share-kind-receipt');
+      expect(tester.widget<ChoiceChip>(_key('share-kind-receipt')).selected, isTrue);
+    });
+
+    testWidgets('is made without the song when the person turns it off', (tester) async {
+      _log();
+      final spy = await _open(tester);
+      await _tapKey(tester, 'share-kind-video');
+      await _tapKey(tester, 'share-video-music');
+      await _share(tester, spy);
+      expect(_deviceOf(tester).videosMade.single.videoId, isNull);
+      expect(_lines.where((l) => l.contains('music=off')), hasLength(1));
+    });
+
+    testWidgets('says so when the song could not be had, and the video is still handed on', (tester) async {
+      final spy = await _open(tester);
+      _deviceOf(tester).videoWithoutMusic = true;
+      await _tapKey(tester, 'share-kind-video');
+      await _share(tester, spy);
+      await tester.pumpAndSettle();
+      expect(find.text(S.shareVideoNoMusic), findsOneWidget);
+    });
+
+    testWidgets('is saved to the gallery as a video file', (tester) async {
+      final spy = await _open(tester);
+      await _tapKey(tester, 'share-kind-video');
+      await _tapKey(tester, 'share-save');
+      await _until(tester, () => spy.saved.isNotEmpty);
+      await tester.pumpAndSettle();
+      expect(spy.saved.single.$1, 'sapoche-recap-2026-video-9x16');
+      expect(spy.saved.single.$2, 'video/mp4');
+      expect(find.text(S.shareVideoSaved), findsOneWidget);
+    });
+
+    testWidgets('says so when it could not be made, and the buttons work again', (tester) async {
+      final spy = await _open(tester);
+      _deviceOf(tester).videoFails = true;
+      await _tapKey(tester, 'share-kind-video');
+      await _tapKey(tester, 'share-do');
+      await _until(tester, () => _deviceOf(tester).videosMade.isNotEmpty);
+      await tester.pumpAndSettle();
+      expect(find.text(S.shareVideoFailed), findsOneWidget);
+      expect(spy.shared, isEmpty);
+      expect(tester.widget<FilledButton>(_key('share-do')).onPressed, isNotNull);
+    });
+
+    testWidgets('can be stopped while it is made, and then says nothing', (tester) async {
+      _log();
+      final spy = await _open(tester);
+      _deviceOf(tester).videoGate = Completer<void>();
+      await _tapKey(tester, 'share-kind-video');
+      await _tapKey(tester, 'share-do');
+      await _until(tester, () => _deviceOf(tester).videosMade.isNotEmpty);
+      expect(find.text(S.shareVideoMaking), findsOneWidget);
+      expect(tester.widget<FilledButton>(_key('share-do')).onPressed, isNull);
+      expect(tester.widget<ChoiceChip>(_key('share-kind-summary')).onSelected, isNull, reason: 'the choice waits');
+      await _tapKey(tester, 'share-video-cancel');
+      await _until(tester, () => find.byKey(const ValueKey('share-status')).evaluate().isEmpty);
+      await tester.pumpAndSettle();
+      expect(_deviceOf(tester).videoCancels, 1);
+      expect(spy.shared, isEmpty);
+      expect(find.text(S.shareVideoFailed), findsNothing);
+      expect(_lines.any((l) => l.contains('share video cancelled by the person')), isTrue);
+      expect(tester.widget<FilledButton>(_key('share-do')).onPressed, isNotNull);
+    });
+
+    testWidgets('is stopped when the sheet is closed in the middle of it', (tester) async {
+      await _open(tester);
+      _deviceOf(tester).videoGate = Completer<void>();
+      await _tapKey(tester, 'share-kind-video');
+      await _tapKey(tester, 'share-do');
+      await _until(tester, () => _deviceOf(tester).videosMade.isNotEmpty);
+      Navigator.of(tester.element(find.byKey(const ValueKey('share-do'))), rootNavigator: true).pop();
+      await tester.pumpAndSettle();
+      expect(_deviceOf(tester).videoCancels, 1);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('fits a small phone with big letters, in Vietnamese', (tester) async {
+      await _open(tester, width: 320, height: 568, textScale: 2, language: 'vi');
+      await tester.ensureVisible(_key('share-kind-video'));
+      await _tapKey(tester, 'share-kind-video');
+      expect(find.text('Video'), findsWidgets);
+      expect(tester.takeException(), isNull);
     });
   });
 }

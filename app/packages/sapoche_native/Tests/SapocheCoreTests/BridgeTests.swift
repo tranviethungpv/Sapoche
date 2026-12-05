@@ -4,6 +4,39 @@ import FoundationNetworking
 #endif
 @testable import SapocheCore
 
+/// The player of the stretches of songs of the Story: it notes what it was asked.
+@MainActor
+final class FakePreview: PreviewEngine {
+    var started: [(videoId: String, startMs: Int64)] = []
+    var stops = 0
+    var busy = false
+
+    func start(videoId: String, startMs: Int64) -> Bool {
+        if busy { return false }
+        started.append((videoId, startMs))
+        return true
+    }
+
+    func stop() { stops += 1 }
+}
+
+/// The maker of the video of the Recap: it notes what it was asked, and answers or fails as told.
+@MainActor
+final class FakeRecapVideo: RecapVideoEngine {
+    var asked: [(frames: [Data], holdMs: Int64, videoId: String?, startMs: Int64)] = []
+    var cancels = 0
+    var failure: BridgeError?
+    var music = true
+
+    func make(frames: [Data], holdMs: Int64, videoId: String?, startMs: Int64) async throws -> RecapVideoMade {
+        asked.append((frames, holdMs, videoId, startMs))
+        if let failure { throw failure }
+        return RecapVideoMade(path: "/tmp/recap.mp4", durMs: Int64(frames.count) * holdMs, music: videoId != nil && music)
+    }
+
+    func cancel() { cancels += 1 }
+}
+
 @MainActor
 final class FakePlatform: PlatformServices {
     var deviceModel = "iPhone"
@@ -1177,6 +1210,84 @@ final class BridgeTests: XCTestCase {
     func testTheNoticesInfoSaysTheRecapNoticeCanBeSet() async throws {
         let info = try await result("notifications", as: [String: Any].self)
         XCTAssertEqual(info["recap"] as? Bool, true)
+    }
+
+    func testAStretchOfASongIsStartedAndStoppedOnThePlayerOfTheStory() async throws {
+        let preview = FakePreview()
+        bridge.preview = preview
+        let started = try await call("previewPlay", ["videoId": "abc", "startMs": Int64(61_000)])
+        XCTAssertEqual(started as? Bool, true)
+        XCTAssertEqual(preview.started.first?.videoId, "abc")
+        XCTAssertEqual(preview.started.first?.startMs, 61_000)
+        _ = try await call("previewStop", [:])
+        XCTAssertEqual(preview.stops, 1)
+    }
+
+    func testAStretchIsNotStartedWhenOtherSoundPlaysAndTheAnswerSaysSo() async throws {
+        let preview = FakePreview()
+        preview.busy = true
+        bridge.preview = preview
+        let started = try await call("previewPlay", ["videoId": "abc", "startMs": Int64(0)])
+        XCTAssertEqual(started as? Bool, false)
+        XCTAssertTrue(preview.started.isEmpty)
+    }
+
+    func testWithNoPlayerForStretchesTheAnswerIsNoAndStoppingIsHarmless() async throws {
+        let started = try await call("previewPlay", ["videoId": "abc", "startMs": Int64(0)])
+        XCTAssertEqual(started as? Bool, false)
+        _ = try await call("previewStop", [:])
+    }
+
+    func testTheVideoOfTheRecapIsMadeFromThePicturesAndTheSongAndTheAnswerSaysWhatIsInIt() async throws {
+        let video = FakeRecapVideo()
+        bridge.recapVideo = video
+        let pictures = [Data([1, 2]), Data([3]), Data([4, 5, 6])]
+        let made = try await call("recapVideo", ["frames": pictures, "holdMs": Int64(6000), "videoId": "abc", "startMs": Int64(80_000)])
+        let answer = try XCTUnwrap(made as? [String: Any])
+        XCTAssertEqual(answer["path"] as? String, "/tmp/recap.mp4")
+        XCTAssertEqual(answer["durMs"] as? Int64, 18_000)
+        XCTAssertEqual(answer["music"] as? Bool, true)
+        XCTAssertEqual(video.asked.first?.frames, pictures)
+        XCTAssertEqual(video.asked.first?.holdMs, 6000)
+        XCTAssertEqual(video.asked.first?.videoId, "abc")
+        XCTAssertEqual(video.asked.first?.startMs, 80_000)
+    }
+
+    func testAVideoAskedForWithNoSongHasNoneAndWithASongThatCannotBeHadSaysSo() async throws {
+        let video = FakeRecapVideo()
+        bridge.recapVideo = video
+        let silentAnswer = try await call("recapVideo", ["frames": [Data([1])], "holdMs": Int64(4000), "startMs": Int64(0)])
+        let silent = try XCTUnwrap(silentAnswer as? [String: Any])
+        XCTAssertEqual(silent["music"] as? Bool, false)
+        XCTAssertNil(video.asked.last?.videoId)
+        video.music = false
+        let withoutAnswer = try await call("recapVideo", ["frames": [Data([1])], "holdMs": Int64(4000), "videoId": "abc", "startMs": Int64(0)])
+        let without = try XCTUnwrap(withoutAnswer as? [String: Any])
+        XCTAssertEqual(without["music"] as? Bool, false)
+    }
+
+    func testAVideoThatFailsOrIsStoppedAnswersWithTheCodeThatSaysSo() async throws {
+        let video = FakeRecapVideo()
+        bridge.recapVideo = video
+        video.failure = BridgeError(code: "video_cancelled", message: "Stopped")
+        do {
+            _ = try await call("recapVideo", ["frames": [Data([1])], "holdMs": Int64(4000)])
+            XCTFail("it was stopped")
+        } catch let error as BridgeError {
+            XCTAssertEqual(error.code, "video_cancelled")
+        }
+        _ = try await call("recapVideoCancel", [:])
+        XCTAssertEqual(video.cancels, 1)
+    }
+
+    func testWithNoMakerOfVideosTheAnswerIsAFailureAndStoppingIsHarmless() async throws {
+        do {
+            _ = try await call("recapVideo", ["frames": [Data([1])], "holdMs": Int64(4000)])
+            XCTFail("there is no maker")
+        } catch let error as BridgeError {
+            XCTAssertEqual(error.code, "video_failed")
+        }
+        _ = try await call("recapVideoCancel", [:])
     }
 
     func testATouchOnTheRecapNoticeOpensTheRecapOnTheScreen() async throws {

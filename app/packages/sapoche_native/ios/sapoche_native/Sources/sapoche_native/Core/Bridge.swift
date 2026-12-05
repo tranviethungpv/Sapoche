@@ -118,6 +118,35 @@ struct BridgeError: Error, LocalizedError {
     var errorDescription: String? { message }
 }
 
+/// Plays a stretch of a song for the Story of the Recap on a player of its own, apart from the one that plays the person's music:
+/// no queue, no history, no scrobble, nothing of the room. It does not start while other sound plays, and fades in and out.
+@MainActor
+protocol PreviewEngine: AnyObject {
+    /// Starts [videoId] at [startMs]; false when it must not start, because other sound is playing.
+    func start(videoId: String, startMs: Int64) -> Bool
+
+    /// Fades the stretch out and lets it go.
+    func stop()
+}
+
+/// The video of the Recap that was made: where the file is, how long it is, and whether the song is under it.
+struct RecapVideoMade: Equatable {
+    let path: String
+    let durMs: Int64
+    let music: Bool
+}
+
+/// Makes the video of the Recap: its pictures (PNG, 1080 x 1920) one after the other, each on show for the same time, and under
+/// them the stretch of a song that fades out at the end. A song that cannot be had does not stop it: the video is made without
+/// it and says so. Throws a [BridgeError] with the code `video_failed`, or `video_cancelled` when [cancel] stopped it.
+@MainActor
+protocol RecapVideoEngine: AnyObject {
+    func make(frames: [Data], holdMs: Int64, videoId: String?, startMs: Int64) async throws -> RecapVideoMade
+
+    /// Stops the video that is being made; nothing being made is nothing to stop.
+    func cancel()
+}
+
 /// Everything the Flutter UI can ask of the native side, and the stream of room state it gets back. The player and the
 /// room connection live in [GroupController]; this only steers and observes them.
 @MainActor
@@ -139,6 +168,12 @@ final class Bridge {
     private let time: TimeSource
     private let missedReactions: MissedReactions
     private let scope = Scope()
+
+    /// The player of the stretches of songs the Story plays; set once the app has made it (nil where there is none).
+    var preview: PreviewEngine?
+
+    /// Makes the video of the Recap; set once the app has made it (nil where there is none).
+    var recapVideo: RecapVideoEngine?
 
     private var sink: ((String) -> Void)?
     private var observing: Scope?
@@ -787,6 +822,19 @@ final class Bridge {
             if bool("ask"), await platform.noticePermission() == "undecided" { _ = await platform.askForNotices() }
             platform.planRecapNotice(at: at, title: string("title"), body: string("body"))
             return await platform.noticePermission()
+        case "recapVideo":
+            guard let engine = recapVideo else { throw BridgeError(code: "video_failed", message: "This phone cannot make the video") }
+            let frames = (args["frames"] as? [Any] ?? []).compactMap { $0 as? Data }
+            let made = try await engine.make(frames: frames, holdMs: int64("holdMs"), videoId: args["videoId"] as? String, startMs: int64("startMs"))
+            return ["path": made.path, "durMs": made.durMs, "music": made.music] as [String: Any]
+        case "recapVideoCancel":
+            recapVideo?.cancel()
+            return nil
+        case "previewPlay":
+            return preview?.start(videoId: string("videoId"), startMs: int64("startMs")) ?? false
+        case "previewStop":
+            preview?.stop()
+            return nil
         case "setNotificationPreview":
             notices.preview = bool("on")
             return nil

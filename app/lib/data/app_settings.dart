@@ -208,6 +208,14 @@ class AppSettings extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// The Story of the Recap plays a stretch of the song on its card, when nothing else plays; off, it is silent.
+  bool get storyMusic => _prefs.getBool(_storyMusicKey) ?? true;
+
+  set storyMusic(bool on) {
+    _prefs.setBool(_storyMusicKey, on);
+    notifyListeners();
+  }
+
   /// The person has been told that a name or photo changed here only applies on this phone.
   bool get profileNoticeSeen => _prefs.getBool(_profileNoticeKey) ?? false;
 
@@ -228,6 +236,7 @@ class AppSettings extends ChangeNotifier {
   static const _nameFromAccountKey = 'nameFromAccount';
   static const _profileNoticeKey = 'profileNoticeSeen';
   static const _recapGenresKey = 'recapGenres';
+  static const _storyMusicKey = 'storyMusic';
   static const _noticeOfferedKey = 'noticeOfferedAt';
   static const _key = 'theme_mode';
   static const _languageKey = 'language';

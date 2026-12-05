@@ -296,6 +296,25 @@ class ForwardingBackend implements Backend {
       inner.recapReminder(at: at, title: title, body: body, ask: ask);
 
   @override
+  bool get recapVideoSupported => inner.recapVideoSupported;
+
+  @override
+  Future<RecapVideo> recapVideo({required List<Uint8List> frames, required int holdMs, String? videoId, int startMs = 0}) =>
+      inner.recapVideo(frames: frames, holdMs: holdMs, videoId: videoId, startMs: startMs);
+
+  @override
+  Future<void> recapVideoCancel() => inner.recapVideoCancel();
+
+  @override
+  bool get previewSupported => inner.previewSupported;
+
+  @override
+  Future<bool> previewPlay(String videoId, int startMs) => inner.previewPlay(videoId, startMs);
+
+  @override
+  Future<void> previewStop() => inner.previewStop();
+
+  @override
   Future<void> muteRoomNotifications(String code, int? until) => inner.muteRoomNotifications(code, until);
 
   @override

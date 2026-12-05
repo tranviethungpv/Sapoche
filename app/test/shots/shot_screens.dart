@@ -605,6 +605,12 @@ final shotScreens = <ShotScreen>[
       await t.tap(find.text(S.shareShapeSquare));
     });
   }),
+  ShotScreen('share-video', prepare: fillRecapWithCovers, (t, b) async {
+    await _openShare(t, b, then: () async {
+      await t.ensureVisible(find.byKey(const ValueKey('share-kind-video')));
+      await t.tap(find.byKey(const ValueKey('share-kind-video')));
+    });
+  }),
   ShotScreen('share-no-covers', prepare: fillRecap, (t, b) => _openShare(t, b)),
   ShotScreen('share-card-first', prepare: fillRecapWithCovers, (t, b) => _storyShare(t, b, find.text(S.storyFirstKicker))),
   ShotScreen('share-card-hours', prepare: fillRecapWithCovers, (t, b) => _storyShare(t, b, find.text(S.storyHoursKicker))),

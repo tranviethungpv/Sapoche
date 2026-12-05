@@ -52,7 +52,7 @@ void main() {
 
   test('every line of the story is there in both languages, and the Vietnamese is not the English', () {
     String say() => [
-      S.storyOpen, S.storyOpenHint, S.storyClose, S.storyPause, S.storyResume, S.storyNext, S.storyPrevious, S.storyProgress(3, 19),
+      S.storyOpen, S.storyOpenHint, S.storyClose, S.storyPause, S.storyResume, S.storyMusicOff, S.storyMusicOn, S.shareKindVideo, S.shareVideoHelp(6, 21), S.shareVideoMusic, S.shareVideoMaking, S.shareVideoStop, S.shareVideoFailed, S.shareVideoNoMusic, S.shareVideoSaved, S.storyNext, S.storyPrevious, S.storyProgress(3, 19),
       S.storyTapOn, S.storyPlaying, S.storyKickerRange, S.storyYear(2026), S.storyIntroBody, S.storyFirstKicker, S.storyFirstWhen('2026-03-04'),
       S.storyGuessKicker, S.storyGuessSong, S.storyRight, S.storyWrong, S.storyCorrectOption, S.storyYourOption, S.storyTopSongKicker,
       S.storyGuessedIt, S.storyGuessedOther, S.storyTopSongsTitle, S.storyArtistKicker, S.storyScratch, S.storyReveal, S.storyTapToReveal, S.storyRevealed,

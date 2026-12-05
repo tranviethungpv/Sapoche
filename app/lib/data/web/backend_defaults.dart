@@ -37,6 +37,28 @@ abstract class BackendDefaults implements Backend {
   Future<NoticePermission> recapReminder({int? at, String title = '', String body = '', bool ask = false}) async =>
       NoticePermission.undecided;
 
+  // A browser records a canvas only as it plays, in its own format, and it was never tried in a real one: no video of the Recap
+  @override
+  bool get recapVideoSupported => false;
+
+  @override
+  Future<RecapVideo> recapVideo({required List<Uint8List> frames, required int holdMs, String? videoId, int startMs = 0}) async =>
+      throw unsupported;
+
+  @override
+  Future<void> recapVideoCancel() async {}
+
+  // The player of YouTube must be seen where it plays and starts only from a touch of the person: a second, hidden one for the
+  // Story is not allowed, so a browser's Story is silent
+  @override
+  bool get previewSupported => false;
+
+  @override
+  Future<bool> previewPlay(String videoId, int startMs) async => false;
+
+  @override
+  Future<void> previewStop() async {}
+
   @override
   Future<void> setAvatar(String? base64) async {}
 

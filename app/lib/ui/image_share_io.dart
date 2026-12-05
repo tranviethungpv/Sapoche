@@ -7,7 +7,7 @@ Future<bool> shareImages(List<ShareImage> images) async {
   try {
     await SharePlus.instance.share(
       ShareParams(
-        files: [for (final image in images) XFile.fromData(image.bytes, mimeType: 'image/png', name: image.name)],
+        files: [for (final image in images) XFile.fromData(image.bytes, mimeType: image.mime, name: image.name)],
         fileNameOverrides: [for (final image in images) image.name],
       ),
     );

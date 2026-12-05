@@ -6,6 +6,8 @@ import '../../data/recap/recap_info.dart' show RecapExtras;
 import '../../data/recap/recap_report.dart';
 import '../../data/recap/recap_story.dart';
 import '../../data/recap/story_controller.dart';
+import '../../data/recap/story_music.dart';
+import '../scope.dart';
 import '../../data/tv_mode.dart';
 import '../../strings.dart';
 import '../widgets/motion.dart';
@@ -71,6 +73,9 @@ class _RecapStoryScreenState extends State<RecapStoryScreen>
     animationBehavior: AnimationBehavior.preserve,
   );
 
+  /// The stretches of songs that go with the cards; made once the scope is there.
+  late final StoryMusic _music;
+
   /// The person stopped it with the button; a finger on the card holds it only while it stays there.
   bool _paused = false;
 
@@ -97,7 +102,9 @@ class _RecapStoryScreenState extends State<RecapStoryScreen>
     _clock.addStatusListener((status) {
       if (status == AnimationStatus.completed) _story.next();
     });
-    _story.logStarted(music: false);
+    final model = AppScope.of(context);
+    _music = StoryMusic(story: _story, port: RoomStoryMusicPort(model.room), settings: model.settings);
+    _story.logStarted(music: _music.enabled && _music.available);
   }
 
   @override
@@ -119,6 +126,7 @@ class _RecapStoryScreenState extends State<RecapStoryScreen>
     WidgetsBinding.instance.removeObserver(this);
     _story.logClosed();
     _story.removeListener(_changed);
+    _music.dispose();
     _story.dispose();
     _clock.dispose();
     super.dispose();
@@ -155,6 +163,9 @@ class _RecapStoryScreenState extends State<RecapStoryScreen>
         _foreground;
     if (run && !_clock.isAnimating) _clock.forward();
     if (!run && _clock.isAnimating) _clock.stop();
+    // The music follows the screen: not in the background, not while the person has stopped it or looks at the sheet to share,
+    // not over a screen reader
+    _music.setWanted(_foreground && !_paused && !_accessible && !_sharing);
   }
 
   void _close([bool seeAll = false]) =>
@@ -252,6 +263,7 @@ class _RecapStoryScreenState extends State<RecapStoryScreen>
                           _Header(
                             paused: _paused,
                             showPause: _autoplay,
+                            music: _music,
                             onShare: canShare ? _share : null,
                             onPause: _togglePause,
                             onClose: _close,
@@ -404,6 +416,7 @@ class _Header extends StatelessWidget {
   const _Header({
     required this.paused,
     required this.showPause,
+    required this.music,
     required this.onShare,
     required this.onPause,
     required this.onClose,
@@ -411,6 +424,9 @@ class _Header extends StatelessWidget {
 
   final bool paused;
   final bool showPause;
+
+  /// The music of the cards; its button shows while there is music to turn off or on.
+  final StoryMusic music;
 
   /// Opens the way to share the card on show; null when it cannot be shared (a TV, a question not answered yet).
   final VoidCallback? onShare;
@@ -431,6 +447,18 @@ class _Header extends StatelessWidget {
             icon: const Icon(Icons.ios_share_rounded),
             onPressed: onShare,
           ),
+        ListenableBuilder(
+          listenable: music,
+          builder: (context, _) => !music.available
+              ? const SizedBox.shrink()
+              : IconButton(
+                  key: const ValueKey('story-music'),
+                  tooltip: music.enabled ? S.storyMusicOff : S.storyMusicOn,
+                  color: StoryInk.text,
+                  icon: Icon(music.enabled ? Icons.volume_up_rounded : Icons.volume_off_rounded),
+                  onPressed: () => music.setEnabled(!music.enabled),
+                ),
+        ),
         if (showPause)
           IconButton(
             key: const ValueKey('story-pause'),

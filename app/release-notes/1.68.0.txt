@@ -1,0 +1,4 @@
+Music for your Recap
+- The Story plays a bit of your favourite songs as you go.
+- Make a short video of your Recap to share.
+- Small fixes and smoother playback.

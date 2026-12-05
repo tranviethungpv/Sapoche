@@ -90,6 +90,34 @@ List<List<int>> posterTiers(int count) {
 /// The question of the quiz made from [report], the same one the Story asks, or null when the list has too few songs.
 StoryGuessSong? quizOf(RecapReport report) => RecapStory.build(report).whereType<StoryGuessSong>().firstOrNull;
 
+/// One picture of the video: a kind of picture and, for the quiz, which of its two it is (0 the question, 1 the answer).
+typedef VideoFrame = ({ShareKind kind, int part});
+
+/// The pictures that make the video of [report], in the order they are shown: the quiz first (question, then answer), then the
+/// best songs, the line-up, the best artist, and the summary to end on. Empty when there are fewer than [minVideoFrames]: a
+/// video of two pictures is a slideshow of nothing.
+List<VideoFrame> videoPlanOf(RecapReport report) {
+  final kinds = shareKindsOf(report);
+  final frames = <VideoFrame>[
+    if (kinds.contains(ShareKind.quiz)) (kind: ShareKind.quiz, part: 0),
+    if (kinds.contains(ShareKind.quiz)) (kind: ShareKind.quiz, part: 1),
+    if (kinds.contains(ShareKind.receipt)) (kind: ShareKind.receipt, part: 0),
+    if (kinds.contains(ShareKind.poster)) (kind: ShareKind.poster, part: 0),
+    if (kinds.contains(ShareKind.artist)) (kind: ShareKind.artist, part: 0),
+    if (kinds.contains(ShareKind.summary)) (kind: ShareKind.summary, part: 0),
+  ];
+  return frames.length < minVideoFrames ? const [] : frames;
+}
+
+const minVideoFrames = 3;
+
+/// How long each of [frames] pictures stays, in milliseconds: the video is about 18 seconds, never less than 15 or more than 30,
+/// and no picture is on show for less than 3.5 seconds or for more than 6.
+int videoHoldMs(int frames) => frames <= 0 ? 0 : (18000 / frames).round().clamp(3500, 6000);
+
+/// The song under the video: the one heard most, or null when there is none.
+Track? videoSongOf(RecapReport report) => report.topSongs.firstOrNull?.track;
+
 /// The kinds of picture [report] has enough in it for, in the order they are offered.
 List<ShareKind> shareKindsOf(RecapReport report) {
   if (!report.enough) return const [];
@@ -159,6 +187,9 @@ String shareFileName(ShareKind kind, ShareShape shape, {int? year, String part =
   final when = year == null ? 'recap' : 'recap-$year';
   return 'sapoche-$when-${kind.name}${part.isEmpty ? '' : '-$part'}-${shape == ShareShape.story ? '9x16' : '1x1'}';
 }
+
+/// The name of the file of the video: the year or range, and the shape. No name of a person, no room.
+String shareVideoFileName({int? year}) => 'sapoche-${year == null ? 'recap' : 'recap-$year'}-video-9x16';
 
 /// The song of [artist] that was heard the longest in [report]'s best-heard list, or null when none of theirs is in it.
 RecapSong? topSongOf(RecapReport report, RecapArtist artist) {

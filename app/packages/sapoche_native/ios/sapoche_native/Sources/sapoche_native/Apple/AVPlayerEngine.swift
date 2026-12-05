@@ -656,16 +656,7 @@ final class AVPlayerEngine: NSObject, PlayerEngine {
 
     // ------------------------------------------------------------------ items
 
-    private func asset(_ playable: Playable) -> AVURLAsset {
-        if playable.isFile { return AVURLAsset(url: playable.url) }
-        if playable.isPlaylist {
-            // The playlist is read through the loader; its pieces are fetched by the player, and need no particular agent
-            let asset = AVURLAsset(url: playable.url)
-            asset.resourceLoader.setDelegate(loader, queue: loader.queue)
-            return asset
-        }
-        return AVURLAsset(url: playable.url, options: ["AVURLAssetHTTPHeaderFieldsKey": playable.headers])
-    }
+    private func asset(_ playable: Playable) -> AVURLAsset { playableAsset(playable, loader: loader) }
 
     private func plain(_ asset: AVURLAsset) -> AVPlayerItem {
         let item = AVPlayerItem(asset: asset)

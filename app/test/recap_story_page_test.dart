@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sapoche/data/backend.dart';
 import 'package:sapoche/data/models.dart';
 import 'package:sapoche/data/recap/recap_info.dart';
@@ -28,6 +31,9 @@ class _Spy {
   Future<void> top() async => tops++;
 }
 
+/// The app the last story was opened on: what its device was asked to play.
+late FakeBackend _device;
+
 final _report = storyReport();
 final _cards = RecapStory.build(_report);
 
@@ -48,10 +54,14 @@ Future<_Spy> _story(
   bool tv = false,
   bool screenReader = false,
   RecapExtras extras = RecapExtras.none,
+  bool canPlayMusic = true,
+  Map<String, Object> prefs = const {},
 }) async {
   // A test that opens more than one story starts from an empty tree each time: the one before is still over the home page
   await tester.pumpWidget(const SizedBox.shrink());
-  final (backend, _) = await pumpApp(tester, listen: false, prefs: tv ? {'tv_mode': 'on'} : const {});
+  final (backend, _) = await pumpApp(tester, listen: false, prefs: {if (tv) 'tv_mode': 'on', ...prefs});
+  _device = backend;
+  backend.previewSupportedValue = canPlayMusic;
   S.current = language;
   tester.view
     ..devicePixelRatio = 1
@@ -892,6 +902,174 @@ void main() {
     testWidgets('is not in a story opened without them', (tester) async {
       await _story(tester);
       expect(find.text('Your top 5 albums'), findsNothing);
+    });
+  });
+
+  group('the music of the cards', () {
+    final first = _cards.indexWhere((c) => c is StoryFirstSong);
+    final songId = (_cards[first] as StoryFirstSong).song.track.videoId;
+
+    testWidgets('plays a stretch of the song of the card from the middle of it, and the button turns it off and on, and keeps the choice', (tester) async {
+      await _story(tester, index: first);
+      expect(_device.previews.single.videoId, songId);
+      expect(_device.previews.single.startMs, 80000);
+      final button = find.byKey(const ValueKey('story-music'));
+      expect(button, findsOneWidget);
+      expect(find.byTooltip('Turn the music of the story off'), findsOneWidget);
+
+      await tester.tap(button);
+      await tester.pump();
+      expect(_device.previewStops, 1);
+      expect(find.byTooltip('Turn the music of the story on'), findsOneWidget);
+      expect((await SharedPreferences.getInstance()).getBool('storyMusic'), isFalse);
+
+      await tester.tap(button);
+      await tester.pump();
+      expect(_device.previews, hasLength(2));
+      expect(find.byTooltip('Turn the music of the story off'), findsOneWidget);
+    });
+
+    testWidgets('a story opened after the music was turned off is silent, and keeps the button to turn it on', (tester) async {
+      await _story(tester, index: first, prefs: {'storyMusic': false});
+      expect(_device.previews, isEmpty);
+      expect(find.byTooltip('Turn the music of the story on'), findsOneWidget);
+    });
+
+    testWidgets('a card with no song is silent and the story is quiet before the first song', (tester) async {
+      await _story(tester);
+      expect(_device.previews, isEmpty);
+      expect(find.byKey(const ValueKey('story-music')), findsOneWidget);
+      await _tapRight(tester);
+      await tester.pump();
+      expect(_device.previews, hasLength(1), reason: 'the first song, on its card');
+    });
+
+    testWidgets('a question is asked in silence', (tester) async {
+      await _story(tester, index: first);
+      await _tapRight(tester);
+      await tester.pump();
+      expect(_cards[first + 1], isA<StoryGuessSong>());
+      expect(_device.previewStops, 1);
+    });
+
+    testWidgets('there is none, and no button, in a browser', (tester) async {
+      await _story(tester, index: first, canPlayMusic: false);
+      expect(_device.previews, isEmpty);
+      expect(find.byKey(const ValueKey('story-music')), findsNothing);
+    });
+
+    testWidgets('there is none, and no button, when the person is in a room', (tester) async {
+      await _story(tester, index: first);
+      expect(_device.previews, hasLength(1));
+      _device.emit(const StateEvent(RoomSnapshot(room: 'ABC234')));
+      await tester.pump();
+      expect(_device.previewStops, 1, reason: 'a room joined stops it');
+      expect(find.byKey(const ValueKey('story-music')), findsNothing);
+    });
+
+    testWidgets('stops the moment the music of the person starts', (tester) async {
+      await _story(tester, index: first);
+      _device.emit(const StateEvent(RoomSnapshot(loading: true)));
+      await tester.pump();
+      expect(_device.previewStops, 1);
+      expect(find.byKey(const ValueKey('story-music')), findsNothing);
+    });
+
+    testWidgets('is not started over a music that plays already', (tester) async {
+      await tester.pumpWidget(const SizedBox.shrink());
+      final (backend, _) = await pumpApp(tester, listen: false);
+      backend.emit(const StateEvent(RoomSnapshot(loading: true)));
+      backend.emit(const LibraryEvent());
+      await tester.pumpAndSettle();
+      final context = tester.element(find.byType(HomeShell));
+      unawaited(Navigator.of(context, rootNavigator: true).push<bool>(
+        MaterialPageRoute<bool>(builder: (_) => RecapStoryScreen(report: _report, onPlaySong: (_) async {}, onPlayTop: () async {}, initialIndex: first, autoplay: false)),
+      ));
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(backend.previews, isEmpty);
+      expect(find.byKey(const ValueKey('story-music')), findsNothing);
+    });
+
+    testWidgets('stops while the person stops the clock, and goes on when the clock does', (tester) async {
+      await _story(tester, index: first, autoplay: true);
+      expect(_device.previews, hasLength(1));
+      await tester.tap(find.byKey(const ValueKey('story-pause')));
+      await tester.pump();
+      expect(_device.previewStops, 1);
+      await tester.tap(find.byKey(const ValueKey('story-pause')));
+      await tester.pump();
+      expect(_device.previews, hasLength(2));
+    });
+
+    testWidgets('stops while the app is away and comes back with it', (tester) async {
+      await _story(tester, index: first, autoplay: true);
+      for (final state in [AppLifecycleState.inactive, AppLifecycleState.hidden, AppLifecycleState.paused]) {
+        tester.binding.handleAppLifecycleStateChanged(state);
+      }
+      await tester.pump();
+      expect(_device.previewStops, 1);
+      for (final state in [AppLifecycleState.hidden, AppLifecycleState.inactive, AppLifecycleState.resumed]) {
+        tester.binding.handleAppLifecycleStateChanged(state);
+      }
+      await tester.pump();
+      expect(_device.previews, hasLength(2));
+    });
+
+    testWidgets('is quiet while the sheet to share is open, and plays again when it is closed', (tester) async {
+      shareCoverFetch = (_) async => null;
+      addTearDown(() => shareCoverFetch = fetchCoverBytes);
+      await _story(tester, index: _at<StoryTopSong>());
+      expect(_device.previews, hasLength(1));
+      await tester.tap(find.byKey(const ValueKey('story-share')));
+      await tester.pumpAndSettle();
+      expect(find.text(S.shareTitle), findsOneWidget);
+      expect(_device.previewStops, 1);
+      Navigator.of(tester.element(find.text(S.shareTitle))).pop();
+      await tester.pumpAndSettle();
+      expect(_device.previews, hasLength(2));
+    });
+
+    testWidgets('is silent over a screen reader, which has the speech', (tester) async {
+      await _story(tester, index: first, screenReader: true);
+      expect(_device.previews, isEmpty);
+    });
+
+    testWidgets('stops when the story is closed, and leaves nothing behind', (tester) async {
+      await _story(tester, index: first, autoplay: true);
+      await tester.tap(find.byKey(const ValueKey('story-close')));
+      await tester.pumpAndSettle();
+      expect(_device.previewStops, 1);
+      await tester.pump(const Duration(seconds: 40));
+      expect(tester.takeException(), isNull);
+      expect(_device.previews, hasLength(1));
+    });
+
+    testWidgets('a device that is busy answers no, and the story goes on without music', (tester) async {
+      await tester.pumpWidget(const SizedBox.shrink());
+      final (backend, _) = await pumpApp(tester, listen: false);
+      backend.previewBusy = true;
+      backend.emit(const StateEvent(RoomSnapshot()));
+      backend.emit(const LibraryEvent());
+      await tester.pumpAndSettle();
+      final context = tester.element(find.byType(HomeShell));
+      unawaited(Navigator.of(context, rootNavigator: true).push<bool>(
+        MaterialPageRoute<bool>(builder: (_) => RecapStoryScreen(report: _report, onPlaySong: (_) async {}, onPlayTop: () async {}, initialIndex: first, autoplay: false)),
+      ));
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(backend.previews, isEmpty);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('the button is there on a TV, where the arrows walk to it', (tester) async {
+      await _story(tester, index: first, tv: true, width: 960, height: 540);
+      expect(_device.previews, hasLength(1));
+      expect(find.byKey(const ValueKey('story-music')), findsOneWidget);
+    });
+
+    testWidgets('the button fits a small phone with big letters, in Vietnamese', (tester) async {
+      await _story(tester, index: first, width: 320, height: 568, textScale: 2, language: 'vi');
+      expect(find.byTooltip('Tắt nhạc của câu chuyện'), findsOneWidget);
+      expect(tester.takeException(), isNull);
     });
   });
 }

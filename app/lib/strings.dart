@@ -691,6 +691,8 @@ abstract final class S {
   static String get storyClose => _t('Close the story', 'Đóng câu chuyện');
   static String get storyPause => _t('Pause the story', 'Tạm dừng câu chuyện');
   static String get storyResume => _t('Go on with the story', 'Chạy tiếp câu chuyện');
+  static String get storyMusicOff => _t('Turn the music of the story off', 'Tắt nhạc của câu chuyện');
+  static String get storyMusicOn => _t('Turn the music of the story on', 'Bật nhạc của câu chuyện');
   static String get storyNext => _t('Next card', 'Thẻ sau');
   static String get storyPrevious => _t('Previous card', 'Thẻ trước');
   static String storyProgress(int at, int of) => _t('Card $at of $of', 'Thẻ $at trên $of');
@@ -893,6 +895,17 @@ abstract final class S {
   static String get shareKindPoster => _t('Line-up', 'Áp phích');
   static String get shareKindQuiz => _t('Quiz', 'Câu đố');
   static String get shareKindCard => _t('This card', 'Thẻ này');
+  static String get shareKindVideo => _t('Video clip', 'Video');
+  static String shareVideoHelp(int pictures, int seconds) => _t(
+    'A video of $pictures pictures, about $seconds seconds, tall 9:16.',
+    'Video gồm $pictures ảnh, khoảng $seconds giây, dọc 9:16.',
+  );
+  static String get shareVideoMusic => _t('With a stretch of my top song', 'Kèm một đoạn bài nghe nhiều nhất');
+  static String get shareVideoMaking => _t('Making the video… this takes a little while.', 'Đang làm video… mất một chút.');
+  static String get shareVideoStop => _t('Stop', 'Dừng');
+  static String get shareVideoFailed => _t('The video could not be made. Try again.', 'Chưa làm được video. Thử lại nhé.');
+  static String get shareVideoNoMusic => _t('The song could not be had, so the video has no music.', 'Chưa lấy được bài hát nên video không có nhạc.');
+  static String get shareVideoSaved => _t('Video saved', 'Đã lưu video');
   static String get shareShapeStory => _t('Tall 9:16', 'Dọc 9:16');
   static String get shareShapeSquare => _t('Square 1:1', 'Vuông 1:1');
   static String get shareQuizQuestion => _t('Question', 'Câu hỏi');

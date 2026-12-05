@@ -441,6 +441,29 @@ abstract class Backend {
   /// the phone lets the app show notices. A device that cannot (a browser) answers undecided and does nothing.
   Future<NoticePermission> recapReminder({int? at, String title = '', String body = '', bool ask = false});
 
+  /// Whether this device can play a stretch of a song for the Story of the Recap, on a player of its own. A browser cannot.
+  bool get previewSupported;
+
+  /// Plays [videoId] from [startMs] on a second, quiet player (no queue, history, scrobble or room; the player of the music is
+  /// not touched), fading in and stopping by itself after half a minute. Answers whether it started: false while other sound
+  /// plays, and on a device that cannot.
+  Future<bool> previewPlay(String videoId, int startMs);
+
+  /// Fades the stretch out. Nothing to stop is not an error.
+  Future<void> previewStop();
+
+  /// Whether this device can make a video of the pictures of the Recap. A browser cannot (see `docs/systems/web.md`).
+  bool get recapVideoSupported;
+
+  /// Makes a video, 1080 x 1920, of [frames] (pictures as PNG), each on show for [holdMs]. With [videoId] the stretch of that song
+  /// from [startMs] plays under it, fading out at the end; when the song cannot be had the video is made without it (the answer
+  /// says so). The file is the app's to keep until the next video. Throws `video_failed` when it cannot be made and
+  /// `video_cancelled` when [recapVideoCancel] stopped it.
+  Future<RecapVideo> recapVideo({required List<Uint8List> frames, required int holdMs, String? videoId, int startMs = 0});
+
+  /// Stops the video that is being made. Nothing being made is not an error.
+  Future<void> recapVideoCancel();
+
   /// Size of the cache of played songs in MB; counts from the next start of the app.
   Future<void> setCacheLimit(int mb);
   Future<void> setAutoDownload(bool on);
@@ -1206,6 +1229,28 @@ class NativeBackend implements Backend {
       NoticePermission.parse(await _call<String>('recapReminder', {'at': at, 'title': title, 'body': body, 'ask': ask}));
 
   @override
+  bool get previewSupported => true;
+
+  @override
+  Future<bool> previewPlay(String videoId, int startMs) async =>
+      await _call<bool>('previewPlay', {'videoId': videoId, 'startMs': startMs}) ?? false;
+
+  @override
+  Future<void> previewStop() => _call('previewStop');
+
+  @override
+  bool get recapVideoSupported => true;
+
+  @override
+  Future<RecapVideo> recapVideo({required List<Uint8List> frames, required int holdMs, String? videoId, int startMs = 0}) async =>
+      RecapVideo.fromMap(
+        await _call<Map<Object?, Object?>>('recapVideo', {'frames': frames, 'holdMs': holdMs, 'videoId': videoId, 'startMs': startMs}) ?? const {},
+      );
+
+  @override
+  Future<void> recapVideoCancel() => _call('recapVideoCancel');
+
+  @override
   Future<void> setCacheLimit(int mb) => _call('setCacheLimit', {'mb': mb});
 
   @override
@@ -1623,6 +1668,23 @@ class VideoFile {
   final int h;
   final int durMs;
   final Uint8List poster;
+}
+
+/// The video of the Recap that native made: where the file is, how long it is, and whether the song is under it.
+class RecapVideo {
+  const RecapVideo({required this.path, required this.durMs, required this.music});
+
+  factory RecapVideo.fromMap(Map<Object?, Object?> map) => RecapVideo(
+    path: map['path'] as String,
+    durMs: (map['durMs'] as num).toInt(),
+    music: map['music'] == true,
+  );
+
+  final String path;
+  final int durMs;
+
+  /// The song plays under it; false when none was asked for, or when it could not be had.
+  final bool music;
 }
 
 class BackendException implements Exception {

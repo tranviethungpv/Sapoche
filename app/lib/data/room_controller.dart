@@ -177,6 +177,25 @@ class RoomController extends ChangeNotifier {
   /// The phone can show the picture in a small window over other apps.
   bool get pipSupported => _pipSupported;
 
+  /// Whether this device can make a video of the pictures of the Recap (a browser cannot).
+  bool get recapVideoSupported => _backend.recapVideoSupported;
+
+  /// Makes a video of the pictures of the Recap, see [Backend.recapVideo].
+  Future<RecapVideo> recapVideo({required List<Uint8List> frames, required int holdMs, String? videoId, int startMs = 0}) =>
+      _backend.recapVideo(frames: frames, holdMs: holdMs, videoId: videoId, startMs: startMs);
+
+  /// Stops the video that is being made.
+  Future<void> recapVideoCancel() => _backend.recapVideoCancel();
+
+  /// Whether this device can play a stretch of a song for the Story of the Recap on a player of its own (a browser cannot).
+  bool get previewSupported => _backend.previewSupported;
+
+  /// Plays [videoId] from [startMs] for the Story; whether it started (it does not while other sound plays).
+  Future<bool> previewPlay(String videoId, int startMs) => _backend.previewPlay(videoId, startMs);
+
+  /// Fades the stretch of the Story out.
+  Future<void> previewStop() => _backend.previewStop();
+
   final _messages = StreamController<String>.broadcast();
   final _playProblems = StreamController<PlayProblem>.broadcast();
   final _notices = StreamController<Notice>.broadcast();

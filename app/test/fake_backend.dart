@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:sapoche/data/backend.dart';
@@ -456,6 +457,67 @@ class FakeBackend implements Backend {
     recapReminderCalls++;
     recapReminderSet = at == null ? null : (at: at, title: title, body: body);
     return recapReminderLeave;
+  }
+
+  /// The videos the Recap asked for: what they were made of, and how the device answers.
+  bool recapVideoSupportedValue = true;
+  final List<({int frames, int holdMs, String? videoId, int startMs})> videosMade = [];
+  int videoCancels = 0;
+  bool videoFails = false;
+  bool videoWithoutMusic = false;
+
+  /// Held until the test lets it go, to look at the sheet while the video is being made.
+  Completer<void>? videoGate;
+
+  @override
+  bool get recapVideoSupported => recapVideoSupportedValue;
+
+  @override
+  Future<RecapVideo> recapVideo({required List<Uint8List> frames, required int holdMs, String? videoId, int startMs = 0}) async {
+    await _record('recapVideo ${frames.length}');
+    videosMade.add((frames: frames.length, holdMs: holdMs, videoId: videoId, startMs: startMs));
+    await videoGate?.future;
+    if (videoCancelled) {
+      videoCancelled = false;
+      throw BackendException('video_cancelled', 'cancelled');
+    }
+    if (videoFails) throw BackendException('video_failed', 'no');
+    // A file that is really there: the sheet reads it to hand it on
+    final file = File('${Directory.systemTemp.createTempSync('recap-video').path}/made.mp4')..writeAsBytesSync(List.filled(2048, 7));
+    return RecapVideo(path: file.path, durMs: frames.length * holdMs, music: videoId != null && !videoWithoutMusic);
+  }
+
+  bool videoCancelled = false;
+
+  @override
+  Future<void> recapVideoCancel() async {
+    await _record('recapVideoCancel');
+    videoCancels++;
+    videoCancelled = true;
+    if (videoGate?.isCompleted == false) videoGate!.complete();
+  }
+
+  /// The stretches of songs the Story asked for, whether a device that plays them is pretended, and what it answers.
+  bool previewSupportedValue = true;
+  final List<({String videoId, int startMs})> previews = [];
+  int previewStops = 0;
+  bool previewBusy = false;
+
+  @override
+  bool get previewSupported => previewSupportedValue;
+
+  @override
+  Future<bool> previewPlay(String videoId, int startMs) async {
+    await _record('previewPlay $startMs');
+    if (previewBusy) return false;
+    previews.add((videoId: videoId, startMs: startMs));
+    return true;
+  }
+
+  @override
+  Future<void> previewStop() async {
+    await _record('previewStop');
+    previewStops++;
   }
 
   @override

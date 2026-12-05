@@ -175,6 +175,10 @@ final class SapocheRuntime {
                         music: feed, suggestions: suggestions, media: media, files: files, downloader: downloader, http: http,
                         libraryOpened: libraryOpened)
         let bridge = bridge
+        // The stretches of songs the Story of the Recap plays, on a player of their own
+        bridge.preview = AVPreviewPlayer(library: media)
+        // The video of the Recap, made from its pictures and a song of the library
+        bridge.recapVideo = AVRecapVideoMaker(library: media)
         nowPlaying = NowPlaying(
             controller: controller, engine: engine,
             localCover: { id in try? await bridge.handle("localCover", ["videoId": id]) as? Data },
@@ -258,7 +262,12 @@ public final class SapocheNativePlugin: NSObject, FlutterPlugin, FlutterStreamHa
 
     public func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
         // Bytes from Dart come as Flutter's own type; the core knows only Data
-        let arguments = (call.arguments as? [String: Any] ?? [:]).mapValues { ($0 as? FlutterStandardTypedData)?.data ?? $0 }
+        // (and the bytes inside a list, such as the pictures of the video of the Recap)
+        let arguments = (call.arguments as? [String: Any] ?? [:]).mapValues { value -> Any in
+            if let bytes = value as? FlutterStandardTypedData { return bytes.data }
+            if let list = value as? [Any] { return list.map { ($0 as? FlutterStandardTypedData)?.data ?? $0 } }
+            return value
+        }
         let method = call.method
         Task { @MainActor in
             do {

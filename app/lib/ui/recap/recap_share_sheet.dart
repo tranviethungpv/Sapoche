@@ -1,16 +1,22 @@
+import 'dart:async';
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:share_plus/share_plus.dart' show XFile;
 
 import '../../data/app_log.dart';
+import '../../data/backend.dart' show BackendException;
 import '../../data/chat_media.dart';
 import '../../data/photo_save.dart';
 import '../../data/recap/recap_report.dart';
 import '../../data/recap/recap_share.dart';
 import '../../data/recap/recap_story.dart';
 import '../../data/recap/story_controller.dart';
+import '../../data/recap/story_music.dart';
+import '../../data/room_controller.dart';
+import '../../data/tv_mode.dart';
 import '../../strings.dart';
 import '../../theme/theme.dart';
 import '../image_share.dart';
@@ -71,6 +77,17 @@ class _RecapShareSheetState extends State<RecapShareSheet> {
       : _kinds.first;
   final ShareCovers _covers = ShareCovers();
   final _boundary = GlobalKey();
+  late final RoomController _room = AppScope.roomOf(context);
+
+  /// The pictures of the video, in order; empty when this report has too few to make one.
+  late final List<VideoFrame> _plan = videoPlanOf(widget.report);
+
+  /// The video is chosen in place of a picture, and whether the song of the year is to play under it.
+  bool _video = false;
+  bool _videoMusic = true;
+
+  /// The video was made without the song it was asked to have.
+  bool _noMusic = false;
   ShareShape _shape = ShareShape.story;
   int _artist = 0;
 
@@ -101,9 +118,26 @@ class _RecapShareSheetState extends State<RecapShareSheet> {
 
   @override
   void dispose() {
+    // A video being made is of no use to a sheet that is gone
+    if (_working && _video) unawaited(_room.recapVideoCancel().catchError((Object _) {}));
     _covers.dispose();
     super.dispose();
   }
+
+  /// A video can be offered: this device makes them, it is not a TV, and the report has enough pictures.
+  bool get _canVideo => !Tv.on.value && _plan.isNotEmpty && _room.recapVideoSupported;
+
+  /// Chooses the video, or goes back to the pictures. A video is made of tall pictures, the best artist among them.
+  void _chooseVideo(bool on) => setState(() {
+    _video = on;
+    _status = null;
+    if (on) {
+      _shape = ShareShape.story;
+      _artist = 0;
+      _kind = _plan.first.kind;
+      _part = _plan.first.part;
+    }
+  });
 
   String? get _name {
     final name = AppScope.roomOf(context).profile.name?.trim();
@@ -131,14 +165,8 @@ class _RecapShareSheetState extends State<RecapShareSheet> {
           setState(() => _part = part);
           await WidgetsBinding.instance.endOfFrame;
         }
-        final boundary =
-            _boundary.currentContext?.findRenderObject()
-                as RenderRepaintBoundary?;
-        if (boundary == null) throw StateError('the picture is not on screen');
-        final image = await boundary.toImage(pixelRatio: ShareShape.pixelRatio);
-        try {
-          final data = await image.toByteData(format: ui.ImageByteFormat.png);
-          if (data == null) throw StateError('the picture has no bytes');
+        final bytes = await _grab();
+        {
           final name = shareFileName(
             _kind,
             _options.shape,
@@ -147,15 +175,63 @@ class _RecapShareSheetState extends State<RecapShareSheet> {
                 ? (part == 0 ? 'question' : 'answer')
                 : '',
           );
-          images.add(ShareImage('$name.png', data.buffer.asUint8List()));
-        } finally {
-          image.dispose();
+          images.add(ShareImage('$name.png', bytes));
         }
       }
     } finally {
       if (mounted && _part != shown) setState(() => _part = shown);
     }
     return images;
+  }
+
+  /// The picture on show now, as PNG bytes, [ShareShape.pixelRatio] times larger than it is laid out.
+  Future<Uint8List> _grab() async {
+    final boundary = _boundary.currentContext?.findRenderObject() as RenderRepaintBoundary?;
+    if (boundary == null) throw StateError('the picture is not on screen');
+    final image = await boundary.toImage(pixelRatio: ShareShape.pixelRatio);
+    try {
+      final data = await image.toByteData(format: ui.ImageByteFormat.png);
+      if (data == null) throw StateError('the picture has no bytes');
+      return data.buffer.asUint8List();
+    } finally {
+      image.dispose();
+    }
+  }
+
+  /// The pictures of the plan one after the other, each for the frame it is taken in, made into a video; the picture that was on
+  /// show is put back.
+  Future<ShareImage> _renderVideo() async {
+    final (kind, part) = (_kind, _part);
+    final frames = <Uint8List>[];
+    try {
+      for (final frame in _plan) {
+        if (_kind != frame.kind || _part != frame.part) {
+          setState(() {
+            _kind = frame.kind;
+            _part = frame.part;
+          });
+          await WidgetsBinding.instance.endOfFrame;
+        }
+        frames.add(await _grab());
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _kind = kind;
+          _part = part;
+        });
+      }
+    }
+    final song = _videoMusic ? videoSongOf(widget.report) : null;
+    final made = await _room.recapVideo(
+      frames: frames,
+      holdMs: videoHoldMs(frames.length),
+      videoId: song?.videoId,
+      startMs: song == null ? 0 : StoryMusic.startFor(song.durMs),
+    );
+    _noMusic = song != null && !made.music;
+    final bytes = await XFile(made.path).readAsBytes();
+    return ShareImage('${shareVideoFileName(year: _year)}.mp4', bytes, mime: 'video/mp4');
   }
 
   /// Makes the pictures and does [action] with them, telling how it went under the buttons. Never leaves the buttons stuck.
@@ -167,18 +243,27 @@ class _RecapShareSheetState extends State<RecapShareSheet> {
     setState(() {
       _working = true;
       _status = null;
+      _noMusic = false;
     });
     String? status;
     try {
-      final images = await _render();
+      final images = _video ? [await _renderVideo()] : await _render();
       status = await body(images);
+      if (_video && _noMusic) status = status == null ? S.shareVideoNoMusic : '$status ${S.shareVideoNoMusic}';
       AppLog.k(
         'recap',
-        'share kind=${_kind.name} shape=${_options.shape.name} action=$action files=${images.length}',
+        _video
+            ? 'share kind=video frames=${_plan.length} music=${_videoMusic ? (_noMusic ? 'missing' : 'on') : 'off'} action=$action'
+            : 'share kind=${_kind.name} shape=${_options.shape.name} action=$action files=${images.length}',
       );
     } on Object catch (e) {
-      AppLog.w('recap', 'share failed action=$action reason=${e.runtimeType}');
-      status = S.shareFailed;
+      if (e is BackendException && e.code == 'video_cancelled') {
+        // The person stopped it: nothing went wrong, and nothing is said
+        AppLog.k('recap', 'share video cancelled by the person');
+      } else {
+        AppLog.w('recap', 'share failed action=$action reason=${e.runtimeType}');
+        status = _video ? S.shareVideoFailed : S.shareFailed;
+      }
     }
     if (!mounted) return;
     setState(() {
@@ -199,8 +284,8 @@ class _RecapShareSheetState extends State<RecapShareSheet> {
     for (final image in images) {
       final result = await save(
         image.bytes,
-        image.name.replaceFirst(RegExp(r'\.png$'), ''),
-        'image/png',
+        image.name.replaceFirst(RegExp(r'\.(png|mp4)$'), ''),
+        image.mime,
       );
       if (result == PhotoSaveResult.saved) saved++;
       if (result == PhotoSaveResult.denied) {
@@ -209,6 +294,7 @@ class _RecapShareSheetState extends State<RecapShareSheet> {
       }
     }
     if (denied) return S.photoSaveDenied;
+    if (saved > 0 && images.first.mime.startsWith('video/')) return S.shareVideoSaved;
     return saved == 0 ? S.photoSaveFailed : S.photosSaved(saved);
   });
 
@@ -252,11 +338,22 @@ class _RecapShareSheetState extends State<RecapShareSheet> {
                         key: ValueKey('share-kind-${kind.name}'),
                         label: Text(shareKindName(kind)),
                         materialTapTargetSize: MaterialTapTargetSize.padded,
-                        selected: kind == _kind,
-                        onSelected: (_) => setState(() {
-                          _kind = kind;
-                          _status = null;
-                        }),
+                        selected: kind == _kind && !_video,
+                        onSelected: _working
+                            ? null
+                            : (_) => setState(() {
+                                _video = false;
+                                _kind = kind;
+                                _status = null;
+                              }),
+                      ),
+                    if (_canVideo)
+                      ChoiceChip(
+                        key: const ValueKey('share-kind-video'),
+                        label: Text(S.shareKindVideo),
+                        materialTapTargetSize: MaterialTapTargetSize.padded,
+                        selected: _video,
+                        onSelected: _working ? null : _chooseVideo,
                       ),
                   ],
                 ),
@@ -272,7 +369,22 @@ class _RecapShareSheetState extends State<RecapShareSheet> {
                   ),
                 ],
                 const SizedBox(height: 12),
-                if (shapes.length > 1)
+                if (_video) ...[
+                  Text(
+                    S.shareVideoHelp(_plan.length, (_plan.length * videoHoldMs(_plan.length) / 1000).round()),
+                    key: const ValueKey('share-video-help'),
+                    style: theme.bodyMedium?.copyWith(color: context.palette.textSecondary),
+                  ),
+                  if (videoSongOf(widget.report) != null)
+                    SwitchListTile(
+                      key: const ValueKey('share-video-music'),
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(S.shareVideoMusic),
+                      value: _videoMusic,
+                      onChanged: _working ? null : (on) => setState(() => _videoMusic = on),
+                    ),
+                ],
+                if (shapes.length > 1 && !_video)
                   SegmentedButton<ShareShape>(
                     key: const ValueKey('share-shape'),
                     showSelectedIcon: false,
@@ -289,7 +401,7 @@ class _RecapShareSheetState extends State<RecapShareSheet> {
                     selected: {_shape},
                     onSelectionChanged: (s) => setState(() => _shape = s.first),
                   ),
-                if (_kind == ShareKind.quiz) ...[
+                if (_kind == ShareKind.quiz && !_video) ...[
                   const SizedBox(height: 8),
                   SegmentedButton<int>(
                     key: const ValueKey('share-part'),
@@ -303,6 +415,7 @@ class _RecapShareSheetState extends State<RecapShareSheet> {
                   ),
                 ],
                 if (_kind == ShareKind.artist &&
+                    !_video &&
                     widget.report.topArtists.length > 1) ...[
                   const SizedBox(height: 8),
                   SegmentedButton<int>(
@@ -366,7 +479,7 @@ class _RecapShareSheetState extends State<RecapShareSheet> {
                         minimumSize: const Size(48, 48),
                       ),
                     ),
-                    if (canSend)
+                    if (canSend && !_video)
                       OutlinedButton.icon(
                         key: const ValueKey('share-room'),
                         onPressed: _ready && !_working ? _send : null,
@@ -386,12 +499,25 @@ class _RecapShareSheetState extends State<RecapShareSheet> {
                     child: Semantics(
                       liveRegion: true,
                       child: _working || _status != null
-                          ? Text(
-                              _working ? S.shareMaking : _status!,
-                              key: const ValueKey('share-status'),
-                              style: theme.bodyMedium?.copyWith(
-                                color: context.palette.textSecondary,
-                              ),
+                          ? Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    _working ? (_video ? S.shareVideoMaking : S.shareMaking) : _status!,
+                                    key: const ValueKey('share-status'),
+                                    style: theme.bodyMedium?.copyWith(
+                                      color: context.palette.textSecondary,
+                                    ),
+                                  ),
+                                ),
+                                if (_working && _video)
+                                  TextButton(
+                                    key: const ValueKey('share-video-cancel'),
+                                    onPressed: () => unawaited(_room.recapVideoCancel().catchError((Object _) {})),
+                                    style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+                                    child: Text(S.shareVideoStop),
+                                  ),
+                              ],
                             )
                           : const SizedBox.shrink(),
                     ),
