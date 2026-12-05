@@ -7,7 +7,7 @@ const TEXTS = {
   en: {
     title: "Sapoche: privacy",
     heading: "Privacy",
-    updated: "Updated 1 December 2026",
+    updated: "Updated 5 December 2026",
     intro: "Sapoche is a small app for listening to music together with friends. You can use it without an account. This page says what happens when you sign in with Google.",
     sections: [
       {
@@ -25,8 +25,22 @@ const TEXTS = {
       {
         h: "Your library and the key",
         p: [
-          "Your liked songs, playlists and history are kept on your devices. If you turn sync on, they are also kept on the server as an encrypted copy that your devices make and open with a key.",
+          "Your liked songs, playlists, history and listening statistics (for the yearly Recap) are kept on your devices. If you turn sync on, they are also kept on the server as an encrypted copy that your devices make and open with a key.",
           "By default, once you sign in, the server keeps that key for you so that a new device only needs you to sign in. This means whoever runs the server could read your library. You can turn it off in Settings, Account: then only you hold the key, as a recovery code, and the server cannot read your library.",
+        ],
+      },
+      {
+        h: "Genres and countries of artists (MusicBrainz)",
+        p: [
+          "For your Recap, the app can ask MusicBrainz (musicbrainz.org), an open music database, for the genres and the country of the artists you hear most. Only the artist names are sent, from your device to MusicBrainz. Sapoche's server is not involved and sees nothing of it.",
+          "It is on by default and you can turn it off in Settings (Look up genres and countries): then nothing is sent. The answers are kept on your device only, and deleting your listening statistics deletes them.",
+        ],
+      },
+      {
+        h: "Listening brought in from ListenBrainz",
+        p: [
+          "If you choose to bring in your earlier listening (Recap, All time), the app asks ListenBrainz (listenbrainz.org), from your device, for the public listens of the username you type. Only that username is sent. Sapoche's server is not involved and sees nothing of it.",
+          "What comes back is summed up by year and kept on your device only, and you can delete it in the Recap (Earlier listening, Delete what was brought in).",
         ],
       },
       {
@@ -54,7 +68,7 @@ const TEXTS = {
   vi: {
     title: "Sapoche: quyền riêng tư",
     heading: "Quyền riêng tư",
-    updated: "Cập nhật ngày 1 tháng 12 năm 2026",
+    updated: "Cập nhật ngày 5 tháng 12 năm 2026",
     intro: "Sapoche là app nhỏ để cùng bạn bè nghe nhạc. Bạn dùng được mà không cần tài khoản. Trang này nói điều gì xảy ra khi bạn đăng nhập bằng Google.",
     sections: [
       {
@@ -72,8 +86,22 @@ const TEXTS = {
       {
         h: "Thư viện và khoá",
         p: [
-          "Bài đã thích, danh sách phát và lịch sử nằm trên máy của bạn. Nếu bật đồng bộ, chúng còn nằm trên máy chủ dưới dạng bản mã hoá mà các máy của bạn tự tạo và mở bằng một khoá.",
+          "Bài đã thích, danh sách phát, lịch sử và thống kê nghe (cho Recap cuối năm) nằm trên máy của bạn. Nếu bật đồng bộ, chúng còn nằm trên máy chủ dưới dạng bản mã hoá mà các máy của bạn tự tạo và mở bằng một khoá.",
           "Mặc định, sau khi đăng nhập, máy chủ giữ khoá đó giúp bạn để máy mới chỉ cần đăng nhập. Nghĩa là người vận hành máy chủ có thể đọc thư viện của bạn. Bạn tắt được ở Cài đặt, Tài khoản: khi đó chỉ bạn giữ khoá, dưới dạng mã khôi phục, và máy chủ không đọc được thư viện.",
+        ],
+      },
+      {
+        h: "Thể loại và quốc gia của nghệ sĩ (MusicBrainz)",
+        p: [
+          "Cho Recap của bạn, app có thể hỏi MusicBrainz (musicbrainz.org), một cơ sở dữ liệu nhạc mở, thể loại và quốc gia của các nghệ sĩ bạn nghe nhiều nhất. Chỉ tên nghệ sĩ được gửi, từ máy của bạn tới MusicBrainz. Máy chủ của Sapoche không tham gia và không thấy gì về việc này.",
+          "Mặc định là bật, bạn tắt được ở Cài đặt (Tra thể loại và quốc gia): khi đó không gửi gì. Câu trả lời chỉ được giữ trên máy của bạn, và xoá thống kê nghe là xoá luôn chúng.",
+        ],
+      },
+      {
+        h: "Lịch sử nghe đưa vào từ ListenBrainz",
+        p: [
+          "Nếu bạn chọn đưa lịch sử nghe từ trước vào (Recap, Mọi lúc), app hỏi ListenBrainz (listenbrainz.org), từ máy của bạn, các lượt nghe công khai của tên người dùng bạn nhập. Chỉ tên đó được gửi. Máy chủ của Sapoche không tham gia và không thấy gì về việc này.",
+          "Những gì nhận về được cộng theo năm và chỉ giữ trên máy của bạn; bạn xoá được trong Recap (Nghe từ trước, Xoá những gì đã đưa vào).",
         ],
       },
       {

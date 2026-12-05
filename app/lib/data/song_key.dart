@@ -21,6 +21,9 @@ final _punctuation = RegExp(r'[^\p{L}\p{N}]+', unicode: true);
 String _plain(String text) =>
     text.toLowerCase().replaceAll(_punctuation, ' ').trim();
 
+/// [text] in plain letters: lower case, only letters and digits, one space between words.
+String plainName(String text) => _plain(text);
+
 /// The first artist of a credit like "A, B & C" without "- Topic", "VEVO" or "Official", in plain letters.
 ///
 /// Asked for the same few thousand credits over and over (every list that is ranked or filtered), and made with
@@ -41,6 +44,85 @@ String displayArtist(String credit) {
   final text = credit.trim().replaceFirst(_channelSuffix, '');
   return text.split(_artistSplit).first.replaceFirst(_channelSuffix, '').trim();
 }
+
+/// One name of a credit: [key] is the name in plain letters (what tells two artists apart), [name] as it is written.
+class ArtistCredit {
+  const ArtistCredit(this.key, this.name);
+
+  final String key;
+  final String name;
+
+  @override
+  bool operator ==(Object other) => other is ArtistCredit && other.key == key && other.name == name;
+
+  @override
+  int get hashCode => Object.hash(key, name);
+
+  @override
+  String toString() => 'ArtistCredit($name)';
+}
+
+/// Bands whose name holds "&", "and" or a comma, so that they are not taken for several artists. A name that goes "A & the B"
+/// is a band too, and needs no entry.
+const _bandNames = [
+  'Simon & Garfunkel',
+  'Mumford & Sons',
+  'Hall & Oates',
+  'Earth, Wind & Fire',
+  'Crosby, Stills, Nash & Young',
+  'Crosby, Stills & Nash',
+  'Brooks & Dunn',
+  'Years & Years',
+  'Of Monsters and Men',
+  'Of Mice & Men',
+  'Coheed and Cambria',
+  'Belle and Sebastian',
+];
+
+final _bands = RegExp(
+  '(?:${[for (final n in _bandNames) RegExp.escape(n).replaceAll(RegExp(r'\s+'), r'\s+').replaceAll('&', '(?:&|and)')].join('|')})',
+  caseSensitive: false,
+);
+/// What parts a credit into names: a comma, "&", "and", "x", "feat.", "ft." and the Vietnamese "và" (the word edges of the
+/// plain `_artistSplit` do not hold for "và", whose last letter is not an ASCII word letter).
+final _creditSplit = RegExp(r'\s*(?:,|&|\s+x\s+|\bfeat\.?|\bft\.?|\s+và\s+|\band\b)\s*', caseSensitive: false);
+final _bandOfThe = RegExp(r'\s(&|and)\s+(?=the\s)', caseSensitive: false);
+
+/// How many names of one credit are kept: a credit with more is a list of a compilation, not a song of that many artists.
+const _maxCredits = 6;
+
+/// Every artist of a credit like "A, B & C" ("A feat. B", "A x B"), in the order written, each once. A band such as
+/// "Simon & Garfunkel" or "Florence & the Machine" is one artist. Empty for a credit with no name.
+List<ArtistCredit> artistCredits(String credit) {
+  final kept = _credits.remove(credit);
+  if (kept != null) return _credits[credit] = kept;
+  if (_credits.length >= 4000) _credits.remove(_credits.keys.first);
+  // What must not be split is put away behind letters that no separator is made of, and brought back after
+  final held = <String>[];
+  var text = credit.trim().replaceAllMapped(_bands, (m) {
+    held.add(m[0]!);
+    return '\uE000${held.length - 1}\uE001';
+  });
+  text = text.replaceAllMapped(_bandOfThe, (m) => ' ${m[1] == '&' ? '\uE002' : '\uE003'} ');
+  final out = <ArtistCredit>[];
+  final seen = <String>{};
+  for (final raw in text.split(_creditSplit)) {
+    final name = raw
+        .replaceAllMapped(RegExp('\uE000(\\d+)\uE001'), (m) => held[int.parse(m[1]!)])
+        .replaceAll('\uE002', '&')
+        .replaceAll('\uE003', 'and')
+        .trim()
+        .replaceFirst(_channelSuffix, '')
+        .trim();
+    final key = _plain(name);
+    if (key.isEmpty || !seen.add(key)) continue;
+    out.add(ArtistCredit(key, name));
+    if (out.length == _maxCredits) break;
+  }
+  return _credits[credit] = List.unmodifiable(out);
+}
+
+final _credits = <String, List<ArtistCredit>>{};
 
 /// The title of the song in plain letters, without what only describes the recording.
 String songTitle(String title, String artist) {

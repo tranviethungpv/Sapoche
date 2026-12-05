@@ -79,6 +79,11 @@ class MusicController {
     return radio;
   });
 
+  /// The song as YouTube Music describes it (the album it is on), asked for the Recap. It leaves the counts the lists showed,
+  /// and what the player keeps, as they are, and keeps nothing: the Recap keeps what it needs. Null when the answer does not
+  /// start with the song, as for a video that is not a release.
+  Future<MusicTrack?> songDetails(String videoId) async => (await _backend.musicNext(videoId)).songOf(videoId);
+
   /// How many times the video was watched or the song played, once YouTube has said; not kept while it has not.
   Future<int?> views(String videoId) => _cached(
     _views,

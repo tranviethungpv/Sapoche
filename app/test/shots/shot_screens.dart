@@ -473,6 +473,72 @@ final shotScreens = <ShotScreen>[
       await _settle(t);
     }
   }),
+  // What is known of the songs and artists: the albums, and under them the genres and the passport
+  for (final (name, heading) in [('recap-albums', 0), ('recap-genres', 1)])
+    ShotScreen(name, prepare: fillRecap, info: shotRecapInfo, (t, b) async {
+      await _state(t, b, const RoomSnapshot());
+      await _tab(t, S.tabLibrary);
+      await t.tap(find.byKey(const ValueKey('recap-row')));
+      await _settle(t);
+      await t.tap(find.byKey(const ValueKey('recap-all')));
+      await _settle(t);
+      final list = find.descendant(of: find.byType(RecapScreen), matching: find.byType(Scrollable)).first;
+      final target = find.textContaining(heading == 0 ? S.recapTopAlbums : S.recapGenres);
+      await t.scrollUntilVisible(target, 300, scrollable: list);
+      Scrollable.ensureVisible(t.element(target), alignment: 0.15);
+      await _settle(t);
+    }),
+  // Listening brought in from ListenBrainz: its years on the page of all the time, the screen that brings it in, and one year of it
+  // No time with others in this data, so that the page ends with the years brought in
+  ShotScreen('recap-import', imported: true, prepare: (b) {
+    fillRecap(b);
+    final rows = b.recap;
+    b.recap = RecapRows(days: rows.days, hours: rows.hours, backfill: rows.backfill, tracks: rows.tracks, exactSince: rows.exactSince);
+  }, (t, b) async {
+    await _state(t, b, const RoomSnapshot());
+    await _tab(t, S.tabLibrary);
+    await t.tap(find.byKey(const ValueKey('recap-row')));
+    await _settle(t);
+    await t.tap(find.byKey(const ValueKey('recap-all')));
+    await _settle(t);
+    // To the end of the page, where the years brought in are
+    for (var i = 0; i < 9; i++) {
+      await t.drag(find.byType(ListView).last, const Offset(0, -1200));
+      await _settle(t);
+    }
+    // The page grows a little as what was brought in is read: once more to the end, so that nothing is left half way
+    await t.drag(find.byType(ListView).last, const Offset(0, -1200));
+    await _settle(t);
+    await t.pump(const Duration(milliseconds: 500));
+  }),
+  ShotScreen('recap-import-screen', prepare: fillRecap, imported: true, (t, b) async {
+    await _state(t, b, const RoomSnapshot());
+    await _tab(t, S.tabLibrary);
+    await t.tap(find.byKey(const ValueKey('recap-row')));
+    await _settle(t);
+    await t.tap(find.byKey(const ValueKey('recap-all')));
+    await _settle(t);
+    final list = find.descendant(of: find.byType(RecapScreen), matching: find.byType(Scrollable)).first;
+    await t.scrollUntilVisible(find.byKey(const ValueKey('recap-import-open')), 300, scrollable: list);
+    Scrollable.ensureVisible(t.element(find.byKey(const ValueKey('recap-import-open'))), alignment: 0.3);
+    await _settle(t);
+    await t.tap(find.byKey(const ValueKey('recap-import-open')));
+    await _settle(t);
+  }),
+  ShotScreen('recap-imported-year', prepare: fillRecap, imported: true, (t, b) async {
+    await _state(t, b, const RoomSnapshot());
+    await _tab(t, S.tabLibrary);
+    await t.tap(find.byKey(const ValueKey('recap-row')));
+    await _settle(t);
+    await t.tap(find.byKey(const ValueKey('recap-all')));
+    await _settle(t);
+    final list = find.descendant(of: find.byType(RecapScreen), matching: find.byType(Scrollable)).first;
+    await t.scrollUntilVisible(find.byKey(const ValueKey('recap-imported-2024')), 300, scrollable: list);
+    Scrollable.ensureVisible(t.element(find.byKey(const ValueKey('recap-imported-2024'))), alignment: 0.3);
+    await _settle(t);
+    await t.tap(find.byKey(const ValueKey('recap-imported-2024')));
+    await _settle(t);
+  }),
   ShotScreen('recap-empty', (t, b) async {
     await _state(t, b, const RoomSnapshot());
     await _tab(t, S.tabLibrary);
@@ -508,6 +574,9 @@ final shotScreens = <ShotScreen>[
     });
   }),
   ShotScreen('story-top-artists', prepare: fillRecap, (t, b) => _storyAt(t, b, find.text(S.storyTopArtistsTitle))),
+  ShotScreen('story-albums', prepare: fillRecap, info: shotRecapInfo, (t, b) => _storyAt(t, b, find.text(S.storyTopAlbumsTitle))),
+  ShotScreen('story-genres', prepare: fillRecap, info: shotRecapInfo, (t, b) => _storyAt(t, b, find.text(S.storyGenresTitle))),
+  ShotScreen('story-passport', prepare: fillRecap, info: shotRecapInfo, (t, b) => _storyAt(t, b, find.text(S.storyPassportTitle))),
   ShotScreen('story-minutes', prepare: fillRecap, (t, b) => _storyAt(t, b, find.text(S.storyMinutesKicker))),
   ShotScreen('story-months', prepare: fillRecap, (t, b) => _storyAt(t, b, find.text(S.storyMonthsKicker))),
   ShotScreen('story-hours', prepare: fillRecap, (t, b) => _storyAt(t, b, find.text(S.storyHoursKicker))),
@@ -956,6 +1025,22 @@ final shotScreens = <ShotScreen>[
     await _settle(t);
     await _revealTopic(t, 'notices');
     await t.tap(find.byKey(const ValueKey('settings-notices')));
+    await _settle(t);
+  }),
+  // The statistics' two groups: the switch of the listening statistics, and the one that lets the Recap ask MusicBrainz
+  ShotScreen('settings-recap', info: shotRecapInfo, (t, b) async {
+    await _state(t, b, const RoomSnapshot());
+    await t.tap(find.text(S.tabHome));
+    await _settle(t);
+    await _openSettings(t);
+    await _settle(t);
+    await _revealTopic(t, 'storage');
+    await t.tap(find.byKey(const ValueKey('settings-storage')));
+    await _settle(t);
+    final toggle = find.byKey(const ValueKey('recap-genres-switch'));
+    // On a wide window the settings are in two panes, each with a list: the page of this topic is the last
+    await t.scrollUntilVisible(toggle, 200, scrollable: find.byType(Scrollable).last);
+    Scrollable.ensureVisible(t.element(toggle), alignment: 0.5);
     await _settle(t);
   }),
   ShotScreen('settings-sync-off', sync: _newShotSync, (t, b) async {

@@ -308,6 +308,9 @@ console.log("Accounts");
   const viText = await vi.text();
   check("the privacy policy is open (no key) and says what the server keeps", en.status === 200 && /Privacy/.test(enText) && /Delete my data on the server/.test(enText), String(en.status));
   check("and in Vietnamese for a reader who asks for it", vi.status === 200 && /Quyền riêng tư/.test(viText) && /html lang="vi"/.test(viText));
+  check("the privacy policy tells that artist names go to MusicBrainz, that it can be turned off, and that the server sees nothing", /MusicBrainz/.test(enText) && /Only the artist names are sent/.test(enText) && /turn it off in Settings/.test(enText) && /sees nothing of it/.test(enText));
+  check("the privacy policy tells that a ListenBrainz name goes only to ListenBrainz when listening is brought in", /ListenBrainz/.test(enText) && /Only that username is sent/.test(enText) && /ListenBrainz/.test(viText) && /Chỉ tên đó được gửi/.test(viText));
+  check("and says it in Vietnamese", /MusicBrainz/.test(viText) && /Chỉ tên nghệ sĩ được gửi/.test(viText) && /không thấy gì về việc này/.test(viText));
 }
 
 // --- the terms of use are open too

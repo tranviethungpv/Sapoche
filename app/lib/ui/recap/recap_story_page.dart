@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../data/models.dart';
+import '../../data/recap/recap_info.dart' show RecapExtras;
 import '../../data/recap/recap_report.dart';
 import '../../data/recap/recap_story.dart';
 import '../../data/recap/story_controller.dart';
@@ -28,6 +29,7 @@ class RecapStoryScreen extends StatefulWidget {
   const RecapStoryScreen({
     super.key,
     required this.report,
+    this.extras = RecapExtras.none,
     required this.onPlaySong,
     required this.onPlayTop,
     this.initialIndex = 0,
@@ -35,6 +37,9 @@ class RecapStoryScreen extends StatefulWidget {
   });
 
   final RecapReport report;
+
+  /// What the report says that needs more than its rows (the albums), as it was when the Story was opened.
+  final RecapExtras extras;
 
   /// Plays one song of the Story.
   final Future<void> Function(Track track) onPlaySong;
@@ -55,7 +60,7 @@ class RecapStoryScreen extends StatefulWidget {
 class _RecapStoryScreenState extends State<RecapStoryScreen>
     with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   late final RecapStoryController _story = RecapStoryController(
-    RecapStory.build(widget.report),
+    RecapStory.build(widget.report, extras: widget.extras),
     index: widget.initialIndex,
   );
   /// The time a card stays. Not sped up when the system turns animations down (what a controller does unless it is told to

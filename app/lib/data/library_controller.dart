@@ -7,6 +7,8 @@ import 'app_log.dart';
 import 'backend.dart';
 import 'models.dart';
 import 'music_models.dart';
+import 'recap/recap_import.dart';
+import 'recap/recap_info.dart';
 import 'recap/recap_reminder.dart';
 import 'recap/recap_rows.dart';
 import 'song_key.dart';
@@ -573,6 +575,13 @@ class LibraryController extends ChangeNotifier {
   /// Tells the person once a year that their Recap is there (see `recap_reminder.dart`); null where it cannot, as in a test.
   RecapReminder? recapReminder;
 
+  /// What was found out of the songs of the Recap beyond their rows (the albums); null where there is none (the tests).
+  RecapInfo? recapInfo;
+
+  /// Brings in the listening of a ListenBrainz user, for the years before Sapoche (see `recap_import.dart`); null where it cannot, as in a
+  /// test.
+  RecapImporter? recapImport;
+
   /// Every row of the listening statistics, for the Recap page to work on: this device's own and, when the others sent theirs,
   /// those added up with it. A failure of the adding up leaves the page with what this device counted, which is never wrong,
   /// only less.
@@ -628,6 +637,8 @@ class LibraryController extends ChangeNotifier {
       await _backend.recapClear();
       // After the native side: the others are told only of what was really cleared
       await recapSync?.cleared();
+      // What was found out of the songs goes with them
+      unawaited(recapInfo?.clear());
       // Nothing to tell of any more, perhaps
       unawaited(recapReminder?.changed());
     } on Object catch (e) {

@@ -146,6 +146,11 @@ List<String> shareCoverUrls(RecapReport report, {StoryCard? card}) {
       add(artist.thumb);
     }
   }
+  if (card is StoryTopAlbums) {
+    for (final album in card.albums) {
+      add(album.thumb);
+    }
+  }
   return urls.toList();
 }
 
@@ -158,7 +163,7 @@ String shareFileName(ShareKind kind, ShareShape shape, {int? year, String part =
 /// The song of [artist] that was heard the longest in [report]'s best-heard list, or null when none of theirs is in it.
 RecapSong? topSongOf(RecapReport report, RecapArtist artist) {
   for (final song in report.topSongsByTime) {
-    if (mainArtist(song.track.artist) == artist.key) return song;
+    if (artistCredits(song.track.artist).any((c) => c.key == artist.key)) return song;
   }
   return null;
 }

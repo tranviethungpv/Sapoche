@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sapoche/data/app_log.dart';
 import 'package:sapoche/data/log_line.dart';
+import 'package:sapoche/data/recap/recap_info.dart';
 import 'package:sapoche/data/recap/recap_report.dart';
 import 'package:sapoche/data/recap/recap_rows.dart';
 import 'package:sapoche/data/recap/recap_story.dart';
@@ -35,6 +36,46 @@ void main() {
         'StorySummary',
         'StoryEnd',
       ]);
+    });
+
+    test('the albums come after the artists when they are known, and are not there when they are not', () {
+      RecapAlbum album(int i) => RecapAlbum(key: 'MPRE$i', name: 'Album $i', artist: 'Hana', ms: (10 - i) * 600000, plays: 10, songs: 3);
+      final known = RecapExtras(albums: [for (var i = 0; i < 6; i++) album(i)], albumCoverage: 0.8);
+      final cards = RecapStory.build(storyReport(), extras: known);
+      final at = cards.indexWhere((c) => c is StoryTopAlbums);
+      expect(at, greaterThan(0));
+      expect(cards[at - 1], isA<StoryTopArtists>());
+      expect(cards[at + 1], isNot(isA<StoryTopAlbums>()));
+      expect((cards[at] as StoryTopAlbums).albums.map((a) => a.key), ['MPRE0', 'MPRE1', 'MPRE2', 'MPRE3', 'MPRE4'], reason: 'five at most');
+      // Two albums, or albums known for little of the time, are not a card
+      expect(RecapStory.build(storyReport(), extras: RecapExtras(albums: [album(0), album(1)], albumCoverage: 0.9)).whereType<StoryTopAlbums>(), isEmpty);
+      expect(RecapStory.build(storyReport(), extras: RecapExtras(albums: [for (var i = 0; i < 4; i++) album(i)], albumCoverage: 0.2)).whereType<StoryTopAlbums>(), isEmpty);
+      expect(RecapStory.build(storyReport()).whereType<StoryTopAlbums>(), isEmpty);
+    });
+
+    test('the genres and the passport come after the albums, each only when it has enough to say', () {
+      RecapGenre genre(String n, int h) => RecapGenre(name: n, ms: h * 3600000, artists: 2);
+      RecapCountry country(String c, int h) => RecapCountry(code: c, ms: h * 3600000, artists: 2, top: 'Hana');
+      final both = RecapExtras(
+        genres: [genre('rock', 5), genre('pop', 4), genre('soul', 3), genre('jazz', 2), genre('folk', 1), genre('punk', 1)],
+        genreCoverage: 0.8,
+        countries: [for (final c in ['VN', 'US', 'GB', 'FR', 'JP', 'KR', 'DE']) country(c, 1)],
+        countryCoverage: 0.8,
+      );
+      final cards = RecapStory.build(storyReport(), extras: both);
+      final at = cards.indexWhere((c) => c is StoryGenres);
+      expect(cards[at - 1], isA<StoryTopArtists>(), reason: 'no albums here');
+      expect(cards[at + 1], isA<StoryPassport>());
+      expect((cards[at] as StoryGenres).genres, hasLength(5));
+      expect((cards[at + 1] as StoryPassport).countries, hasLength(6));
+      expect((cards[at] as StoryGenres).coverage, 0.8);
+      // Two genres, one country, or little of the time known: not told
+      final thin = RecapExtras(genres: [genre('rock', 5), genre('pop', 4)], genreCoverage: 0.9, countries: [country('VN', 5)], countryCoverage: 0.9);
+      expect(RecapStory.build(storyReport(), extras: thin).whereType<StoryGenres>(), isEmpty);
+      expect(RecapStory.build(storyReport(), extras: thin).whereType<StoryPassport>(), isEmpty);
+      final little = RecapExtras(genres: both.genres, genreCoverage: 0.3, countries: both.countries, countryCoverage: 0.3);
+      expect(RecapStory.build(storyReport(), extras: little).whereType<StoryGenres>(), isEmpty);
+      expect(RecapStory.build(storyReport(), extras: little).whereType<StoryPassport>(), isEmpty);
     });
 
     test('under the bar there is no story: the numbers show on the page and the story stays shut', () {

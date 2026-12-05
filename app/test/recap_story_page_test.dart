@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sapoche/data/backend.dart';
 import 'package:sapoche/data/models.dart';
+import 'package:sapoche/data/recap/recap_info.dart';
 import 'package:sapoche/data/recap/recap_report.dart';
 import 'package:sapoche/data/recap/recap_rows.dart';
 import 'package:sapoche/data/recap/recap_story.dart';
@@ -46,6 +47,7 @@ Future<_Spy> _story(
   bool motion = false,
   bool tv = false,
   bool screenReader = false,
+  RecapExtras extras = RecapExtras.none,
 }) async {
   // A test that opens more than one story starts from an empty tree each time: the one before is still over the home page
   await tester.pumpWidget(const SizedBox.shrink());
@@ -76,7 +78,7 @@ Future<_Spy> _story(
   spy.result = Navigator.of(context, rootNavigator: true).push<bool>(
     MaterialPageRoute<bool>(
       fullscreenDialog: true,
-      builder: (_) => RecapStoryScreen(report: report ?? _report, onPlaySong: spy.song, onPlayTop: spy.top, initialIndex: index, autoplay: autoplay),
+      builder: (_) => RecapStoryScreen(report: report ?? _report, extras: extras, onPlaySong: spy.song, onPlayTop: spy.top, initialIndex: index, autoplay: autoplay),
     ),
   );
   await tester.pump();
@@ -802,6 +804,94 @@ void main() {
     testWidgets('has a name for a screen reader', (tester) async {
       await _story(tester, index: _at<StoryTopSongs>());
       expect(find.byTooltip(S.storyShare), findsOneWidget);
+    });
+  });
+
+  group('the genres and passport cards', () {
+    RecapGenre genre(String n, int h) => RecapGenre(name: n, ms: h * 3600000, artists: 2);
+    RecapCountry country(String c, int h, String top) => RecapCountry(code: c, ms: h * 3600000, artists: 2, top: top);
+    final extras = RecapExtras(
+      genres: [genre('indie rock', 5), genre('pop', 4), genre('soul', 3), genre('v-pop', 2)],
+      genreCoverage: 0.72,
+      countries: [country('VN', 6, 'Hana'), country('US', 4, 'Kenji'), country('GB', 2, 'Mika'), country('ZZ', 1, 'Nobody')],
+      countryCoverage: 0.9,
+    );
+    final cards = RecapStory.build(_report, extras: extras);
+    final genres = cards.indexWhere((c) => c is StoryGenres);
+    final passport = cards.indexWhere((c) => c is StoryPassport);
+
+    testWidgets('the genres have a share each, a capital letter, and say how much of the time is known', (tester) async {
+      await _story(tester, index: genres, extras: extras);
+      expect(find.text('What you listen to'), findsOneWidget);
+      expect(find.text('Indie rock'), findsOneWidget);
+      expect(find.text('36%'), findsOneWidget, reason: '5 of 14 hours');
+      expect(find.textContaining('72%'), findsOneWidget);
+      expect(find.byType(LinearProgressIndicator), findsNWidgets(4));
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('the passport has the flags and names of the countries, a code that is not known as itself', (tester) async {
+      await _story(tester, index: passport, extras: extras);
+      expect(find.text('Your music passport'), findsOneWidget);
+      expect(find.text('4 countries'), findsOneWidget);
+      expect(find.text('Vietnam'), findsOneWidget);
+      expect(find.text('🇻🇳'), findsOneWidget);
+      expect(find.text('ZZ'), findsOneWidget);
+      expect(find.textContaining('Hana · 2 artists'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('say it in Vietnamese', (tester) async {
+      await _story(tester, index: genres, extras: extras, language: 'vi');
+      expect(find.text('Bạn hay nghe gì'), findsOneWidget);
+      await _story(tester, index: passport, extras: extras, language: 'vi');
+      expect(find.text('Hộ chiếu âm nhạc của bạn'), findsOneWidget);
+      expect(find.text('Việt Nam'), findsOneWidget);
+      expect(find.text('Hana · 2 nghệ sĩ'), findsOneWidget);
+    });
+
+    testWidgets('fit a small phone with big letters', (tester) async {
+      await _story(tester, index: genres, extras: extras, width: 320, height: 568, textScale: 2);
+      expect(tester.takeException(), isNull);
+      await _story(tester, index: passport, extras: extras, width: 320, height: 568, textScale: 2);
+      expect(tester.takeException(), isNull);
+    });
+  });
+
+  group('the albums card', () {
+    final albums = RecapExtras(
+      albums: [
+        for (var i = 0; i < 5; i++) RecapAlbum(key: 'MPRE$i', name: 'Album number $i', artist: 'Hana', ms: (20 - i) * 600000, plays: 10, songs: 3 + i),
+      ],
+      albumCoverage: 0.7,
+    );
+    final withAlbums = RecapStory.build(_report, extras: albums);
+    final at = withAlbums.indexWhere((c) => c is StoryTopAlbums);
+
+    testWidgets('lists the five albums with who made them and how long they were heard', (tester) async {
+      await _story(tester, index: at, extras: albums);
+      expect(find.text('Your top 5 albums'), findsOneWidget);
+      for (var i = 0; i < 5; i++) {
+        expect(find.text('Album number $i'), findsOneWidget);
+      }
+      expect(find.textContaining('Hana · 3 songs · 3 h 20 min'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('says it in Vietnamese and reads as a list for a screen reader', (tester) async {
+      await _story(tester, index: at, extras: albums, language: 'vi');
+      expect(find.text('Top 5 album của bạn'), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp(r'^1\. Album number 0, ')), findsOneWidget);
+    });
+
+    testWidgets('fits a small phone with big letters', (tester) async {
+      await _story(tester, index: at, extras: albums, width: 320, height: 568, textScale: 2);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('is not in a story opened without them', (tester) async {
+      await _story(tester);
+      expect(find.text('Your top 5 albums'), findsNothing);
     });
   });
 }

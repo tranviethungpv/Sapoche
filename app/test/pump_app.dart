@@ -15,6 +15,8 @@ import 'package:sapoche/data/connect/connect_controller.dart';
 import 'package:sapoche/data/models.dart';
 import 'package:sapoche/data/app_settings.dart';
 import 'package:sapoche/data/library_controller.dart';
+import 'package:sapoche/data/recap/recap_import.dart';
+import 'package:sapoche/data/recap/recap_info.dart';
 import 'package:sapoche/data/recap/recap_reminder.dart';
 import 'package:sapoche/data/music_controller.dart';
 import 'package:sapoche/data/photo_picker.dart';
@@ -93,6 +95,15 @@ Future<(FakeBackend, RoomController)> pumpApp(
 
   /// The notice that tells of the Recap, made with the backend of the test; by default there is none.
   RecapReminder Function(FakeBackend backend, RoomController room)? recapReminder,
+
+  /// What is found out of the songs of the Recap (albums, artists); by default nothing is, and nothing is asked.
+  RecapInfo? recapInfo,
+
+  /// The same, made with the backend of the test (after `prepare`), for what is known about the songs it holds.
+  RecapInfo Function(FakeBackend backend)? recapInfoFor,
+
+  /// What brings in listening from another service; by default nothing does and the page does not offer it.
+  RecapImporter? recapImport,
 }) async {
   // A tall phone-shaped window; the default 800x600 one is not what the app runs on. Test text is
   // drawn with the wide Ahem font, so it is 540 dp wide instead of the usual 360 to avoid false overflows.
@@ -122,6 +133,8 @@ Future<(FakeBackend, RoomController)> pumpApp(
   final room = RoomController(links == null ? backend : ConnectBackend(backend, links), recents: recents);
   final library = LibraryController(backend, quiet: Duration.zero)
     ..recapSync = recapSync
+    ..recapInfo = recapInfo ?? recapInfoFor?.call(backend)
+    ..recapImport = recapImport
     ..recapReminder = recapReminder?.call(backend, room);
   final settings = await AppSettings.load(shelfRandom: SteadyRandom());
   await tester.pumpWidget(

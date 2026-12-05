@@ -35,7 +35,7 @@ class RecapSong {
   final String firstDay;
 }
 
-/// One artist, by the first name of the credit (see `mainArtist`).
+/// One artist, named in the credit of a song (see `artistCredits`): the time of a song of several artists is shared between them.
 class RecapArtist {
   const RecapArtist({
     required this.key,

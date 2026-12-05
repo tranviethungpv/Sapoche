@@ -24,6 +24,9 @@ import 'data/error_log.dart';
 import 'data/library_controller.dart';
 import 'data/models.dart' show Profile;
 import 'data/music_controller.dart';
+import 'data/recap/musicbrainz.dart';
+import 'data/recap/recap_import.dart';
+import 'data/recap/recap_info.dart';
 import 'data/recap/recap_reminder.dart';
 import 'data/recent_rooms.dart';
 import 'data/recent_searches.dart';
@@ -118,6 +121,13 @@ Future<void> main() async {
   final library = LibraryController(backend)..start();
   // The statistics of the person's other devices go beside the library, with its key
   library.recapSync = createRecapSync(backend: backend, sync: sync, server: () => room.profile.server);
+  // The album of the songs of the Recap, asked of YouTube Music in the background and kept on this device; the genre and country
+  // of the artists heard most, asked of MusicBrainz (the names only) while the person lets it
+  final music = MusicController(backend);
+  final musicBrainz = MusicBrainz(userAgent: 'Sapoche/${(await PackageInfo.fromPlatform()).version} (https://github.com/tranviethungpv/Sapoche)');
+  library.recapInfo = RecapInfo(songLookup: music.songDetails, artistLookup: musicBrainz.artist, genresOn: () => settings.recapGenres);
+  library.recapImport = RecapImporter(reader: ListenBrainzReader(userAgent: 'Sapoche/${(await PackageInfo.fromPlatform()).version} (https://github.com/tranviethungpv/Sapoche)'));
+  AppLog.head(() => 'musicbrainz: ${settings.recapGenres ? 'on' : 'off'}');
   // A notice on 1 December, set on the phone, when there is enough listening to tell
   library.recapReminder = RecapReminder(
     backend: backend.recapReminder,
@@ -165,7 +175,7 @@ Future<void> main() async {
         recents: recents,
         library: library,
         searches: searches,
-        music: MusicController(backend),
+        music: music,
         comments: CommentsController(
           CommentsClient(
             createCommentsTransport(backend),

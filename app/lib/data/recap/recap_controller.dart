@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
 import '../app_log.dart';
@@ -6,6 +8,7 @@ import '../music_models.dart' show BlockedItem;
 import '../song_key.dart';
 import 'recap_compare.dart';
 import 'recap_engine.dart';
+import 'recap_info.dart';
 import 'recap_report.dart';
 import 'recap_rows.dart';
 
@@ -40,8 +43,11 @@ class RecapController extends ChangeNotifier {
     DateTime Function()? now,
     this._period = RecapPeriod.year,
     RecapRange? range,
+    this._info,
   }) : _now = now ?? DateTime.now,
-       _custom = range;
+       _custom = range {
+    _info?.addListener(_infoMoved);
+  }
 
   /// More rows than this are worked in an isolate: below it the work takes less than starting the isolate.
   static const isolateRows = 3000;
@@ -50,6 +56,8 @@ class RecapController extends ChangeNotifier {
   final List<BlockedItem> Function() _blocked;
   final DateTime Function() _now;
 
+  final RecapInfo? _info;
+  RecapExtras? _extras;
   RecapPeriod _period;
   RecapRange? _custom;
   RecapRows _rows = const RecapRows();
@@ -67,6 +75,19 @@ class RecapController extends ChangeNotifier {
 
   /// Null until the first report is worked out.
   RecapReport? get report => _report;
+
+  /// What the report says that needs more than its rows (the albums), from what was found out of the songs so far.
+  RecapExtras get extras {
+    final report = _report;
+    final info = _info;
+    if (report == null || info == null) return RecapExtras.none;
+    return _extras ??= RecapExtras.of(report, info);
+  }
+
+  void _infoMoved() {
+    _extras = null;
+    _notify();
+  }
 
   /// The shown year beside the year before, or null when the period is not a year or there is nothing fair to say.
   RecapCompare? get compare => _compare;
@@ -162,6 +183,7 @@ class RecapController extends ChangeNotifier {
     // A newer pick came while this was being worked: its report is the one to keep
     if (generation != _generation) return;
     _report = report;
+    _extras = null;
     _compare = compare;
     _loading = false;
     _failed = false;
@@ -170,6 +192,10 @@ class RecapController extends ChangeNotifier {
       AppLog.w('recap', 'below the bar: songs=${report.songCount} artists=${report.artistCount}');
     }
     _notify();
+    // What the rows do not say (the album of a song) is asked in the background and comes in as it is found
+    unawaited(_info?.fill([for (final s in report.topSongsByTime) s.track.videoId]));
+    // The genres and countries of the artists are asked of MusicBrainz, when the person lets it
+    unawaited(_info?.fillArtists(RecapExtras.artistsOf(report)));
   }
 
   Future<RecapCompare?> _compareWith(RecapReport report, RecapJob job) async {
@@ -210,6 +236,7 @@ class RecapController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _info?.removeListener(_infoMoved);
     super.dispose();
   }
 }

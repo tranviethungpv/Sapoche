@@ -53,6 +53,7 @@ class _RecapTopScreenState extends State<RecapTopScreen> {
       blocked: () => library.blocked,
       period: widget.period,
       range: widget.range,
+      info: library.recapInfo,
     )..load();
   }
 

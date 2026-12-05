@@ -56,7 +56,7 @@ void main() {
       S.storyTapOn, S.storyPlaying, S.storyKickerRange, S.storyYear(2026), S.storyIntroBody, S.storyFirstKicker, S.storyFirstWhen('2026-03-04'),
       S.storyGuessKicker, S.storyGuessSong, S.storyRight, S.storyWrong, S.storyCorrectOption, S.storyYourOption, S.storyTopSongKicker,
       S.storyGuessedIt, S.storyGuessedOther, S.storyTopSongsTitle, S.storyArtistKicker, S.storyScratch, S.storyReveal, S.storyTapToReveal, S.storyRevealed,
-      S.storyArtistDays(40), S.storyArtistSince('2026-03-04'), S.storyTopArtistsTitle, S.storyGuessMinutes, S.storyMinutesUnder(500),
+      S.storyArtistDays(40), S.storyArtistSince('2026-03-04'), S.storyTopArtistsTitle, S.storyTopAlbumsTitle, S.storyGenresTitle, S.storyGenresHint(70), S.storyPassportTitle, S.storyPassportCountries(4), S.recapGenres, S.recapGenresHint, S.recapPassport, S.recapPassportHint(3), S.recapCountryMeta('Hana', 3), S.recapGenresSwitch, S.recapGenresHelp, S.recapTopAlbums, S.recapAlbumMeta('Hana', 3, 3600000), S.storyGuessMinutes, S.storyMinutesUnder(500),
       S.storyMinutesBetween(500, 1500), S.storyMinutesOver(1500), S.storyMinutesKicker, S.storyMinutesUnit, S.storyMinutesSay(3600000),
       S.storyMinutesEstimated, S.storyMonthsKicker, S.storyMonthsBusiest('March 2026'), S.storyHoursKicker, S.storyHabitsKicker,
       S.storyDiscoveryKicker, S.storyDiscoveryMost, S.storyGuessAge, S.storyAgeOption(31), S.storyAgeUnit, S.storySummaryKicker,
@@ -118,5 +118,26 @@ void main() {
     S.current = 'en';
     expect(S.recapTogetherPeople(1), 'with 1 person');
     expect(S.recapTogetherAdder('Ann', 4), 'Most from Ann (4)');
+  });
+
+  test('every line of bringing listening in is there in both languages, each its own', () {
+    String say() => [
+      S.recapYearsNote, S.recapImportTitle, S.recapImportTile, S.recapImportTileHint, S.recapImportBody, S.recapImportUser, S.recapImportStart,
+      S.recapImportStop, S.recapImportReading(1200, 2019), S.recapImportReading(0, null), S.recapImportDone(4, 2), S.recapImportStopped,
+      S.recapImportFailure('notFound'), S.recapImportFailure('offline'), S.recapImportFailure('tooOften'), S.recapImportFailure('server'),
+      S.recapImportYears, S.recapImportYearMeta(30, 5400000), S.recapImportDelete, S.recapImportDeleteQuestion, S.recapImportedYearTitle(2019),
+      S.recapImportedMonths, S.recapImportedArtists, S.recapImportedSongs, S.recapChartMonthsPlays('Jan 3'),
+    ].join('|');
+    S.current = 'en';
+    final en = say();
+    S.current = 'vi';
+    final vi = say();
+    final english = en.split('|');
+    final vietnamese = vi.split('|');
+    expect(english, everyElement(isNotEmpty));
+    expect(vietnamese, everyElement(isNotEmpty));
+    for (var i = 0; i < english.length; i++) {
+      expect(vietnamese[i], isNot(english[i]), reason: english[i]);
+    }
   });
 }

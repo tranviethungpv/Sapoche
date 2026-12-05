@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import '../models.dart';
+import 'recap_info.dart';
 import 'recap_report.dart';
 
 /// One card of the Story. The cards are made from a [RecapReport] by [RecapStory.build]; a card that has nothing to say
@@ -90,6 +91,33 @@ final class StoryTopArtists extends StoryCard {
   const StoryTopArtists(this.artists);
 
   final List<RecapArtist> artists;
+}
+
+/// The albums heard most, from what YouTube Music says of the songs. Made only when the albums are known for enough of the time
+/// (see [RecapExtras.hasAlbums]).
+final class StoryTopAlbums extends StoryCard {
+  const StoryTopAlbums(this.albums);
+
+  final List<RecapAlbum> albums;
+}
+
+/// The kinds of music heard most, from what MusicBrainz says of the best-heard artists. Made only when [RecapExtras.hasGenres].
+final class StoryGenres extends StoryCard {
+  const StoryGenres(this.genres, this.coverage);
+
+  /// Up to five, the most heard first.
+  final List<RecapGenre> genres;
+
+  /// The share of the best-heard artists' time that a genre is known for, 0 to 1.
+  final double coverage;
+}
+
+/// The countries the artists are from. Made only when [RecapExtras.hasPassport].
+final class StoryPassport extends StoryCard {
+  const StoryPassport(this.countries);
+
+  /// Up to six, the most heard first.
+  final List<RecapCountry> countries;
 }
 
 /// A stretch of minutes that an answer can be: [from] up to [to] (not included); null for no lower or no upper end.
@@ -218,7 +246,7 @@ abstract final class RecapStory {
   ///
   /// The questions are made the same way every time for the same report, so that a Story that is opened twice asks the
   /// same: the choices are mixed by a number that comes from the report.
-  static List<StoryCard> build(RecapReport report) {
+  static List<StoryCard> build(RecapReport report, {RecapExtras extras = RecapExtras.none}) {
     if (!report.enough || report.topSongs.isEmpty || report.topArtists.isEmpty) return const [];
     final random = Random(_seed(report));
     final year = yearOf(report.range);
@@ -244,6 +272,9 @@ abstract final class RecapStory {
       StoryTopSongs(report.topSongs.take(5).toList()),
       StoryTopArtist(report.topArtists.first),
       StoryTopArtists(report.topArtists.take(5).toList()),
+      if (extras.hasAlbums) StoryTopAlbums(extras.albums.take(5).toList()),
+      if (extras.hasGenres) StoryGenres(extras.genres.take(5).toList(), extras.genreCoverage),
+      if (extras.hasPassport) StoryPassport(extras.countries.take(6).toList()),
       ?guessMinutes,
       StoryMinutes(totalMs: report.totalMs, estimatedMs: report.estimatedMs, guess: guessMinutes),
       if (report.byMonth.length >= 3) StoryMonths(months: months, busiest: report.byMonth.reduce((a, b) => b.ms > a.ms ? b : a)),

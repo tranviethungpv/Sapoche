@@ -54,9 +54,11 @@ abstract final class RecapEngine {
     final artistFirst = <String, String>{};
     for (final e in entries) {
       if (dataSince == null || e.day.compareTo(dataSince) < 0) dataSince = e.day;
-      if (e.plays > 0 && e.artist.isNotEmpty) {
-        final first = artistFirst[e.artist];
-        if (first == null || e.day.compareTo(first) < 0) artistFirst[e.artist] = e.day;
+      if (e.plays > 0) {
+        for (final c in e.credits) {
+          final first = artistFirst[c.key];
+          if (first == null || e.day.compareTo(first) < 0) artistFirst[c.key] = e.day;
+        }
       }
     }
 
@@ -86,7 +88,10 @@ abstract final class RecapEngine {
         final seen = daySong[slot];
         daySong[slot] = (song, (seen?.$2 ?? 0) + e.plays);
       }
-      if (e.artist.isNotEmpty) artists.putIfAbsent(e.artist, _Artist.new).add(e);
+      // A song of several artists counts for each of them, and its time is shared between them
+      for (final (i, c) in e.credits.indexed) {
+        artists.putIfAbsent(c.key, _Artist.new).add(e, c.name, e.shareMs(i));
+      }
     }
 
     final hours = List.filled(24, 0);
@@ -360,7 +365,7 @@ abstract final class RecapEngine {
       if (isHidden(e.value.best)) continue;
       final hours = e.value.ms ~/ _hourMs;
       final level = artistHourSteps.where((s) => hours >= s).fold(0, (a, b) => b);
-      if (level > 0) out.add(RecapBadge(RecapBadgeKind.artistHours, level, subject: displayArtist(e.value.best.artist), value: hours));
+      if (level > 0) out.add(RecapBadge(RecapBadgeKind.artistHours, level, subject: e.value.name, value: hours));
     }
     for (final e in songs) {
       if (isHidden(e.value.best)) continue;
@@ -387,7 +392,7 @@ abstract final class RecapEngine {
 class _Entry {
   _Entry(this.day, this.track, this.plays, this.ms, this.roomMs, this.firstAt, {required this.estimated})
     : key = songKey(track.title, track.artist),
-      artist = mainArtist(track.artist);
+      credits = artistCredits(track.artist);
 
   final String day;
   final Track track;
@@ -397,7 +402,16 @@ class _Entry {
   final int? firstAt;
   final bool estimated;
   final String key;
-  final String artist;
+
+  /// The artists of the credit, in the order written; the time of the song is shared between them.
+  final List<ArtistCredit> credits;
+
+  /// What the [i]th artist of the credit has of [ms]: an equal part, the first having what does not divide.
+  int shareMs(int i) {
+    final n = credits.length;
+    final part = ms ~/ n;
+    return i == 0 ? ms - part * (n - 1) : part;
+  }
 }
 
 class _Song {
@@ -432,22 +446,28 @@ class _Artist {
   final days = <String>{};
   final songKeys = <String>{};
   final msByTrack = <Track, int>{};
+  final _msByName = <String, int>{};
 
-  /// The copy of the artist's songs that was played the longest: the name to show.
+  /// The copy of the artist's songs that was played the longest: the cover to show.
   Track get best => msByTrack.entries.reduce((a, b) => b.value > a.value ? b : a).key;
 
-  void add(_Entry e) {
+  /// The way the name was written for the longest time.
+  String get name => _msByName.entries.reduce((a, b) => b.value > a.value ? b : a).key;
+
+  /// [share] is the part of [e]'s time that is this artist's.
+  void add(_Entry e, String written, int share) {
     plays += e.plays;
-    ms += e.ms;
+    ms += share;
     days.add(e.day);
     songKeys.add(e.key);
     if (e.day.compareTo(firstDay) < 0) firstDay = e.day;
-    msByTrack.update(e.track, (v) => v + e.ms, ifAbsent: () => e.ms);
+    msByTrack.update(e.track, (v) => v + share, ifAbsent: () => share);
+    _msByName.update(written, (v) => v + share, ifAbsent: () => share);
   }
 
   RecapArtist toArtist(String key, String first) => RecapArtist(
     key: key,
-    name: displayArtist(best.artist),
+    name: name,
     plays: plays,
     ms: ms,
     songs: songKeys.length,

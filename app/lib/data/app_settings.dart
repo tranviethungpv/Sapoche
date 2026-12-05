@@ -200,6 +200,14 @@ class AppSettings extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// The Recap may ask MusicBrainz for the genre and country of the artists heard most (their names go, nothing else).
+  bool get recapGenres => _prefs.getBool(_recapGenresKey) ?? true;
+
+  set recapGenres(bool on) {
+    _prefs.setBool(_recapGenresKey, on);
+    notifyListeners();
+  }
+
   /// The person has been told that a name or photo changed here only applies on this phone.
   bool get profileNoticeSeen => _prefs.getBool(_profileNoticeKey) ?? false;
 
@@ -219,6 +227,7 @@ class AppSettings extends ChangeNotifier {
   static const _avatarFromAccountKey = 'avatarFromAccount';
   static const _nameFromAccountKey = 'nameFromAccount';
   static const _profileNoticeKey = 'profileNoticeSeen';
+  static const _recapGenresKey = 'recapGenres';
   static const _noticeOfferedKey = 'noticeOfferedAt';
   static const _key = 'theme_mode';
   static const _languageKey = 'language';

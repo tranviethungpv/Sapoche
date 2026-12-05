@@ -10,6 +10,7 @@ import 'package:sapoche/data/app_settings.dart';
 import 'package:sapoche/data/comments.dart';
 import 'package:sapoche/data/connect/connect_controller.dart';
 import 'package:sapoche/data/connect/connect_wire.dart' show DeviceKind;
+import 'package:sapoche/data/recap/recap_info.dart';
 import 'package:sapoche/data/recap/recap_reminder.dart';
 import 'package:sapoche/data/sync/sync_controller.dart';
 import 'package:sapoche/data/sync/sync_crypto.dart' show SyncKey;
@@ -100,6 +101,8 @@ class ShotScreen {
     this.tv = false,
     this.devices = false,
     this.reminder = false,
+    this.info,
+    this.imported = false,
   });
 
   final String id;
@@ -138,6 +141,12 @@ class ShotScreen {
 
   /// The phone can hold the notice that tells of the Recap, so Settings shows its switch.
   final bool reminder;
+
+  /// What is known of the songs and artists of the Recap (albums, genres, countries), made from the rows of the shot.
+  final RecapInfo Function(FakeBackend backend)? info;
+
+  /// Listening has been brought in from ListenBrainz, for the years before Sapoche.
+  final bool imported;
 }
 
 /// Keeps nothing past the screen: the reminder of a shot starts as a new install does.
@@ -246,6 +255,8 @@ Future<FakeBackend> pumpShot(WidgetTester tester, ShotScreen screen, ShotCombo c
     },
     listen: screen.listen,
     prepare: screen.prepare,
+    recapInfoFor: screen.info,
+    recapImport: screen.imported ? shotImporter() : null,
     commentsTransport: screen.comments ?? shotComments,
     sync: screen.sync?.call(),
     account: account,

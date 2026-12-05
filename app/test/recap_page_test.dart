@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sapoche/data/backend.dart';
 import 'package:sapoche/data/models.dart';
+import 'package:sapoche/data/music_models.dart';
+import 'package:sapoche/data/recap/musicbrainz.dart';
+import 'package:sapoche/data/recap/recap_info.dart';
 import 'package:sapoche/data/recap/recap_rows.dart';
 import 'package:sapoche/strings.dart';
 import 'package:sapoche/ui/recap/recap_bars.dart';
@@ -50,8 +53,8 @@ List<RecapRoom> _rooms() {
 }
 
 /// The app on its home page: it waits for the first state from the native side before it draws anything.
-Future<FakeBackend> _home(WidgetTester tester, {void Function(FakeBackend backend)? prepare, double? width, double? height, String language = 'en'}) async {
-  final (backend, _) = await pumpApp(tester, listen: false, prepare: prepare);
+Future<FakeBackend> _home(WidgetTester tester, {void Function(FakeBackend backend)? prepare, double? width, double? height, String language = 'en', RecapInfo? info}) async {
+  final (backend, _) = await pumpApp(tester, listen: false, prepare: prepare, recapInfo: info);
   S.current = language;
   if (width != null) {
     tester.view
@@ -65,8 +68,8 @@ Future<FakeBackend> _home(WidgetTester tester, {void Function(FakeBackend backen
   return backend;
 }
 
-Future<FakeBackend> _openRecap(WidgetTester tester, {RecapRows? rows, Object? error, double width = 411, double height = 914, String language = 'en'}) async {
-  final backend = await _home(tester, width: width, height: height, language: language, prepare: (b) {
+Future<FakeBackend> _openRecap(WidgetTester tester, {RecapRows? rows, Object? error, double width = 411, double height = 914, String language = 'en', RecapInfo? info}) async {
+  final backend = await _home(tester, width: width, height: height, language: language, info: info, prepare: (b) {
     b.recap = rows ?? _rows();
     b.recapError = error;
   });
@@ -91,6 +94,115 @@ void main() {
       expect(find.byKey(const ValueKey('recap-row')), findsOneWidget);
       expect(find.text('Recap'), findsWidgets);
       expect(find.text('Top 100 of $_year'), findsOneWidget);
+    });
+  });
+
+  group('the albums', () {
+    // The 40 songs are on four albums of ten: song i is on album i ~/ 10
+    RecapInfo albumsOf({bool failing = false}) => RecapInfo(
+      songLookup: (id) async {
+        if (failing) throw StateError('no network');
+        final n = int.parse(id.substring(1));
+        return MusicTrack(videoId: id, title: 'Tune $n', artist: 'Artist ${n % 8}', durMs: 200000, album: 'Album ${n ~/ 10}', albumId: 'MPRE${n ~/ 10}');
+      },
+    );
+
+    testWidgets('appear under the artists once YouTube Music has said which album each song is on', (tester) async {
+      await _openRecap(tester, info: albumsOf());
+      await tester.scrollUntilVisible(find.text('Top albums'), 300, scrollable: _scrollable);
+      expect(find.text('Top albums'), findsOneWidget);
+      // The songs of the highest numbers were heard the longest, so album 3 comes first
+      await tester.scrollUntilVisible(find.byKey(const ValueKey('recap-album-MPRE0')), 100, scrollable: _scrollable);
+      final order = [for (var i = 3; i >= 0; i--) find.byKey(ValueKey('recap-album-MPRE$i'))];
+      for (final row in order) {
+        expect(row, findsOneWidget);
+      }
+      for (var i = 1; i < order.length; i++) {
+        expect(tester.getTopLeft(order[i - 1]).dy, lessThan(tester.getTopLeft(order[i]).dy));
+      }
+      expect(find.text('Album 3'), findsOneWidget);
+      expect(find.textContaining('10 songs'), findsWidgets);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('say it in Vietnamese', (tester) async {
+      await _openRecap(tester, info: albumsOf(), language: 'vi');
+      await tester.scrollUntilVisible(find.text('Album nghe nhiều'), 300, scrollable: _scrollable);
+      expect(find.text('Album nghe nhiều'), findsOneWidget);
+    });
+
+    testWidgets('are not there when nothing is known of them, and the page is the same', (tester) async {
+      await _openRecap(tester, info: albumsOf(failing: true));
+      await tester.scrollUntilVisible(find.text('Highlights'), 300, scrollable: _scrollable);
+      expect(find.text('Top albums'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('are not there without the means to ask', (tester) async {
+      await _openRecap(tester);
+      await tester.scrollUntilVisible(find.text('Highlights'), 300, scrollable: _scrollable);
+      expect(find.text('Top albums'), findsNothing);
+    });
+  });
+
+  group('the genres and the passport', () {
+    // The eight artists: Artist n is of genre g(n % 4) and of the country c(n % 3)
+    RecapInfo askingMusicBrainz({List<String>? asked, bool Function()? on, bool failing = false}) => RecapInfo(
+      songLookup: (id) async => null,
+      genresOn: on,
+      artistLookup: (name) async {
+        asked?.add(name);
+        if (failing) throw const MusicBrainzException('status 503');
+        final n = int.parse(name.substring(7));
+        return ArtistInfo(genres: ['genre ${n % 4}'], country: const ['VN', 'US', 'GB'][n % 3], matched: true, day: 1);
+      },
+    );
+
+    testWidgets('are told under the artists once MusicBrainz has said what they are', (tester) async {
+      final asked = <String>[];
+      await _openRecap(tester, info: askingMusicBrainz(asked: asked));
+      expect(asked.toSet(), {for (var i = 0; i < 8; i++) 'Artist $i'});
+      await tester.scrollUntilVisible(find.textContaining('Your genres'), 300, scrollable: _scrollable);
+      expect(find.textContaining('Your genres'), findsOneWidget);
+      expect(find.textContaining('by MusicBrainz'), findsOneWidget);
+      await tester.scrollUntilVisible(find.byKey(const ValueKey('recap-genre-genre 3')), 100, scrollable: _scrollable);
+      for (var g = 0; g < 4; g++) {
+        expect(find.byKey(ValueKey('recap-genre-genre $g')), findsOneWidget);
+      }
+      expect(find.text('Genre 0'), findsOneWidget, reason: 'the first letter is a capital');
+      await tester.scrollUntilVisible(find.byKey(const ValueKey('recap-country-GB')), 100, scrollable: _scrollable);
+      expect(find.textContaining('Music passport', skipOffstage: false), findsOneWidget);
+      expect(find.textContaining('3 countries', skipOffstage: false), findsOneWidget);
+      expect(find.text('Vietnam'), findsOneWidget);
+      expect(find.text('🇻🇳'), findsOneWidget);
+      expect(find.textContaining('artists'), findsWidgets);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('say it in Vietnamese, with the names of the countries in Vietnamese', (tester) async {
+      await _openRecap(tester, info: askingMusicBrainz(), language: 'vi');
+      await tester.scrollUntilVisible(find.textContaining('Thể loại bạn nghe'), 300, scrollable: _scrollable);
+      await tester.scrollUntilVisible(find.byKey(const ValueKey('recap-country-GB')), 100, scrollable: _scrollable);
+      expect(find.textContaining('Hộ chiếu âm nhạc', skipOffstage: false), findsOneWidget);
+      expect(find.text('Việt Nam'), findsOneWidget);
+      expect(find.text('Vương quốc Anh'), findsOneWidget);
+    });
+
+    testWidgets('are not asked, nor told, when the person has not allowed it', (tester) async {
+      final asked = <String>[];
+      await _openRecap(tester, info: askingMusicBrainz(asked: asked, on: () => false));
+      await tester.scrollUntilVisible(find.text('Highlights'), 300, scrollable: _scrollable);
+      expect(asked, isEmpty);
+      expect(find.textContaining('Your genres'), findsNothing);
+      expect(find.textContaining('Music passport'), findsNothing);
+    });
+
+    testWidgets('are not told when MusicBrainz cannot be asked, and the page is the same', (tester) async {
+      await _openRecap(tester, info: askingMusicBrainz(failing: true));
+      await tester.scrollUntilVisible(find.text('Highlights'), 300, scrollable: _scrollable);
+      expect(find.textContaining('Your genres'), findsNothing);
+      expect(find.textContaining('Music passport'), findsNothing);
+      expect(tester.takeException(), isNull);
     });
   });
 

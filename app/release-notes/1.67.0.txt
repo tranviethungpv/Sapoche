@@ -1,0 +1,4 @@
+Albums, genres and your music passport
+- See your top albums, the genres you listen to and the countries your music comes from.
+- Bring in your older listening from ListenBrainz and see every year side by side.
+- Small fixes.

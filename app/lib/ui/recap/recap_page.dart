@@ -6,6 +6,8 @@ import '../../data/app_log.dart';
 import '../../data/models.dart';
 import '../../data/recap/recap_compare.dart';
 import '../../data/recap/recap_controller.dart';
+import '../../data/recap/country_names.dart';
+import '../../data/recap/recap_info.dart' show RecapAlbum, RecapCountry, RecapGenre;
 import '../../data/recap/recap_party.dart' show RecapParty;
 import '../../data/recap/recap_report.dart';
 import '../../data/recap/recap_story.dart' show continuousMonths;
@@ -28,6 +30,7 @@ import '../widgets/queue_actions.dart';
 import '../widgets/sheet_tile.dart';
 import '../widgets/track_tile.dart';
 import 'recap_bars.dart';
+import 'recap_import_page.dart';
 import 'recap_party_page.dart';
 import 'recap_share_sheet.dart';
 import 'recap_story_page.dart';
@@ -60,6 +63,7 @@ Future<void> openRecapStory(BuildContext context, {required RecapController cont
       fullscreenDialog: true,
       builder: (_) => RecapStoryScreen(
         report: report,
+        extras: controller.extras,
         onPlaySong: (track) => playRecapList(context, [track], shuffle: false, label: track.title),
         onPlayTop: () => playRecapList(context, controller.topTracks(), shuffle: false, label: S.recapTopName(label)),
       ),
@@ -101,6 +105,7 @@ class _RecapScreenState extends State<RecapScreen> {
       blocked: () => library.blocked,
       period: widget.period,
       range: widget.range,
+      info: library.recapInfo,
     )..load();
     // What the person's other devices sent since may have changed what the page shows
     library.recapOpened().then((news) {
@@ -260,8 +265,23 @@ class _Body extends StatelessWidget {
                 ),
               if (report.topArtists.isNotEmpty) _Section(title: S.recapTopArtists),
               for (final (i, artist) in report.topArtists.take(5).indexed) _ArtistRow(artist: artist, rank: i + 1),
+              if (controller.extras.hasAlbums) ...[
+                _Section(title: S.recapTopAlbums),
+                for (final (i, album) in controller.extras.albums.take(5).indexed) _AlbumRow(key: ValueKey('recap-album-${album.key}'), album: album, rank: i + 1),
+              ],
+              if (controller.extras.hasGenres) ...[
+                _Section(title: S.recapGenres, hint: S.recapGenresHint),
+                for (final genre in controller.extras.genres.take(5))
+                  _GenreRow(key: ValueKey('recap-genre-${genre.name}'), genre: genre, top: controller.extras.genres.first.ms, total: controller.extras.genres.fold(0, (s, g) => s + g.ms)),
+              ],
+              if (controller.extras.hasPassport) ...[
+                _Section(title: S.recapPassport, hint: S.recapPassportHint(controller.extras.countries.length)),
+                for (final country in controller.extras.countries.take(6)) _CountryRow(key: ValueKey('recap-country-${country.code}'), country: country),
+              ],
               if (_overTime(report) case final chart?) ...[_Section(title: S.recapOverTime), Padding(padding: const EdgeInsets.symmetric(horizontal: 20), child: chart)],
-              if (controller.period == RecapPeriod.all && RecapCompare.yearTotals(report).length >= 2) ...[
+              if (controller.period == RecapPeriod.all && AppScope.of(context).library.recapImport != null)
+                RecapYearsSection(importer: AppScope.of(context).library.recapImport!, report: report, heading: (title) => _Section(title: title))
+              else if (controller.period == RecapPeriod.all && RecapCompare.yearTotals(report).length >= 2) ...[
                 _Section(title: S.recapYears),
                 Padding(padding: const EdgeInsets.symmetric(horizontal: 20), child: RecapYearsChart(totals: RecapCompare.yearTotals(report))),
               ],
@@ -296,6 +316,9 @@ class _Body extends StatelessWidget {
                 _Section(title: S.recapTogether),
                 _TogetherBlock(key: const ValueKey('recap-together'), together: report.together!),
               ],
+              // Bringing listening in is typed: not on a TV
+              if (controller.period == RecapPeriod.all && !Tv.on.value && AppScope.of(context).library.recapImport != null)
+                RecapEarlierSection(importer: AppScope.of(context).library.recapImport!, heading: (title) => _Section(title: title)),
             ],
           ],
         );
@@ -821,6 +844,129 @@ class _ArtistRow extends StatelessWidget {
                 ),
               ),
               Text('$rank', style: theme.titleMedium?.copyWith(color: p.textTertiary)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The first letter of [text] in capitals: the genres come in lower case.
+String _sentence(String text) => text.isEmpty ? text : '${text[0].toUpperCase()}${text.substring(1)}';
+
+class _GenreRow extends StatelessWidget {
+  const _GenreRow({super.key, required this.genre, required this.top, required this.total});
+
+  final RecapGenre genre;
+
+  /// The time of the genre heard most, for the bar, and of all of them, for the share.
+  final int top;
+  final int total;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final theme = Theme.of(context).textTheme;
+    final share = total <= 0 ? 0 : (genre.ms * 100 / total).round();
+    final name = _sentence(genre.name);
+    return Semantics(
+      container: true,
+      label: '$name, ${S.recapGenreShare(share)}',
+      child: ExcludeSemantics(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 7),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.titleMedium)),
+                  Text(S.recapGenreShare(share), style: theme.titleMedium?.copyWith(color: p.textSecondary)),
+                ],
+              ),
+              const SizedBox(height: 6),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(3),
+                child: LinearProgressIndicator(value: top <= 0 ? 0 : genre.ms / top, minHeight: 6, color: p.primary, backgroundColor: p.textTertiary.withValues(alpha: 0.18)),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _CountryRow extends StatelessWidget {
+  const _CountryRow({super.key, required this.country});
+
+  final RecapCountry country;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final theme = Theme.of(context).textTheme;
+    final name = countryName(country.code);
+    final meta = S.recapCountryMeta(country.top, country.artists);
+    return Semantics(
+      container: true,
+      label: '$name, $meta',
+      child: ExcludeSemantics(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 7),
+          child: Row(
+            children: [
+              SizedBox(width: 44, child: Text(countryFlag(country.code), style: const TextStyle(fontSize: 28))),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.titleMedium),
+                    const SizedBox(height: 2),
+                    Text(meta, maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.bodyMedium?.copyWith(color: p.textSecondary)),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _AlbumRow extends StatelessWidget {
+  const _AlbumRow({super.key, required this.album, required this.rank});
+
+  final RecapAlbum album;
+  final int rank;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final theme = Theme.of(context).textTheme;
+    final meta = S.recapAlbumMeta(album.artist, album.songs, album.ms);
+    return Semantics(
+      container: true,
+      label: '$rank. ${album.name}, $meta',
+      child: ExcludeSemantics(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+          child: Row(
+            children: [
+              RankedCover(url: album.thumb, rank: rank),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(album.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.titleMedium),
+                    const SizedBox(height: 2),
+                    Text(meta, maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.bodyMedium?.copyWith(color: p.textSecondary)),
+                  ],
+                ),
+              ),
             ],
           ),
         ),

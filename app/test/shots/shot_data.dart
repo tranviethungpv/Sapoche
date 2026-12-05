@@ -4,6 +4,9 @@ import 'dart:io';
 import 'package:sapoche/data/chat_extra.dart';
 import 'package:sapoche/data/models.dart';
 import 'package:sapoche/data/music_models.dart';
+import 'package:sapoche/data/recap/musicbrainz.dart';
+import 'package:sapoche/data/recap/recap_import.dart';
+import 'package:sapoche/data/recap/recap_info.dart';
 import 'package:sapoche/data/recap/recap_rows.dart';
 
 import '../fake_backend.dart';
@@ -368,6 +371,68 @@ void fillRecapWithCovers(FakeBackend b) {
         t.videoId: Track(videoId: t.videoId, title: t.title, artist: t.artist, durMs: t.durMs, year: t.year, thumb: 'https://i.ytimg.com/vi/${t.videoId}/hqdefault.jpg'),
     },
     exactSince: rows.exactSince,
+  );
+}
+
+/// What is known of the songs and artists of [fillRecap]: every song is on one of seven albums (names long and short, one with a title
+/// of many words), the artists have genres and countries, so that the albums, the genres and the passport have something to say.
+/// Nothing is asked of anyone: every answer is there and recent.
+RecapInfo shotRecapInfo(FakeBackend b) {
+  final today = DateTime.now().toUtc().millisecondsSinceEpoch ~/ 86400000;
+  final info = RecapInfo(
+    songLookup: (id) async => throw StateError('a shot asks nobody'),
+    artistLookup: (name) async => throw StateError('a shot asks nobody'),
+  );
+  const albums = [
+    ('Những bản tình ca bất hủ của một thời đã xa', 'Hà Anh Tuấn'),
+    ('Tâm 9', 'Mỹ Tâm'),
+    ('Show', 'Đen Vâu'),
+    ('25', 'Adele'),
+    ('Nơi này có anh', 'Sơn Tùng M-TP'),
+    ('Chillies Live at the Opera House, Sydney, deluxe edition', 'Chillies'),
+    ('Min', 'Min'),
+  ];
+  var n = 0;
+  for (final t in b.recap.tracks.values) {
+    final (name, _) = albums[n++ % albums.length];
+    info.songs[t.videoId] = SongInfo(album: name, albumId: 'MPRE${(n - 1) % albums.length}', day: today);
+  }
+  const artists = {
+    'hà anh tuấn': (['v-pop', 'ballad'], 'VN'),
+    'mỹ tâm': (['v-pop', 'pop'], 'VN'),
+    'đen vâu': (['hip hop', 'rap'], 'VN'),
+    'adele': (['pop', 'soul'], 'GB'),
+    'zen': (['indie pop'], 'VN'),
+    'anna lee': (['pop'], 'US'),
+    'orange': (['v-pop', 'r&b'], 'VN'),
+    'hoàng dũng': (['indie pop', 'pop'], 'VN'),
+    'min': (['v-pop'], 'VN'),
+    'chillies': (['pop rock', 'rock'], 'VN'),
+    'vũ': (['indie folk', 'folk'], 'VN'),
+  };
+  artists.forEach((key, v) => info.artists[key] = ArtistInfo(genres: v.$1, country: v.$2, matched: true, day: today));
+  return info;
+}
+
+/// Listening brought in from ListenBrainz: three years before Sapoche, with the songs and artists of them (names long and short).
+RecapImporter shotImporter() {
+  ImportedYear year(int y, int plays, List<(String, String, int)> songs, List<(String, int)> artists) => ImportedYear(
+    year: y,
+    plays: plays,
+    byMonth: [for (var m = 0; m < 12; m++) plays ~/ 12 + (m * 37 + y) % 40],
+    songs: [for (final (a, t, n) in songs) ImportedSong(artist: a, title: t, plays: n)],
+    artists: [for (final (n, p) in artists) ImportedArtist(name: n, plays: p)],
+  );
+  return RecapImporter(
+    reader: ListenBrainzReader(userAgent: 'shot'),
+    history: ImportedHistory(
+      day: 20800,
+      years: [
+        year(2025, 3120, [('Hà Anh Tuấn', 'Tháng tư là lời nói dối của em', 94), ('Mỹ Tâm', 'Đừng hỏi em', 81), ('Radiohead', 'Creep', 60)], [('Hà Anh Tuấn', 612), ('Mỹ Tâm', 401), ('Radiohead', 220)]),
+        year(2024, 8431, [('Queen', 'Bohemian Rhapsody', 140), ('Adele', 'Hello', 120), ('Đen Vâu', 'Đi về nhà', 99)], [('Queen', 910), ('Adele', 720), ('Đen Vâu', 650)]),
+        year(2023, 412, [('Coldplay', 'Yellow', 30)], [('Coldplay', 80)]),
+      ],
+    ),
   );
 }
 

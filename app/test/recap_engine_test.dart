@@ -55,8 +55,13 @@ void main() {
     expect(report.totalMs, 1520 * 1000);
     expect(report.estimatedMs, 0);
     expect(report.topSongs.map((s) => (s.track.videoId, s.plays, s.ms, s.days)), [('a', 4, 800 * 1000, 1), ('b', 3, 720 * 1000, 2)]);
-    // Hana (a and its video, "- Topic" left out) 800 s; the first of "Kenji & Friends" is Kenji, 720 s
-    expect(report.topArtists.map((x) => (x.name, x.ms, x.songs, x.days)), [('Hana', 800 * 1000, 1, 1), ('Kenji', 720 * 1000, 1, 2)]);
+    // Hana (a and its video, "- Topic" left out) 800 s; "Kenji & Friends" is two artists and its 720 s is shared, 360 s each
+    // (ties go to the name that comes first)
+    expect(report.topArtists.map((x) => (x.name, x.ms, x.songs, x.days)), [
+      ('Hana', 800 * 1000, 1, 1),
+      ('Friends', 360 * 1000, 1, 2),
+      ('Kenji', 360 * 1000, 1, 2),
+    ]);
     expect(report.firstSong!.track.videoId, 'a');
     expect(report.byMonth.map((m) => (m.key, m.ms)), [('2026-12', 1520 * 1000)]);
     expect(report.busiestDay!.key, '2026-12-01');
@@ -80,7 +85,7 @@ void main() {
     final report = _run(rows, null, (t) => t.videoId == 'a');
     expect(report.totalMs, 1140 * 1000);
     expect(report.topSongs.map((s) => s.track.videoId), ['b']);
-    expect(report.topArtists.map((x) => x.name), ['Kenji']);
+    expect(report.topArtists.map((x) => x.name), ['Friends', 'Kenji']);
     expect(report.dayFavourite!.track.videoId, 'b');
     expect(report.firstSong!.track.videoId, 'b');
   });
@@ -263,7 +268,52 @@ void main() {
     expect(first.newArtists, isEmpty);
     final later = _run(_rows([a, b], [_d('2025-12-01', 'a'), _d('2026-12-02', 'b')]), RecapRange.year(2026));
     expect(later.discoveryKnown, isTrue);
-    expect(later.newArtists.map((x) => x.name), ['Kenji']);
+    expect(later.newArtists.map((x) => x.name), ['Friends', 'Kenji']);
+    expect(later.newArtistCount, 2);
+  });
+
+  group('a song of several artists', () {
+    test('its time is shared between them, with nothing lost or made when it does not divide', () {
+      // 100 001 ms between three: 33 333 each and the 2 that do not divide go to the first
+      final trio = Track(videoId: 't', title: 'Trio', artist: 'A, B & C', durMs: 100001);
+      final report = _run(_rows([trio], [RecapDay(day: '2026-12-01', videoId: 't', plays: 2, ms: 100001, roomMs: 0, firstAt: 5)]));
+      final byName = {for (final x in report.topArtists) x.name: x};
+      expect(byName.keys, containsAll(['A', 'B', 'C']));
+      expect(byName['A']!.ms, 33335);
+      expect(byName['B']!.ms, 33333);
+      expect(byName['C']!.ms, 33333);
+      expect(report.topArtists.fold(0, (sum, x) => sum + x.ms), report.totalMs);
+      // A listen counts for each of them, the song once for each
+      expect(byName.values.map((x) => x.plays), [2, 2, 2]);
+      expect(byName.values.map((x) => x.songs), [1, 1, 1]);
+      expect(report.artistCount, 3);
+    });
+
+    test('a band that is named with "&" is one artist, and the same artist in two credits is one', () {
+      final band = _t('band', 'Sound', 'Simon & Garfunkel');
+      final duo = _t('duo', 'Together', 'Kenji feat. Hana');
+      final solo = _t('solo', 'Alone', 'Hana');
+      final report = _run(_rows([band, duo, solo], [_d('2026-12-01', 'band'), _d('2026-12-01', 'duo'), _d('2026-12-01', 'solo')]));
+      expect({for (final x in report.topArtists) x.name: x.ms}, {'Simon & Garfunkel': 200000, 'Hana': 300000, 'Kenji': 100000});
+      expect(report.topArtists.first.songs, 2, reason: 'Hana is in two songs');
+    });
+
+    test('an artist is new from the first day of any song that names them', () {
+      final solo = _t('solo', 'Alone', 'Kenji');
+      final duo = _t('duo', 'Together', 'Kenji, Mika');
+      final report = _run(
+        _rows([solo, duo], [_d('2025-06-01', 'solo'), _d('2026-03-01', 'duo')]),
+        RecapRange.year(2026),
+      );
+      expect(report.discoveryKnown, isTrue);
+      expect(report.newArtists.map((x) => x.name), ['Mika'], reason: 'Kenji was heard in 2025 already');
+    });
+
+    test('a badge names the artist as written, and the top five share of the time still adds up to at most the whole', () {
+      final duo = _t('duo', 'Together', 'Kenji & Hana');
+      final report = _run(_rows([duo], [_d('2026-12-01', 'duo', plays: 1, sec: 20 * 3600)]));
+      expect(report.badges.where((x) => x.kind == RecapBadgeKind.artistHours).map((x) => (x.subject, x.value)), [('Hana', 10), ('Kenji', 10)]);
+    });
   });
 
   test('the badges are the steps reached, the highest of each', () {

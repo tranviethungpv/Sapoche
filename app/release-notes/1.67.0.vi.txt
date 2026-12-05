@@ -1,0 +1,4 @@
+Album, thể loại và hộ chiếu âm nhạc
+- Xem album nghe nhiều, thể loại bạn nghe và các quốc gia nhạc của bạn đến từ.
+- Nhập lịch sử nghe cũ từ ListenBrainz để xem mọi năm cạnh nhau.
+- Sửa lỗi nhỏ.

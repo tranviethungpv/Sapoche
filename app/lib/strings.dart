@@ -513,6 +513,11 @@ abstract final class S {
     'Keeps how long and when you listen, for your yearly recap. If you sync, it goes with your library to your other devices, encrypted.',
     'Lưu thời gian và giờ bạn nghe để làm Recap cuối năm. Nếu bạn bật đồng bộ, nó đi cùng thư viện sang các máy khác của bạn, đã mã hoá.',
   );
+  static String get recapGenresSwitch => _t('Look up genres and countries', 'Tra thể loại và quốc gia');
+  static String get recapGenresHelp => _t(
+    'Sends the names of the artists you hear most, and nothing else, to MusicBrainz (musicbrainz.org) to learn their genre and country for your Recap. Turn it off and nothing is sent.',
+    'Gửi tên các nghệ sĩ bạn nghe nhiều nhất, không gửi gì khác, tới MusicBrainz (musicbrainz.org) để biết thể loại và quốc gia của họ cho Recap. Tắt đi thì không gửi gì.',
+  );
   static String get recapClear => _t('Delete listening statistics', 'Xoá thống kê nghe');
   static String get recapClearQuestion => _t(
     'Delete the listening statistics? If you sync, they are deleted on your other devices too. Your history and liked songs are kept.',
@@ -570,6 +575,17 @@ abstract final class S {
   static String get recapFailed => _t('Could not read your listening statistics.', 'Không đọc được thống kê nghe.');
   static String get recapTopSongs => _t('Top songs', 'Bài nghe nhiều');
   static String get recapTopArtists => _t('Top artists', 'Nghệ sĩ nghe nhiều');
+  static String get recapTopAlbums => _t('Top albums', 'Album nghe nhiều');
+  static String recapAlbumMeta(String artist, int songs, int ms) => '${artist.isEmpty ? '' : '$artist · '}${songCount(songs)} · ${recapTime(ms)}';
+  static String get recapGenres => _t('Your genres', 'Thể loại bạn nghe');
+  static String get recapGenresHint => _t('by MusicBrainz', 'theo MusicBrainz');
+  static String recapGenreShare(int percent) => '$percent%';
+  static String get recapPassport => _t('Music passport', 'Hộ chiếu âm nhạc');
+  static String recapPassportHint(int countries) => _t('$countries countries', '$countries quốc gia');
+  static String recapCountryMeta(String top, int artists) => _t(
+    '$top · ${artists == 1 ? '1 artist' : '$artists artists'}',
+    '$top · $artists nghệ sĩ',
+  );
   static String get recapSeeAll => _t('See all', 'Xem tất cả');
   static String get recapByPlays => _t('Most played', 'Nhiều lượt nhất');
   static String get recapByTime => _t('Longest', 'Lâu nhất');
@@ -713,6 +729,14 @@ abstract final class S {
   static String storyArtistDays(int n) => _t('Heard on $n different days', 'Nghe trong $n ngày khác nhau');
   static String storyArtistSince(String day) => _t('First heard on ${recapDate(day)}', 'Nghe lần đầu ngày ${recapDate(day)}');
   static String get storyTopArtistsTitle => _t('Your top 5 artists', 'Top 5 nghệ sĩ của bạn');
+  static String get storyTopAlbumsTitle => _t('Your top 5 albums', 'Top 5 album của bạn');
+  static String get storyGenresTitle => _t('What you listen to', 'Bạn hay nghe gì');
+  static String storyGenresHint(int share) => _t(
+    'Of the artists you heard most, $share% of the time is told by MusicBrainz.',
+    'Với các nghệ sĩ bạn nghe nhiều nhất, MusicBrainz biết thể loại của $share% thời gian.',
+  );
+  static String get storyPassportTitle => _t('Your music passport', 'Hộ chiếu âm nhạc của bạn');
+  static String storyPassportCountries(int n) => _t(n == 1 ? '1 country' : '$n countries', '$n quốc gia');
   static String get storyGuessMinutes => _t('How long did you listen?', 'Bạn đã nghe bao lâu?');
   static String storyMinutesUnder(int n) => _t('Less than ${storyNumber(n)} minutes', 'Dưới ${storyNumber(n)} phút');
   static String storyMinutesBetween(int a, int b) => _t('${storyNumber(a)} to ${storyNumber(b)} minutes', 'Từ ${storyNumber(a)} tới ${storyNumber(b)} phút');
@@ -763,6 +787,45 @@ abstract final class S {
       _t('Age of your music: $age (it was $before in $previousYear)', 'Tuổi nghe nhạc: $age (năm $previousYear là $before)');
   static String get recapCompareEstimate => _t('Part of these numbers is an estimate from your history.', 'Một phần các số này là ước tính từ lịch sử của bạn.');
   static String get recapYears => _t('Your years', 'Các năm của bạn');
+  static String get recapYearsNote => _t('The years before Sapoche are an estimate from the plays brought in, at 3 minutes a play.', 'Các năm trước Sapoche là ước tính từ các lượt nghe đã đưa vào, mỗi lượt 3 phút.');
+  static String get recapImportTitle => _t('Earlier listening', 'Nghe từ trước');
+  static String get recapImportTile => _t('Bring in your listening from ListenBrainz', 'Đưa lịch sử nghe từ ListenBrainz vào');
+  static String get recapImportTileHint => _t('The years before Sapoche then count in your Recap.', 'Các năm trước Sapoche cũng vào Recap của bạn.');
+  static String get recapImportBody => _t(
+    'Reads your public listens from ListenBrainz (listenbrainz.org). Only your ListenBrainz username is sent, from this phone, to ListenBrainz. If you used Last.fm, ListenBrainz can import it for you first (listenbrainz.org, Settings, Import).',
+    'Đọc các lượt nghe công khai của bạn từ ListenBrainz (listenbrainz.org). Chỉ tên người dùng ListenBrainz được gửi, từ máy này tới ListenBrainz. Nếu bạn từng dùng Last.fm, ListenBrainz nhập giúp bạn trước được (listenbrainz.org, Cài đặt, Import).',
+  );
+  static String get recapImportUser => _t('ListenBrainz username', 'Tên trên ListenBrainz');
+  static String get recapImportStart => _t('Bring in', 'Đưa vào');
+  static String get recapImportStop => _t('Stop', 'Dừng');
+  static String recapImportReading(int n, int? year) => _t(
+    'Read ${recapPlays(n)}${year == null ? '' : ', now in $year'}',
+    'Đã đọc ${recapPlays(n)}${year == null ? '' : ', đang ở năm $year'}',
+  );
+  static String recapImportDone(int plays, int years) => _t(
+    'Brought in ${recapPlays(plays)} over ${years == 1 ? '1 year' : '$years years'}',
+    'Đã đưa vào ${recapPlays(plays)} trong $years năm',
+  );
+  static String get recapImportStopped => _t('Stopped. What was brought in before is kept.', 'Đã dừng. Những gì đưa vào trước đó vẫn còn.');
+  static String recapImportFailure(String kind) => switch (kind) {
+    'notFound' => _t('No public listens for that name. Check the name, and that the profile is public.', 'Không có lượt nghe công khai nào cho tên đó. Kiểm tra tên và hồ sơ có để công khai không.'),
+    'offline' => _t('No answer from ListenBrainz. Check the network and try again.', 'ListenBrainz không trả lời. Kiểm tra mạng rồi thử lại.'),
+    'tooOften' => _t('ListenBrainz asks to slow down. Try again in a few minutes.', 'ListenBrainz yêu cầu chậm lại. Thử lại sau vài phút.'),
+    _ => _t('ListenBrainz answered with something that makes no sense. Try again later.', 'ListenBrainz trả lời một điều khó hiểu. Thử lại sau.'),
+  };
+  static String get recapImportYears => _t('Years brought in', 'Các năm đã đưa vào');
+  static String recapImportYearMeta(int plays, int ms) => '${recapPlays(plays)} · ${_t('about', 'khoảng')} ${recapTime(ms)}';
+  static String get recapImportDelete => _t('Delete what was brought in', 'Xoá những gì đã đưa vào');
+  static String get recapImportDeleteQuestion => _t(
+    'Delete the listening brought in from ListenBrainz? It can be brought in again.',
+    'Xoá lịch sử nghe đã đưa vào từ ListenBrainz? Có thể đưa vào lại.',
+  );
+  static String recapImportedYearTitle(int year) => _t('$year, from ListenBrainz', '$year, từ ListenBrainz');
+  static String get recapImportedMonths => _t('Plays by month', 'Lượt nghe theo tháng');
+  static String get recapImportedArtists => _t('Artists', 'Nghệ sĩ');
+  static String get recapImportedSongs => _t('Songs', 'Bài hát');
+  static String recapImportedSong(String title, String artist) => artist.isEmpty ? title : '$title · $artist';
+  static String recapChartMonthsPlays(String summary) => _t('Plays by month: $summary', 'Lượt nghe theo tháng: $summary');
   static String recapChartYears(String summary) => _t('Listening by year: $summary', 'Thời gian nghe theo năm: $summary');
   // Recap Party
   static String get recapParty => _t('Recap Party', 'Recap cả phòng');

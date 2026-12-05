@@ -1,3 +1,4 @@
+import 'recap_import.dart' show ImportedHistory;
 import 'recap_report.dart';
 
 /// A number of this year beside the same number of the year before.
@@ -99,6 +100,14 @@ class RecapCompare {
     final day = today.day > last ? last : today.day;
     String two(int n) => n.toString().padLeft(2, '0');
     return RecapRange(RecapRange.year(year - 1).from, '${(year - 1).toString().padLeft(4, '0')}-${two(today.month)}-${two(day)}');
+  }
+
+  /// [totals] with the years that were brought in from another service and that Sapoche has no listening of: (year, ms), the oldest
+  /// first, the time of a brought-in year being an estimate (see `ImportedYear.estimatedMs`).
+  static List<(int, int)> withImported(List<(int, int)> totals, ImportedHistory imported) {
+    final have = {for (final (year, _) in totals) year};
+    final all = [...totals, for (final y in imported.years) if (!have.contains(y.year) && y.plays > 0) (y.year, y.estimatedMs)];
+    return all..sort((a, b) => a.$1.compareTo(b.$1));
   }
 
   /// The listening of each year with any, the oldest first: (year, ms). Read from the months of a report that spans years.

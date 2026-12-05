@@ -957,7 +957,7 @@ class _SettingsPageState extends State<SettingsPage> {
     kIsWeb
         ? const _BrowserStorageGroup()
         : _StorageGroup(library: model.library),
-    _RecapGroup(library: model.library),
+    _RecapGroup(library: model.library, settings: model.settings),
   ];
 
   /// The server is known, and there is an engine to sync with it.
@@ -1861,9 +1861,10 @@ class _StorageGroupState extends State<_StorageGroup> {
 
 /// The switch for the listening statistics (Recap) and the way to delete them.
 class _RecapGroup extends StatefulWidget {
-  const _RecapGroup({required this.library});
+  const _RecapGroup({required this.library, required this.settings});
 
   final LibraryController library;
+  final AppSettings settings;
 
   @override
   State<_RecapGroup> createState() => _RecapGroupState();
@@ -1894,24 +1895,48 @@ class _RecapGroupState extends State<_RecapGroup> {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: widget.library,
-    builder: (context, _) => _Group(
-      footer: S.recapRecordingHelp,
+    builder: (context, _) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Material(
-          type: MaterialType.transparency,
-          child: SwitchListTile(
-            key: const ValueKey('recap-recording-switch'),
-            title: Text(S.recapRecordingTitle),
-            value: widget.library.recapRecording,
-            onChanged: widget.library.setRecapRecording,
+        _Group(
+          footer: S.recapRecordingHelp,
+          children: [
+            Material(
+              type: MaterialType.transparency,
+              child: SwitchListTile(
+                key: const ValueKey('recap-recording-switch'),
+                title: Text(S.recapRecordingTitle),
+                value: widget.library.recapRecording,
+                onChanged: widget.library.setRecapRecording,
+              ),
+            ),
+            _Row(
+              key: const ValueKey('recap-clear'),
+              label: S.recapClear,
+              leading: Icon(Icons.delete_outline_rounded, color: context.palette.primary),
+              onTap: _confirmClear,
+            ),
+          ],
+        ),
+        // Where the Recap can ask MusicBrainz: not where there is nothing to ask with (the tests)
+        if (widget.library.recapInfo?.hasArtistLookup ?? false)
+          ListenableBuilder(
+            listenable: widget.settings,
+            builder: (context, _) => _Group(
+              footer: S.recapGenresHelp,
+              children: [
+                Material(
+                  type: MaterialType.transparency,
+                  child: SwitchListTile(
+                    key: const ValueKey('recap-genres-switch'),
+                    title: Text(S.recapGenresSwitch),
+                    value: widget.settings.recapGenres,
+                    onChanged: (on) => widget.settings.recapGenres = on,
+                  ),
+                ),
+              ],
+            ),
           ),
-        ),
-        _Row(
-          key: const ValueKey('recap-clear'),
-          label: S.recapClear,
-          leading: Icon(Icons.delete_outline_rounded, color: context.palette.primary),
-          onTap: _confirmClear,
-        ),
       ],
     ),
   );

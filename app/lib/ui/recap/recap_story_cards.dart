@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../data/models.dart';
+import '../../data/recap/country_names.dart';
 import '../../data/recap/recap_report.dart';
 import '../../data/recap/recap_story.dart';
 import '../../data/recap/story_controller.dart';
@@ -108,6 +109,9 @@ class StoryCardView extends StatelessWidget {
     final StoryTopSongs c => _TopSongs(card: c, ink: ink),
     final StoryTopArtist c => _TopArtist(card: c, story: story, ink: ink),
     final StoryTopArtists c => _TopArtists(card: c, ink: ink),
+    final StoryTopAlbums c => _TopAlbums(card: c, ink: ink),
+    final StoryGenres c => _Genres(card: c, ink: ink),
+    final StoryPassport c => _Passport(card: c, ink: ink),
     final StoryGuessMinutes c => _GuessMinutes(card: c, story: story, ink: ink),
     final StoryMinutes c => _Minutes(card: c, story: story, ink: ink),
     final StoryMonths c => _Months(card: c, ink: ink),
@@ -830,6 +834,142 @@ class _TopArtists extends StatelessWidget {
     );
   }
 }
+
+class _TopAlbums extends StatelessWidget {
+  const _TopAlbums({required this.card, required this.ink});
+
+  final StoryTopAlbums card;
+  final StoryInk ink;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context).textTheme;
+    return _Page(
+      kicker: S.storyTopAlbumsTitle,
+      children: [
+        for (final (i, album) in card.albums.indexed)
+          Semantics(
+            container: true,
+            label: '${i + 1}. ${album.name}, ${S.recapAlbumMeta(album.artist, album.songs, album.ms)}',
+            child: ExcludeSemantics(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 7),
+                child: Row(
+                  children: [
+                    SizedBox(width: 30, child: Text('${i + 1}', style: theme.headlineSmall?.copyWith(color: ink.accent, fontWeight: FontWeight.w800))),
+                    Artwork(url: album.thumb, size: 52),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(album.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: theme.titleMedium?.copyWith(color: StoryInk.text)),
+                          Text(S.recapAlbumMeta(album.artist, album.songs, album.ms), maxLines: 2, overflow: TextOverflow.ellipsis, style: theme.bodyMedium?.copyWith(color: StoryInk.soft)),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _Genres extends StatelessWidget {
+  const _Genres({required this.card, required this.ink});
+
+  final StoryGenres card;
+  final StoryInk ink;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context).textTheme;
+    final total = card.genres.fold(0, (s, g) => s + g.ms);
+    final top = card.genres.first.ms;
+    return _Page(
+      kicker: S.storyGenresTitle,
+      children: [
+        for (final (i, genre) in card.genres.indexed)
+          Semantics(
+            container: true,
+            label: '${i + 1}. ${_capital(genre.name)}, ${S.recapGenreShare(total <= 0 ? 0 : (genre.ms * 100 / total).round())}',
+            child: ExcludeSemantics(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(child: Text(_capital(genre.name), maxLines: 2, overflow: TextOverflow.ellipsis, style: i == 0 ? _headline(context) : theme.titleLarge?.copyWith(color: StoryInk.text))),
+                        const SizedBox(width: 12),
+                        Text(S.recapGenreShare(total <= 0 ? 0 : (genre.ms * 100 / total).round()), style: theme.titleLarge?.copyWith(color: ink.accent, fontWeight: FontWeight.w800)),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(4),
+                      child: LinearProgressIndicator(value: top <= 0 ? 0 : genre.ms / top, minHeight: 8, color: ink.accent, backgroundColor: StoryInk.fill),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        const SizedBox(height: 14),
+        Text(S.storyGenresHint((card.coverage * 100).round()), style: _body(context)?.copyWith(fontSize: 14)),
+      ],
+    );
+  }
+}
+
+class _Passport extends StatelessWidget {
+  const _Passport({required this.card, required this.ink});
+
+  final StoryPassport card;
+  final StoryInk ink;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context).textTheme;
+    return _Page(
+      kicker: S.storyPassportTitle,
+      children: [
+        Semantics(container: true, label: S.storyPassportCountries(card.countries.length), child: ExcludeSemantics(child: _Big(S.storyPassportCountries(card.countries.length), ink: ink, size: 44))),
+        const SizedBox(height: 12),
+        for (final country in card.countries)
+          Semantics(
+            container: true,
+            label: '${countryName(country.code)}, ${S.recapCountryMeta(country.top, country.artists)}',
+            child: ExcludeSemantics(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                child: Row(
+                  children: [
+                    SizedBox(width: 46, child: Text(countryFlag(country.code), style: const TextStyle(fontSize: 30))),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(countryName(country.code), maxLines: 2, overflow: TextOverflow.ellipsis, style: theme.titleMedium?.copyWith(color: StoryInk.text)),
+                          Text(S.recapCountryMeta(country.top, country.artists), maxLines: 2, overflow: TextOverflow.ellipsis, style: theme.bodyMedium?.copyWith(color: StoryInk.soft)),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+String _capital(String text) => text.isEmpty ? text : '${text[0].toUpperCase()}${text.substring(1)}';
 
 class _GuessMinutes extends StatelessWidget {
   const _GuessMinutes({required this.card, required this.story, required this.ink});
