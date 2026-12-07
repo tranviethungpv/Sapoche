@@ -67,6 +67,8 @@ final class FakePlayer: PlayerEngine {
     var currentSpeed: Float = 1
     var playedAtLocal: Int64?
     var prepareCount = 0
+    var pauseCount = 0
+    var isStreamed = true
     /// Every try to prepare, the ones that failed too; [prepareCount] has only those that loaded.
     var prepareAttempts = 0
     var prepareDelayMs: Int64 = 0
@@ -148,6 +150,7 @@ final class FakePlayer: PlayerEngine {
 
     func pause() {
         advance()
+        pauseCount += 1
         playing = false
     }
 

@@ -47,6 +47,7 @@ class RoomClient(
     /** How often to ping once connected, and how long silence may last before the connection is dropped. Shortened by tests. */
     private val pingEveryMs: Long = REFRESH_MS,
     private val pongDeadlineMs: Long = PONG_DEADLINE_MS,
+    private val probeTimeoutMs: Long = PROBE_TIMEOUT_MS,
     /** The version of this app, told to the room so that the other members can see it. */
     private val appVersion: String? = null,
     /** The session of the person's account, asked at every join: it may have been renewed or taken away since the last. */
@@ -95,6 +96,11 @@ class RoomClient(
     /** A token here ends the current reconnect wait early. */
     private val wake = Channel<Unit>(Channel.CONFLATED)
 
+    private val probeLock = Any()
+    private var probeJob: Job? = null
+    private var probedSocket: WebSocket? = null
+    private var probeSentAtMs: Long = 0L
+
     fun start() {
         if (loop != null) return
         loop = scope.launch { connectLoop() }
@@ -120,13 +126,82 @@ class RoomClient(
     }
 
     /**
-     * The device's network changed or came back: do not wait out the backoff, and replace a connection
-     * that may be dead without knowing it. Safe to call from any thread.
+     * The device's network changed or came back: do not wait out the backoff, and probe a live connection
+     * instead of dropping it blindly. Safe to call from any thread.
      */
     fun reconnectNow() {
         if (loop == null) return
-        if (_connection.value == Connection.CONNECTED) socket?.cancel()
+        if (_connection.value == Connection.CONNECTED) {
+            val ws = socket
+            if (ws == null) {
+                wake.trySend(Unit)
+                return
+            }
+            val sentAt: Long
+            synchronized(probeLock) {
+                if (probeJob?.isActive == true && probedSocket === ws) return
+                probeJob?.cancel()
+                sentAt = nowMs()
+                probedSocket = ws
+                probeSentAtMs = sentAt
+            }
+            log("network changed, probing the connection")
+            if (!ws.send(Protocol.ping(sentAt, clock.bestRttMs()))) {
+                clearProbe(ws)
+                wake.trySend(Unit)
+                ws.cancel()
+                return
+            }
+            val timeout = probeTimeoutMs
+            val job = scope.launch {
+                delay(timeout)
+                val shouldDrop = synchronized(probeLock) {
+                    if (probedSocket === ws && socket === ws) {
+                        probedSocket = null
+                        probeJob = null
+                        true
+                    } else {
+                        false
+                    }
+                }
+                if (shouldDrop) {
+                    log("connection did not answer the probe in ${timeout}ms, reconnecting now")
+                    wake.trySend(Unit)
+                    ws.cancel()
+                }
+            }
+            synchronized(probeLock) {
+                if (probedSocket === ws) probeJob = job else job.cancel()
+            }
+            return
+        }
         wake.trySend(Unit)
+    }
+
+    private fun clearProbe(expected: WebSocket? = null) {
+        synchronized(probeLock) {
+            if (expected != null && probedSocket !== expected) return
+            probeJob?.cancel()
+            probeJob = null
+            probedSocket = null
+        }
+    }
+
+    private fun noteHeardFromServer(ws: WebSocket) {
+        val now = nowMs()
+        lastPongMs = now
+        val elapsed = synchronized(probeLock) {
+            if (probedSocket === ws) {
+                val ms = (now - probeSentAtMs).coerceAtLeast(0L)
+                probeJob?.cancel()
+                probeJob = null
+                probedSocket = null
+                ms
+            } else {
+                null
+            }
+        }
+        if (elapsed != null) log("connection answered the probe in ${elapsed}ms, keeping it")
     }
 
     /** Leaves on purpose: tells the room, so an owner hands it over, then closes. */
@@ -136,6 +211,7 @@ class RoomClient(
     }
 
     fun close() {
+        clearProbe()
         loop?.cancel()
         loop = null
         socket?.close(1000, "leaving")
@@ -168,15 +244,17 @@ class RoomClient(
                     when (val msg = Protocol.parse(text)) {
                         null -> log("ignoring unparsable message")
                         is ServerMessage.Pong -> {
-                            lastPongMs = nowMs()
+                            noteHeardFromServer(webSocket)
                             clock.addSample(msg.c0, nowMs(), msg.s1)
                         }
                         is ServerMessage.Avatar -> {
+                            noteHeardFromServer(webSocket)
                             if (msg.id == Protocol.BACKGROUND_ID) knownBackground = msg.av
                             else if (msg.av != null) known[msg.id] = msg.av else known.remove(msg.id)
                             onAvatar(msg.id, msg.av, msg.data, msg.sealed)
                         }
                         else -> {
+                            noteHeardFromServer(webSocket)
                             if (msg is ServerMessage.State && createOnJoin == true) createOnJoin = false
                             if (msg is ServerMessage.State) {
                                 you = msg.you
@@ -210,6 +288,7 @@ class RoomClient(
             val code = try {
                 closed.await()
             } finally {
+                clearProbe(ws)
                 pinger?.cancel()
                 ws.cancel()
                 if (socket === ws) socket = null
@@ -306,5 +385,8 @@ class RoomClient(
 
         /** A healthy connection answers every ping, one per [REFRESH_MS]; a whole missed round means it is dead. */
         const val PONG_DEADLINE_MS = 45_000L
+
+        /** How long a network-change probe waits for any message before treating the open socket as dead. */
+        const val PROBE_TIMEOUT_MS = 2_000L
     }
 }

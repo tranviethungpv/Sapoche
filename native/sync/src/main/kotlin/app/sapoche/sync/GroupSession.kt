@@ -58,6 +58,9 @@ interface PlayerPort {
      */
     fun bufferedPositionMs(): Long
 
+    /** True while the loaded item streams over the network; false when it plays from a complete file on disk. */
+    val isStreamed: Boolean get() = true
+
     /** Called when the loaded item played to its end and nothing was queued after it. */
     var onEnded: (() -> Unit)?
 
@@ -250,6 +253,8 @@ class GroupSession(
 
     /** The room was playing for this device when the connection went: see [onState]. */
     private var playedBeforeDrop = false
+    /** Reconnected alone while still playing: ignore the server's pause echo from our own carry-on seek. */
+    private var continuingAlone = false
     private var advanceJob: Job? = null
 
     /**
@@ -603,7 +608,24 @@ class GroupSession(
 
         // Alone in the room, the connection that went (a change of network) left it empty and the server paused it: nobody
         // chose that, so the music goes on where it stopped rather than wait for a press on play
+        continuingAlone = false
         if (reconnected && played && msg.state.phase == "paused" && msg.members.none { it.id != msg.you }) {
+            val item = msg.state.current
+            if (item != null && loadedItemId == item.id && player.isPlaying() && !held) {
+                handledEpoch = msg.state.epoch
+                cancelPlayback(pause = false)
+                val here = player.positionMs()
+                val rtt = clock.bestRttMs()?.toLong() ?: DEFAULT_LEAD_RTT_MS
+                val lead = (rtt + LEAD_MARGIN_MS).coerceIn(MIN_LEAD_MS, MAX_LEAD_MS)
+                val raw = here - trimMs + lead
+                val upper = if (item.durMs > 0) item.durMs else Long.MAX_VALUE
+                val target = raw.coerceIn(0L, upper)
+                continuingAlone = true
+                log("the room paused while this device was away and nobody else is in it: carrying on from ${here}ms")
+                send(Protocol.seek(target))
+                send(Protocol.play())
+                return
+            }
             log("the room paused while this device was away and nobody else is in it: playing again")
             send(Protocol.play())
         }
@@ -635,17 +657,23 @@ class GroupSession(
                 cancelPlayback()
                 val item = msg.state.current ?: return
                 log("catching up: paused at ${msg.state.positionMs}ms")
-                startJob = scope.launch { loadPaused(item, msg.state.positionMs) }
+                startJob = scope.launch {
+                    if (loadedItemId == item.id) player.seekTo(msg.state.positionMs) else loadPaused(item, msg.state.positionMs)
+                }
             }
             "playing" -> {
                 handledEpoch = msg.state.epoch
-                cancelPlayback()
-                val item = msg.state.current ?: return
+                val item = msg.state.current ?: run {
+                    cancelPlayback()
+                    return
+                }
                 if (loadedItemId == item.id) {
                     // Reconnected while already on this item: keep playing, only realign
+                    cancelPlayback(pause = false)
                     log("resyncing without reloading")
                     startJob = scope.launch { resumeLoaded(item, msg.state.startedAt) }
                 } else {
+                    cancelPlayback()
                     log("catching up: room is playing")
                     startJob = scope.launch { catchUpPlaying(item, msg.state.startedAt) }
                 }
@@ -668,6 +696,7 @@ class GroupSession(
             return
         }
         if (msg.epoch < handledEpoch) return
+        continuingAlone = false
         val by = msg.by
         if (msg.epoch != handledEpoch) changedByOther = by != null && by != _snapshot.value.you
         if (by != null && by != _snapshot.value.you && msg.epoch != handledEpoch) {
@@ -710,10 +739,34 @@ class GroupSession(
             return
         }
         if (msg.epoch < handledEpoch) return
+        val wasContinuing = continuingAlone
+        continuingAlone = false
         val waitForOwnPrepare = msg.epoch == handledEpoch && prepareJob?.isActive == true
         handledEpoch = msg.epoch
         // The server announces the start with this message only, so the UI's copy of the phase moves here
         updateRoom { it.copy(phase = "playing", epoch = msg.epoch, positionMs = msg.positionMs, startedAt = msg.startAt - msg.positionMs) }
+
+        val item = state?.current
+        if (!waitForOwnPrepare && item != null && loadedItemId == item.id && player.isPlaying() && !held) {
+            val roomStartedAt = msg.startAt - msg.positionMs
+            val expected = clock.toServer(nowMs()) - roomStartedAt + trimMs
+            val diff = player.positionMs() - expected
+            val limit = if (wasContinuing) drift.seekThresholdMs else if (speedsHeard) HEARD_TOLERANCE_MS else drift.deadbandMs
+            if (abs(diff) <= limit) {
+                startJob?.cancel()
+                driftJob?.cancel()
+                waitJob?.cancel()
+                clearPendingAdopt()
+                learnBias = false
+                drift.reset()
+                player.setSpeed(1f)
+                startedAtServer = roomStartedAt
+                log("already playing in step (drift ${diff}ms), keeping on")
+                startDriftLoop()
+                syncPreload()
+                return
+            }
+        }
         // Keep our own prepare running: a slow device still needs to finish loading
         startJob?.cancel()
         driftJob?.cancel()
@@ -721,8 +774,6 @@ class GroupSession(
         clearPendingAdopt()
         startedAtServer = null
         player.pause()
-
-        val item = state?.current
         startJob = scope.launch {
             if (waitForOwnPrepare) prepareJob?.join()
             if (loadedItemId == null || (item != null && loadedItemId != item.id)) {
@@ -751,9 +802,15 @@ class GroupSession(
             return
         }
         if (msg.epoch < handledEpoch) return
-        handledEpoch = msg.epoch
         val by = msg.by
         val you = _snapshot.value.you
+        if (continuingAlone && msg.why != "wait" && by != null && by == you) {
+            handledEpoch = msg.epoch
+            updateRoom { it.copy(phase = "paused", epoch = msg.epoch, positionMs = msg.positionMs) }
+            return
+        }
+        continuingAlone = false
+        handledEpoch = msg.epoch
         if (msg.why == "wait") {
             if (by != null && by != you) _events.tryEmit(RoomEvent.Waiting(by))
         } else if (by != null && by != you) {
@@ -930,6 +987,7 @@ class GroupSession(
 
     private suspend fun loadPaused(item: QueueItem, positionMs: Long) {
         try {
+            loadedItemId = null
             preloaded = null // preparing replaces the whole playlist
             player.prepare(item, positionMs)
             loaded(item)
@@ -977,10 +1035,22 @@ class GroupSession(
 
     /** The item is already loaded (e.g. after a reconnect): realign to the room's clock and make sure it plays. */
     private suspend fun resumeLoaded(item: QueueItem, startedAt: Long) {
-        if (!player.isPlaying() && !held) {
-            val target = clock.toServer(nowMs()) - startedAt + seekCostMs
-            player.seekTo(target.coerceAtLeast(0))
-            player.play()
+        if (!held) {
+            if (player.isPlaying()) {
+                val expected = clock.toServer(nowMs()) - startedAt + trimMs
+                val diff = player.positionMs() - expected
+                if (abs(diff) > drift.seekThresholdMs) {
+                    val lag = if (player.isStreamed) seekLagMs else 0L
+                    val target = clock.toServer(nowMs()) - startedAt + trimMs + seekCostMs + lag
+                    player.seekTo(target.coerceAtLeast(0))
+                } else {
+                    log("already playing in step (drift ${diff}ms), keeping on")
+                }
+            } else {
+                val target = clock.toServer(nowMs()) - startedAt + trimMs + seekCostMs + startBiasMs
+                player.seekTo(target.coerceAtLeast(0))
+                player.play()
+            }
         }
         loadedItemId = item.id
         adopt(startedAt)
@@ -1126,7 +1196,7 @@ class GroupSession(
                 if (coldStart || (learnBias && filter.isFull)) learnStartBias()
                 if (checkLanding && filter.hasLargeDriftEvidence) {
                     checkLanding = false
-                    learnSeekLag(smoothed)
+                    if (player.isStreamed) learnSeekLag(smoothed)
                 }
                 if (!correctionEnabled) continue
                 // A drift past the tolerance in a break is fixed while the break lasts, on fewer readings
@@ -1153,8 +1223,9 @@ class GroupSession(
                         if (now >= breakUntil) songMidSeeks++
                         breakUntil = 0 // one correction to a break
                         val before = nowMs()
-                        // Aim a little ahead: the seek itself takes time
-                        val target = clock.toServer(before) - started + seekCostMs + seekLagMs + trimMs
+                        // Aim a little ahead: the seek itself takes time; network seek lag applies only to streams
+                        val lag = if (player.isStreamed) seekLagMs else 0L
+                        val target = clock.toServer(before) - started + seekCostMs + lag + trimMs
                         learnBias = false // a corrective seek muddies what the plain start looked like
                         val buffered = player.bufferedPositionMs()
                         if (target > player.positionMs() && target > buffered - IN_BUFFER_MARGIN_MS) {
@@ -1166,7 +1237,7 @@ class GroupSession(
                         } else {
                             player.seekTo(target)
                             seekCostMs = (nowMs() - before).coerceIn(50, 1000)
-                            checkLanding = true
+                            checkLanding = player.isStreamed
                             log("drift=${smoothed}ms (smoothed) -> seek to $target within the buffer (took ${seekCostMs}ms)")
                         }
                         lastSeekAt = nowMs()
@@ -1359,7 +1430,8 @@ class GroupSession(
         onStartBiasLearned?.invoke(updated)
     }
 
-    private fun cancelPlayback() {
+    private fun cancelPlayback(pause: Boolean = true) {
+        continuingAlone = false
         waitJob?.cancel()
         learnBias = false
         prepareJob?.cancel()
@@ -1367,7 +1439,7 @@ class GroupSession(
         driftJob?.cancel()
         clearPendingAdopt()
         startedAtServer = null
-        player.pause()
+        if (pause) player.pause()
         player.setSpeed(1f)
         drift.reset()
         _snapshot.update { it.copy(driftMs = null, speed = 1f) }
@@ -1456,5 +1528,11 @@ class GroupSession(
 
         /** Like most players: "previous" restarts the song unless it has only just begun. */
         const val PREV_RESTARTS_AFTER_MS = 3000L
+
+        /** Matches the server's `leadMs()` formula (`clamp(rtt + 400, 600, 1500)`, default 1500) when carrying on alone. */
+        private const val MIN_LEAD_MS = 600L
+        private const val MAX_LEAD_MS = 1500L
+        private const val LEAD_MARGIN_MS = 400L
+        private const val DEFAULT_LEAD_RTT_MS = 1500L
     }
 }

@@ -59,7 +59,13 @@ class RoomClientTest {
         server.enqueue(MockResponse.Builder().webSocketUpgrade(listener).build())
     }
 
-    private fun client(create: Boolean?, pingEveryMs: Long = 30_000, pongDeadlineMs: Long = 45_000) = RoomClient(
+    private fun client(
+        create: Boolean?,
+        pingEveryMs: Long = 30_000,
+        pongDeadlineMs: Long = 45_000,
+        probeTimeoutMs: Long = 2_000,
+        log: (String) -> Unit = {},
+    ) = RoomClient(
         baseUrl = server.url("/").toString().trimEnd('/'),
         roomCode = "ABC234",
         clientId = "me",
@@ -67,9 +73,11 @@ class RoomClientTest {
         scope = scope,
         clock = ClockSync(),
         nowMs = { System.nanoTime() / 1_000_000 },
+        log = log,
         create = create,
         pingEveryMs = pingEveryMs,
         pongDeadlineMs = pongDeadlineMs,
+        probeTimeoutMs = probeTimeoutMs,
     ).also { clients += it }
 
     private fun waitFor(timeoutMs: Long = 5000, condition: () -> Boolean): Boolean {
@@ -244,5 +252,59 @@ class RoomClientTest {
         assertTrue(received.any { it.contains("\"avatar.set\"") && it.contains("TUlORQ==") })
         assertEquals(1, received.count { it.contains("\"avatar.get\"") && it.contains("\"you\"") })
         assertTrue(received.none { it.contains("\"avatar.get\"") && it.contains("\"me\"") }, "its own picture is not asked for")
+    }
+
+    @Test
+    fun `reconnectNow keeps a healthy connection when the probe is answered`() {
+        val pong = Regex("\"c0\":(\\d+)")
+        val lines = CopyOnWriteArrayList<String>()
+        accept(
+            room { socket, text ->
+                if (text.contains("\"ping\"")) {
+                    val c0 = pong.find(text)?.groupValues?.get(1) ?: return@room
+                    socket.send("""{"t":"pong","c0":$c0,"s1":0}""")
+                }
+            },
+        )
+        accept(room())
+        val c = client(create = false, probeTimeoutMs = 250, log = { lines += it })
+        c.start()
+        assertTrue(waitFor { c.connection.value == Connection.CONNECTED && joins().isNotEmpty() })
+
+        c.reconnectNow()
+        assertTrue(waitFor { lines.any { it.startsWith("connection answered the probe in ") && it.endsWith("ms, keeping it") } })
+        Thread.sleep(400)
+        assertEquals(1, server.requestCount, "a healthy connection must not be dropped")
+        assertTrue(lines.contains("network changed, probing the connection"))
+        val probeLines = lines.filter { it.contains("probe") }.joinToString("\n")
+        assertTrue(!probeLines.contains("ABC234") && !probeLines.contains("http") && !probeLines.contains("ws://"))
+    }
+
+    @Test
+    fun `reconnectNow drops a stalled connection once the probe times out`() {
+        val lines = CopyOnWriteArrayList<String>()
+        accept(room()) // answers join, never answers pings
+        accept(room())
+        val c = client(create = false, probeTimeoutMs = 200, log = { lines += it })
+        c.start()
+        assertTrue(waitFor { c.connection.value == Connection.CONNECTED && joins().isNotEmpty() })
+
+        c.reconnectNow()
+        assertTrue(waitFor { joins().size >= 2 }, "the silent connection should be replaced right after probe timeout")
+        assertTrue(lines.contains("connection did not answer the probe in 200ms, reconnecting now"))
+    }
+
+    @Test
+    fun `reconnectNow wakes backoff immediately`() {
+        val lines = CopyOnWriteArrayList<String>()
+        server.enqueue(MockResponse.Builder().code(503).build())
+        accept(room())
+        val c = client(create = false, log = { lines += it })
+        c.start()
+        assertTrue(waitFor { lines.any { it.startsWith("reconnecting in ") } })
+        val before = System.currentTimeMillis()
+        c.reconnectNow()
+        assertTrue(waitFor(timeoutMs = 800) { c.connection.value == Connection.CONNECTED })
+        assertTrue(System.currentTimeMillis() - before < 800, "woke up well before the 1s backoff")
     }
 }

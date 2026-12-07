@@ -37,6 +37,9 @@ protocol PlayerPort: AnyObject {
     /// further than this is quick, any other one makes it load again. Not before `positionMs`.
     func bufferedPositionMs() -> Int64
 
+    /// True while the loaded item streams over the network; false when it plays from a complete file on disk.
+    var isStreamed: Bool { get }
+
     /// Called when the loaded item played to its end and nothing was queued after it.
     var onEnded: (() -> Void)? { get set }
 
@@ -48,6 +51,7 @@ protocol PlayerPort: AnyObject {
 }
 
 extension PlayerPort {
+    var isStreamed: Bool { true }
     func warm(_ videoId: String, withVideo: Bool) async {}
 }
 
@@ -219,6 +223,8 @@ final class GroupSession {
 
     /// The room was playing for this device when the connection went: see `onState`.
     private var playedBeforeDrop = false
+    /// Reconnected alone while still playing: ignore the server's pause echo from our own carry-on seek.
+    private var continuingAlone = false
     private var advanceJob: Job?
 
     /// Per-device correction in ms for output latency the player does not know about, e.g. a Bluetooth speaker.
@@ -590,7 +596,23 @@ final class GroupSession {
 
         // Alone in the room, the connection that went (a change of network) left it empty and the server paused it: nobody
         // chose that, so the music goes on where it stopped rather than wait for a press on play
+        continuingAlone = false
         if reconnected && played && newState.phase == "paused" && !members.contains(where: { $0.id != you }) {
+            if let item = newState.current, loadedItemId == item.id, player.isPlaying(), !held {
+                handledEpoch = newState.epoch
+                cancelPlayback(pause: false)
+                let here = player.positionMs()
+                let rtt = clock.bestRttMs().map { Int64($0) } ?? Self.defaultLeadRttMs
+                let lead = min(max(rtt + Self.leadMarginMs, Self.minLeadMs), Self.maxLeadMs)
+                let raw = here - trimMs + lead
+                let upper = item.durMs > 0 ? item.durMs : Int64.max
+                let target = min(max(raw, 0), upper)
+                continuingAlone = true
+                log("the room paused while this device was away and nobody else is in it: carrying on from \(here)ms")
+                send(Wire.seek(target))
+                send(Wire.play())
+                return
+            }
             log("the room paused while this device was away and nobody else is in it: playing again")
             send(Wire.play())
         }
@@ -621,16 +643,24 @@ final class GroupSession {
             cancelPlayback()
             guard let item = newState.current else { return }
             log("catching up: paused at \(newState.positionMs)ms")
-            startJob = scope.launch { [weak self] in await self?.loadPaused(item, newState.positionMs) }
+            if loadedItemId == item.id {
+                startJob = scope.launch { [weak self] in try await self?.player.seekTo(newState.positionMs) }
+            } else {
+                startJob = scope.launch { [weak self] in await self?.loadPaused(item, newState.positionMs) }
+            }
         case "playing":
             handledEpoch = newState.epoch
-            cancelPlayback()
-            guard let item = newState.current else { return }
+            guard let item = newState.current else {
+                cancelPlayback()
+                return
+            }
             if loadedItemId == item.id {
                 // Reconnected while already on this item: keep playing, only realign
+                cancelPlayback(pause: false)
                 log("resyncing without reloading")
                 startJob = scope.launch { [weak self] in try await self?.resumeLoaded(item, newState.startedAt) }
             } else {
+                cancelPlayback()
                 log("catching up: room is playing")
                 startJob = scope.launch { [weak self] in try await self?.catchUpPlaying(item, newState.startedAt) }
             }
@@ -654,6 +684,7 @@ final class GroupSession {
             return
         }
         if epoch < handledEpoch { return }
+        continuingAlone = false
         if epoch != handledEpoch { changedByOther = by != nil && by != snapshot.value.you }
         if let by, by != snapshot.value.you, epoch != handledEpoch {
             events.emit(.skipped(byId: by, title: item.title))
@@ -695,10 +726,34 @@ final class GroupSession {
             return
         }
         if epoch < handledEpoch { return }
+        let wasContinuing = continuingAlone
+        continuingAlone = false
         let waitForOwnPrepare = epoch == handledEpoch && prepareJob?.isActive == true
         handledEpoch = epoch
         // The server announces the start with this message only, so the UI's copy of the phase moves here
         updateRoom { $0.phase = "playing"; $0.epoch = epoch; $0.positionMs = positionMs; $0.startedAt = startAt - positionMs }
+
+        let item = state?.current
+        if !waitForOwnPrepare, let item, loadedItemId == item.id, player.isPlaying(), !held {
+            let roomStartedAt = startAt - positionMs
+            let expected = clock.toServer(time.nowMs()) - roomStartedAt + trimMs
+            let diff = player.positionMs() - expected
+            let limit = wasContinuing ? drift.seekThresholdMs : (speedsHeard ? Self.heardToleranceMs : drift.deadbandMs)
+            if abs(diff) <= limit {
+                startJob?.cancel()
+                driftJob?.cancel()
+                waitJob?.cancel()
+                clearPendingAdopt()
+                learnBias = false
+                drift.reset()
+                player.setSpeed(1)
+                startedAtServer = roomStartedAt
+                log("already playing in step (drift \(diff)ms), keeping on")
+                startDriftLoop()
+                syncPreload()
+                return
+            }
+        }
         // Keep our own prepare running: a slow device still needs to finish loading
         startJob?.cancel()
         driftJob?.cancel()
@@ -706,8 +761,6 @@ final class GroupSession {
         clearPendingAdopt()
         startedAtServer = nil
         player.pause()
-
-        let item = state?.current
         startJob = scope.launch { [weak self] in
             guard let self else { return }
             if waitForOwnPrepare { await self.prepareJob?.join() }
@@ -737,8 +790,14 @@ final class GroupSession {
             return
         }
         if epoch < handledEpoch { return }
-        handledEpoch = epoch
         let you = snapshot.value.you
+        if continuingAlone, why != "wait", let by, by == you {
+            handledEpoch = epoch
+            updateRoom { $0.phase = "paused"; $0.epoch = epoch; $0.positionMs = positionMs }
+            return
+        }
+        continuingAlone = false
+        handledEpoch = epoch
         if why == "wait" {
             if let by, by != you { events.emit(.waiting(byId: by)) }
         } else if let by, by != you {
@@ -917,6 +976,7 @@ final class GroupSession {
 
     private func loadPaused(_ item: QueueItem, _ positionMs: Int64) async {
         do {
+            loadedItemId = nil
             preloaded = nil // preparing replaces the whole playlist
             try await player.prepare(item, seekToMs: positionMs)
             loaded(item)
@@ -960,10 +1020,22 @@ final class GroupSession {
 
     /// The item is already loaded (e.g. after a reconnect): realign to the room's clock and make sure it plays.
     private func resumeLoaded(_ item: QueueItem, _ startedAt: Int64) async throws {
-        if !player.isPlaying() && !held {
-            let target = clock.toServer(time.nowMs()) - startedAt + seekCostMs
-            try await player.seekTo(max(target, 0))
-            player.play()
+        if !held {
+            if player.isPlaying() {
+                let expected = clock.toServer(time.nowMs()) - startedAt + trimMs
+                let diff = player.positionMs() - expected
+                if abs(diff) > drift.seekThresholdMs {
+                    let lag = player.isStreamed ? seekLagMs : 0
+                    let target = clock.toServer(time.nowMs()) - startedAt + trimMs + seekCostMs + lag
+                    try await player.seekTo(max(target, 0))
+                } else {
+                    log("already playing in step (drift \(diff)ms), keeping on")
+                }
+            } else {
+                let target = clock.toServer(time.nowMs()) - startedAt + trimMs + seekCostMs + startBiasMs
+                try await player.seekTo(max(target, 0))
+                player.play()
+            }
         }
         loadedItemId = item.id
         adopt(startedAt)
@@ -1109,7 +1181,7 @@ final class GroupSession {
                 if coldStart || (self.learnBias && self.filter.isFull) { self.learnStartBias() }
                 if checkLanding && self.filter.hasLargeDriftEvidence {
                     checkLanding = false
-                    self.learnSeekLag(smoothed)
+                    if self.player.isStreamed { self.learnSeekLag(smoothed) }
                 }
                 if !self.correctionEnabled { continue }
                 // A drift past the tolerance in a break is fixed while the break lasts, on fewer readings
@@ -1137,8 +1209,9 @@ final class GroupSession {
                     if now >= self.breakUntil { self.songMidSeeks += 1 }
                     self.breakUntil = 0 // one correction to a break
                     let before = self.time.nowMs()
-                    // Aim a little ahead: the seek itself takes time
-                    let target = self.clock.toServer(before) - started + self.seekCostMs + self.seekLagMs + self.trimMs
+                    // Aim a little ahead: the seek itself takes time; network seek lag applies only to streams
+                    let lag = self.player.isStreamed ? self.seekLagMs : 0
+                    let target = self.clock.toServer(before) - started + self.seekCostMs + lag + self.trimMs
                     self.learnBias = false // a corrective seek muddies what the plain start looked like
                     let buffered = self.player.bufferedPositionMs()
                     if target > self.player.positionMs() && target > buffered - Self.inBufferMarginMs {
@@ -1150,7 +1223,7 @@ final class GroupSession {
                     } else {
                         try await self.player.seekTo(target)
                         self.seekCostMs = min(max(self.time.nowMs() - before, 50), 1000)
-                        checkLanding = true
+                        checkLanding = self.player.isStreamed
                         self.log("drift=\(smoothed)ms (smoothed) -> seek to \(target) within the buffer (took \(self.seekCostMs)ms)")
                     }
                     lastSeekAt = self.time.nowMs()
@@ -1344,7 +1417,8 @@ final class GroupSession {
         onStartBiasLearned?(clamped)
     }
 
-    private func cancelPlayback() {
+    private func cancelPlayback(pause: Bool = true) {
+        continuingAlone = false
         waitJob?.cancel()
         learnBias = false
         prepareJob?.cancel()
@@ -1352,7 +1426,7 @@ final class GroupSession {
         driftJob?.cancel()
         clearPendingAdopt()
         startedAtServer = nil
-        player.pause()
+        if pause { player.pause() }
         player.setSpeed(1)
         drift.reset()
         snapshot.update { $0.driftMs = nil; $0.speed = 1 }
@@ -1436,4 +1510,10 @@ final class GroupSession {
 
     /// Like most players: "previous" restarts the song unless it has only just begun.
     private static let prevRestartsAfterMs: Int64 = 3000
+
+    /// Matches the server's `leadMs()` formula (`clamp(rtt + 400, 600, 1500)`, default 1500) when carrying on alone.
+    private static let minLeadMs: Int64 = 600
+    private static let maxLeadMs: Int64 = 1500
+    private static let leadMarginMs: Int64 = 400
+    private static let defaultLeadRttMs: Int64 = 1500
 }

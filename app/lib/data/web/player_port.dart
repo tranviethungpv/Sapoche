@@ -61,6 +61,9 @@ abstract class PlayerPort {
   /// further than this is quick, any other one makes it load again. A player that cannot tell holds everything.
   int bufferedPositionMs() => 0x7fffffffffff;
 
+  /// True while the loaded item streams over the network; false when it plays from a complete file on disk.
+  bool get isStreamed => true;
+
   /// A song is loaded and waiting for data; only for the progress bar, so a player may leave it false.
   bool isBuffering() => false;
 

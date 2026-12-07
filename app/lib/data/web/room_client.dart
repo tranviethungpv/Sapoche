@@ -26,6 +26,7 @@ class RoomClient {
     SocketOpener? opener,
     this.pingEvery = const Duration(seconds: 30),
     this.pongDeadline = const Duration(seconds: 45),
+    this.probeTimeout = const Duration(milliseconds: 2000),
     this.appVersion,
     this.session = _noSession,
   }) : _createOnJoin = create,
@@ -57,6 +58,7 @@ class RoomClient {
   final Future<int?> Function() probeAuth;
   final Duration pingEvery;
   final Duration pongDeadline;
+  final Duration probeTimeout;
 
   static void _ignore(String _) {}
 
@@ -105,11 +107,15 @@ class RoomClient {
   String? _you;
 
   Job? _loop;
+  Job? _probe;
+  RoomSocket? _probedSocket;
+  int _probeSentAtMs = 0;
   RoomSocket? _socket;
   Completer<int>? _closing;
   bool? _createOnJoin;
   int _lastPongMs = 0;
   Completer<void> _wake = Completer<void>();
+  bool _wakeRequested = false;
 
   void _set(Connection value) {
     _connection = value;
@@ -154,12 +160,54 @@ class RoomClient {
     send(Wire.join(clientId, newName, app: appVersion, session: session()));
   }
 
-  /// The network changed or came back: do not wait out the backoff, and replace a connection that may be dead without
-  /// knowing it.
+  /// The network changed or came back: do not wait out the backoff, and probe a live connection instead of dropping
+  /// it blindly.
   void reconnectNow() {
     if (_loop == null) return;
-    if (_connection == Connection.connected) _drop();
+    if (_connection == Connection.connected) {
+      final ws = _socket;
+      if (ws == null) {
+        _wakeRequested = true;
+        if (!_wake.isCompleted) _wake.complete();
+        return;
+      }
+      if (_probe != null && identical(_probedSocket, ws)) return;
+      _clearProbe();
+      log('network changed, probing the connection');
+      final sentAt = nowMs();
+      ws.send(Wire.ping(sentAt, clock.bestRttMs));
+      _probedSocket = ws;
+      _probeSentAtMs = sentAt;
+      final timeout = probeTimeout;
+      _probe = Job.launch((job) async {
+        await job.delay(timeout);
+        if (!identical(_probedSocket, ws) || !identical(_socket, ws)) return;
+        _clearProbe();
+        log('connection did not answer the probe in ${timeout.inMilliseconds}ms, reconnecting now');
+        _wakeRequested = true;
+        if (!_wake.isCompleted) _wake.complete();
+        _drop();
+      });
+      return;
+    }
+    _wakeRequested = true;
     if (!_wake.isCompleted) _wake.complete();
+  }
+
+  void _clearProbe() {
+    _probe?.cancel();
+    _probe = null;
+    _probedSocket = null;
+  }
+
+  void _noteHeardFromServer(RoomSocket ws) {
+    final now = nowMs();
+    _lastPongMs = now;
+    if (_probe != null && identical(_probedSocket, ws)) {
+      final elapsed = (now - _probeSentAtMs).clamp(0, 1 << 30);
+      _clearProbe();
+      log('connection answered the probe in ${elapsed}ms, keeping it');
+    }
   }
 
   /// Leaves on purpose: tells the room, so an owner hands it over, then closes.
@@ -169,6 +217,7 @@ class RoomClient {
   }
 
   void close() {
+    _clearProbe();
     _loop?.cancel();
     _loop = null;
     _socket?.close(1000, 'leaving');
@@ -207,7 +256,7 @@ class RoomClient {
           pinger = Job.launch((p) => _pingLoop(p, ws));
           onConnected();
         },
-        onMessage: _onText,
+        onMessage: (text) => _onText(ws, text),
         onClose: (code, wasOpen) {
           if (!everOpened && !wasOpen) log('connection failed');
           if (!closed.isCompleted) closed.complete(everOpened || wasOpen ? code : -1);
@@ -218,6 +267,7 @@ class RoomClient {
       try {
         code = await Future.any([closed.future, job.cancelled.then((_) => -2)]);
       } finally {
+        _clearProbe();
         pinger?.cancel();
         ws.close(1000, 'done');
         if (identical(_socket, ws)) _socket = null;
@@ -240,22 +290,28 @@ class RoomClient {
         return;
       }
       final wait = _backoff(attempt++);
+      if (_wakeRequested) {
+        _wakeRequested = false;
+        continue;
+      }
       log('reconnecting in ${wait.inMilliseconds}ms');
       _wake = Completer<void>();
       await Future.any([Future<void>.delayed(wait), _wake.future, job.cancelled]);
+      _wakeRequested = false;
       job.check();
     }
   }
 
-  void _onText(String text) {
+  void _onText(RoomSocket ws, String text) {
     final msg = parseServerMessage(text);
     switch (msg) {
       case null:
         log('ignoring unparsable message');
       case PongMessage():
-        _lastPongMs = nowMs();
+        _noteHeardFromServer(ws);
         clock.addSample(msg.c0, nowMs(), msg.s1);
       case AvatarMessage():
+        _noteHeardFromServer(ws);
         final av = msg.av;
         if (msg.id == Wire.backgroundId) {
           _knownBackground = av;
@@ -266,6 +322,7 @@ class RoomClient {
         }
         onAvatar(msg.id, av, msg.data, msg.sealed);
       case StateMessage():
+        _noteHeardFromServer(ws);
         if (_createOnJoin == true) _createOnJoin = false;
         _you = msg.you;
         _serverProtocol = msg.protocol;
@@ -275,9 +332,11 @@ class RoomClient {
         _wantBackground(msg.state.bg);
         onMessage(msg);
       case MembersMessage():
+        _noteHeardFromServer(ws);
         _wantPictures(msg.members);
         onMessage(msg);
       default:
+        _noteHeardFromServer(ws);
         onMessage(msg);
     }
   }

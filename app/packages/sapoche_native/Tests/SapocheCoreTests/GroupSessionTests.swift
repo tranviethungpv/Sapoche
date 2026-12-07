@@ -1317,4 +1317,137 @@ final class GroupSessionTests: XCTestCase {
         await h.step(100)
         XCTAssertTrue(h.sentAny("\"solo\"", "true"))
     }
+
+    func testAloneInRoomCarriesOnWithoutPauseOrReloadWhenSocketReconnects() async {
+        let h = harness()
+        h.message(state("preparing", epoch: 1))
+        h.message(prepare(1, item))
+        await h.run()
+        h.message(start(1, h.serverNow() + 1000))
+        await h.step(1000 + 5000) // playing at 5000ms
+        XCTAssertTrue(h.player.playing)
+
+        let preparesBefore = h.player.prepareCount
+        let pausesBefore = h.player.pauseCount
+        let seeksBefore = h.player.seeks.count
+        h.sent.removeAll()
+        h.logs.removeAll()
+
+        // Socket drops for 200ms while audio keeps playing locally to 5200ms; server paused room at 5000ms
+        await h.step(200)
+        h.session.onReconnected()
+        let aloneMembers = [Member(id: "dev-a", name: "Me", ready: false, owner: true)]
+        h.message(.state(serverNow: h.serverNow(), you: "dev-a", state: RoomState(queue: [item], index: 0, phase: "paused", startedAt: 0, positionMs: 5000, epoch: 2), members: aloneMembers, protocolVersion: 22))
+        await h.run()
+
+        XCTAssertEqual(h.player.pauseCount, pausesBefore, "must not pause audio while carrying on alone")
+        XCTAssertEqual(h.player.prepareCount, preparesBefore, "must not reload the already-loaded track")
+        XCTAssertEqual(h.player.seeks.count, seeksBefore, "must not seek locally")
+        XCTAssertTrue(h.player.playing)
+        XCTAssertTrue(h.sentAny("\"t\":\"seek\""))
+        XCTAssertTrue(h.sentAny("\"t\":\"play\""))
+        XCTAssertTrue(h.logs.contains { $0.contains("carrying on from ") })
+
+        // Server echoes Pause from our seek, then sends Start with lead=600ms
+        h.message(.pause(epoch: 3, positionMs: 5800, by: "dev-a"))
+        await h.run()
+        XCTAssertEqual(h.player.pauseCount, pausesBefore, "must ignore our own carry-on seek's pause echo")
+        XCTAssertTrue(h.player.playing)
+
+        h.message(start(4, h.serverNow() + 600, 5800, by: "dev-a"))
+        await h.run()
+        XCTAssertEqual(h.player.pauseCount, pausesBefore, "Start in step must not pause")
+        XCTAssertEqual(h.player.seeks.count, seeksBefore, "Start in step must not seek")
+        XCTAssertTrue(h.player.playing)
+        XCTAssertTrue(h.logs.contains { $0.contains("already playing in step") && $0.contains("keeping on") })
+    }
+
+    func testResumeLoadedWithSmallDriftDoesNotPauseOrSeek() async {
+        let h = harness()
+        h.message(state("preparing", epoch: 1))
+        h.message(prepare(1, item))
+        await h.run()
+        let startAt = h.serverNow() + 1000
+        h.message(start(1, startAt))
+        await h.step(1000 + 3000)
+
+        let pausesBefore = h.player.pauseCount
+        let seeksBefore = h.player.seeks.count
+        let members = [
+            Member(id: "dev-a", name: "Me", ready: false, owner: true),
+            Member(id: "dev-b", name: "Friend", ready: false, owner: false),
+        ]
+        // Room still playing the same item at a new epoch, 20ms off
+        h.message(.state(serverNow: h.serverNow(), you: "dev-a", state: RoomState(queue: [item], index: 0, phase: "playing", startedAt: startAt + 20, positionMs: 0, epoch: 2), members: members, protocolVersion: 22))
+        await h.run()
+
+        XCTAssertEqual(h.player.pauseCount, pausesBefore, "resyncing while playing in step must not pause")
+        XCTAssertEqual(h.player.seeks.count, seeksBefore, "small drift must not seek")
+        XCTAssertTrue(h.player.playing)
+    }
+
+    func testPausedStateOnAlreadyLoadedItemSeeksWithoutReloading() async {
+        let h = harness()
+        h.message(state("paused", epoch: 1, positionMs: 1000))
+        await h.run()
+        XCTAssertEqual(h.player.prepareCount, 1)
+
+        let seeksBefore = h.player.seeks.count
+        h.message(state("paused", epoch: 2, positionMs: 4200))
+        await h.run()
+
+        XCTAssertEqual(h.player.prepareCount, 1, "already loaded item must not be prepared again")
+        XCTAssertEqual(h.player.seeks.count, seeksBefore + 1)
+        XCTAssertEqual(h.player.position, 4200)
+    }
+
+    func testStartArrivingMidLoadPausedCancelsItAndAppliesStartBias() async {
+        let h = harness()
+        h.session.startBiasMs = 150
+        h.message(state("paused", epoch: 1, positionMs: 1000))
+        await h.run()
+        XCTAssertEqual(h.player.prepareCount, 1)
+
+        // New item load takes 200ms; Start arrives 50ms into loadPaused
+        h.player.prepareDelayMs = 200
+        h.message(twoItemState("paused", epoch: 2, index: 1))
+        await h.step(50)
+        h.message(start(3, h.serverNow() + 1000, 2000))
+        await h.step(200)
+        // After prepare finishes, runStart seeks to positionMs + startBiasMs (2150)
+        XCTAssertEqual(h.player.loaded, item2)
+        XCTAssertEqual(h.player.seeks.last, 2150)
+    }
+
+    func testFilePlaybackIgnoresAndPreservesStreamSeekLag() async {
+        let h = harness()
+        h.player.isStreamed = false
+        h.session.seekLagMs = 300
+        var learned: [Int64] = []
+        h.session.onSeekLagLearned = { learned.append($0) }
+
+        h.message(state("preparing", epoch: 1))
+        h.message(prepare(1, item))
+        await h.run()
+        let startAt = h.serverNow() + 1000
+        h.message(start(1, startAt))
+        await h.step(1000 + 2000)
+
+        // Force a large negative drift (-600ms) so the drift loop does an in-buffer seek
+        h.player.position -= 600
+        let seeksBefore = h.player.seeks.count
+        for _ in 0..<8 {
+            await h.step(500)
+            if h.player.seeks.count > seeksBefore { break }
+        }
+        XCTAssertGreaterThan(h.player.seeks.count, seeksBefore, "drift loop should seek to fix -600ms")
+        let seekTarget = h.player.seeks.last!
+        let expectedAtSeek = h.serverNow() - startAt
+        // Step further so any checkLanding would have fired if enabled
+        await h.step(4000)
+        XCTAssertTrue(learned.isEmpty, "file playback must not overwrite learned stream seekLagMs")
+        XCTAssertEqual(h.session.seekLagMs, 300)
+        // Without seekLagMs (300ms), target is expected + seekCostMs (~100-150ms), never +400ms
+        XCTAssertLessThan(seekTarget - expectedAtSeek, 250, "file seek must not add stream seekLagMs")
+    }
 }

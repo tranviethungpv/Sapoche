@@ -252,6 +252,8 @@ class GroupSession {
 
   /// The room was playing for this device when the connection went: see [_onState].
   bool _playedBeforeDrop = false;
+  /// Reconnected alone while still playing: ignore the server's pause echo from our own carry-on seek.
+  bool _continuingAlone = false;
   Job? _advanceJob;
 
   /// Per-device correction in ms for output latency the player does not know about. Positive means this device is
@@ -566,7 +568,23 @@ class GroupSession {
 
     // Alone in the room, the connection that went (a change of network) left it empty and the server paused it: nobody
     // chose that, so the music goes on where it stopped rather than wait for a press on play
+    _continuingAlone = false;
     if (reconnected && played && msg.state.phase == 'paused' && !msg.members.any((m) => m.id != msg.you)) {
+      final item = msg.state.current;
+      if (item != null && _loadedItemId == item.id && player.isPlaying() && !_held) {
+        _handledEpoch = msg.state.epoch;
+        _cancelPlayback(pause: false);
+        final here = player.positionMs();
+        final rtt = clock.bestRttMs?.toInt() ?? _defaultLeadRttMs;
+        final lead = (rtt + _leadMarginMs).clamp(_minLeadMs, _maxLeadMs);
+        final raw = here - trimMs + lead;
+        final target = item.durMs > 0 ? raw.clamp(0, item.durMs) : (raw < 0 ? 0 : raw);
+        _continuingAlone = true;
+        log('the room paused while this device was away and nobody else is in it: carrying on from ${here}ms');
+        send(Wire.seek(target));
+        send(Wire.play());
+        return;
+      }
       log('the room paused while this device was away and nobody else is in it: playing again');
       send(Wire.play());
     }
@@ -603,17 +621,23 @@ class GroupSession {
         final item = msg.state.current;
         if (item == null) return;
         log('catching up: paused at ${msg.state.positionMs}ms');
-        _startJob = Job.launch((j) => _loadPaused(j, item, msg.state.positionMs));
+        _startJob = Job.launch(
+          (j) => _loadedItemId == item.id ? j.guard(player.seekTo(msg.state.positionMs)) : _loadPaused(j, item, msg.state.positionMs),
+        );
       case 'playing':
         _handledEpoch = msg.state.epoch;
-        _cancelPlayback();
         final item = msg.state.current;
-        if (item == null) return;
+        if (item == null) {
+          _cancelPlayback();
+          return;
+        }
         if (_loadedItemId == item.id) {
           // Reconnected while already on this item: keep playing, only realign
+          _cancelPlayback(pause: false);
           log('resyncing without reloading');
           _startJob = Job.launch((j) => _resumeLoaded(j, item, msg.state.startedAt));
         } else {
+          _cancelPlayback();
           log('catching up: room is playing');
           _startJob = Job.launch((j) => _catchUpPlaying(j, item, msg.state.startedAt));
         }
@@ -638,6 +662,7 @@ class GroupSession {
       return;
     }
     if (msg.epoch < _handledEpoch) return;
+    _continuingAlone = false;
     final by = msg.by;
     if (msg.epoch != _handledEpoch) _changedByOther = by != null && by != _snapshot.you;
     if (by != null && by != _snapshot.you && msg.epoch != _handledEpoch) {
@@ -687,6 +712,8 @@ class GroupSession {
       return;
     }
     if (msg.epoch < _handledEpoch) return;
+    final wasContinuing = _continuingAlone;
+    _continuingAlone = false;
     final waitForOwnPrepare = msg.epoch == _handledEpoch && _prepareJob?.isActive == true;
     _handledEpoch = msg.epoch;
     // The server announces the start with this message only, so the UI's copy of the phase moves here
@@ -698,6 +725,28 @@ class GroupSession {
         startedAt: msg.startAt - msg.positionMs,
       ),
     );
+
+    final item = _state?.current;
+    if (!waitForOwnPrepare && item != null && _loadedItemId == item.id && player.isPlaying() && !_held) {
+      final roomStartedAt = msg.startAt - msg.positionMs;
+      final expected = clock.toServer(nowMs()) - roomStartedAt + trimMs;
+      final diff = player.positionMs() - expected;
+      final limit = wasContinuing ? drift.seekThresholdMs : (_speedsHeard ? _heardToleranceMs : drift.deadbandMs);
+      if (diff.abs() <= limit) {
+        _startJob?.cancel();
+        _driftJob?.cancel();
+        _waitJob?.cancel();
+        _clearPendingAdopt();
+        _learnBias = false;
+        drift.reset();
+        player.setSpeed(1);
+        _startedAtServer = roomStartedAt;
+        log('already playing in step (drift ${diff}ms), keeping on');
+        _startDriftLoop();
+        _syncPreload();
+        return;
+      }
+    }
     // Keep our own prepare running: a slow device still needs to finish loading
     _startJob?.cancel();
     _driftJob?.cancel();
@@ -705,8 +754,6 @@ class GroupSession {
     _clearPendingAdopt();
     _startedAtServer = null;
     player.pause();
-
-    final item = _state?.current;
     _startJob = Job.launch((job) async {
       if (waitForOwnPrepare) await _prepareJob?.join();
       job.check();
@@ -736,9 +783,15 @@ class GroupSession {
       return;
     }
     if (msg.epoch < _handledEpoch) return;
-    _handledEpoch = msg.epoch;
     final by = msg.by;
     final you = _snapshot.you;
+    if (_continuingAlone && msg.why != 'wait' && by != null && by == you) {
+      _handledEpoch = msg.epoch;
+      _updateRoom((s) => s.copyWith(phase: 'paused', epoch: msg.epoch, positionMs: msg.positionMs));
+      return;
+    }
+    _continuingAlone = false;
+    _handledEpoch = msg.epoch;
     if (msg.why == 'wait') {
       if (by != null && by != you) _events.add(WaitingEvent(by));
     } else if (by != null && by != you) {
@@ -931,6 +984,7 @@ class GroupSession {
 
   Future<void> _loadPaused(Job job, QueueEntry item, int positionMs) async {
     try {
+      _loadedItemId = null;
       _preloaded = null; // preparing replaces the whole playlist
       await job.guard(player.prepare(item, positionMs));
       _loaded(item);
@@ -974,10 +1028,22 @@ class GroupSession {
 
   /// The item is already loaded (e.g. after a reconnect): realign to the room's clock and make sure it plays.
   Future<void> _resumeLoaded(Job job, QueueEntry item, int startedAt) async {
-    if (!player.isPlaying() && !_held) {
-      final target = clock.toServer(nowMs()) - startedAt + _seekCostMs;
-      await job.guard(player.seekTo(target < 0 ? 0 : target));
-      player.play();
+    if (!_held) {
+      if (player.isPlaying()) {
+        final expected = clock.toServer(nowMs()) - startedAt + trimMs;
+        final diff = player.positionMs() - expected;
+        if (diff.abs() > drift.seekThresholdMs) {
+          final lag = player.isStreamed ? seekLagMs : 0;
+          final target = clock.toServer(nowMs()) - startedAt + trimMs + _seekCostMs + lag;
+          await job.guard(player.seekTo(target < 0 ? 0 : target));
+        } else {
+          log('already playing in step (drift ${diff}ms), keeping on');
+        }
+      } else {
+        final target = clock.toServer(nowMs()) - startedAt + trimMs + _seekCostMs + startBiasMs;
+        await job.guard(player.seekTo(target < 0 ? 0 : target));
+        player.play();
+      }
     }
     _loadedItemId = item.id;
     _adopt(startedAt);
@@ -1133,7 +1199,7 @@ class GroupSession {
         if (coldStart || (_learnBias && _filter.isFull)) _learnStartBias();
         if (checkLanding && _filter.hasLargeDriftEvidence) {
           checkLanding = false;
-          _learnSeekLag(smoothed);
+          if (player.isStreamed) _learnSeekLag(smoothed);
         }
         if (!correctionEnabled) continue;
         // A drift past the tolerance in a break is fixed while the break lasts, on fewer readings
@@ -1162,8 +1228,9 @@ class GroupSession {
             if (now >= _breakUntil) _songMidSeeks++;
             _breakUntil = 0; // one correction to a break
             final before = nowMs();
-            // Aim a little ahead: the seek itself takes time
-            final target = clock.toServer(before) - started + _seekCostMs + seekLagMs + trimMs;
+            // Aim a little ahead: the seek itself takes time; network seek lag applies only to streams
+            final lag = player.isStreamed ? seekLagMs : 0;
+            final target = clock.toServer(before) - started + _seekCostMs + lag + trimMs;
             _learnBias = false; // a corrective seek muddies what the plain start looked like
             final buffered = player.bufferedPositionMs();
             if (target > player.positionMs() && target > buffered - _inBufferMarginMs) {
@@ -1175,7 +1242,7 @@ class GroupSession {
             } else {
               await job.guard(player.seekTo(target));
               _seekCostMs = (nowMs() - before).clamp(50, 1000);
-              checkLanding = true;
+              checkLanding = player.isStreamed;
               log('drift=${smoothed}ms (smoothed) -> seek to $target within the buffer (took ${_seekCostMs}ms)');
             }
             lastSeekAt = nowMs();
@@ -1367,7 +1434,8 @@ class GroupSession {
     onStartBiasLearned?.call(updated);
   }
 
-  void _cancelPlayback() {
+  void _cancelPlayback({bool pause = true}) {
+    _continuingAlone = false;
     _waitJob?.cancel();
     _learnBias = false;
     _prepareJob?.cancel();
@@ -1375,7 +1443,7 @@ class GroupSession {
     _driftJob?.cancel();
     _clearPendingAdopt();
     _startedAtServer = null;
-    player.pause();
+    if (pause) player.pause();
     player.setSpeed(1);
     drift.reset();
     _update((s) => s.copyWith(driftMs: null, speed: 1));
@@ -1383,6 +1451,11 @@ class GroupSession {
 
   /// Below this much time to the scheduled start there is no point in seeking first.
   static const _minTimeToAlignMs = 120;
+  /// Matches the server's `leadMs()` formula (`clamp(rtt + 400, 600, 1500)`, default 1500) when carrying on alone.
+  static const _minLeadMs = 600;
+  static const _maxLeadMs = 1500;
+  static const _leadMarginMs = 400;
+  static const _defaultLeadRttMs = 1500;
   static const _driftTick = Duration(milliseconds: 500);
   static const _logEveryTicks = 2; // every second
   static const _settleAfterSeekMs = 1500;

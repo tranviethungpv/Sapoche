@@ -22,7 +22,7 @@ sealed interface DriftAction {
  * nearly gone, with a gap between the start and stop thresholds so it does not flutter.
  */
 class DriftController(
-    private val deadbandMs: Long = 40,
+    val deadbandMs: Long = 40,
     private val settleMs: Long = 15,
     val seekThresholdMs: Long = 400,
     private val speedDelta: Float = 0.03f,

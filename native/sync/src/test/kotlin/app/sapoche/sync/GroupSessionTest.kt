@@ -24,6 +24,8 @@ internal class FakePlayer(private val now: () -> Long) : PlayerPort {
     var currentSpeed = 1f
     var playedAtLocal: Long? = null
     var prepareCount = 0
+    var pauseCount = 0
+    override var isStreamed: Boolean = true
     var prepareDelayMs = 0L
     var failPrepare = false
 
@@ -96,6 +98,7 @@ internal class FakePlayer(private val now: () -> Long) : PlayerPort {
 
     override fun pause() {
         advance()
+        pauseCount++
         playing = false
     }
 
@@ -1511,5 +1514,151 @@ class GroupSessionTest {
         step(3_000L + 500)
         assertEquals(listOf("Song 2"), seen.filterIsInstance<GroupSession.RoomEvent.LoadFailed>().map { it.title })
         assertFalse(h.session.snapshot.value.loading)
+    }
+
+    @Test
+    fun `alone in room carries on without pause or reload when socket reconnects`() = runTest {
+        val h = harness()
+        h.session.onMessage(state("preparing", epoch = 1))
+        h.session.onMessage(ServerMessage.Prepare(1, 0, item, 0))
+        runCurrent()
+        h.session.onMessage(ServerMessage.Start(1, h.serverNow() + 1000, 0))
+        step(1000 + 5000)
+        assertTrue(h.player.playing)
+
+        val preparesBefore = h.player.prepareCount
+        val pausesBefore = h.player.pauseCount
+        val seeksBefore = h.player.seeks.size
+        h.sent.clear()
+        h.logs.clear()
+
+        step(200)
+        h.session.onReconnected()
+        val alone = listOf(Member(id = "dev-a", name = "Me", ready = false, owner = true))
+        h.session.onMessage(
+            ServerMessage.State(
+                serverNow = h.serverNow(),
+                you = "dev-a",
+                state = RoomState(queue = listOf(item), index = 0, phase = "paused", startedAt = 0, positionMs = 5000, epoch = 2),
+                members = alone,
+                protocol = 22,
+            ),
+        )
+        runCurrent()
+
+        assertEquals(pausesBefore, h.player.pauseCount, "must not pause audio while carrying on alone")
+        assertEquals(preparesBefore, h.player.prepareCount, "must not reload the already-loaded track")
+        assertEquals(seeksBefore, h.player.seeks.size, "must not seek locally")
+        assertTrue(h.player.playing)
+        assertTrue(h.sent.any { it.contains("\"t\":\"seek\"") })
+        assertTrue(h.sent.any { it.contains("\"t\":\"play\"") })
+        assertTrue(h.logs.any { it.contains("carrying on from ") })
+
+        h.session.onMessage(ServerMessage.Pause(epoch = 3, positionMs = 5800, by = "dev-a"))
+        runCurrent()
+        assertEquals(pausesBefore, h.player.pauseCount, "must ignore our own carry-on seek's pause echo")
+        assertTrue(h.player.playing)
+
+        h.session.onMessage(ServerMessage.Start(epoch = 4, startAt = h.serverNow() + 600, positionMs = 5800, by = "dev-a"))
+        runCurrent()
+        assertEquals(pausesBefore, h.player.pauseCount, "Start in step must not pause")
+        assertEquals(seeksBefore, h.player.seeks.size, "Start in step must not seek")
+        assertTrue(h.player.playing)
+        assertTrue(h.logs.any { it.contains("already playing in step") && it.contains("keeping on") })
+    }
+
+    @Test
+    fun `resumeLoaded with small drift does not pause or seek`() = runTest {
+        val h = harness()
+        h.session.onMessage(state("preparing", epoch = 1))
+        h.session.onMessage(ServerMessage.Prepare(1, 0, item, 0))
+        runCurrent()
+        val startAt = h.serverNow() + 1000
+        h.session.onMessage(ServerMessage.Start(1, startAt, 0))
+        step(1000 + 3000)
+
+        val pausesBefore = h.player.pauseCount
+        val seeksBefore = h.player.seeks.size
+        val members = listOf(
+            Member(id = "dev-a", name = "Me", ready = false, owner = true),
+            Member(id = "dev-b", name = "Friend", ready = false, owner = false),
+        )
+        h.session.onMessage(
+            ServerMessage.State(
+                serverNow = h.serverNow(),
+                you = "dev-a",
+                state = RoomState(queue = listOf(item), index = 0, phase = "playing", startedAt = startAt + 20, positionMs = 0, epoch = 2),
+                members = members,
+                protocol = 22,
+            ),
+        )
+        runCurrent()
+
+        assertEquals(pausesBefore, h.player.pauseCount, "resyncing while playing in step must not pause")
+        assertEquals(seeksBefore, h.player.seeks.size, "small drift must not seek")
+        assertTrue(h.player.playing)
+    }
+
+    @Test
+    fun `paused state on already loaded item seeks without reloading`() = runTest {
+        val h = harness()
+        h.session.onMessage(state("paused", epoch = 1, positionMs = 1000))
+        runCurrent()
+        assertEquals(1, h.player.prepareCount)
+
+        val seeksBefore = h.player.seeks.size
+        h.session.onMessage(state("paused", epoch = 2, positionMs = 4200))
+        runCurrent()
+
+        assertEquals(1, h.player.prepareCount, "already loaded item must not be prepared again")
+        assertEquals(seeksBefore + 1, h.player.seeks.size)
+        assertEquals(4200L, h.player.position)
+    }
+
+    @Test
+    fun `start arriving mid loadPaused cancels it and applies startBias`() = runTest {
+        val h = harness()
+        h.session.startBiasMs = 150
+        h.session.onMessage(state("paused", epoch = 1, positionMs = 1000))
+        runCurrent()
+        assertEquals(1, h.player.prepareCount)
+
+        h.player.prepareDelayMs = 200
+        h.session.onMessage(twoItemState("paused", epoch = 2, index = 1))
+        step(50)
+        h.session.onMessage(ServerMessage.Start(3, h.serverNow() + 1000, 2000))
+        step(200)
+
+        assertEquals(item2, h.player.loaded)
+        assertEquals(2150L, h.player.seeks.last())
+    }
+
+    @Test
+    fun `file playback ignores and preserves stream seekLag`() = runTest {
+        val h = harness()
+        h.player.isStreamed = false
+        h.session.seekLagMs = 300
+        val learned = mutableListOf<Long>()
+        h.session.onSeekLagLearned = { learned += it }
+
+        h.session.onMessage(state("preparing", epoch = 1))
+        h.session.onMessage(ServerMessage.Prepare(1, 0, item, 0))
+        runCurrent()
+        val startAt = h.serverNow() + 1000
+        h.session.onMessage(ServerMessage.Start(1, startAt, 0))
+        step(1000 + 2000)
+
+        h.player.position -= 600
+        val seeksBefore = h.player.seeks.size
+        repeat(8) {
+            if (h.player.seeks.size == seeksBefore) step(500)
+        }
+        assertTrue(h.player.seeks.size > seeksBefore, "drift loop should seek to fix -600ms")
+        val seekTarget = h.player.seeks.last()
+        val expectedAtSeek = h.serverNow() - startAt
+        step(4000)
+        assertTrue(learned.isEmpty(), "file playback must not overwrite learned stream seekLagMs")
+        assertEquals(300L, h.session.seekLagMs)
+        assertTrue(seekTarget - expectedAtSeek < 250, "file seek must not add stream seekLagMs (diff=${seekTarget - expectedAtSeek})")
     }
 }

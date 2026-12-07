@@ -35,6 +35,15 @@ class ExoPlayerPort(private val player: ExoPlayer) : PlayerPort {
     override var onError: ((Exception) -> Unit)? = null
     override var onAdvanced: (() -> Unit)? = null
 
+    override val isStreamed: Boolean
+        get() {
+            val item = loaded ?: return true
+            if (LocalMusic.isLocal(item.videoId)) return false
+            val current = player.currentMediaItem
+            if (current != null && SapocheMediaSourceFactory.isVideo(current)) return true
+            return !SapocheApp.caches.isComplete(item.videoId)
+        }
+
     /** Set while a prepare or seek is waiting for the player to become ready. */
     private var waiting: CancellableContinuation<Unit>? = null
 

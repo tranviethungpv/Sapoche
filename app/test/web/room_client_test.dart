@@ -9,28 +9,47 @@ import 'package:sapoche/data/web/room_socket.dart';
 /// The pictures of the members, with the same cases as RoomClientTest.kt: a socket stands in for the server, answers
 /// the join with [state] and a request for a picture with [picture].
 class _Room {
-  _Room({this.state, this.picture});
+  _Room({this.state, this.picture, this.pong = false});
 
   final String Function()? state;
   final String Function(String text)? picture;
+  final bool pong;
   final received = <String>[];
+  var opens = 0;
+  var closed = 0;
+  var failFirstOpen = false;
   void Function(String text)? _toClient;
 
   /// Says something to the client as the server would.
   void push(String text) => _toClient!(text);
 
   SocketOpener get opener => (url, {required onOpen, required onMessage, required onClose}) {
+    opens += 1;
+    final shouldFail = failFirstOpen && opens == 1;
     _toClient = onMessage;
-    final socket = _Socket((text) {
-      received.add(text);
-      final reply = text.contains('"join"')
-          ? state?.call()
-          : text.contains('"avatar.get"')
-          ? picture?.call(text)
-          : null;
-      if (reply != null) scheduleMicrotask(() => onMessage(reply));
+    final socket = _Socket(
+      (text) {
+        received.add(text);
+        String? reply;
+        if (text.contains('"join"')) {
+          reply = state?.call();
+        } else if (text.contains('"avatar.get"')) {
+          reply = picture?.call(text);
+        } else if (pong && text.contains('"ping"')) {
+          final m = RegExp(r'"c0":(\d+)').firstMatch(text);
+          if (m != null) reply = '{"t":"pong","c0":${m.group(1)},"s1":0}';
+        }
+        if (reply != null) scheduleMicrotask(() => onMessage(reply!));
+      },
+      onClose: () => closed += 1,
+    );
+    scheduleMicrotask(() {
+      if (shouldFail) {
+        onClose(-1, false);
+      } else {
+        onOpen();
+      }
     });
-    scheduleMicrotask(onOpen);
     return socket;
   };
 
@@ -38,22 +57,29 @@ class _Room {
 }
 
 class _Socket implements RoomSocket {
-  _Socket(this._onSend);
+  _Socket(this._onSend, {this.onClose});
 
   final void Function(String text) _onSend;
+  final void Function()? onClose;
 
   @override
   void send(String text) => _onSend(text);
 
   @override
-  void close(int code, String reason) {}
+  void close(int code, String reason) => onClose?.call();
 }
 
 String _state(int protocol, String members, {String you = 'me'}) =>
     '{"t":"state","serverNow":0,"you":"$you","protocol":$protocol,'
     '"state":{"queue":[],"index":0,"phase":"idle","startedAt":0,"positionMs":0,"epoch":0},"members":$members}';
 
-RoomClient _client(_Room room, {String? appVersion, String key = '', void Function(String)? log}) => RoomClient(
+RoomClient _client(
+  _Room room, {
+  String? appVersion,
+  String key = '',
+  Duration probeTimeout = const Duration(milliseconds: 2000),
+  void Function(String)? log,
+}) => RoomClient(
   baseUrl: Uri.parse('https://sapoche.example'),
   roomCode: 'ABC234',
   clientId: 'device-secret',
@@ -63,6 +89,7 @@ RoomClient _client(_Room room, {String? appVersion, String key = '', void Functi
   probeAuth: () async => null,
   opener: room.opener,
   create: false,
+  probeTimeout: probeTimeout,
   appVersion: appVersion,
   key: key,
   log: log ?? (_) {},
@@ -196,6 +223,56 @@ void main() {
       expect(pushes(room).last, '{"t":"push.clear"}');
       client.setPush(null);
       expect(pushes(room), hasLength(2), reason: 'there is nothing to take back the second time');
+      client.close();
+    });
+  });
+
+  group('reconnectNow probe', () {
+    test('keeps a healthy socket when the probe is answered', () async {
+      final lines = <String>[];
+      final room = _Room(state: () => _state(17, '[]'), pong: true);
+      final client = _client(room, key: 's3cret', probeTimeout: const Duration(milliseconds: 120), log: lines.add)..start();
+      await _settle();
+      expect(room.opens, 1);
+
+      client.reconnectNow();
+      await Future<void>.delayed(const Duration(milliseconds: 180));
+      expect(room.opens, 1, reason: 'a healthy connection must not be dropped');
+      expect(lines, contains('network changed, probing the connection'));
+      expect(lines.any((l) => l.startsWith('connection answered the probe in ') && l.endsWith('ms, keeping it')), isTrue);
+      final probeLog = lines.where((l) => l.contains('probe')).join('\n');
+      expect(probeLog, isNot(contains('sapoche.example')));
+      expect(probeLog, isNot(contains('s3cret')));
+      expect(probeLog, isNot(contains('ABC234')));
+      client.close();
+    });
+
+    test('drops a stalled socket after the probe times out and reconnects at once', () async {
+      final lines = <String>[];
+      final room = _Room(state: () => _state(17, '[]'), pong: false);
+      final client = _client(room, probeTimeout: const Duration(milliseconds: 100), log: lines.add)..start();
+      await _settle();
+      expect(room.opens, 1);
+
+      client.reconnectNow();
+      await Future<void>.delayed(const Duration(milliseconds: 40));
+      expect(room.opens, 1, reason: 'still waiting for the probe');
+      await Future<void>.delayed(const Duration(milliseconds: 120));
+      expect(room.opens, 2, reason: 'stalled socket replaced right after timeout without backoff');
+      expect(lines, contains('connection did not answer the probe in 100ms, reconnecting now'));
+      client.close();
+    });
+
+    test('wakes a client waiting in backoff immediately', () async {
+      final room = _Room(state: () => _state(17, '[]'))..failFirstOpen = true;
+      final client = _client(room)..start();
+      await _settle();
+      expect(room.opens, 1);
+
+      client.reconnectNow();
+      await _settle();
+      expect(room.opens, 2, reason: 'woke up before the 1000ms backoff');
+      expect(client.connection, Connection.connected);
       client.close();
     });
   });

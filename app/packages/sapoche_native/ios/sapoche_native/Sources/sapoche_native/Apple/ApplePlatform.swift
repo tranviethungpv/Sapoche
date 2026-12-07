@@ -23,9 +23,16 @@ final class ApplePlatform: NSObject, PlatformServices, UIDocumentPickerDelegate,
     /// The person touched the notification that tells of the Recap.
     var onOpenRecap: (() -> Void)?
 
+    private struct PrimaryInterface: Equatable, Sendable {
+        let name: String
+        let type: NWInterface.InterfaceType
+    }
+
     private let monitor = NWPathMonitor()
     private var metered = true
     private var satisfied = false
+    private var primary: PrimaryInterface?
+    private var wifiExpensive: Bool?
     private var interfaces: Set<NWInterface.InterfaceType> = []
     private var picking: CheckedContinuation<URL?, Never>?
     private var pickingMany: CheckedContinuation<[URL], Never>?
@@ -73,11 +80,20 @@ final class ApplePlatform: NSObject, PlatformServices, UIDocumentPickerDelegate,
             }
         }
         monitor.pathUpdateHandler = { [weak self] path in
-            let expensive = path.isExpensive || path.isConstrained
-            NetworkState.shared.metered = expensive
             let ok = path.status == .satisfied
             let types = Set([NWInterface.InterfaceType.wifi, .cellular, .wiredEthernet].filter { path.usesInterfaceType($0) })
-            Task { @MainActor in self?.pathChanged(metered: expensive || !ok, satisfied: ok, interfaces: types) }
+            let first = path.availableInterfaces.first.map { PrimaryInterface(name: $0.name, type: $0.type) }
+            let pathExpensive = path.isExpensive
+            let constrained = path.isConstrained
+            Task { @MainActor in
+                self?.pathChanged(
+                    pathExpensive: pathExpensive,
+                    constrained: constrained,
+                    satisfied: ok,
+                    primary: first,
+                    interfaces: types
+                )
+            }
         }
         monitor.start(queue: DispatchQueue(label: "sapoche.network"))
         UNUserNotificationCenter.current().delegate = self
@@ -103,7 +119,7 @@ final class ApplePlatform: NSObject, PlatformServices, UIDocumentPickerDelegate,
             "thermal state: \(Self.name(of: ProcessInfo.processInfo.thermalState))",
             "widgets: \(WidgetStorage.shared() == nil ? "no shared folder (App Group), they cannot be fed" : "fed through the shared folder")",
             "notifications: \(await noticePermission())",
-            "network: \(satisfied ? "\(Self.kind(interfaces)), \(metered ? "metered or low data" : "not metered")" : "none")",
+            "network: \(satisfied ? "\(Self.describe(primary: primary, interfaces: interfaces)), \(metered ? "metered or low data" : "not metered")" : "none")",
             "storage free: \(Self.freeMegabytes().map { "\($0) MB" } ?? "unknown")",
         ]
     }
@@ -139,6 +155,24 @@ final class ApplePlatform: NSObject, PlatformServices, UIDocumentPickerDelegate,
             .filter { types.contains($0.0) }
             .map(\.1)
         return names.isEmpty ? "other" : names.joined(separator: " + ")
+    }
+
+    private static func interfaceName(_ type: NWInterface.InterfaceType) -> String {
+        switch type {
+        case .wifi: return "Wi-Fi"
+        case .cellular: return "mobile data"
+        case .wiredEthernet: return "ethernet"
+        default: return "other"
+        }
+    }
+
+    private static func describe(primary: PrimaryInterface?, interfaces types: Set<NWInterface.InterfaceType>) -> String {
+        guard let primary else { return kind(types) }
+        let main = interfaceName(primary.type)
+        let others = [(NWInterface.InterfaceType.wifi, "Wi-Fi"), (.cellular, "cellular"), (.wiredEthernet, "ethernet")]
+            .filter { $0.0 != primary.type && types.contains($0.0) }
+            .map(\.1)
+        return others.isEmpty ? main : "\(main) (\(others.joined(separator: " + ")) standby)"
     }
 
     var isMetered: Bool { metered }
@@ -506,20 +540,48 @@ final class ApplePlatform: NSObject, PlatformServices, UIDocumentPickerDelegate,
 
     // ------------------------------------------------------------------ network
 
-    private func pathChanged(metered newMetered: Bool, satisfied newSatisfied: Bool, interfaces newInterfaces: Set<NWInterface.InterfaceType>) {
-        let changed = !interfaces.isEmpty && newSatisfied && newInterfaces != interfaces
+    private func pathChanged(
+        pathExpensive: Bool,
+        constrained: Bool,
+        satisfied newSatisfied: Bool,
+        primary newPrimary: PrimaryInterface?,
+        interfaces newInterfaces: Set<NWInterface.InterfaceType>
+    ) {
+        if newSatisfied, newPrimary?.type == .wifi, !newInterfaces.contains(.cellular) {
+            wifiExpensive = pathExpensive
+        } else if !newSatisfied || newPrimary?.type != .wifi {
+            wifiExpensive = nil
+        }
+        let effectiveExpensive: Bool
+        if newSatisfied, newPrimary?.type == .wifi, newInterfaces.contains(.cellular) {
+            effectiveExpensive = (wifiExpensive ?? false) || constrained
+        } else {
+            effectiveExpensive = pathExpensive || constrained
+        }
+        let newMetered = effectiveExpensive || !newSatisfied
+        let primaryChanged = satisfied && newSatisfied && (
+            primary != nil || newPrimary != nil
+                ? newPrimary != primary
+                : newInterfaces != interfaces
+        )
         let cameBack = newSatisfied && !satisfied
         // The log has a line when the phone moves from one kind of network to another or loses it, not at every update
-        if cameBack || (newSatisfied && newInterfaces != interfaces) {
-            EventLog.k("net", "network: \(Self.kind(newInterfaces))\(newMetered ? ", metered or low data" : "")")
+        if cameBack || primaryChanged {
+            EventLog.k("net", "network: \(Self.describe(primary: newPrimary, interfaces: newInterfaces))\(newMetered ? ", metered or low data" : "")")
+        } else if newSatisfied && newInterfaces != interfaces {
+            EventLog.d("net", "secondary interface changed: \(Self.describe(primary: newPrimary, interfaces: newInterfaces))")
         } else if satisfied && !newSatisfied {
             EventLog.w("net", "network lost")
         }
+        NetworkState.shared.metered = effectiveExpensive
         NetworkState.shared.online = newSatisfied
         metered = newMetered
         satisfied = newSatisfied
-        if newSatisfied { interfaces = newInterfaces }
-        if changed || cameBack { onNetwork?(changed) }
+        if newSatisfied {
+            primary = newPrimary
+            interfaces = newInterfaces
+        }
+        if primaryChanged || cameBack { onNetwork?(primaryChanged) }
     }
 
     // ------------------------------------------------------------------ pickers

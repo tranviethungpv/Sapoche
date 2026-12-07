@@ -1074,9 +1074,10 @@ class WebBackend extends BackendDefaults {
   /// it gave up. See [networkBack].
   ({QueueEntry like, int since})? _owedAutoplay;
 
-  /// The page is online again (the browser's `online` event). If the music stopped for want of songs not long ago, one
-  /// more round looks for them; later the music starting by itself would only be a surprise.
+  /// The page is online again (the browser's `online` event). Reconnects the room right away instead of waiting out
+  /// backoff; if local music stopped for want of songs not long ago, one more round looks for them.
   void networkBack() {
+    _roomClient?.reconnectNow();
     final owed = _owedAutoplay;
     if (owed == null) return;
     _owedAutoplay = null;

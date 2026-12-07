@@ -81,10 +81,14 @@ final class RoomClient: SocketEvents {
     /// How often to ping once connected, and how long silence may last before the connection is dropped.
     private let pingEveryMs: Int64
     private let pongDeadlineMs: Int64
+    private let probeTimeoutMs: Int64
 
     private var socket: Socket?
     private var loop: Job?
     private var pinger: Job?
+    private var probe: Job?
+    private weak var probedSocket: Socket?
+    private var probeSentAtMs: Int64 = 0
 
     /// What this device expects of the room, see [Wire.join]. It is sent until the server has answered once; after
     /// that a reconnect must not open a new room if the old one expired.
@@ -131,7 +135,8 @@ final class RoomClient: SocketEvents {
     init(baseUrl: String, roomCode: String, clientId: String, name: String, scope: Scope, clock: ClockSync,
          time: TimeSource? = nil, log: @escaping (String) -> Void = { _ in }, headers: [String: String] = [:],
          create: Bool? = nil, sockets: SocketFactory? = nil, pingEveryMs: Int64 = RoomClient.refreshMs,
-         pongDeadlineMs: Int64 = RoomClient.pongDeadlineMs, appVersion: String? = nil, session: @escaping () -> String? = { nil }) {
+         pongDeadlineMs: Int64 = RoomClient.pongDeadlineMs, probeTimeoutMs: Int64 = RoomClient.probeTimeoutMs,
+         appVersion: String? = nil, session: @escaping () -> String? = { nil }) {
         var base = baseUrl
         while base.hasSuffix("/") { base.removeLast() }
         if base.hasPrefix("http") { base = "ws" + base.dropFirst(4) }
@@ -149,6 +154,7 @@ final class RoomClient: SocketEvents {
         createOnJoin = create
         self.pingEveryMs = pingEveryMs
         self.pongDeadlineMs = pongDeadlineMs
+        self.probeTimeoutMs = probeTimeoutMs
         self.appVersion = appVersion
         self.session = session
     }
@@ -175,16 +181,61 @@ final class RoomClient: SocketEvents {
         send(Wire.join(clientId: clientId, name: newName, app: appVersion, session: session()))
     }
 
-    /// The device's network changed or came back: do not wait out the backoff, and replace a connection that may be
-    /// dead without knowing it.
+    /// The device's network changed or came back: do not wait out the backoff, and probe a live connection instead
+    /// of dropping it blindly.
     func reconnectNow() {
         if loop == nil { return }
         if connection.value == .connected {
-            socket?.cancel()
-            attemptEnd?.complete(-1)
+            guard let ws = socket else {
+                wakeRequested = true
+                wake?.complete(())
+                return
+            }
+            if probe != nil && probedSocket === ws { return }
+            clearProbe()
+            log("network changed, probing the connection")
+            let sentAt = time.nowMs()
+            if !ws.send(Wire.ping(sentAt, rttMs: clock.bestRttMs())) {
+                ws.cancel()
+                attemptEnd?.complete(-1)
+                wakeRequested = true
+                wake?.complete(())
+                return
+            }
+            probedSocket = ws
+            probeSentAtMs = sentAt
+            let timeout = probeTimeoutMs
+            probe = scope.launch { [weak self, weak ws] in
+                guard let self, let ws else { return }
+                guard await self.time.wait(ms: timeout) else { return }
+                guard self.probedSocket === ws, self.socket === ws else { return }
+                self.clearProbe()
+                self.log("connection did not answer the probe in \(timeout)ms, reconnecting now")
+                self.wakeRequested = true
+                self.wake?.complete(())
+                ws.cancel()
+                self.attemptEnd?.complete(-1)
+            }
+            return
         }
         wakeRequested = true
         wake?.complete(())
+    }
+
+    private func clearProbe() {
+        probe?.cancel()
+        probe = nil
+        probedSocket = nil
+    }
+
+    private func noteHeardFromServer() {
+        let now = time.nowMs()
+        lastPongMs = now
+        if probe != nil, let ws = probedSocket, ws === socket {
+            let elapsed = max(0, now - probeSentAtMs)
+            clearProbe()
+            log("connection answered the probe in \(elapsed)ms, keeping it")
+        }
     }
 
     /// Leaves on purpose: tells the room, so an owner hands it over, then closes.
@@ -194,6 +245,7 @@ final class RoomClient: SocketEvents {
     }
 
     func close() {
+        clearProbe()
         loop?.cancel()
         loop = nil
         pinger?.cancel()
@@ -215,6 +267,7 @@ final class RoomClient: SocketEvents {
             socket = ws
 
             let code = await ended.get()
+            clearProbe()
             pinger?.cancel()
             pinger = nil
             ws.cancel()
@@ -275,12 +328,14 @@ final class RoomClient: SocketEvents {
         case nil:
             log("ignoring unparsable message")
         case let .pong(c0, s1):
-            lastPongMs = time.nowMs()
+            noteHeardFromServer()
             clock.addSample(c0: c0, c2: time.nowMs(), s1: s1)
         case let .avatar(id, av, data, sealed):
+            noteHeardFromServer()
             if id == Wire.backgroundId { knownBackground = av } else { known[id] = av }
             onAvatar(id, av, data, sealed)
         case let message?:
+            noteHeardFromServer()
             if case .state = message, createOnJoin == true { createOnJoin = false }
             if case let .state(_, yourId, state, members, protocolVersion) = message {
                 you = yourId
@@ -381,6 +436,8 @@ final class RoomClient: SocketEvents {
 
     /// A healthy connection answers every ping, one per [refreshMs]; a whole missed round means it is dead.
     nonisolated static let pongDeadlineMs: Int64 = 45_000
+    /// How long a network-change probe waits for any message before treating the open socket as dead.
+    nonisolated static let probeTimeoutMs: Int64 = 2_000
 }
 
 // ---------------------------------------------------------------------- URLSession

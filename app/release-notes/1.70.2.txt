@@ -1,0 +1,3 @@
+Smoother listening in rooms
+- Music in a room keeps playing smoothly when your network fluctuates or switches.
+- Fixed brief pauses and jumps when reconnecting to a room.

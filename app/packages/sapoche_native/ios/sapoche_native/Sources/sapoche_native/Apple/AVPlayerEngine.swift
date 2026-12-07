@@ -110,6 +110,8 @@ final class AVPlayerEngine: NSObject, PlayerEngine {
 
     // ------------------------------------------------------------------ PlayerPort
 
+    var isStreamed: Bool { currentStreamed }
+
     func prepare(_ item: QueueItem, seekToMs: Int64) async throws {
         cancelNext()
         rebuildTask?.cancel()
@@ -133,6 +135,7 @@ final class AVPlayerEngine: NSObject, PlayerEngine {
             watch(built.item)
             do {
                 try await waitUntilReady(built.item)
+                try Task.checkCancellation()
                 break
             } catch {
                 if Task.isCancelled { throw CancellationError() }
@@ -160,7 +163,10 @@ final class AVPlayerEngine: NSObject, PlayerEngine {
         log("'\(item.title)' plays \(source)\(currentHasVideo ? " with its picture" : ""), waits to minimize stalls: \(currentStreamed)")
         pictureless = wantsVideo && !currentHasVideo ? item.videoId : nil
         showPicture(wantsVideo)
-        if seekToMs > 0 { _ = await seek(to: seekToMs) }
+        if seekToMs > 0 {
+            _ = await seek(to: seekToMs)
+            try Task.checkCancellation()
+        }
         onChange?()
     }
 

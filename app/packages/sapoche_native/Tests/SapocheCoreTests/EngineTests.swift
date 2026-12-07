@@ -367,10 +367,11 @@ final class RoomClientTests: XCTestCase {
         scope.cancel()
     }
 
-    private func client(create: Bool?, pingEveryMs: Int64 = 30_000, pongDeadlineMs: Int64 = 45_000) -> RoomClient {
+    private func client(create: Bool?, pingEveryMs: Int64 = 30_000, pongDeadlineMs: Int64 = 45_000,
+                        probeTimeoutMs: Int64 = RoomClient.probeTimeoutMs, log: @escaping (String) -> Void = { _ in }) -> RoomClient {
         let made = RoomClient(baseUrl: "https://sapoche.example.dev/", roomCode: "abc234", clientId: "me", name: "Me", scope: scope,
-                              clock: ClockSync(), time: time, create: create, sockets: sockets, pingEveryMs: pingEveryMs,
-                              pongDeadlineMs: pongDeadlineMs)
+                              clock: ClockSync(), time: time, log: log, create: create, sockets: sockets, pingEveryMs: pingEveryMs,
+                              pongDeadlineMs: pongDeadlineMs, probeTimeoutMs: probeTimeoutMs)
         clients.append(made)
         return made
     }
@@ -497,14 +498,54 @@ final class RoomClientTests: XCTestCase {
         XCTAssertEqual(client.connection.value, .connected)
     }
 
-    func testReconnectNowDoesNotWaitOutTheBackoff() async {
+    func testReconnectNowKeepsAHealthyConnectionWhenTheProbeIsAnswered() async {
+        var lines: [String] = []
+        let client = client(create: false, probeTimeoutMs: 2_000, log: { lines.append($0) })
+        client.start()
+        await time.settle()
+        let socket = sockets.opened[0]
+        socket.open()
+        let before = socket.sent.count
+        client.reconnectNow()
+        XCTAssertTrue(socket.sent.dropFirst(before).contains { $0.contains("\"ping\"") }, "probing sends a ping right away")
+        await time.advance(40)
+        socket.receive(#"{"t":"pong","c0":0,"s1":0}"#)
+        await time.advance(3_000)
+        XCTAssertEqual(sockets.opened.count, 1, "a socket that answered the probe must stay open")
+        XCTAssertFalse(socket.cancelled)
+        XCTAssertTrue(lines.contains("network changed, probing the connection"))
+        XCTAssertTrue(lines.contains { $0.hasPrefix("connection answered the probe in ") && $0.hasSuffix("ms, keeping it") })
+        let probeLines = lines.filter { $0.contains("probe") }.joined(separator: "\n")
+        XCTAssertFalse(probeLines.contains("sapoche.example.dev"))
+        XCTAssertFalse(probeLines.contains("ABC234"))
+    }
+
+    func testReconnectNowReplacesAStalledConnectionAfterTheProbeTimesOut() async {
+        var lines: [String] = []
+        let client = client(create: false, probeTimeoutMs: 2_000, log: { lines.append($0) })
+        client.start()
+        await time.settle()
+        let socket = sockets.opened[0]
+        socket.open()
+        client.reconnectNow()
+        await time.advance(1_500)
+        XCTAssertEqual(sockets.opened.count, 1, "still waiting for the probe to answer")
+        await time.advance(510)
+        XCTAssertEqual(sockets.opened.count, 2, "an unanswered probe drops the dead socket and reconnects without backoff")
+        XCTAssertTrue(socket.cancelled)
+        XCTAssertTrue(lines.contains("connection did not answer the probe in 2000ms, reconnecting now"))
+    }
+
+    func testReconnectNowWakesTheBackoffImmediately() async {
         let client = client(create: false)
         client.start()
         await time.settle()
-        sockets.opened[0].open()
+        sockets.opened[0].events.socketEnded(code: -1, reason: "dropped")
+        await time.settle()
+        XCTAssertEqual(sockets.opened.count, 1)
         client.reconnectNow()
         await time.advance(10)
-        XCTAssertEqual(sockets.opened.count, 2, "a connection that may be dead is replaced at once")
+        XCTAssertEqual(sockets.opened.count, 2, "waking from backoff reconnects at once")
     }
 
     private func stateOf(protocolVersion: Int, members: String) -> String {

@@ -1,0 +1,3 @@
+Nghe trong phòng mượt hơn
+- Nhạc trong phòng phát liền mạch hơn khi mạng dao động hoặc chuyển mạng.
+- Sửa lỗi khựng ngắn và giật nhịp khi kết nối lại vào phòng.

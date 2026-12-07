@@ -74,7 +74,7 @@ enum DriftAction: Equatable {
 /// drift by seeking. Correction stops when the drift is nearly gone, with a gap between the start and stop
 /// thresholds so it does not flutter.
 final class DriftController {
-    private let deadbandMs: Int64
+    let deadbandMs: Int64
     private let settleMs: Int64
     let seekThresholdMs: Int64
     private let speedDelta: Float

@@ -17,6 +17,13 @@ class FakePlayer extends PlayerPort {
   var position = 0;
   var playing = false;
   var buffering = false;
+  var streamed = true;
+  var prepareDelay = Duration.zero;
+  var pauseCount = 0;
+  var prepareCount = 0;
+
+  @override
+  bool get isStreamed => streamed;
 
   /// Everything is held, so that seeks are quick, unless a test says otherwise.
   var bufferedMs = 0x7fffffffffff;
@@ -32,6 +39,7 @@ class FakePlayer extends PlayerPort {
   Future<void> prepare(QueueEntry item, int seekToMs) async {
     prepareAttempts++;
     calls.add('prepare ${item.id} @$seekToMs');
+    if (prepareDelay > Duration.zero) await Future<void>.delayed(prepareDelay);
     final fail = failNext;
     if (fail != null) {
       failNext = null;
@@ -39,6 +47,7 @@ class FakePlayer extends PlayerPort {
     }
     final other = failWith?.call(item);
     if (other != null) throw other;
+    prepareCount++;
     position = seekToMs;
   }
 
@@ -60,6 +69,7 @@ class FakePlayer extends PlayerPort {
   @override
   void pause() {
     calls.add('pause');
+    pauseCount++;
     playing = false;
   }
 
@@ -928,6 +938,176 @@ void main() {
         a.elapse(const Duration(seconds: 10));
         expect(player.speeds, hasLength(speedsBefore), reason: 'no correction after moving on: ${player.speeds}');
         expect(player.seeks, hasLength(seeksBefore), reason: 'no correction after moving on: ${player.seeks}');
+      });
+    });
+
+    test('alone in room carries on without pause or reload when socket reconnects', () {
+      final logs = <String>[];
+      playingFirstOfTwo(logs: logs, (a, player, session, sent, now) {
+        a.elapse(const Duration(seconds: 5));
+        expect(player.playing, isTrue);
+
+        final preparesBefore = player.prepareCount;
+        final pausesBefore = player.pauseCount;
+        final seeksBefore = player.seeks.length;
+        sent.clear();
+        logs.clear();
+
+        a.elapse(const Duration(milliseconds: 200));
+        session.onReconnected();
+        final current = session.snapshot.state!.queue.first;
+        session.onMessage(
+          StateMessage(
+            serverNow: now(),
+            you: 'dev-a',
+            state: RoomState(queue: [current], index: 0, phase: 'paused', startedAt: 0, positionMs: 5000, epoch: 2),
+            members: const [Member(id: 'dev-a', name: 'Me', ready: false, owner: true)],
+            protocol: 22,
+          ),
+        );
+        a.elapse(const Duration(milliseconds: 10));
+
+        expect(player.pauseCount, pausesBefore, reason: 'must not pause audio while carrying on alone');
+        expect(player.prepareCount, preparesBefore, reason: 'must not reload the already-loaded track');
+        expect(player.seeks, hasLength(seeksBefore), reason: 'must not seek locally');
+        expect(player.playing, isTrue);
+        expect(sent.any((s) => s.contains('"t":"seek"')), isTrue);
+        expect(sent.any((s) => s.contains('"t":"play"')), isTrue);
+        expect(logs.any((l) => l.contains('carrying on from ')), isTrue);
+
+        session.onMessage(const PauseMessage(epoch: 3, positionMs: 5800, by: 'dev-a'));
+        a.elapse(const Duration(milliseconds: 10));
+        expect(player.pauseCount, pausesBefore, reason: 'must ignore our own carry-on seek pause echo');
+        expect(player.playing, isTrue);
+
+        session.onMessage(StartMessage(epoch: 4, startAt: now() + 600, positionMs: 5800, by: 'dev-a'));
+        a.elapse(const Duration(milliseconds: 10));
+        expect(player.pauseCount, pausesBefore, reason: 'Start in step must not pause');
+        expect(player.seeks, hasLength(seeksBefore), reason: 'Start in step must not seek');
+        expect(player.playing, isTrue);
+        expect(logs.any((l) => l.contains('already playing in step') && l.contains('keeping on')), isTrue);
+      });
+    });
+
+    test('resumeLoaded with small drift does not pause or seek', () {
+      playingFirstOfTwo((a, player, session, sent, now) {
+        a.elapse(const Duration(seconds: 3));
+        final pausesBefore = player.pauseCount;
+        final seeksBefore = player.seeks.length;
+        final s = session.snapshot.state!;
+        session.onMessage(
+          StateMessage(
+            serverNow: now(),
+            you: 'dev-a',
+            state: s.copyWith(epoch: 2, phase: 'playing', startedAt: s.startedAt + 20),
+            members: const [
+              Member(id: 'dev-a', name: 'Me', ready: false, owner: true),
+              Member(id: 'dev-b', name: 'Friend', ready: false, owner: false),
+            ],
+            protocol: 22,
+          ),
+        );
+        a.elapse(const Duration(milliseconds: 10));
+        expect(player.pauseCount, pausesBefore);
+        expect(player.seeks, hasLength(seeksBefore));
+        expect(player.playing, isTrue);
+      });
+    });
+
+    test('paused state on already loaded item seeks without reloading', () {
+      fakeAsync((a) {
+        var t = 0;
+        final clock = ClockSync()..addSample(0, 20, 10);
+        final player = FakePlayer();
+        const item = QueueEntry(id: 'q1', videoId: 'bNp9pn0ni3I', title: 'Song', artist: 'A', durMs: 200000, addedBy: 'dev-a');
+        final session = GroupSession(player: player, clock: clock, nowMs: () => t, send: (_) {});
+        session.onMessage(
+          const StateMessage(
+            serverNow: 0,
+            you: 'dev-a',
+            state: RoomState(queue: [item], index: 0, phase: 'paused', startedAt: 0, positionMs: 1000, epoch: 1),
+            members: [],
+            protocol: 22,
+          ),
+        );
+        a.elapse(const Duration(milliseconds: 10));
+        expect(player.prepareCount, 1);
+
+        session.onMessage(
+          const StateMessage(
+            serverNow: 0,
+            you: 'dev-a',
+            state: RoomState(queue: [item], index: 0, phase: 'paused', startedAt: 0, positionMs: 4200, epoch: 2),
+            members: [],
+            protocol: 22,
+          ),
+        );
+        a.elapse(const Duration(milliseconds: 10));
+        expect(player.prepareCount, 1);
+        expect(player.position, 4200);
+      });
+    });
+
+    test('start arriving mid loadPaused cancels it and applies startBias', () {
+      fakeAsync((a) {
+        final t0 = DateTime(2026).millisecondsSinceEpoch;
+        int now() => a.getClock(DateTime.fromMillisecondsSinceEpoch(t0)).now().millisecondsSinceEpoch - t0;
+        final clock = ClockSync()..addSample(0, 20, 10);
+        final player = FakePlayer();
+        const q1 = QueueEntry(id: 'q1', videoId: 'bNp9pn0ni3I', title: 'Song 1', artist: 'A', durMs: 200000, addedBy: 'dev-a');
+        const q2 = QueueEntry(id: 'q2', videoId: 'UoXllQoqEBY', title: 'Song 2', artist: 'A', durMs: 180000, addedBy: 'dev-a');
+        final session = GroupSession(player: player, clock: clock, nowMs: now, send: (_) {})..startBiasMs = 150;
+
+        session.onMessage(
+          const StateMessage(
+            serverNow: 0,
+            you: 'dev-a',
+            state: RoomState(queue: [q1, q2], index: 0, phase: 'paused', startedAt: 0, positionMs: 1000, epoch: 1),
+            members: [],
+            protocol: 22,
+          ),
+        );
+        a.elapse(const Duration(milliseconds: 10));
+        expect(player.prepareCount, 1);
+
+        player.prepareDelay = const Duration(milliseconds: 200);
+        session.onMessage(
+          const StateMessage(
+            serverNow: 0,
+            you: 'dev-a',
+            state: RoomState(queue: [q1, q2], index: 1, phase: 'paused', startedAt: 0, positionMs: 0, epoch: 2),
+            members: [],
+            protocol: 22,
+          ),
+        );
+        a.elapse(const Duration(milliseconds: 50));
+        session.onMessage(StartMessage(epoch: 3, startAt: clock.toServer(now()) + 1000, positionMs: 2000));
+        a.elapse(const Duration(milliseconds: 250));
+        expect(player.calls.where((c) => c == 'seek 2150'), isNotEmpty);
+      });
+    });
+
+    test('file playback ignores and preserves stream seekLag', () {
+      playingFirstOfTwo((a, player, session, sent, now) {
+        player.streamed = false;
+        session.seekLagMs = 300;
+        final learned = <int>[];
+        session.onSeekLagLearned = learned.add;
+        final startedAt = session.snapshot.state!.startedAt;
+
+        a.elapse(const Duration(seconds: 2));
+        player.nudge(-600);
+        final seeksBefore = player.seeks.length;
+        for (var i = 0; i < 8 && player.seeks.length == seeksBefore; i++) {
+          a.elapse(const Duration(milliseconds: 500));
+        }
+        expect(player.seeks.length, greaterThan(seeksBefore));
+        final seekTarget = player.seeks.last;
+        final expectedAtSeek = now() - startedAt;
+        a.elapse(const Duration(seconds: 4));
+        expect(learned, isEmpty);
+        expect(session.seekLagMs, 300);
+        expect(seekTarget - expectedAtSeek, lessThan(250));
       });
     });
   });
