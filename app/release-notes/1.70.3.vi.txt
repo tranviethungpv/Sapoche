@@ -1,0 +1,3 @@
+Biểu tượng Liquid Glass mới
+- Thiết kế lại biểu tượng ứng dụng Sapoche theo phong cách Liquid Glass trên Android, iOS và web.
+- Hỗ trợ biểu tượng tối và phủ màu trên iOS, đồng thời bo cong biểu tượng khi lưu bản web.

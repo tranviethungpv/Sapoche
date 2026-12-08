@@ -1,0 +1,3 @@
+A fresh Liquid Glass look
+- Redesigned the Sapoche app icon in Liquid Glass style across Android, iOS, and the web.
+- Added Dark and Tinted home-screen icon support on iOS, and rounded the web app icon.
