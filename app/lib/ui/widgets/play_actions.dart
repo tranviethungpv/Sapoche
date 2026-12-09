@@ -1,3 +1,5 @@
+import 'liquid/glass_snack_bar.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -47,7 +49,7 @@ Future<void> startMix(BuildContext context, Track seed, {String? label}) async {
   } on Object {
     messenger
       ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(S.mixFailed)));
+      ..showSnackBar(GlassSnackBar(content: Text(S.mixFailed)));
   }
   await scope.room.playTracks(
     songs,
@@ -80,7 +82,7 @@ Future<void> playPlaylists(
   final messenger = ScaffoldMessenger.of(context);
   void say(String text) => messenger
     ..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(content: Text(text)));
+    ..showSnackBar(GlassSnackBar(content: Text(text)));
 
   final lists = await scope.library.songsOfPlaylists([
     for (final p in playlists) p.id,

@@ -1,3 +1,5 @@
+import 'package:sapoche/ui/widgets/liquid/glass_chip.dart';
+import 'package:sapoche/ui/widgets/liquid/glass_switch.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -197,7 +199,7 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('recap-share')));
       await tester.pumpAndSettle();
       expect(find.text(S.shareTitle), findsOneWidget);
-      expect(tester.widget<ChoiceChip>(find.byKey(const ValueKey('share-kind-summary'))).selected, isTrue);
+      expect(tester.widget<GlassChip>(find.byKey(const ValueKey('share-kind-summary'))).selected, isTrue);
       expect(tester.takeException(), isNull);
     });
 
@@ -737,9 +739,9 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('story-share')));
       await tester.pumpAndSettle();
       final preview = find.byKey(const ValueKey('share-preview'));
-      expect(tester.widget<ChoiceChip>(find.byKey(const ValueKey('share-kind-card'))).selected, isTrue);
+      expect(tester.widget<GlassChip>(find.byKey(const ValueKey('share-kind-card'))).selected, isTrue);
       expect(find.byKey(const ValueKey('share-others')), findsOneWidget);
-      expect(tester.widget<SwitchListTile>(find.byKey(const ValueKey('share-others'))).value, isFalse);
+      expect(tester.widget<GlassSwitchTile>(find.byKey(const ValueKey('share-others'))).value, isFalse);
       // The line of names is one text, and so is the name of the room; the person's own name is on the picture (it has its switch)
       for (final line in ['Ann, Binh, Chi', 'Family', 'Most from Binh (9)']) {
         expect(find.descendant(of: preview, matching: find.text(line)), findsNothing, reason: line);
@@ -784,7 +786,7 @@ void main() {
       await tester.tap(share());
       await tester.pumpAndSettle();
       expect(find.text(S.shareTitle), findsOneWidget);
-      expect(tester.widget<ChoiceChip>(chip('receipt')).selected, isTrue);
+      expect(tester.widget<GlassChip>(chip('receipt')).selected, isTrue);
       closeSheet(tester);
       await tester.pump();
       await tester.pumpAndSettle();
@@ -796,7 +798,7 @@ void main() {
       await _story(tester, index: _at<StoryHours>());
       await tester.tap(share());
       await tester.pumpAndSettle();
-      expect(tester.widget<ChoiceChip>(chip('card')).selected, isTrue);
+      expect(tester.widget<GlassChip>(chip('card')).selected, isTrue);
       expect(find.byKey(const ValueKey('story-play')), findsNothing);
     });
 
@@ -805,7 +807,7 @@ void main() {
       expect(share(), findsOneWidget);
       await tester.tap(share());
       await tester.pumpAndSettle();
-      expect(tester.widget<ChoiceChip>(chip('quiz')).selected, isTrue);
+      expect(tester.widget<GlassChip>(chip('quiz')).selected, isTrue);
       closeSheet(tester);
       await tester.pump();
       await tester.pumpAndSettle();
@@ -813,7 +815,7 @@ void main() {
       await _story(tester, index: _at<StoryTopArtist>());
       await tester.tap(share());
       await tester.pumpAndSettle();
-      expect(tester.widget<ChoiceChip>(chip('artist')).selected, isTrue);
+      expect(tester.widget<GlassChip>(chip('artist')).selected, isTrue);
     });
 
     testWidgets('a question about minutes cannot be shared until it is answered', (tester) async {
@@ -829,7 +831,7 @@ void main() {
       expect(share(), findsNothing);
       await tester.tap(find.byKey(const ValueKey('story-share-end')));
       await tester.pumpAndSettle();
-      expect(tester.widget<ChoiceChip>(chip('summary')).selected, isTrue);
+      expect(tester.widget<GlassChip>(chip('summary')).selected, isTrue);
     });
 
     testWidgets('the clock waits while the sheet is open, and goes on when it is closed', (tester) async {

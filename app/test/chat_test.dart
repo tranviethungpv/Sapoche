@@ -1,3 +1,4 @@
+import 'package:sapoche/ui/widgets/liquid/glass_switch.dart';
 import 'package:emoji_picker_flutter/emoji_picker_flutter.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -824,7 +825,7 @@ void main() {
       await tester.pumpAndSettle();
       final on = find.byKey(const ValueKey('encryption-on'));
       await tester.ensureVisible(on);
-      expect(tester.widget<Switch>(on).onChanged, isNull);
+      expect(tester.widget<GlassSwitch>(on).onChanged, isNull);
       final theme = Theme.of(tester.element(on)).switchTheme;
       final live = theme.trackColor!.resolve({WidgetState.selected})!;
       final faded = theme.trackColor!.resolve({WidgetState.selected, WidgetState.disabled})!;

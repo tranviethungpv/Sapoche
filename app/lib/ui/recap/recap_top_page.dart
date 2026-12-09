@@ -1,3 +1,6 @@
+import '../widgets/liquid/glass_chip.dart';
+import '../widgets/liquid/glass_snack_bar.dart';
+
 import 'package:flutter/material.dart';
 
 import '../../data/recap/recap_controller.dart';
@@ -74,7 +77,13 @@ class _RecapTopScreenState extends State<RecapTopScreen> {
     setState(() => _saving = false);
     messenger
       ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(id == null ? S.recapSaveFailed : S.recapSavedCopy(name))));
+      ..showSnackBar(
+        GlassSnackBar(
+          content: Text(
+            id == null ? S.recapSaveFailed : S.recapSavedCopy(name),
+          ),
+        ),
+      );
   }
 
   @override
@@ -134,8 +143,8 @@ class _RecapTopScreenState extends State<RecapTopScreen> {
                           runSpacing: 4,
                           crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
-                            ChoiceChip(key: const ValueKey('recap-by-plays'), label: Text(S.recapByPlays), selected: !_byTime, onSelected: (_) => setState(() => _byTime = false)),
-                            ChoiceChip(key: const ValueKey('recap-by-time'), label: Text(S.recapByTime), selected: _byTime, onSelected: (_) => setState(() => _byTime = true)),
+                            GlassChip(key: const ValueKey('recap-by-plays'), label: Text(S.recapByPlays), selected: !_byTime, onSelected: (_) => setState(() => _byTime = false)),
+                            GlassChip(key: const ValueKey('recap-by-time'), label: Text(S.recapByTime), selected: _byTime, onSelected: (_) => setState(() => _byTime = true)),
                             TextButton.icon(
                               key: const ValueKey('recap-save-copy'),
                               onPressed: _saving ? null : () => _save(songs),

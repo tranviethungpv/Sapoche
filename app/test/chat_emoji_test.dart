@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sapoche/data/backend.dart';
 import 'package:sapoche/strings.dart';
 import 'package:sapoche/ui/chat_emoji.dart';
+import 'package:sapoche/ui/widgets/glass.dart';
 
 import 'chat_test.dart' show history, message;
 import 'fake_backend.dart';
@@ -65,7 +66,7 @@ void main() {
         find.ancestor(
           of: big,
           matching: find.byWidgetPredicate(
-            (w) => w is Container && w.decoration != null,
+            (w) => w is Glass,
           ),
         ),
         findsNothing,
@@ -75,7 +76,7 @@ void main() {
         find.ancestor(
           of: find.text('hello 😂'),
           matching: find.byWidgetPredicate(
-            (w) => w is Container && w.decoration != null,
+            (w) => w is Glass,
           ),
         ),
         findsOneWidget,

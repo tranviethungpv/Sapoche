@@ -1,3 +1,4 @@
+import 'widgets/liquid/glass_surfaces.dart';
 import 'package:flutter/material.dart';
 
 import '../data/update_controller.dart';
@@ -14,7 +15,7 @@ Future<void> downloadUpdate(
   final agreed = await showDialog<bool>(
     context: context,
     animationStyle: Motion.dialog(context),
-    builder: (context) => AlertDialog(
+    builder: (context) => GlassAlertDialog(
       title: Text(S.useMobileData),
       content: Text(S.useMobileDataBody),
       actions: [
@@ -40,7 +41,7 @@ Future<void> installUpdate(
   final agreed = await showDialog<bool>(
     context: context,
     animationStyle: Motion.dialog(context),
-    builder: (context) => AlertDialog(
+    builder: (context) => GlassAlertDialog(
       title: Text(S.updateRestartTitle),
       content: Text(S.updateRestartBody),
       actions: [
@@ -61,7 +62,7 @@ Future<void> installUpdate(
   final open = await showDialog<bool>(
     context: context,
     animationStyle: Motion.dialog(context),
-    builder: (context) => AlertDialog(
+    builder: (context) => GlassAlertDialog(
       title: Text(S.updatePermissionTitle),
       content: Text(S.updatePermissionBody),
       actions: [

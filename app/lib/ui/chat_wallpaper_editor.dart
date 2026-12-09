@@ -1,3 +1,6 @@
+import 'widgets/liquid/glass_snack_bar.dart';
+import 'widgets/liquid/glass_slider.dart';
+
 import 'dart:math';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
@@ -161,7 +164,7 @@ class _WallpaperEditorState extends State<WallpaperEditor> {
     if (cut == null || theme == null) {
       setState(() => _saving = false);
       ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(S.chatThemeUnreadable)));
+          .showSnackBar(GlassSnackBar(content: Text(S.chatThemeUnreadable)));
       return;
     }
     Navigator.of(context).pop(WallpaperChoice(cut, theme));
@@ -238,7 +241,7 @@ class _WallpaperEditorState extends State<WallpaperEditor> {
                           children: [
                             Icon(Icons.zoom_out_rounded, color: p.textTertiary),
                             Expanded(
-                              child: Slider(
+                              child: GlassSlider(
                                 key: const ValueKey('wallpaper-zoom'),
                                 value: _zoom,
                                 min: 1,

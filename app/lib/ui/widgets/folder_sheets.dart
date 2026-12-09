@@ -1,3 +1,7 @@
+import 'glass.dart';
+import 'liquid/glass_surfaces.dart';
+import 'liquid/glass_snack_bar.dart';
+
 import 'package:flutter/material.dart';
 
 import '../../data/models.dart';
@@ -12,7 +16,7 @@ import 'motion.dart';
 Future<T?> _sheet<T>(
   BuildContext context,
   Widget Function(BuildContext) builder,
-) => showModalBottomSheet<T>(
+) => showGlassSheet<T>(
   useRootNavigator: true,
   context: context,
   sheetAnimationStyle: Motion.sheet(context),
@@ -66,32 +70,33 @@ Future<void> showMoveToFolder(
           children: [
             _title(context, S.moveToFolder),
             ListTile(
-              leading: Container(
-                width: 46,
-                height: 46,
-                decoration: BoxDecoration(
-                  color: p.primaryContainer,
-                  borderRadius: BorderRadius.circular(
-                    SapocheTheme.artworkRadius,
+              leading: Glass(
+                alone: true,
+                borderRadius: BorderRadius.circular(SapocheTheme.artworkRadius),
+                child: SizedBox(
+                  width: 46,
+                  height: 46,
+                  child: Icon(
+                    Icons.create_new_folder_rounded,
+                    color: p.primary,
                   ),
                 ),
-                child: Icon(Icons.create_new_folder_rounded, color: p.primary),
               ),
               title: Text(S.newFolder),
               onTap: () => Navigator.pop(context, fresh),
             ),
             for (final folder in library.folders)
               ListTile(
-                leading: Container(
-                  width: 46,
-                  height: 46,
-                  decoration: BoxDecoration(
-                    color: p.veilStrong,
-                    borderRadius: BorderRadius.circular(
-                      SapocheTheme.artworkRadius,
-                    ),
+                leading: Glass(
+                  alone: true,
+                  borderRadius: BorderRadius.circular(
+                    SapocheTheme.artworkRadius,
                   ),
-                  child: Icon(Icons.folder_rounded, color: p.text),
+                  child: SizedBox(
+                    width: 46,
+                    height: 46,
+                    child: Icon(Icons.folder_rounded, color: p.text),
+                  ),
                 ),
                 title: Text(
                   folder.name,
@@ -122,7 +127,7 @@ Future<void> showMoveToFolder(
 
   void say(String text) => messenger
     ..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(content: Text(text)));
+    ..showSnackBar(GlassSnackBar(content: Text(text)));
 
   if (choice == none) {
     await library.moveToFolder(playlist.id, null);
@@ -161,7 +166,7 @@ Future<void> showAddPlaylists(
   if (candidates.isEmpty) {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(S.noPlaylistsToAdd)));
+      ..showSnackBar(GlassSnackBar(content: Text(S.noPlaylistsToAdd)));
     return;
   }
   final chosen = await _sheet<Set<int>>(

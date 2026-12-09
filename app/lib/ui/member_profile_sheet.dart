@@ -1,3 +1,6 @@
+import 'widgets/glass.dart';
+import 'widgets/liquid/glass_surfaces.dart';
+
 import 'package:flutter/material.dart';
 
 import '../data/models.dart';
@@ -16,7 +19,7 @@ import 'widgets/focus_nav.dart';
 /// Who someone in the room is: their picture, big and to be zoomed, and what they are doing.
 Future<void> showMemberProfile(BuildContext context, String memberId) {
   final model = AppScope.of(context);
-  return showModalBottomSheet<void>(
+  return showGlassSheet<void>(
     context: context,
     sheetAnimationStyle: Motion.sheet(context),
     useRootNavigator: true,
@@ -231,54 +234,59 @@ class _Doing extends StatelessWidget {
         : song == null || snapshot.phase == 'idle'
         ? (S.profileListeningTo, S.profileNothing)
         : (S.profileListeningTo, null);
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: p.veil,
-        borderRadius: BorderRadius.circular(SapocheTheme.cardRadius),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(title, style: text.labelLarge?.copyWith(color: p.textSecondary)),
-          const SizedBox(height: 8),
-          if (line != null)
-            Text(line, style: text.bodyMedium)
-          else
-            Row(
-              children: [
-                Artwork(url: song!.thumb, size: 48),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        song.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: text.titleSmall,
-                      ),
-                      Text(
-                        song.artist,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: text.bodySmall?.copyWith(color: p.textSecondary),
-                      ),
-                      if (loading)
+    return Glass(
+      alone: true,
+      borderRadius: BorderRadius.circular(SapocheTheme.cardRadius),
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              title,
+              style: text.labelLarge?.copyWith(color: p.textSecondary),
+            ),
+            const SizedBox(height: 8),
+            if (line != null)
+              Text(line, style: text.bodyMedium)
+            else
+              Row(
+                children: [
+                  Artwork(url: song!.thumb, size: 48),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
                         Text(
-                          S.statusLoading,
+                          song.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: text.titleSmall,
+                        ),
+                        Text(
+                          song.artist,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: text.bodySmall?.copyWith(
-                            color: p.textTertiary,
+                            color: p.textSecondary,
                           ),
                         ),
-                    ],
+                        if (loading)
+                          Text(
+                            S.statusLoading,
+                            style: text.bodySmall?.copyWith(
+                              color: p.textTertiary,
+                            ),
+                          ),
+                      ],
+                    ),
                   ),
-                ),
-              ],
-            ),
-        ],
+                ],
+              ),
+          ],
+        ),
       ),
     );
   }
@@ -296,25 +304,25 @@ class _Chip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-      decoration: BoxDecoration(
-        color: p.veilStrong,
-        borderRadius: BorderRadius.circular(14),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (icon != null) Icon(icon, size: 14, color: p.primary),
-          if (dot != null)
-            Container(
-              width: 8,
-              height: 8,
-              decoration: BoxDecoration(color: dot, shape: BoxShape.circle),
-            ),
-          const SizedBox(width: 6),
-          Text(label, style: Theme.of(context).textTheme.labelMedium),
-        ],
+    return Glass(
+      alone: true,
+      borderRadius: BorderRadius.circular(14),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (icon != null) Icon(icon, size: 14, color: p.primary),
+            if (dot != null)
+              Container(
+                width: 8,
+                height: 8,
+                decoration: BoxDecoration(color: dot, shape: BoxShape.circle),
+              ),
+            const SizedBox(width: 6),
+            Text(label, style: Theme.of(context).textTheme.labelMedium),
+          ],
+        ),
       ),
     );
   }

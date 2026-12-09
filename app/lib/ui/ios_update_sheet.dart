@@ -1,3 +1,5 @@
+import 'widgets/liquid/glass_surfaces.dart';
+
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -10,7 +12,7 @@ import 'widgets/motion.dart';
 /// Tells an iPhone a newer version is out and takes the person to its page; SideStore, not the app, installs it. It never
 /// blocks: it closes with a swipe, a tap outside or "Later".
 Future<void> showIosUpdateSheet(BuildContext context, ReleaseOffer offer) =>
-    showModalBottomSheet<void>(
+    showGlassSheet<void>(
       useRootNavigator: true,
       context: context,
       sheetAnimationStyle: Motion.sheet(context),

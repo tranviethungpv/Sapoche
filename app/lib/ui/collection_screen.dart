@@ -1,3 +1,5 @@
+import 'widgets/liquid/glass_snack_bar.dart';
+
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show kIsWeb;
@@ -324,7 +326,7 @@ class _ContentState extends State<_Content> {
       messenger
         ..hideCurrentSnackBar()
         ..showSnackBar(
-          SnackBar(
+          GlassSnackBar(
             content: Text(S.playlistAdded),
             duration: const Duration(milliseconds: 1400),
           ),
@@ -354,7 +356,7 @@ class _ContentState extends State<_Content> {
         HapticFeedback.selectionClick();
         messenger
           ..hideCurrentSnackBar()
-          ..showSnackBar(SnackBar(content: Text(S.playlistSaved)));
+          ..showSnackBar(GlassSnackBar(content: Text(S.playlistSaved)));
     }
   }
 

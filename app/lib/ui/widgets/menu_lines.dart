@@ -1,3 +1,6 @@
+import 'glass.dart';
+import 'liquid/glass_surfaces.dart';
+
 import 'dart:math' as math;
 import 'dart:ui' show FlutterView;
 
@@ -252,7 +255,6 @@ Future<String?> showPopup(
   required List<MenuLine> lines,
   Track? head,
 }) {
-  final p = button.palette;
   final navigator = Navigator.of(button, rootNavigator: true);
   final watch = _ClosesOnResize(navigator, View.of(button))..start();
   final quick = quickLines(lines);
@@ -261,9 +263,11 @@ Future<String?> showPopup(
     context: button,
     useRootNavigator: true,
     popUpAnimationStyle: Motion.dialog(button),
-    color: p.menu,
+    // The glass is the ground of the menu ([glassMenu])
+    color: Colors.transparent,
+    elevation: 0,
     surfaceTintColor: Colors.transparent,
-    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
     // The row of big buttons needs more than the 280 dp a popup has by default
     constraints: quick.isEmpty
         ? null
@@ -271,7 +275,7 @@ Future<String?> showPopup(
             minWidth: _QuickRow.width,
             maxWidth: _QuickRow.width,
           ),
-    items: popupLines(lines, head: head),
+    items: glassMenu(popupLines(lines, head: head)),
     positionBuilder: popupAbovePlayer(
       button,
       lines: lines.length - quick.length,
@@ -309,7 +313,7 @@ Future<String?> showLinesMenu(BuildContext context, List<MenuLine> lines) {
     return showPopup(context, lines: lines);
   }
   focusFirstOfNewRoute();
-  return showModalBottomSheet<String>(
+  return showGlassSheet<String>(
     context: context,
     useRootNavigator: true,
     isScrollControlled: true,
@@ -357,7 +361,7 @@ class SongMenuButton extends StatelessWidget {
     return IconButton(
       icon: icon,
       tooltip: MaterialLocalizations.of(context).showMenuTooltip,
-      onPressed: () => showModalBottomSheet<void>(
+      onPressed: () => showGlassSheet<void>(
         context: context,
         useRootNavigator: true,
         isScrollControlled: true,
@@ -597,10 +601,9 @@ class _QuickButton extends StatelessWidget {
       button: true,
       label: line.label,
       excludeSemantics: true,
-      child: Material(
-        color: p.veil,
+      child: Glass(
+        alone: true,
         borderRadius: BorderRadius.circular(14),
-        clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: line.enabled ? onTap : null,
           child: ConstrainedBox(
@@ -673,7 +676,7 @@ class MoreMenuButton extends StatelessWidget {
         icon: dots,
         tooltip: label,
         style: style,
-        onPressed: () => showModalBottomSheet<void>(
+        onPressed: () => showGlassSheet<void>(
           context: context,
           useRootNavigator: true,
           isScrollControlled: true,

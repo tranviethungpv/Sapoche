@@ -1,3 +1,4 @@
+import 'package:sapoche/ui/widgets/liquid/glass_switch.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -447,7 +448,7 @@ void main() {
     testWidgets('have the switch where the phone can hold a notice, off until the phone allows', (tester) async {
       await pumpApp(tester, prepare: (b) => b.noticeInfo = info(), recapReminder: onPhone);
       await openTopic(tester, 'notices');
-      final tile = tester.widget<SwitchListTile>(find.byKey(const ValueKey('notices-recap')));
+      final tile = tester.widget<GlassSwitchTile>(find.byKey(const ValueKey('notices-recap')));
       expect(tile.value, isFalse, reason: 'not asked yet: nothing would be shown');
       expect(find.text(S.recapReminderSwitch), findsOneWidget);
       expect(find.text(S.recapReminderHelp), findsOneWidget);
@@ -456,7 +457,7 @@ void main() {
     testWidgets('are on when the phone already allows notices', (tester) async {
       await pumpApp(tester, prepare: (b) => b.noticeInfo = info(permission: NoticePermission.granted), recapReminder: onPhone);
       await openTopic(tester, 'notices');
-      expect(tester.widget<SwitchListTile>(find.byKey(const ValueKey('notices-recap'))).value, isTrue);
+      expect(tester.widget<GlassSwitchTile>(find.byKey(const ValueKey('notices-recap'))).value, isTrue);
     });
 
     testWidgets('have no switch where the device cannot plan one', (tester) async {
@@ -473,17 +474,17 @@ void main() {
       await tester.pumpAndSettle();
       // The touch is the one that asks the phone's leave; there is enough to tell, so the time goes with it
       expect(backend.calls.where((c) => c.startsWith('recapReminder')).first, endsWith(' ask'));
-      expect(tester.widget<SwitchListTile>(find.byKey(const ValueKey('notices-recap'))).value, isTrue);
+      expect(tester.widget<GlassSwitchTile>(find.byKey(const ValueKey('notices-recap'))).value, isTrue);
       await tester.tap(find.byKey(const ValueKey('notices-recap')));
       await tester.pumpAndSettle();
-      expect(tester.widget<SwitchListTile>(find.byKey(const ValueKey('notices-recap'))).value, isFalse);
+      expect(tester.widget<GlassSwitchTile>(find.byKey(const ValueKey('notices-recap'))).value, isFalse);
       expect(store.on, isFalse);
     });
 
     testWidgets('say what to do when the phone blocks them, and let the switch be', (tester) async {
       await pumpApp(tester, prepare: (b) => b.noticeInfo = info(permission: NoticePermission.denied), recapReminder: onPhone);
       await openTopic(tester, 'notices');
-      expect(tester.widget<SwitchListTile>(find.byKey(const ValueKey('notices-recap'))).onChanged, isNull);
+      expect(tester.widget<GlassSwitchTile>(find.byKey(const ValueKey('notices-recap'))).onChanged, isNull);
     });
 
     testWidgets('the notice, touched, opens the page of the Recap', (tester) async {

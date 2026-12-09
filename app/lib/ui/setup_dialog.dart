@@ -1,3 +1,6 @@
+import 'widgets/liquid/glass_surfaces.dart';
+import 'widgets/liquid/glass_snack_bar.dart';
+
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -15,7 +18,7 @@ Future<void> showSetupLinkDialog(BuildContext context, RoomController room) {
   return showDialog<void>(
     context: context,
     animationStyle: Motion.dialog(context),
-    builder: (context) => AlertDialog(
+    builder: (context) => GlassAlertDialog(
       title: Text(kIsWeb ? S.setupAnotherWeb : S.setupAnother),
       content: FutureBuilder<String?>(
         future: room.setupLink(),
@@ -48,7 +51,9 @@ Future<void> showSetupLinkDialog(BuildContext context, RoomController room) {
                     if (context.mounted) {
                       ScaffoldMessenger.of(context)
                         ..hideCurrentSnackBar()
-                        ..showSnackBar(SnackBar(content: Text(S.setupCopied)));
+                        ..showSnackBar(
+                          GlassSnackBar(content: Text(S.setupCopied)),
+                        );
                     }
                   },
                 ),
@@ -77,7 +82,7 @@ Future<void> askToUseSetup(
   final agreed = await showDialog<bool>(
     context: context,
     animationStyle: Motion.dialog(context),
-    builder: (context) => AlertDialog(
+    builder: (context) => GlassAlertDialog(
       title: Text(S.setupUseTitle),
       content: Text(S.setupUseBody(link.host)),
       actions: [
@@ -100,6 +105,6 @@ Future<void> askToUseSetup(
   if (context.mounted) {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(S.setupDone)));
+      ..showSnackBar(GlassSnackBar(content: Text(S.setupDone)));
   }
 }

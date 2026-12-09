@@ -1,3 +1,4 @@
+import 'glass.dart';
 import 'package:flutter/material.dart';
 
 import '../../strings.dart';
@@ -21,49 +22,62 @@ class SyncCard extends StatelessWidget {
         if (!sync.offerCard || !model.room.profile.configured) return const SizedBox.shrink();
         final p = context.palette;
         final text = Theme.of(context).textTheme;
-        return Container(
+        return Padding(
           key: const ValueKey('sync-card'),
-          margin: const EdgeInsets.fromLTRB(20, 4, 20, 10),
-          padding: const EdgeInsets.fromLTRB(14, 12, 8, 6),
-          decoration: BoxDecoration(color: p.veil, borderRadius: BorderRadius.circular(SapocheTheme.cardRadius)),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
+          padding: const EdgeInsets.fromLTRB(20, 4, 20, 10),
+          child: Glass(
+            alone: true,
+            borderRadius: BorderRadius.circular(SapocheTheme.cardRadius),
+            child: Container(
+              padding: const EdgeInsets.fromLTRB(14, 12, 8, 6),
+              child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Icon(Icons.cloud_upload_outlined, color: p.primary),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(Icons.cloud_upload_outlined, color: p.primary),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              S.syncCardTitle,
+                              style: text.titleSmall?.copyWith(color: p.text),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              S.syncCardBody,
+                              style: text.bodySmall?.copyWith(
+                                color: p.textSecondary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: Wrap(
                       children: [
-                        Text(S.syncCardTitle, style: text.titleSmall?.copyWith(color: p.text)),
-                        const SizedBox(height: 2),
-                        Text(S.syncCardBody, style: text.bodySmall?.copyWith(color: p.textSecondary)),
+                        TextButton(
+                          key: const ValueKey('sync-card-later'),
+                          onPressed: sync.dismissCard,
+                          child: Text(S.syncCardLater),
+                        ),
+                        TextButton(
+                          key: const ValueKey('sync-card-setup'),
+                          onPressed: () => startSync(context, sync),
+                          child: Text(S.syncCardAction),
+                        ),
                       ],
                     ),
                   ),
                 ],
               ),
-              Align(
-                alignment: Alignment.centerRight,
-                child: Wrap(
-                  children: [
-                    TextButton(
-                      key: const ValueKey('sync-card-later'),
-                      onPressed: sync.dismissCard,
-                      child: Text(S.syncCardLater),
-                    ),
-                    TextButton(
-                      key: const ValueKey('sync-card-setup'),
-                      onPressed: () => startSync(context, sync),
-                      child: Text(S.syncCardAction),
-                    ),
-                  ],
-                ),
-              ),
-            ],
+            ),
           ),
         );
       },

@@ -1,3 +1,4 @@
+import 'package:sapoche/ui/widgets/liquid/glass_segmented.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sapoche/strings.dart';
@@ -143,8 +144,8 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('settings-appearance')));
       await tester.pumpAndSettle();
       Set<ThemeMode> selected() => tester
-          .widget<SegmentedButton<ThemeMode>>(
-            find.byType(SegmentedButton<ThemeMode>),
+          .widget<GlassSegmented<ThemeMode>>(
+            find.byType(GlassSegmented<ThemeMode>),
           )
           .selected;
       expect(selected(), {ThemeMode.light});

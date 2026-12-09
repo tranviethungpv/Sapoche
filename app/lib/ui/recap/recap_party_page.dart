@@ -1,3 +1,6 @@
+import '../widgets/glass.dart';
+import '../widgets/liquid/glass_snack_bar.dart';
+
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -32,7 +35,7 @@ Future<bool> contributeRecap(BuildContext context, {required int year, RecapRepo
   final messenger = ScaffoldMessenger.of(context);
   void say(String text) => messenger
     ..removeCurrentSnackBar()
-    ..showSnackBar(SnackBar(content: Text(text)));
+    ..showSnackBar(GlassSnackBar(content: Text(text)));
   if (!room.snapshot.inRoom || !room.hasChat) {
     say(S.recapPartyNoRoom);
     return false;
@@ -94,12 +97,9 @@ class RecapCardBubble extends StatelessWidget {
           key: const ValueKey('recap-card'),
           behavior: HitTestBehavior.opaque,
           onTap: onOpen,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: p.surface,
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: p.text.withValues(alpha: 0.14)),
-            ),
+          child: Glass(
+            alone: true,
+            borderRadius: BorderRadius.circular(18),
             child: Padding(
               padding: const EdgeInsets.all(14),
               child: Column(
@@ -110,17 +110,41 @@ class RecapCardBubble extends StatelessWidget {
                     children: [
                       Icon(Icons.insights_rounded, size: 18, color: p.primary),
                       const SizedBox(width: 6),
-                      Expanded(child: Text(S.recapPartyTitle(card.year), maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.labelLarge?.copyWith(color: p.textSecondary))),
+                      Expanded(
+                        child: Text(
+                          S.recapPartyTitle(card.year),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.labelLarge?.copyWith(
+                            color: p.textSecondary,
+                          ),
+                        ),
+                      ),
                     ],
                   ),
                   const SizedBox(height: 6),
-                  Text(S.recapTime(card.minutes * 60000), maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.titleLarge?.copyWith(color: p.text)),
+                  Text(
+                    S.recapTime(card.minutes * 60000),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.titleLarge?.copyWith(color: p.text),
+                  ),
                   if (names.isNotEmpty) ...[
                     const SizedBox(height: 2),
-                    Text(names, maxLines: 2, overflow: TextOverflow.ellipsis, style: theme.bodyMedium?.copyWith(color: p.text)),
+                    Text(
+                      names,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.bodyMedium?.copyWith(color: p.text),
+                    ),
                   ],
                   const SizedBox(height: 8),
-                  Text(S.recapCardOpen, maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.labelMedium?.copyWith(color: p.text)),
+                  Text(
+                    S.recapCardOpen,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.labelMedium?.copyWith(color: p.text),
+                  ),
                 ],
               ),
             ),

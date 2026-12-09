@@ -1,3 +1,6 @@
+import 'widgets/glass.dart';
+import 'widgets/liquid/glass_snack_bar.dart';
+
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
@@ -617,7 +620,7 @@ Future<void> _rejoinLast(BuildContext context, ValueChanged<bool> busy) async {
   if (error != null && context.mounted) {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(error)));
+      ..showSnackBar(GlassSnackBar(content: Text(error)));
     await showRoomSheet(context);
   }
 }
@@ -690,8 +693,8 @@ class _FriendsListeningState extends State<_FriendsListening>
               padding: const EdgeInsets.fromLTRB(20, 4, 20, 6),
               child: Semantics(
                 button: true,
-                child: Material(
-                  color: p.text.withValues(alpha: 0.07),
+                child: Glass(
+                  alone: true,
                   borderRadius: radius,
                   child: InkWell(
                     borderRadius: radius,
@@ -845,9 +848,10 @@ class _RoomChipState extends State<_RoomChip> {
             child: TouchBox(
               onTap: _busy ? null : _touch,
               semantic: false,
-              child: Material(
-                color: inRoom ? p.primary : p.text.withValues(alpha: 0.14),
-                shape: const StadiumBorder(),
+              child: Glass(
+                alone: true,
+                tint: inRoom ? p.primary.withValues(alpha: 0.85) : null,
+                borderRadius: BorderRadius.circular(20),
                 child: MenuKeys(
                   onMenu: () => showRoomSheet(context),
                   child: InkWell(
@@ -1203,41 +1207,41 @@ class _Welcome extends StatelessWidget {
     final theme = Theme.of(context).textTheme;
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 8, 20, 4),
-      child: Container(
-        padding: const EdgeInsets.all(18),
-        decoration: BoxDecoration(
-          color: p.veil,
-          borderRadius: BorderRadius.circular(SapocheTheme.groupRadius),
-        ),
-        child: Row(
-          children: [
-            Icon(Icons.auto_awesome_rounded, color: p.primary, size: 30),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(S.homeEmptyTitle, style: theme.titleMedium),
-                  const SizedBox(height: 2),
-                  Text(
-                    S.homeEmptyBody,
-                    style: theme.bodyMedium?.copyWith(color: p.textSecondary),
-                  ),
-                  const SizedBox(height: 6),
-                  TextButton(
-                    key: const ValueKey('pick-artists'),
-                    style: TextButton.styleFrom(
-                      padding: EdgeInsets.zero,
-                      minimumSize: const Size(0, 36),
-                      alignment: Alignment.centerLeft,
+      child: Glass(
+        alone: true,
+        borderRadius: BorderRadius.circular(SapocheTheme.groupRadius),
+        child: Container(
+          padding: const EdgeInsets.all(18),
+          child: Row(
+            children: [
+              Icon(Icons.auto_awesome_rounded, color: p.primary, size: 30),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(S.homeEmptyTitle, style: theme.titleMedium),
+                    const SizedBox(height: 2),
+                    Text(
+                      S.homeEmptyBody,
+                      style: theme.bodyMedium?.copyWith(color: p.textSecondary),
                     ),
-                    onPressed: () => showStarterArtists(context),
-                    child: Text(S.pickArtists),
-                  ),
-                ],
+                    const SizedBox(height: 6),
+                    TextButton(
+                      key: const ValueKey('pick-artists'),
+                      style: TextButton.styleFrom(
+                        padding: EdgeInsets.zero,
+                        minimumSize: const Size(0, 36),
+                        alignment: Alignment.centerLeft,
+                      ),
+                      onPressed: () => showStarterArtists(context),
+                      child: Text(S.pickArtists),
+                    ),
+                  ],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -1270,9 +1274,9 @@ class _ListenWithFriendsState extends State<_ListenWithFriends> {
         }
         return Padding(
           padding: const EdgeInsets.fromLTRB(20, 8, 20, 4),
-          child: Material(
+          child: Glass(
             key: const ValueKey('listen-with-friends'),
-            color: p.primaryContainer,
+            alone: true,
             borderRadius: BorderRadius.circular(SapocheTheme.groupRadius),
             child: InkWell(
               borderRadius: BorderRadius.circular(SapocheTheme.groupRadius),
@@ -1285,7 +1289,11 @@ class _ListenWithFriendsState extends State<_ListenWithFriends> {
                 padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
                 child: Row(
                   children: [
-                    Icon(Icons.groups_rounded, color: p.onPrimaryContainer, size: 28),
+                    Icon(
+                      Icons.groups_rounded,
+                      color: p.onPrimaryContainer,
+                      size: 28,
+                    ),
                     const SizedBox(width: 14),
                     Expanded(
                       child: Column(
@@ -1302,7 +1310,9 @@ class _ListenWithFriendsState extends State<_ListenWithFriends> {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: theme.bodySmall?.copyWith(
-                              color: p.onPrimaryContainer.withValues(alpha: 0.8),
+                              color: p.onPrimaryContainer.withValues(
+                                alpha: 0.8,
+                              ),
                             ),
                           ),
                         ],

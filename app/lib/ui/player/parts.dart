@@ -1,3 +1,6 @@
+import '../widgets/glass.dart';
+import '../widgets/liquid/glass_snack_bar.dart';
+
 import 'dart:math';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
@@ -361,16 +364,42 @@ class _PlayerTitleRowState extends State<PlayerTitleRow> {
           ),
         ),
         ?widget.extra,
-        LikeButton(track: current, size: dense ? 22 : 26, star: look.star),
+        // The Full cover style has them on glass, as Apple Music's own player has
+        _OnGlass(
+          on: look.star,
+          child: LikeButton(track: current, size: dense ? 22 : 26, star: look.star),
+        ),
         if (widget.showMore)
-          PlayerMoreButton(
-            controller: widget.controller,
-            current: current,
-            compact: dense,
+          _OnGlass(
+            on: look.star,
+            child: PlayerMoreButton(
+              controller: widget.controller,
+              current: current,
+              compact: dense,
+            ),
           ),
       ],
     );
   }
+}
+
+/// A round button of the player on a disc of Liquid Glass, when [on]; as it is when not.
+class _OnGlass extends StatelessWidget {
+  const _OnGlass({required this.on, required this.child});
+
+  final bool on;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => on
+      ? Padding(
+          padding: const EdgeInsets.only(left: 6),
+          child: SizedBox.square(
+            dimension: 42,
+            child: Glass(alone: true, borderRadius: BorderRadius.circular(21), child: Center(child: child)),
+          ),
+        )
+      : child;
 }
 
 /// The artist of the song, and after it, small and still, the release year (Full cover only) and how many watched it
@@ -700,11 +729,9 @@ class PlayerToolbar extends StatelessWidget {
             panel == NowPlayingPanel.upNext,
           ];
           return Center(
-            child: DecoratedBox(
-              decoration: ShapeDecoration(
-                color: p.veilStrong,
-                shape: const StadiumBorder(),
-              ),
+            child: Glass(
+              alone: true,
+              borderRadius: BorderRadius.circular(100),
               child: Padding(
                 padding: const EdgeInsets.all(_frameInset),
                 child: Row(
@@ -1056,7 +1083,7 @@ Future<void> _chooseMode(BuildContext context, bool video) async {
     if (video) {
       messenger
         ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(content: Text(S.noVideoVersion)));
+        ..showSnackBar(GlassSnackBar(content: Text(S.noVideoVersion)));
     }
     return;
   }
@@ -1064,7 +1091,7 @@ Future<void> _chooseMode(BuildContext context, bool video) async {
   if (snapshot.inRoom) {
     messenger
       ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(S.videoForEveryone)));
+      ..showSnackBar(GlassSnackBar(content: Text(S.videoForEveryone)));
   }
 }
 
@@ -1126,11 +1153,10 @@ class ModePill extends StatelessWidget {
         Positioned.fill(
           top: (touchSize - 38) / 2,
           bottom: (touchSize - 38) / 2,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: p.primary.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(999),
-            ),
+          child: Glass(
+            alone: true,
+            borderRadius: BorderRadius.circular(19),
+            child: const SizedBox.expand(),
           ),
         ),
         Padding(
@@ -1178,7 +1204,7 @@ class ModeToggle extends StatelessWidget {
     }
     final video = videoShown(context, controller);
     final p = context.palette;
-    return IconButton(
+    final button = IconButton(
       onPressed: () => _chooseMode(context, !video),
       tooltip: video ? S.modeAudio : S.modeVideo,
       icon: Icon(
@@ -1187,10 +1213,13 @@ class ModeToggle extends StatelessWidget {
       ),
       style: IconButton.styleFrom(
         foregroundColor: onPicture ? Colors.white : p.textSecondary,
-        backgroundColor: onPicture ? const Color(0x59000000) : null,
         fixedSize: const Size(44, 44),
       ),
     );
+    // Over a cover it is a disc of glass, which a picture cannot make unreadable
+    return onPicture
+        ? Glass(alone: true, borderRadius: BorderRadius.circular(22), child: button)
+        : button;
   }
 }
 

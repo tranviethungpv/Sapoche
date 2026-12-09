@@ -157,7 +157,7 @@ void main() {
 
     /// Whether the row with [label] in the sidebar is the lit one: it has a veil under it, the others none.
     bool lit(WidgetTester tester, String label) {
-      final text = find.descendant(of: find.byType(Glass).first, matching: find.text(label)).first;
+      final text = find.descendant(of: find.byType(Glass), matching: find.text(label)).first;
       final row = tester.widget<Material>(find.ancestor(of: text, matching: find.byType(Material)).first);
       return row.color != Colors.transparent;
     }

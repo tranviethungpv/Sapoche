@@ -63,8 +63,11 @@ enum UiJson {
         return JSONText.encode(object)
     }
 
-    /// The phone is warm or saving power ([on]): the screen should move less.
-    static func calm(_ on: Bool) -> String { JSONText.encode(["type": "calm", "on": on]) }
+    /// The phone is warm or saving power ([on]): the screen should move less. [reduceTransparency]: the system asks for
+    /// less transparency, so the glass of the bars is solid.
+    static func calm(_ on: Bool, reduceTransparency: Bool = false) -> String {
+        JSONText.encode(["type": "calm", "on": on, "reduceTransparency": reduceTransparency])
+    }
 
     /// The volume of the device, 0 to 1.
     static func volume(_ level: Float) -> String { JSONText.encode(["type": "volume", "level": Double(level)]) }

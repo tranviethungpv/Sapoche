@@ -1,3 +1,6 @@
+import '../widgets/glass.dart';
+import '../widgets/liquid/glass_snack_bar.dart';
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -139,7 +142,7 @@ class UpNextView extends StatelessWidget {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
-        SnackBar(
+        GlassSnackBar(
           content: Text(S.queueCleared),
           action: SnackBarAction(
             label: S.undo,
@@ -342,7 +345,7 @@ class _ShuffleButtonState extends State<ShuffleButton> {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
-        SnackBar(
+        GlassSnackBar(
           content: Text(S.upNextShuffled),
           duration: const Duration(milliseconds: 1400),
         ),
@@ -510,19 +513,10 @@ class _Pill extends StatelessWidget {
       onTap: onPressed,
       child: Tooltip(
       message: tooltip,
-      child: Material(
-        color: on ? p.primary : p.primary.withValues(alpha: 0.12),
-        // Off, an edge of the accent: the tint alone is 1.1:1 on the page in the light theme, and the pill read as nothing
-        shape: StadiumBorder(
-          side: on
-              ? BorderSide.none
-              : BorderSide(
-                  color: p.primary.withValues(
-                    alpha: p.brightness == Brightness.light ? 0.75 : 0.55,
-                  ),
-                ),
-        ),
-        clipBehavior: Clip.antiAlias,
+      child: Glass(
+        alone: true,
+        tint: on ? p.primary.withValues(alpha: 0.85) : null,
+        borderRadius: BorderRadius.circular(20),
         child: InkWell(
           excludeFromSemantics: true,
           onTap: onPressed,

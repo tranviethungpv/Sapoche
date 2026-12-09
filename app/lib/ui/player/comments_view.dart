@@ -1,3 +1,4 @@
+import '../widgets/glass.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -276,17 +277,19 @@ class _SortPill extends StatelessWidget {
         child: SizedBox(
           height: 48,
           child: Center(
-            child: Container(
-              margin: const EdgeInsets.only(right: 8),
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-              decoration: BoxDecoration(
-                color: selected ? p.primary : Colors.transparent,
+            child: Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: Glass(
+                alone: true,
+                tint: selected ? p.primary.withValues(alpha: 0.85) : null,
                 borderRadius: BorderRadius.circular(16),
-                border: selected ? null : Border.all(color: p.outline),
-              ),
-              child: Text(
-                label,
-                style: Theme.of(context).textTheme.labelLarge?.copyWith(color: selected ? p.onPrimary : p.text),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                  child: Text(
+                    label,
+                    style: Theme.of(context).textTheme.labelLarge?.copyWith(color: selected ? p.onPrimary : p.text),
+                  ),
+                ),
               ),
             ),
           ),

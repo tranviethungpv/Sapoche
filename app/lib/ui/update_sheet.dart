@@ -1,3 +1,5 @@
+import 'widgets/liquid/glass_surfaces.dart';
+
 import 'package:flutter/material.dart';
 
 import '../data/update_controller.dart';
@@ -12,7 +14,7 @@ import 'widgets/motion.dart';
 /// Tells the person a newer version is there and lets them take it now or later. It never blocks: it closes with a
 /// swipe, a tap outside or "Later".
 Future<void> showUpdateSheet(BuildContext context, UpdateController update) =>
-    showModalBottomSheet<void>(
+    showGlassSheet<void>(
       useRootNavigator: true,
       context: context,
       sheetAnimationStyle: Motion.sheet(context),

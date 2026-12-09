@@ -1,3 +1,5 @@
+import 'liquid/glass_snack_bar.dart';
+
 import 'package:flutter/material.dart';
 
 import '../../data/models.dart';
@@ -24,7 +26,7 @@ Future<void> openArtistOf(BuildContext context, Track song) async {
   if (id == null) {
     messenger
       ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(S.musicFailed)));
+      ..showSnackBar(GlassSnackBar(content: Text(S.musicFailed)));
     return;
   }
   if (navigator.mounted) await openArtist(navigator.context, id);
@@ -48,7 +50,7 @@ Future<void> openAlbumOf(BuildContext context, Track song) async {
   if (id == null) {
     messenger
       ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(S.noAlbum)));
+      ..showSnackBar(GlassSnackBar(content: Text(S.noAlbum)));
     return;
   }
   if (navigator.mounted) {

@@ -14,6 +14,7 @@ import 'package:sapoche/data/web/chat_cipher.dart';
 import 'package:sapoche/data/web/library_store.dart';
 import 'package:sapoche/data/web/push_port.dart';
 import 'package:sapoche/data/web/together.dart';
+import 'package:sapoche/data/web/transparency_port.dart';
 import 'package:sapoche/data/web/room_socket.dart';
 import 'package:sapoche/data/web/wire.dart' show TrackRef;
 import 'package:sapoche/data/web/web_backend.dart';
@@ -35,6 +36,7 @@ Future<(WebBackend, List<http.Request>)> backendWith(
   int Function()? nowMs,
   LibraryStore? library,
   PushPort? push,
+  TransparencyPort? transparency,
   bool openChat = false,
   String? inviteSecret,
   SocketOpener? opener,
@@ -56,6 +58,7 @@ Future<(WebBackend, List<http.Request>)> backendWith(
     nowMs: nowMs,
     library: library,
     push: push,
+    transparency: transparency,
     client: MockClient((request) async {
       seen.add(request);
       return handler(request);
@@ -1139,5 +1142,54 @@ void main() {
       await backend.setNotificationPreview(false);
       expect((await backend.notifications()).preview, isFalse);
     });
+  });
+
+  group('the glass of the bars', () {
+    test('is told to turn solid when the browser asks for less transparency, and to turn back when it stops', () async {
+      final port = FixedTransparency(true);
+      final lines = <String>[];
+      final (backend, _) = await backendWith(
+        (_) => http.Response('', 404),
+        transparency: port,
+        sink: lines.add,
+      );
+      final events = <BackendEvent>[];
+      backend.events.listen(events.add);
+      await Future<void>.delayed(Duration.zero);
+      expect(events.whereType<CalmEvent>().map((e) => e.reduceTransparency), [
+        true,
+      ]);
+      port.set(false);
+      await Future<void>.delayed(Duration.zero);
+      expect(events.whereType<CalmEvent>().map((e) => e.reduceTransparency), [
+        true,
+        false,
+      ]);
+      // Heat and battery saver are not the browser's to say
+      expect(events.whereType<CalmEvent>().every((e) => !e.on), isTrue);
+      expect(
+        lines.where((l) => l.contains('reduceTransparency=true')),
+        isNotEmpty,
+      );
+    });
+
+    test(
+      'says nothing while the browser asks for nothing, or cannot be asked',
+      () async {
+        final (quiet, _) = await backendWith(
+          (_) => http.Response('', 404),
+          transparency: FixedTransparency(),
+        );
+        final events = <BackendEvent>[];
+        quiet.events.listen(events.add);
+        await Future<void>.delayed(Duration.zero);
+        expect(events.whereType<CalmEvent>(), isEmpty);
+        final (none, _) = await backendWith((_) => http.Response('', 404));
+        final more = <BackendEvent>[];
+        none.events.listen(more.add);
+        await Future<void>.delayed(Duration.zero);
+        expect(more.whereType<CalmEvent>(), isEmpty);
+      },
+    );
   });
 }

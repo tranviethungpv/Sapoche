@@ -1,3 +1,7 @@
+import 'glass.dart';
+import 'play_row.dart' show roundButtonStyle;
+import 'liquid/glass_surfaces.dart';
+
 import 'dart:async';
 import 'dart:math';
 
@@ -37,16 +41,20 @@ class ReactionBar extends StatelessWidget {
                 HapticFeedback.selectionClick();
                 controller.react(reaction);
               },
-              child: ConstrainedBox(
-                // The emoji is 22 high; a finger gets the full 48 round it
-                constraints: const BoxConstraints(
-                  minWidth: touchSize,
-                  minHeight: touchSize,
-                ),
-                child: Center(
-                  child: Text(
-                    reaction.emoji,
-                    style: const TextStyle(fontSize: 22),
+              child: Glass(
+                alone: true,
+                borderRadius: BorderRadius.circular(100),
+                child: ConstrainedBox(
+                  // The emoji is 22 high; a finger gets the full 48 round it
+                  constraints: const BoxConstraints(
+                    minWidth: touchSize,
+                    minHeight: touchSize,
+                  ),
+                  child: Center(
+                    child: Text(
+                      reaction.emoji,
+                      style: const TextStyle(fontSize: 22),
+                    ),
                   ),
                 ),
               ),
@@ -69,6 +77,7 @@ class ReactButton extends StatelessWidget {
     listenable: controller,
     builder: (context, _) => controller.hasChat
         ? IconButton(
+            style: roundButtonStyle(context, size: touchSize),
             onPressed: () => showReactionPicker(context, controller),
             tooltip: S.reactMore,
             icon: Icon(
@@ -84,7 +93,7 @@ class ReactButton extends StatelessWidget {
 /// Every emoji, as a keyboard has them. Picking one sends it and the sheet stays, so that one can be sent again and
 /// again; they fly up over the grid, and a touch outside the sheet puts it away.
 void showReactionPicker(BuildContext context, RoomController controller) {
-  showModalBottomSheet<void>(
+  showGlassSheet<void>(
     useRootNavigator: true,
     useSafeArea: true,
     context: context,
@@ -136,7 +145,7 @@ class _ReactionPicker extends StatelessWidget {
 
 /// Every emoji, to pick one for a chat message. Picking it puts the sheet away and gives the emoji back.
 Future<Reaction?> pickReaction(BuildContext context) =>
-    showModalBottomSheet<Reaction>(
+    showGlassSheet<Reaction>(
       useRootNavigator: true,
       useSafeArea: true,
       context: context,

@@ -1,3 +1,4 @@
+import 'package:sapoche/ui/widgets/liquid/glass_switch.dart';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -343,7 +344,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('account-privacy-extra')));
     await tester.pumpAndSettle();
     // Off by default: new devices just sign in
-    expect(tester.widget<Switch>(find.byType(Switch)).value, isFalse);
+    expect(tester.widget<GlassSwitch>(find.byType(GlassSwitch)).value, isFalse);
     expect(find.text(S.accountPrivateOffSub), findsOneWidget);
     expect(find.text(S.accountPrivateHelp), findsOneWidget);
     expect(account.serverHoldsKey, isTrue);

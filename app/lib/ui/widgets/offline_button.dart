@@ -1,3 +1,6 @@
+import 'liquid/glass_surfaces.dart';
+import 'liquid/glass_snack_bar.dart';
+
 import 'package:flutter/material.dart';
 
 import '../../data/library_controller.dart';
@@ -141,7 +144,9 @@ class _OfflineButtonState extends State<OfflineButton> {
     if (byFolder != null) {
       messenger
         ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(content: Text(S.keptByFolder(byFolder.name))));
+        ..showSnackBar(
+          GlassSnackBar(content: Text(S.keptByFolder(byFolder.name))),
+        );
       return;
     }
     final n = await library.offlineRemovable(playlistId: playlist?.id, folderId: folder?.id);
@@ -151,7 +156,7 @@ class _OfflineButtonState extends State<OfflineButton> {
       remove = await showDialog<bool>(
         context: context,
         animationStyle: Motion.dialog(context),
-        builder: (context) => AlertDialog(
+        builder: (context) => GlassAlertDialog(
           title: Text(folder == null ? S.stopOfflinePlaylist : S.stopOfflineFolder),
           content: Text(S.stopOfflineBody(n)),
           actions: [

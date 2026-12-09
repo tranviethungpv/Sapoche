@@ -1,3 +1,10 @@
+import 'widgets/liquid/glass_field.dart';
+import 'widgets/glass.dart';
+import 'widgets/liquid/glass_chip.dart';
+import 'widgets/liquid/glass_surfaces.dart';
+import 'widgets/liquid/glass_snack_bar.dart';
+import 'widgets/liquid/glass_segmented.dart';
+
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
@@ -289,7 +296,7 @@ class _LogPageState extends State<LogPage> {
       });
       return;
     }
-    showModalBottomSheet<void>(
+    showGlassSheet<void>(
       context: context,
       sheetAnimationStyle: Motion.sheet(context),
       useRootNavigator: true,
@@ -323,7 +330,7 @@ class _LogPageState extends State<LogPage> {
     );
     if (note == null) return;
     await room.logMark(note);
-    messenger.showSnackBar(SnackBar(content: Text(S.logMarked)));
+    messenger.showSnackBar(GlassSnackBar(content: Text(S.logMarked)));
     await _load(first: true);
     _toBottom();
   }
@@ -345,7 +352,7 @@ class _LogPageState extends State<LogPage> {
           'sapoche-log-$version-$platform-${now.year}${two(now.month)}${two(now.day)}-${two(now.hour)}${two(now.minute)}.txt';
       await shareLogFile(name.replaceAll('+', '_'), text);
     } on Object {
-      messenger.showSnackBar(SnackBar(content: Text(S.logShareFailed)));
+      messenger.showSnackBar(GlassSnackBar(content: Text(S.logShareFailed)));
     }
   }
 
@@ -355,7 +362,7 @@ class _LogPageState extends State<LogPage> {
     await Clipboard.setData(
       ClipboardData(text: await room.logExport(short: true)),
     );
-    messenger.showSnackBar(SnackBar(content: Text(S.logCopied)));
+    messenger.showSnackBar(GlassSnackBar(content: Text(S.logCopied)));
   }
 
   Future<void> _clear() async {
@@ -363,7 +370,7 @@ class _LogPageState extends State<LogPage> {
     final sure = await showDialog<bool>(
       context: context,
       animationStyle: Motion.dialog(context),
-      builder: (dialog) => AlertDialog(
+      builder: (dialog) => GlassAlertDialog(
         title: Text(S.logClearQuestion),
         content: Text(S.logClearHelp),
         actions: [
@@ -566,13 +573,13 @@ class _LogPageState extends State<LogPage> {
     style: roundButtonStyle(context, size: 48),
     icon: const Icon(Icons.more_vert_rounded),
     onSelected: (value) => value == 'short' ? _copyShort() : _clear(),
-    itemBuilder: (_) => [
+    itemBuilder: (_) => glassMenu([
       PopupMenuItem(value: 'short', child: Text(S.logCopyShort)),
       PopupMenuItem(value: 'clear', child: Text(S.logClear)),
-    ],
+    ]),
   );
 
-  void _showDevice() => showModalBottomSheet<void>(
+  void _showDevice() => showGlassSheet<void>(
     context: context,
     sheetAnimationStyle: Motion.sheet(context),
     useRootNavigator: true,
@@ -808,12 +815,9 @@ class _SummaryCard extends StatelessWidget {
     return _Narrow(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: p.surface,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: p.outlineSoft),
-          ),
+        child: Glass(
+          alone: true,
+          borderRadius: BorderRadius.circular(16),
           child: Padding(
             padding: const EdgeInsets.all(12),
             child: Column(
@@ -1020,7 +1024,6 @@ class _FilterBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final p = context.palette;
     return _Narrow(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
@@ -1029,17 +1032,8 @@ class _FilterBar extends StatelessWidget {
             Row(
               children: [
                 Expanded(
-                  child: SegmentedButton<LogMode>(
+                  child: GlassSegmented<LogMode>(
                     key: const ValueKey('log-mode'),
-                    showSelectedIcon: false,
-                    style: SegmentedButton.styleFrom(
-                      backgroundColor: Colors.transparent,
-                      selectedBackgroundColor: p.primaryContainer,
-                      selectedForegroundColor: p.onPrimaryContainer,
-                      foregroundColor: p.textSecondary,
-                      side: BorderSide(color: p.outline),
-                      minimumSize: const Size(0, 48),
-                    ),
                     segments: [
                       ButtonSegment(
                         value: LogMode.main,
@@ -1076,7 +1070,7 @@ class _FilterBar extends StatelessWidget {
                   children: [
                     Expanded(
                       child: TvFieldGate(
-                        builder: (fieldNode, readOnly) => TextField(
+                        builder: (fieldNode, readOnly) => GlassField(radius: 14, child: TextField(
                           focusNode: fieldNode,
                           readOnly: readOnly,
                           key: const ValueKey('log-search'),
@@ -1092,7 +1086,7 @@ class _FilterBar extends StatelessWidget {
                           ),
                           onChanged: (_) => onQuery(),
                           onSubmitted: (_) => onNextMatch(),
-                        ),
+                        )),
                       ),
                     ),
                     IconButton(
@@ -1120,15 +1114,12 @@ class _FilterBar extends StatelessWidget {
                         child: ConstrainedBox(
                           constraints: const BoxConstraints(minHeight: 48),
                           child: Center(
-                            child: FilterChip(
+                            child: GlassChip(
                               key: ValueKey('log-group-${group.name}'),
                               avatar: Icon(_groupIcon(group), size: 18),
                               label: Text(_groupName(group)),
                               selected: groups.contains(group),
-                              showCheckmark: false,
                               onSelected: (_) => onGroup(group),
-                              materialTapTargetSize:
-                                  MaterialTapTargetSize.padded,
                             ),
                           ),
                         ),
@@ -1153,19 +1144,9 @@ class _ErrorJump extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: p.surfaceRaised,
-        borderRadius: BorderRadius.circular(28),
-        border: Border.all(color: p.outline),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x33000000),
-            blurRadius: 8,
-            offset: Offset(0, 2),
-          ),
-        ],
-      ),
+    return Glass(
+      alone: true,
+      borderRadius: BorderRadius.circular(28),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -1216,11 +1197,9 @@ class _RunHeader extends StatelessWidget {
     return _Narrow(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: p.primaryContainer.withValues(alpha: .5),
-            borderRadius: BorderRadius.circular(12),
-          ),
+        child: Glass(
+          alone: true,
+          borderRadius: BorderRadius.circular(12),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
             child: Row(
@@ -1570,7 +1549,7 @@ class _MarkDialogState extends State<_MarkDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
+  Widget build(BuildContext context) => GlassAlertDialog(
     title: Text(S.logMarkTitle),
     content: Column(
       mainAxisSize: MainAxisSize.min,
@@ -1578,7 +1557,7 @@ class _MarkDialogState extends State<_MarkDialog> {
       children: [
         Text(S.logMarkHelp, style: Theme.of(context).textTheme.bodyMedium),
         const SizedBox(height: 12),
-        TextField(
+        GlassField(radius: 14, child: TextField(
           key: const ValueKey('log-mark-note'),
           controller: _note,
           autofocus: true,
@@ -1586,7 +1565,7 @@ class _MarkDialogState extends State<_MarkDialog> {
           decoration: InputDecoration(hintText: S.logMarkHint),
           textInputAction: TextInputAction.done,
           onSubmitted: (_) => Navigator.of(context).pop(_note.text),
-        ),
+        )),
       ],
     ),
     actions: [
@@ -1766,7 +1745,9 @@ class _LineDetail extends StatelessWidget {
                 onPressed: () async {
                   final messenger = ScaffoldMessenger.of(context);
                   await Clipboard.setData(ClipboardData(text: line.raw));
-                  messenger.showSnackBar(SnackBar(content: Text(S.logCopied)));
+                  messenger.showSnackBar(
+                    GlassSnackBar(content: Text(S.logCopied)),
+                  );
                 },
                 icon: const Icon(Icons.content_copy_rounded),
                 label: Text(S.logCopyLine),

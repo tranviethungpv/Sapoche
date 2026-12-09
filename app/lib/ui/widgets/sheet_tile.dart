@@ -1,3 +1,5 @@
+import 'liquid/glass_switch.dart';
+
 import 'package:flutter/material.dart';
 
 import '../../theme/theme.dart';
@@ -60,7 +62,7 @@ class SheetTile extends StatelessWidget {
     final end =
         trailing ??
         (onChanged != null
-            ? Switch(value: value ?? false, onChanged: onChanged)
+            ? GlassSwitch(value: value ?? false, onChanged: onChanged)
             : detail != null
             ? Text(
                 detail!,

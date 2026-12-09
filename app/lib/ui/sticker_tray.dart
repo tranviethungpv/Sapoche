@@ -1,3 +1,4 @@
+import 'widgets/liquid/glass_field.dart';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
@@ -165,7 +166,7 @@ class _StickerTrayState extends State<StickerTray> {
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
       child: SizedBox(
         height: 40,
-        child: TextField(
+        child: GlassField(radius: 20, child: TextField(
           key: const ValueKey('sticker-search'),
           controller: _search,
           onChanged: (_) => setState(() {}),
@@ -173,8 +174,7 @@ class _StickerTrayState extends State<StickerTray> {
           decoration: InputDecoration(
             hintText: S.stickerSearchHint,
             isDense: true,
-            filled: true,
-            fillColor: widget.accent.withValues(alpha: 0.10),
+            filled: false,
             prefixIcon: Icon(Icons.search_rounded, size: 20, color: p.textSecondary),
             suffixIcon: _search.text.isEmpty
                 ? null
@@ -188,7 +188,7 @@ class _StickerTrayState extends State<StickerTray> {
             contentPadding: const EdgeInsets.symmetric(horizontal: 12),
             border: OutlineInputBorder(borderRadius: BorderRadius.circular(20), borderSide: BorderSide.none),
           ),
-        ),
+        )),
       ),
     );
   }

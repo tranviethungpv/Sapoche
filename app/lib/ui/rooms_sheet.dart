@@ -1,3 +1,8 @@
+import 'widgets/liquid/glass_field.dart';
+import 'widgets/liquid/glass_surfaces.dart';
+import 'widgets/liquid/glass_snack_bar.dart';
+import 'widgets/liquid/glass_switch.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -27,7 +32,7 @@ Future<void> showRoomSheet(
   BuildContext context, {
   String? invitedCode,
   bool settings = false,
-}) => showModalBottomSheet<void>(
+}) => showGlassSheet<void>(
   useRootNavigator: true,
   context: context,
   isScrollControlled: true,
@@ -192,7 +197,7 @@ class _StartRoomState extends State<_StartRoom> {
           style: theme.bodyMedium?.copyWith(color: p.textSecondary),
         ),
         const SizedBox(height: 18),
-        TextField(
+        GlassField(radius: 14, child: TextField(
           controller: _name,
           textCapitalization: TextCapitalization.words,
           textInputAction: TextInputAction.done,
@@ -215,7 +220,7 @@ class _StartRoomState extends State<_StartRoom> {
           onChanged: (_) {
             if (_error != null) setState(() => _error = null);
           },
-        ),
+        )),
         if (_error != null) ...[
           const SizedBox(height: 8),
           Text(_error!, style: theme.bodySmall?.copyWith(color: p.error)),
@@ -286,7 +291,7 @@ class _NeedsSetup extends StatelessWidget {
     if (link == null) {
       messenger
         ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(content: Text(S.setupBad)));
+        ..showSnackBar(GlassSnackBar(content: Text(S.setupBad)));
       return;
     }
     await askToUseSetup(context, room, link);
@@ -562,14 +567,14 @@ class _InRoomState extends State<_InRoom> {
     HapticFeedback.selectionClick();
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message)));
+      ..showSnackBar(GlassSnackBar(content: Text(message)));
   }
 
   Future<void> _confirmLeave(BuildContext context) async {
     final confirmed = await showDialog<bool>(
       context: context,
       animationStyle: Motion.dialog(context),
-      builder: (context) => AlertDialog(
+      builder: (context) => GlassAlertDialog(
         title: Text(S.leaveRoom),
         content: Text(S.leaveQuestion),
         actions: [
@@ -644,7 +649,7 @@ class EncryptionCard extends StatelessWidget {
                 onPressed: () => pasteInviteSecret(context, room),
                 child: Text(S.encryptionPaste),
               )
-            : Switch(
+            : GlassSwitch(
                 key: ValueKey(on ? 'encryption-on' : 'encryption-turn-on'),
                 value: on,
                 onChanged: on ? null : (_) => _confirm(context),
@@ -656,7 +661,7 @@ class EncryptionCard extends StatelessWidget {
   void _learnMore(BuildContext context, bool on) => showDialog<void>(
     context: context,
     animationStyle: Motion.dialog(context),
-    builder: (context) => AlertDialog(
+    builder: (context) => GlassAlertDialog(
       title: Text(S.encryptionTitle),
       content: Text(on ? S.encryptionOnHelp : S.encryptionOffHelp),
       actions: [
@@ -673,7 +678,7 @@ class EncryptionCard extends StatelessWidget {
     final confirmed = await showDialog<bool>(
       context: context,
       animationStyle: Motion.dialog(context),
-      builder: (context) => AlertDialog(
+      builder: (context) => GlassAlertDialog(
         title: Text(S.encryptionTitle),
         content: Text(S.encryptionConfirmBody),
         actions: [
@@ -694,7 +699,7 @@ class EncryptionCard extends StatelessWidget {
     messenger
       ..hideCurrentSnackBar()
       ..showSnackBar(
-        SnackBar(
+        GlassSnackBar(
           content: Text(done ? S.encryptionTurnedOn : S.encryptionCannot),
         ),
       );
@@ -722,6 +727,6 @@ Future<void> pasteInviteSecret(BuildContext context, RoomController room) async 
   if (problem != null) {
     messenger
       ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(problem)));
+      ..showSnackBar(GlassSnackBar(content: Text(problem)));
   }
 }

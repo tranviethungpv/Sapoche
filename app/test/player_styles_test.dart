@@ -1,3 +1,4 @@
+import 'package:sapoche/ui/widgets/glass.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -418,9 +419,7 @@ void main() {
         // All five are in one pill: the lyrics and the queue are not off on their own
         final pill = find.ancestor(
           of: find.byTooltip(S.lyrics),
-          matching: find.byWidgetPredicate(
-            (w) => w is DecoratedBox && w.decoration is ShapeDecoration,
-          ),
+          matching: find.byType(Glass),
         );
         for (final label in [
           S.playOn,

@@ -17,6 +17,9 @@ protocol PlatformServices: AnyObject {
     /// The phone is warm or saving power: the screen should move less and work nobody waits for is put off.
     var calm: StateFlow<Bool> { get }
 
+    /// The person asked the system for less transparency (Reduce Transparency): the glass of the bars turns solid.
+    var reduceTransparency: StateFlow<Bool> { get }
+
     /// Where the sound goes now: the phone's speaker, headphones, a Bluetooth device, AirPlay.
     var output: StateFlow<AudioOutput> { get }
 
@@ -213,6 +216,7 @@ final class Bridge {
     /// The runs that are waiting out the delay before they try their failed songs again.
     private var backingOff: Set<Bool> = []
     private var calmSubscription: Subscription?
+    private var transparencySubscription: Subscription?
     private var outputSubscription: Subscription?
     private var volumeSubscription: Subscription?
 
@@ -239,7 +243,11 @@ final class Bridge {
         // The screen slows its small moving parts down while the phone is warm
         calmSubscription = platform.calm.observe { [weak self] calm in
             guard let self, self.visible else { return }
-            self.emit(UiJson.calm(calm))
+            self.emit(UiJson.calm(calm, reduceTransparency: self.platform.reduceTransparency.value))
+        }
+        transparencySubscription = platform.reduceTransparency.observe { [weak self] reduced in
+            guard let self, self.visible else { return }
+            self.emit(UiJson.calm(self.platform.calm.value, reduceTransparency: reduced))
         }
         outputSubscription = platform.output.observe { [weak self] output in
             guard let self, self.visible else { return }
@@ -350,7 +358,7 @@ final class Bridge {
             }
             emit(UiJson.downloads(lastDownloads))
             if lastDownloads.active != nil { showDownloadActivity(lastDownloads, timeUp: false) }
-            emit(UiJson.calm(platform.calm.value))
+            emit(UiJson.calm(platform.calm.value, reduceTransparency: platform.reduceTransparency.value))
             emit(UiJson.output(platform.output.value))
             emit(UiJson.volume(platform.volume.value))
             for avatar in controller.picturesSeen() { emit(UiJson.avatar(avatar)) }
@@ -443,7 +451,7 @@ final class Bridge {
             emit(UiJson.openRecap())
         }
         if emitInitial {
-            emit(UiJson.calm(platform.calm.value))
+            emit(UiJson.calm(platform.calm.value, reduceTransparency: platform.reduceTransparency.value))
             emit(UiJson.output(platform.output.value))
             emit(UiJson.volume(platform.volume.value))
         }

@@ -1,3 +1,7 @@
+import '../widgets/glass.dart';
+import '../widgets/liquid/glass_chip.dart';
+import '../widgets/liquid/glass_surfaces.dart';
+
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -121,7 +125,7 @@ class _RecapScreenState extends State<RecapScreen> {
 
   Future<void> _choose() async {
     final controller = _controller!;
-    final picked = await showModalBottomSheet<Object>(
+    final picked = await showGlassSheet<Object>(
       useRootNavigator: true,
       context: context,
       isScrollControlled: true,
@@ -192,7 +196,7 @@ class _Body extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, box) {
         final wide = box.maxWidth >= 720;
-        return ListView(
+        return GlassLayer(child: ListView(
           padding: EdgeInsets.only(bottom: HomeShell.bottomInsetOf(context) + 12),
           children: [
             Padding(
@@ -327,7 +331,7 @@ class _Body extends StatelessWidget {
                 RecapEarlierSection(importer: AppScope.of(context).library.recapImport!, heading: (title) => _Section(title: title)),
             ],
           ],
-        );
+        ));
       },
     );
   }
@@ -436,10 +440,9 @@ class _StoryCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     final theme = Theme.of(context).textTheme;
-    return Material(
-      color: p.veilStrong,
+    return Glass(
+      alone: true,
       borderRadius: BorderRadius.circular(SapocheTheme.artworkRadius),
-      clipBehavior: Clip.antiAlias,
       child: InkWell(
         key: const ValueKey('recap-story'),
         onTap: onTap,
@@ -453,9 +456,15 @@ class _StoryCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(S.storyOpen, style: theme.titleMedium?.copyWith(color: p.text)),
+                    Text(
+                      S.storyOpen,
+                      style: theme.titleMedium?.copyWith(color: p.text),
+                    ),
                     const SizedBox(height: 2),
-                    Text(S.storyOpenHint, style: theme.bodyMedium?.copyWith(color: p.text)),
+                    Text(
+                      S.storyOpenHint,
+                      style: theme.bodyMedium?.copyWith(color: p.text),
+                    ),
                   ],
                 ),
               ),
@@ -539,18 +548,12 @@ class _Periods extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final period = controller.period;
-    final p = context.palette;
     // Grey on grey, not the pink of the accent: the chosen one is the darker, and has its tick
-    Widget chip(String label, bool selected, VoidCallback onTap, {Key? key}) => ChoiceChip(
+    Widget chip(String label, bool selected, VoidCallback onTap, {Key? key}) => GlassChip(
       key: key,
       label: Text(label),
       selected: selected,
       onSelected: (_) => onTap(),
-      backgroundColor: p.veil,
-      selectedColor: p.text.withValues(alpha: 0.14),
-      checkmarkColor: p.text,
-      side: BorderSide(color: _line(p)),
-      labelStyle: TextStyle(color: p.text),
     );
     return Wrap(
       spacing: 8,
@@ -616,8 +619,9 @@ class _Notice extends StatelessWidget {
     final p = context.palette;
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 6, 20, 0),
-      child: DecoratedBox(
-        decoration: BoxDecoration(color: p.veilStrong, borderRadius: BorderRadius.circular(SapocheTheme.artworkRadius)),
+      child: Glass(
+        alone: true,
+        borderRadius: BorderRadius.circular(SapocheTheme.artworkRadius),
         child: Padding(
           padding: const EdgeInsets.all(12),
           child: Row(
@@ -625,7 +629,13 @@ class _Notice extends StatelessWidget {
             children: [
               Icon(icon, size: 20, color: p.text),
               const SizedBox(width: 10),
-              Expanded(child: Text(text, style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: p.text))),
+              Expanded(
+                child: Text(
+                  text,
+                  style: Theme.of(context).textTheme.bodyMedium
+                      ?.copyWith(color: p.text),
+                ),
+              ),
             ],
           ),
         ),
@@ -665,8 +675,9 @@ class _KeepNoticeState extends State<_KeepNotice> {
         return Padding(
           key: const ValueKey('recap-keep'),
           padding: const EdgeInsets.fromLTRB(20, 6, 20, 0),
-          child: DecoratedBox(
-            decoration: BoxDecoration(color: p.veilStrong, borderRadius: BorderRadius.circular(SapocheTheme.artworkRadius)),
+          child: Glass(
+            alone: true,
+            borderRadius: BorderRadius.circular(SapocheTheme.artworkRadius),
             child: Padding(
               padding: const EdgeInsets.fromLTRB(12, 4, 4, 12),
               child: Column(
@@ -675,12 +686,22 @@ class _KeepNoticeState extends State<_KeepNotice> {
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Padding(padding: const EdgeInsets.only(top: 10), child: Icon(Icons.cloud_done_outlined, size: 20, color: p.text)),
+                      Padding(
+                        padding: const EdgeInsets.only(top: 10),
+                        child: Icon(
+                          Icons.cloud_done_outlined,
+                          size: 20,
+                          color: p.text,
+                        ),
+                      ),
                       const SizedBox(width: 10),
                       Expanded(
                         child: Padding(
                           padding: const EdgeInsets.only(top: 10),
-                          child: Text(S.recapKeep(web: kIsWeb), style: theme.bodyMedium?.copyWith(color: p.text)),
+                          child: Text(
+                            S.recapKeep(web: kIsWeb),
+                            style: theme.bodyMedium?.copyWith(color: p.text),
+                          ),
                         ),
                       ),
                       IconButton(
@@ -1041,8 +1062,9 @@ class _SongCard extends StatelessWidget {
       container: true,
       label: '$label: ${track.title}, ${track.artist}, $detail',
       child: ExcludeSemantics(
-        child: DecoratedBox(
-          decoration: BoxDecoration(color: p.surface, borderRadius: BorderRadius.circular(SapocheTheme.artworkRadius), border: Border.all(color: _line(p))),
+        child: Glass(
+          alone: true,
+          borderRadius: BorderRadius.circular(SapocheTheme.artworkRadius),
           child: Padding(
             padding: const EdgeInsets.all(12),
             child: Row(
@@ -1053,11 +1075,37 @@ class _SongCard extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(label, maxLines: 2, overflow: TextOverflow.ellipsis, style: theme.labelMedium?.copyWith(color: p.textSecondary)),
+                      Text(
+                        label,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.labelMedium?.copyWith(
+                          color: p.textSecondary,
+                        ),
+                      ),
                       const SizedBox(height: 2),
-                      Text(track.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: theme.titleMedium),
-                      Text(track.artist, maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.bodySmall?.copyWith(color: p.textSecondary)),
-                      Text(detail, maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.bodySmall?.copyWith(color: p.textSecondary)),
+                      Text(
+                        track.title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.titleMedium,
+                      ),
+                      Text(
+                        track.artist,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.bodySmall?.copyWith(
+                          color: p.textSecondary,
+                        ),
+                      ),
+                      Text(
+                        detail,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.bodySmall?.copyWith(
+                          color: p.textSecondary,
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -1085,19 +1133,35 @@ class _StatCard extends StatelessWidget {
       container: true,
       label: '$label: $value${detail == null ? '' : ', $detail'}',
       child: ExcludeSemantics(
-        child: DecoratedBox(
-          decoration: BoxDecoration(color: p.surface, borderRadius: BorderRadius.circular(SapocheTheme.artworkRadius), border: Border.all(color: _line(p))),
+        child: Glass(
+          alone: true,
+          borderRadius: BorderRadius.circular(SapocheTheme.artworkRadius),
           child: Padding(
             padding: const EdgeInsets.all(14),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(label, maxLines: 2, overflow: TextOverflow.ellipsis, style: theme.labelMedium?.copyWith(color: p.textSecondary)),
+                Text(
+                  label,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.labelMedium?.copyWith(color: p.textSecondary),
+                ),
                 const SizedBox(height: 4),
-                Text(value, maxLines: 2, overflow: TextOverflow.ellipsis, style: theme.titleMedium),
+                Text(
+                  value,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.titleMedium,
+                ),
                 if (detail != null) ...[
                   const SizedBox(height: 2),
-                  Text(detail!, maxLines: 2, overflow: TextOverflow.ellipsis, style: theme.bodySmall?.copyWith(color: p.textSecondary)),
+                  Text(
+                    detail!,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.bodySmall?.copyWith(color: p.textSecondary),
+                  ),
                 ],
               ],
             ),
@@ -1230,16 +1294,23 @@ class _PersonalityCard extends StatelessWidget {
       container: true,
       label: '${S.recapLabel(name)}. ${S.recapLabelWhy(name, personality.value)}',
       child: ExcludeSemantics(
-        child: DecoratedBox(
-          decoration: BoxDecoration(color: p.veilStrong, borderRadius: BorderRadius.circular(SapocheTheme.artworkRadius)),
+        child: Glass(
+          alone: true,
+          borderRadius: BorderRadius.circular(SapocheTheme.artworkRadius),
           child: Padding(
             padding: const EdgeInsets.all(16),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(S.recapLabel(name), style: theme.headlineSmall?.copyWith(color: p.text)),
+                Text(
+                  S.recapLabel(name),
+                  style: theme.headlineSmall?.copyWith(color: p.text),
+                ),
                 const SizedBox(height: 4),
-                Text(S.recapLabelWhy(name, personality.value), style: theme.bodyMedium?.copyWith(color: p.text)),
+                Text(
+                  S.recapLabelWhy(name, personality.value),
+                  style: theme.bodyMedium?.copyWith(color: p.text),
+                ),
               ],
             ),
           ),
@@ -1262,21 +1333,35 @@ class _AgeCard extends StatelessWidget {
       container: true,
       label: '${S.recapAge}: ${age.age}. ${S.recapAgeWhy(age.medianYear, age.decade)}${age.partial ? ' ${S.recapAgePartial((age.coverage * 100).round())}' : ''}',
       child: ExcludeSemantics(
-        child: DecoratedBox(
-          decoration: BoxDecoration(color: p.surface, borderRadius: BorderRadius.circular(SapocheTheme.artworkRadius), border: Border.all(color: _line(p))),
+        child: Glass(
+          alone: true,
+          borderRadius: BorderRadius.circular(SapocheTheme.artworkRadius),
           child: Padding(
             padding: const EdgeInsets.all(16),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(S.recapAge, style: theme.labelMedium?.copyWith(color: p.textSecondary)),
+                Text(
+                  S.recapAge,
+                  style: theme.labelMedium?.copyWith(color: p.textSecondary),
+                ),
                 const SizedBox(height: 2),
-                Text('${age.age}', style: theme.displaySmall?.copyWith(color: p.primary)),
+                Text(
+                  '${age.age}',
+                  style: theme.displaySmall?.copyWith(color: p.primary),
+                ),
                 const SizedBox(height: 4),
-                Text(S.recapAgeWhy(age.medianYear, age.decade), style: theme.bodySmall?.copyWith(color: p.textSecondary)),
+                Text(
+                  S.recapAgeWhy(age.medianYear, age.decade),
+                  style: theme.bodySmall?.copyWith(color: p.textSecondary),
+                ),
                 if (age.partial) ...[
                   const SizedBox(height: 6),
-                  Text(S.recapAgePartial((age.coverage * 100).round()), key: const ValueKey('recap-age-partial'), style: theme.bodySmall?.copyWith(color: p.textSecondary)),
+                  Text(
+                    S.recapAgePartial((age.coverage * 100).round()),
+                    key: const ValueKey('recap-age-partial'),
+                    style: theme.bodySmall?.copyWith(color: p.textSecondary),
+                  ),
                 ],
               ],
             ),
@@ -1305,9 +1390,10 @@ class _AgeWaitingCard extends StatelessWidget {
       container: true,
       label: '${S.recapAge}: $title. $why',
       child: ExcludeSemantics(
-        child: DecoratedBox(
+        child: Glass(
           key: const ValueKey('recap-age-waiting'),
-          decoration: BoxDecoration(color: p.surface, borderRadius: BorderRadius.circular(SapocheTheme.artworkRadius), border: Border.all(color: _line(p))),
+          alone: true,
+          borderRadius: BorderRadius.circular(SapocheTheme.artworkRadius),
           child: Padding(
             padding: const EdgeInsets.all(16),
             child: Row(
@@ -1317,17 +1403,37 @@ class _AgeWaitingCard extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(S.recapAge, style: theme.labelMedium?.copyWith(color: p.textSecondary)),
+                      Text(
+                        S.recapAge,
+                        style: theme.labelMedium?.copyWith(
+                          color: p.textSecondary,
+                        ),
+                      ),
                       const SizedBox(height: 2),
-                      Text(title, style: theme.titleMedium?.copyWith(color: p.text)),
+                      Text(
+                        title,
+                        style: theme.titleMedium?.copyWith(color: p.text),
+                      ),
                       const SizedBox(height: 4),
-                      Text(why, style: theme.bodySmall?.copyWith(color: p.textSecondary)),
+                      Text(
+                        why,
+                        style: theme.bodySmall?.copyWith(
+                          color: p.textSecondary,
+                        ),
+                      ),
                     ],
                   ),
                 ),
                 if (looking) ...[
                   const SizedBox(width: 12),
-                  SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: p.textSecondary)),
+                  SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: p.textSecondary,
+                    ),
+                  ),
                 ],
               ],
             ),

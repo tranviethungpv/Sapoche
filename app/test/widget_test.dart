@@ -1,15 +1,21 @@
+import 'package:sapoche/ui/widgets/liquid/glass_slider.dart';
+import 'package:sapoche/ui/widgets/liquid/glass_switch.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart' show RenderBackdropFilter;
 import 'package:flutter/services.dart' show MethodChannel;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid_glass_renderer/liquid_glass_renderer.dart'
+    show LiquidGlassLayer;
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:sapoche/data/backend.dart';
 import 'package:sapoche/data/models.dart';
 import 'package:sapoche/data/music_models.dart';
 import 'package:sapoche/strings.dart';
 import 'package:sapoche/ui/home_shell.dart';
+import 'package:sapoche/ui/widgets/glass.dart' show GlassLayer;
+import 'package:sapoche/ui/widgets/liquid/liquid_tab_bar.dart'
+    show LiquidTabBar;
 import 'package:sapoche/ui/widgets/menu_lines.dart' show ActionSheet;
 import 'package:sapoche/ui/now_playing_page.dart';
 import 'package:sapoche/ui/setup_dialog.dart';
@@ -596,18 +602,18 @@ void main() {
       expect(find.text('Copy link'), findsOneWidget);
       expect(find.byType(CustomPaint), findsWidgets);
       // The settings are behind a button, and the switches with them
-      expect(find.byType(Switch), findsNothing);
+      expect(find.byType(GlassSwitch), findsNothing);
       await tester.tap(find.text(S.roomSettings));
       await tester.pumpAndSettle();
 
       // A screen reader reads the switch with what it is for
       final semantics = tester.ensureSemantics();
-      final toggle = tester.getSemantics(find.byType(Switch).last);
+      final toggle = tester.getSemantics(find.byType(GlassSwitch).last);
       expect(toggle, isSemantics(hasToggledState: true));
       expect(toggle.label, startsWith('Guests can only add songs'));
       semantics.dispose();
 
-      await tester.tap(find.byType(Switch).last);
+      await tester.tap(find.byType(GlassSwitch).last);
       await tester.pumpAndSettle();
       expect(backend.calls.last, 'guestControl add');
 
@@ -944,42 +950,60 @@ void main() {
 
     await goHome(tester);
 
-    Set<BackdropKey?> keys() => tester
-        .renderObjectList<RenderBackdropFilter>(find.byType(BackdropFilter))
-        .map((filter) => filter.backdropKey)
-        .toSet();
-    // The tabs, the search button and the mini player
-    expect(find.byType(BackdropFilter), findsNWidgets(3));
-    expect(keys().single, isNotNull);
+    // The tabs and the mini player share one layer, which is one reading of the page behind them
+    expect(find.byType(GlassLayer), findsOneWidget);
+    expect(find.byType(LiquidGlassLayer), findsOneWidget);
+    expect(find.byType(LiquidTabBar), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(LiquidGlassLayer),
+        matching: find.byType(MiniPlayer),
+      ),
+      findsOneWidget,
+    );
 
-    // The picture of the mini player that the opening player draws is one of them too
+    // The picture of the mini player that the opening player draws has no layer above it: it is blurred glass of its own
     final gesture = await tester.startGesture(
       tester.getCenter(find.byType(MiniPlayer)),
     );
     await gesture.moveBy(const Offset(0, -40));
     await tester.pump(const Duration(milliseconds: 20));
-    expect(find.byType(BackdropFilter), findsNWidgets(4));
-    expect(keys().single, isNotNull);
+    expect(find.byType(GlassLayer), findsOneWidget);
     await gesture.up();
     for (var i = 0; i < 8; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
   });
 
-  testWidgets('search is a round button apart from the tabs', (tester) async {
+  testWidgets('search is the last of the tabs, in the same capsule', (
+    tester,
+  ) async {
     final (backend, _) = await pumpApp(tester);
     backend.emit(const StateEvent(RoomSnapshot()));
     await tester.pumpAndSettle();
 
-    expect(find.text('Search'), findsNothing);
-    final tabs = tester.getRect(find.text('Home'));
-    final search = tester.getRect(find.byTooltip('Search'));
-    // At the right end, level with the tabs
+    final capsule = tester.getRect(find.byType(LiquidTabBar));
+    final names = [
+      for (final name in ['Home', 'Library', 'Listen', 'Search'])
+        tester.getRect(
+          find.descendant(
+            of: find.byType(LiquidTabBar),
+            matching: find.text(name),
+          ),
+        ),
+    ];
+    // One row, in this order, all inside the capsule
+    for (var i = 1; i < names.length; i++) {
+      expect(names[i].left, greaterThan(names[i - 1].right));
+      expect(names[i].center.dy, closeTo(names[0].center.dy, 1));
+    }
+    for (final name in names) {
+      expect(capsule.contains(name.center), isTrue);
+    }
+    // Level with the capsule's ends, as wide as the screen leaves it
     final width = tester.view.physicalSize.width / tester.view.devicePixelRatio;
-    expect(search.right, closeTo(width - 24, 1));
-    expect(search.left, greaterThan(tabs.right));
-    expect(search.top, lessThan(tabs.top));
-    expect(search.bottom, greaterThan(tabs.bottom));
+    expect(capsule.left, closeTo(24, 1));
+    expect(capsule.right, closeTo(width - 24, 1));
     expect(find.byType(TextField), findsNothing);
     await tester.tap(find.byTooltip('Search'));
     await tester.pumpAndSettle();
@@ -1008,36 +1032,49 @@ void main() {
 
     Rect mini(WidgetTester tester) =>
         tester.getRect(find.byType(MiniPlayerCapsule));
-    Rect search(WidgetTester tester) =>
-        tester.getRect(find.byTooltip('Search'));
+    // The capsule of tabs, open; and the round button of the tab that is open (Room), folded
+    Rect capsule(WidgetTester tester) =>
+        tester.getRect(find.byType(LiquidTabBar));
+    Rect tab(WidgetTester tester) => tester.getRect(find.byTooltip('Room'));
 
     testWidgets('when a page is scrolled down, and come back at its top', (
       tester,
     ) async {
       await longQueue(tester);
       // Open: the mini player above the tabs, the tabs with their names
-      expect(mini(tester).bottom, lessThan(search(tester).top));
+      expect(mini(tester).bottom, lessThan(capsule(tester).top));
       expect(find.text('Library'), findsOneWidget);
 
       await scroll(tester, -300);
-      // Folded: the mini player is level with Search, between it and the tab that is open, the only one left
-      expect(mini(tester).center.dy, closeTo(search(tester).center.dy, 1));
-      expect(mini(tester).right, lessThan(search(tester).left));
-      expect(find.text('Library'), findsNothing);
+      // Folded: the mini player is level with the tab that is open, the only one left, and right of it
       expect(find.byTooltip('Room'), findsOneWidget);
-      expect(
-        mini(tester).left,
-        greaterThan(tester.getRect(find.byTooltip('Room')).right),
-      );
+      expect(mini(tester).center.dy, closeTo(tab(tester).center.dy, 1));
+      expect(find.text('Library'), findsNothing);
+      expect(mini(tester).left, greaterThan(tab(tester).right));
+      // Search is not lost with the capsule: it stays apart as a round button on the other side of the mini player
+      final search = tester.getRect(find.byTooltip('Search'));
+      expect(search.center.dy, closeTo(tab(tester).center.dy, 1));
+      expect(search.left, greaterThan(mini(tester).right));
 
       // Back up a little, even a good way, does not bring them back: only the top of the page does
       await scroll(tester, 200);
-      expect(mini(tester).center.dy, closeTo(search(tester).center.dy, 1));
+      expect(mini(tester).center.dy, closeTo(tab(tester).center.dy, 1));
       expect(find.text('Library'), findsNothing);
 
       await scroll(tester, 600);
-      expect(mini(tester).bottom, lessThan(search(tester).top));
+      expect(mini(tester).bottom, lessThan(capsule(tester).top));
       expect(find.text('Library'), findsOneWidget);
+    });
+
+    testWidgets('and Search, left apart, opens the page of Search', (
+      tester,
+    ) async {
+      await longQueue(tester);
+      await scroll(tester, -300);
+      await tester.tap(find.byTooltip('Search'));
+      await settle(tester);
+      expect(find.text('Library'), findsOneWidget, reason: 'the bars are back');
+      expect(find.byType(TextField), findsOneWidget);
     });
 
     testWidgets(
@@ -1048,9 +1085,12 @@ void main() {
         await tester.tap(find.byTooltip('Room'));
         await settle(tester);
         expect(find.text('Library'), findsOneWidget);
-        expect(mini(tester).bottom, lessThan(search(tester).top));
+        expect(mini(tester).bottom, lessThan(capsule(tester).top));
 
         await scroll(tester, -300);
+        // Another tab: the round button is of the tab that is open, so Search is reached after the bars are back
+        await tester.tap(find.byTooltip('Room'));
+        await settle(tester);
         await tester.tap(find.byTooltip('Search'));
         await settle(tester);
         expect(find.text('Library'), findsOneWidget);
@@ -1164,7 +1204,7 @@ void main() {
         await tester.binding.handlePopRoute();
         await settle(tester);
         expect(find.byType(NowPlayingPage), findsNothing);
-        expect(mini(tester).center.dy, closeTo(search(tester).center.dy, 1));
+        expect(mini(tester).center.dy, closeTo(tab(tester).center.dy, 1));
       },
     );
   });
@@ -1202,7 +1242,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip(S.roomSettings));
       await tester.pumpAndSettle();
-      await tester.tap(find.byType(Switch).first);
+      await tester.tap(find.byType(GlassSwitch).first);
       await tester.pump();
       expect(backend.calls.last, 'solo true');
     },
@@ -3128,11 +3168,11 @@ void main() {
 
       final switchKey = find.byKey(const ValueKey('normalize-volume-switch'));
       await tester.ensureVisible(switchKey);
-      expect(tester.widget<SwitchListTile>(switchKey).value, isTrue);
+      expect(tester.widget<GlassSwitchTile>(switchKey).value, isTrue);
       await tester.tap(switchKey);
       await tester.pumpAndSettle();
       expect(backend.calls, contains('normalizeVolume false'));
-      expect(tester.widget<SwitchListTile>(switchKey).value, isFalse);
+      expect(tester.widget<GlassSwitchTile>(switchKey).value, isFalse);
     });
 
     testWidgets('the slider of the soft change between songs starts at off and tells the native side', (
@@ -3145,7 +3185,7 @@ void main() {
 
       final sliderKey = find.byKey(const ValueKey('crossfade-slider'));
       await tester.ensureVisible(sliderKey);
-      expect(tester.widget<Slider>(sliderKey).value, 0);
+      expect(tester.widget<GlassSlider>(sliderKey).value, 0);
       expect(find.text('Off'), findsWidgets);
       final box = tester.getRect(sliderKey);
       // The right end of the track is 12 s
@@ -3164,6 +3204,7 @@ void main() {
 
       final row = find.byKey(const ValueKey('settings-equalizer'));
       await tester.ensureVisible(row);
+      await tester.pumpAndSettle();
       expect(find.text('Off'), findsWidgets);
       await tester.tap(row);
       await tester.pumpAndSettle();

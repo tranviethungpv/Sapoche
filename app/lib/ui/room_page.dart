@@ -1,3 +1,7 @@
+import 'widgets/liquid/glass_surfaces.dart';
+import 'widgets/play_row.dart' show roundButtonStyle;
+import 'widgets/glass.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -65,53 +69,57 @@ class _RoomPageState extends State<RoomPage> {
         );
         // The list starts below the status bar and scrolls up under it, to its glass edge
         return ScrollEdge(
-          child: CustomScrollView(
-            physics: const BouncingScrollPhysics(
-              parent: AlwaysScrollableScrollPhysics(),
-            ),
-            slivers: [
-              SliverToBoxAdapter(
-                child: SizedBox(height: ScrollEdge.topOf(context)),
+          child: GlassLayer(
+            child: CustomScrollView(
+              physics: const BouncingScrollPhysics(
+                parent: AlwaysScrollableScrollPhysics(),
               ),
-              SliverToBoxAdapter(child: _Header(snapshot: snapshot)),
-              SliverToBoxAdapter(child: LinkBanner(link: snapshot.link)),
-              if (snapshot.solo)
-                SliverToBoxAdapter(child: _SoloBanner(controller: controller)),
-              if (snapshot.inRoom &&
-                  snapshot.guestControl == GuestControl.add &&
-                  !snapshot.canControl)
-                const SliverToBoxAdapter(child: _GuestsAddOnlyBanner()),
-              if (snapshot.phase == 'idle' &&
-                  snapshot.queue.isNotEmpty &&
-                  !snapshot.solo)
+              slivers: [
                 SliverToBoxAdapter(
-                  child: _FinishedBanner(controller: controller),
+                  child: SizedBox(height: ScrollEdge.topOf(context)),
                 ),
-              if (snapshot.queue.isEmpty && snapshot.inRoom)
-                // One card: alone, the way to get company is what the page is for; with company, the way to add songs
+                SliverToBoxAdapter(child: _Header(snapshot: snapshot)),
+                SliverToBoxAdapter(child: LinkBanner(link: snapshot.link)),
+                if (snapshot.solo)
+                  SliverToBoxAdapter(
+                    child: _SoloBanner(controller: controller),
+                  ),
+                if (snapshot.inRoom &&
+                    snapshot.guestControl == GuestControl.add &&
+                    !snapshot.canControl)
+                  const SliverToBoxAdapter(child: _GuestsAddOnlyBanner()),
+                if (snapshot.phase == 'idle' &&
+                    snapshot.queue.isNotEmpty &&
+                    !snapshot.solo)
+                  SliverToBoxAdapter(
+                    child: _FinishedBanner(controller: controller),
+                  ),
+                if (snapshot.queue.isEmpty && snapshot.inRoom)
+                  // One card: alone, the way to get company is what the page is for; with company, the way to add songs
+                  SliverToBoxAdapter(
+                    child: _EmptyRoom(
+                      controller: controller,
+                      onAddSongs: onAddSongs,
+                      alone: snapshot.members.length <= 1,
+                    ),
+                  )
+                else if (snapshot.queue.isEmpty)
+                  SliverFillRemaining(
+                    hasScrollBody: false,
+                    child: _EmptyQueue(
+                      onAddSongs: onAddSongs,
+                      body: snapshot.inRoom
+                          ? S.emptyQueueBody
+                          : S.emptyQueueBodyAlone,
+                    ),
+                  )
+                else
+                  ..._queueSlivers(context, controller, snapshot),
                 SliverToBoxAdapter(
-                  child: _EmptyRoom(
-                    controller: controller,
-                    onAddSongs: onAddSongs,
-                    alone: snapshot.members.length <= 1,
-                  ),
-                )
-              else if (snapshot.queue.isEmpty)
-                SliverFillRemaining(
-                  hasScrollBody: false,
-                  child: _EmptyQueue(
-                    onAddSongs: onAddSongs,
-                    body: snapshot.inRoom
-                        ? S.emptyQueueBody
-                        : S.emptyQueueBodyAlone,
-                  ),
-                )
-              else
-                ..._queueSlivers(context, controller, snapshot),
-              SliverToBoxAdapter(
-                child: SizedBox(height: HomeShell.bottomInsetOf(context)),
-              ),
-            ],
+                  child: SizedBox(height: HomeShell.bottomInsetOf(context)),
+                ),
+              ],
+            ),
           ),
         );
       },
@@ -338,12 +346,17 @@ class _Header extends StatelessWidget {
               if (snapshot.inRoom) ...[
                 // The code is on the invitation: nowhere else on the page
                 IconButton(
+                  style: roundButtonStyle(context, size: 44),
                   onPressed: () => showRoomSheet(context),
                   tooltip: S.invite,
                   icon: Icon(Icons.ios_share_rounded, color: p.primary),
                 ),
-                ChatButton(controller: AppScope.roomOf(context)),
+                ChatButton(
+                  controller: AppScope.roomOf(context),
+                  style: roundButtonStyle(context, size: 44),
+                ),
                 IconButton(
+                  style: roundButtonStyle(context, size: 44),
                   onPressed: () => showRoomSheet(context, settings: true),
                   tooltip: S.roomSettings,
                   icon: Icon(Icons.more_horiz_rounded, color: p.primary),
@@ -550,8 +563,8 @@ class _NowCard extends StatelessWidget {
     final theme = Theme.of(context).textTheme;
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 4, 20, 0),
-      child: Material(
-        color: p.surfaceRaised.withValues(alpha: 0.75),
+      child: Glass(
+        alone: true,
         borderRadius: BorderRadius.circular(SapocheTheme.cardRadius),
         child: InkWell(
           key: const ValueKey('room-now-card'),
@@ -740,62 +753,64 @@ class _EmptyRoom extends StatelessWidget {
         heightFactor: 1,
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 520),
-          child: Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: p.surfaceRaised.withValues(alpha: 0.75),
-              borderRadius: BorderRadius.circular(SapocheTheme.cardRadius),
-              border: Border.all(color: p.outlineSoft),
-            ),
-            child: Column(
-              children: [
-                if (alone) ...[
-                  KeyedSubtree(
-                    key: const ValueKey('room-alone'),
-                    child: Column(
-                      children: [
-                        Text(S.listeningAlone, style: theme.titleLarge),
-                        const SizedBox(height: 4),
-                        Text(
-                          S.listeningAloneBody,
-                          textAlign: TextAlign.center,
-                          style: theme.bodyMedium?.copyWith(
-                            color: p.textSecondary,
+          child: Glass(
+            alone: true,
+            borderRadius: BorderRadius.circular(SapocheTheme.cardRadius),
+            child: Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                children: [
+                  if (alone) ...[
+                    KeyedSubtree(
+                      key: const ValueKey('room-alone'),
+                      child: Column(
+                        children: [
+                          Text(S.listeningAlone, style: theme.titleLarge),
+                          const SizedBox(height: 4),
+                          Text(
+                            S.listeningAloneBody,
+                            textAlign: TextAlign.center,
+                            style: theme.bodyMedium?.copyWith(
+                              color: p.textSecondary,
+                            ),
                           ),
-                        ),
-                        const SizedBox(height: 14),
-                        QrCodeView(
-                          data: controller.inviteLink(code),
-                          size: 120,
-                        ),
-                        const SizedBox(height: 14),
-                        FilledButton.icon(
-                          onPressed: controller.shareInvite,
-                          icon: const Icon(Icons.ios_share_rounded, size: 18),
-                          label: Text(S.invite),
-                        ),
-                      ],
+                          const SizedBox(height: 14),
+                          QrCodeView(
+                            data: controller.inviteLink(code),
+                            size: 120,
+                          ),
+                          const SizedBox(height: 14),
+                          FilledButton.icon(
+                            onPressed: controller.shareInvite,
+                            icon: const Icon(Icons.ios_share_rounded, size: 18),
+                            label: Text(S.invite),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-                    child: Divider(height: 1, color: p.outlineSoft),
-                  ),
-                ],
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(S.emptyQueueTitle, style: theme.titleMedium),
-                    ),
-                    const SizedBox(width: 8),
-                    FilledButton.tonal(
-                      onPressed: onAddSongs,
-                      child: Text(S.addSongs),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      child: Divider(height: 1, color: p.outlineSoft),
                     ),
                   ],
-                ),
-              ],
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          S.emptyQueueTitle,
+                          style: theme.titleMedium,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      FilledButton.tonal(
+                        onPressed: onAddSongs,
+                        child: Text(S.addSongs),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -814,9 +829,9 @@ class _RoomButton extends StatelessWidget {
     // The pill is drawn as high as its words; a touch answers in the 48 round it
     return TouchBox(
       onTap: () => showRoomSheet(context),
-      child: Material(
-        color: p.primaryContainer,
-        borderRadius: BorderRadius.circular(999),
+      child: Glass(
+        alone: true,
+        borderRadius: BorderRadius.circular(22),
         child: InkWell(
           borderRadius: BorderRadius.circular(999),
           excludeFromSemantics: true,
@@ -834,9 +849,8 @@ class _RoomButton extends StatelessWidget {
                 const SizedBox(width: 8),
                 Text(
                   S.tabRoom,
-                  style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                    color: p.onPrimaryContainer,
-                  ),
+                  style: Theme.of(context).textTheme.labelLarge
+                      ?.copyWith(color: p.onPrimaryContainer),
                 ),
               ],
             ),
@@ -856,28 +870,28 @@ class _GuestsAddOnlyBanner extends StatelessWidget {
     final p = context.palette;
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
-      child: Container(
-        padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-        decoration: BoxDecoration(
-          color: p.primaryContainer,
-          borderRadius: BorderRadius.circular(SapocheTheme.cardRadius),
-        ),
-        child: Row(
-          children: [
-            Icon(
-              Icons.lock_outline_rounded,
-              size: 18,
-              color: p.onPrimaryContainer,
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                S.guestsAddOnlyBanner,
-                style: Theme.of(context).textTheme.bodyMedium
-                    ?.copyWith(color: p.onPrimaryContainer),
+      child: Glass(
+        alone: true,
+        borderRadius: BorderRadius.circular(SapocheTheme.cardRadius),
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+          child: Row(
+            children: [
+              Icon(
+                Icons.lock_outline_rounded,
+                size: 18,
+                color: p.onPrimaryContainer,
               ),
-            ),
-          ],
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  S.guestsAddOnlyBanner,
+                  style: Theme.of(context).textTheme.bodyMedium
+                      ?.copyWith(color: p.onPrimaryContainer),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -895,32 +909,32 @@ class _FinishedBanner extends StatelessWidget {
     final p = context.palette;
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
-      child: Container(
-        padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
-        decoration: BoxDecoration(
-          color: p.primaryContainer,
-          borderRadius: BorderRadius.circular(SapocheTheme.cardRadius),
-        ),
-        child: Row(
-          children: [
-            Expanded(
-              child: Text(
-                S.queueFinished,
-                style: Theme.of(context).textTheme.titleSmall
-                    ?.copyWith(color: p.onPrimaryContainer),
+      child: Glass(
+        alone: true,
+        borderRadius: BorderRadius.circular(SapocheTheme.cardRadius),
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  S.queueFinished,
+                  style: Theme.of(context).textTheme.titleSmall
+                      ?.copyWith(color: p.onPrimaryContainer),
+                ),
               ),
-            ),
-            IconButton(
-              onPressed: controller.shuffle,
-              tooltip: S.shuffle,
-              icon: Icon(Icons.shuffle_rounded, color: p.onPrimaryContainer),
-            ),
-            FilledButton(
-              onPressed: controller.togglePlay,
-              style: FilledButton.styleFrom(minimumSize: const Size(0, 40)),
-              child: Text(S.playAgain),
-            ),
-          ],
+              IconButton(
+                onPressed: controller.shuffle,
+                tooltip: S.shuffle,
+                icon: Icon(Icons.shuffle_rounded, color: p.onPrimaryContainer),
+              ),
+              FilledButton(
+                onPressed: controller.togglePlay,
+                style: FilledButton.styleFrom(minimumSize: const Size(0, 40)),
+                child: Text(S.playAgain),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -938,32 +952,32 @@ class _SoloBanner extends StatelessWidget {
     final p = context.palette;
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
-      child: Container(
-        padding: const EdgeInsets.fromLTRB(14, 4, 6, 4),
-        decoration: BoxDecoration(
-          color: p.primaryContainer,
-          borderRadius: BorderRadius.circular(SapocheTheme.cardRadius),
-        ),
-        child: Row(
-          children: [
-            Icon(
-              Icons.headphones_rounded,
-              size: 18,
-              color: p.onPrimaryContainer,
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                S.soloBanner,
-                style: Theme.of(context).textTheme.bodyMedium
-                    ?.copyWith(color: p.onPrimaryContainer),
+      child: Glass(
+        alone: true,
+        borderRadius: BorderRadius.circular(SapocheTheme.cardRadius),
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(14, 4, 6, 4),
+          child: Row(
+            children: [
+              Icon(
+                Icons.headphones_rounded,
+                size: 18,
+                color: p.onPrimaryContainer,
               ),
-            ),
-            TextButton(
-              onPressed: () => controller.setSolo(false),
-              child: Text(S.rejoin),
-            ),
-          ],
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  S.soloBanner,
+                  style: Theme.of(context).textTheme.bodyMedium
+                      ?.copyWith(color: p.onPrimaryContainer),
+                ),
+              ),
+              TextButton(
+                onPressed: () => controller.setSolo(false),
+                child: Text(S.rejoin),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -1019,7 +1033,7 @@ class _ClearButton extends StatelessWidget {
         final confirmed = await showDialog<bool>(
           context: context,
           animationStyle: Motion.dialog(context),
-          builder: (context) => AlertDialog(
+          builder: (context) => GlassAlertDialog(
             title: Text(S.clearQueue),
             content: Text(S.clearQueueQuestion),
             actions: [

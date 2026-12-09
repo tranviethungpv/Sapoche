@@ -21,6 +21,7 @@ import 'data/connect/connect_backend.dart';
 import 'data/connect/connect_controller.dart';
 import 'data/connect/connect_wire.dart';
 import 'data/error_log.dart';
+import 'data/glass_config.dart';
 import 'data/library_controller.dart';
 import 'data/models.dart' show Profile;
 import 'data/music_controller.dart';
@@ -69,6 +70,9 @@ Future<void> main() async {
   // Real stutters (> 100 ms build or raster) leave a coalesced warning in the diary, in release builds too
   SlowFrameMonitor().start();
   final settings = await AppSettings.load();
+  // The glass shaders are read before the first frame (for no longer than a moment), so that the bars are glass from it
+  await GlassConfig.prepare();
+  GlassConfig.watch();
   final recents = await RecentRooms.load();
   final searches = await RecentSearches.load();
   // The display runs at its fastest only while someone moves the screen

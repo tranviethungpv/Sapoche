@@ -1,3 +1,6 @@
+import '../widgets/liquid/glass_chip.dart';
+import '../widgets/liquid/glass_surfaces.dart';
+
 import 'dart:async';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
@@ -696,7 +699,7 @@ Future<void> openVideoFullScreen(
 Future<void> showVideoSettings(
   BuildContext context,
   RoomController controller,
-) => showModalBottomSheet<void>(
+) => showGlassSheet<void>(
   context: context,
   useRootNavigator: true,
   isScrollControlled: true,
@@ -784,7 +787,7 @@ class _QualityChips extends StatelessWidget {
       runSpacing: 8,
       children: [
         for (final h in options)
-          ChoiceChip(
+          GlassChip(
             key: ValueKey('quality-$h'),
             label: Text(qualityName(h)),
             avatar: h > 1080 && snapshot.videoLimit == 'metered'
@@ -840,7 +843,7 @@ class _VideoSettings extends StatelessWidget {
                     runSpacing: 8,
                     children: [
                       for (final speed in playbackSpeeds)
-                        ChoiceChip(
+                        GlassChip(
                           key: ValueKey('speed-$speed'),
                           label: Text(
                             speed == 1

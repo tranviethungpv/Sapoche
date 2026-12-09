@@ -1,3 +1,4 @@
+import 'package:sapoche/ui/widgets/liquid/glass_chip.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -512,7 +513,7 @@ void main() {
       final backend = await openVideo(tester);
       await openSettings(tester);
       expect(tester.takeException(), isNull);
-      final chip = tester.widget<ChoiceChip>(
+      final chip = tester.widget<GlassChip>(
         find.byKey(const ValueKey('quality-720')),
       );
       expect(chip.selected, isTrue);
@@ -559,7 +560,7 @@ void main() {
       // 2160p was asked, and the tallest there is, 1080p, is what is chosen and what plays
       expect(
         tester
-            .widget<ChoiceChip>(find.byKey(const ValueKey('quality-1080')))
+            .widget<GlassChip>(find.byKey(const ValueKey('quality-1080')))
             .selected,
         isTrue,
       );
@@ -582,11 +583,11 @@ void main() {
       await openSettings(tester);
       expect(
         tester
-            .widget<ChoiceChip>(find.byKey(const ValueKey('quality-2160')))
+            .widget<GlassChip>(find.byKey(const ValueKey('quality-2160')))
             .selected,
         isTrue,
       );
-      final playing = tester.widget<ChoiceChip>(
+      final playing = tester.widget<GlassChip>(
         find.byKey(const ValueKey('quality-1080')),
       );
       expect(playing.selected, isFalse);
@@ -631,7 +632,7 @@ void main() {
       );
       await openSettings(tester);
       Icon? wifi(int h) => tester
-          .widget<ChoiceChip>(find.byKey(ValueKey('quality-$h')))
+          .widget<GlassChip>(find.byKey(ValueKey('quality-$h')))
           .avatar as Icon?;
       expect(wifi(1440)?.icon, Icons.wifi_rounded);
       expect(wifi(2160)?.icon, Icons.wifi_rounded);
@@ -745,7 +746,7 @@ void main() {
       expect(find.text(S.speedInRoom), findsNothing);
       expect(
         tester
-            .widget<ChoiceChip>(find.byKey(const ValueKey('speed-1.0')))
+            .widget<GlassChip>(find.byKey(const ValueKey('speed-1.0')))
             .selected,
         isTrue,
       );
@@ -772,15 +773,16 @@ void main() {
         ),
       );
       await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
       expect(
         tester
-            .widget<ChoiceChip>(find.byKey(const ValueKey('speed-1.5')))
+            .widget<GlassChip>(find.byKey(const ValueKey('speed-1.5')))
             .selected,
         isTrue,
       );
       expect(
         tester
-            .widget<ChoiceChip>(find.byKey(const ValueKey('speed-1.0')))
+            .widget<GlassChip>(find.byKey(const ValueKey('speed-1.0')))
             .selected,
         isFalse,
       );

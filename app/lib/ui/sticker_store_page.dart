@@ -1,3 +1,4 @@
+import 'widgets/glass.dart';
 import 'package:flutter/material.dart';
 
 import '../data/sticker_store.dart';
@@ -134,12 +135,13 @@ class _PackCardState extends State<_PackCard> {
     final progress = store.progressOf(info.id);
     final credit = info.credit;
     final stickers = store.loadedPack(info.id)?.stickers.take(_preview).toList() ?? const <Sticker>[];
-    return Card(
+    return Padding(
       key: ValueKey('sticker-pack-${info.id}'),
-      margin: const EdgeInsets.only(top: 12),
-      elevation: 0,
-      color: p.primary.withValues(alpha: 0.06),
-      child: Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Glass(
+        alone: true,
+        borderRadius: BorderRadius.circular(12),
+        child: Padding(
         padding: const EdgeInsets.all(14),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -202,6 +204,7 @@ class _PackCardState extends State<_PackCard> {
             ),
           ],
         ),
+      ),
       ),
     );
   }

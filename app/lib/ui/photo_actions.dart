@@ -1,3 +1,5 @@
+import 'widgets/liquid/glass_snack_bar.dart';
+
 import 'package:flutter/material.dart';
 
 import '../data/photo_save.dart';
@@ -29,5 +31,5 @@ Future<void> savePhotos(BuildContext context, RoomController controller, List<Al
       : S.photosSaved(saved);
   messenger
     ?..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(content: Text(text)));
+    ..showSnackBar(GlassSnackBar(content: Text(text)));
 }

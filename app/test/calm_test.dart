@@ -161,14 +161,15 @@ void main() {
           .isNotEmpty;
       expect(ticked(EffectsLevel.full), isTrue);
       expect(ticked(EffectsLevel.minimal), isFalse);
-      await tester.ensureVisible(
-        find.byKey(const ValueKey('effects-minimal')),
-      );
+      await tester.ensureVisible(find.byKey(const ValueKey('effects-minimal')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('effects-minimal')));
       await tester.pumpAndSettle();
       expect(ticked(EffectsLevel.minimal), isTrue);
       expect(ticked(EffectsLevel.full), isFalse);
       expect(Calm.minimal.value, isTrue);
+      await tester.ensureVisible(find.byKey(const ValueKey('effects-light')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('effects-light')));
       await tester.pumpAndSettle();
       expect(Calm.on.value, isTrue);

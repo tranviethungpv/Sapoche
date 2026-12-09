@@ -1,3 +1,4 @@
+import '../widgets/glass.dart';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
@@ -689,14 +690,13 @@ class _Card extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final p = context.palette;
     final theme = Theme.of(context).textTheme;
     return Padding(
       padding: const EdgeInsets.only(bottom: 14),
-      child: Material(
-        color: color ?? p.veilStrong,
+      child: Glass(
+        alone: true,
+        tint: color,
         borderRadius: BorderRadius.circular(20),
-        clipBehavior: Clip.antiAlias,
         child: Semantics(
           button: onTap != null,
           child: InkWell(
@@ -971,10 +971,9 @@ class _ArtistCardState extends State<_ArtistCard> {
         if (artist == null) return const SizedBox.shrink();
         return Padding(
           padding: const EdgeInsets.only(bottom: 14),
-          child: Material(
-            color: p.veilStrong,
+          child: Glass(
+            alone: true,
             borderRadius: BorderRadius.circular(20),
-            clipBehavior: Clip.antiAlias,
             child: Semantics(
               button: true,
               child: InkWell(

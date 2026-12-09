@@ -1,3 +1,6 @@
+import 'widgets/liquid/glass_field.dart';
+import 'widgets/liquid/glass_surfaces.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -7,7 +10,7 @@ import 'widgets/motion.dart';
 /// Asks for a room code. Gives back the six characters, or null when closed. A code on the clipboard
 /// or one that came with an invitation is filled in.
 Future<String?> showCodeSheet(BuildContext context, {String? initialCode}) =>
-    showModalBottomSheet<String>(
+    showGlassSheet<String>(
       useRootNavigator: true,
       context: context,
       sheetAnimationStyle: Motion.sheet(context),
@@ -79,7 +82,7 @@ class _CodeSheetState extends State<CodeSheet> {
         children: [
           Text(S.joinRoom, style: theme.headlineSmall),
           const SizedBox(height: 16),
-          TextField(
+          GlassField(radius: 14, child: TextField(
             controller: _code,
             autofocus: true,
             textCapitalization: TextCapitalization.characters,
@@ -96,7 +99,7 @@ class _CodeSheetState extends State<CodeSheet> {
             ),
             onChanged: (_) => setState(() => _error = null),
             onSubmitted: (_) => _submit(),
-          ),
+          )),
           const SizedBox(height: 16),
           FilledButton(onPressed: _submit, child: Text(S.join)),
         ],

@@ -1,3 +1,5 @@
+import 'liquid/glass_field.dart';
+import 'liquid/glass_surfaces.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -68,9 +70,9 @@ class _TextDialogState extends State<_TextDialog> {
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
+    return GlassAlertDialog(
       title: Text(widget.title),
-      content: TextField(
+      content: GlassField(radius: 14, child: TextField(
         controller: _text,
         autofocus: true,
         maxLength: widget.maxLength,
@@ -86,7 +88,7 @@ class _TextDialogState extends State<_TextDialog> {
         ),
         onChanged: widget.helper == null ? null : (_) => setState(() {}),
         onSubmitted: (_) => _submit(),
-      ),
+      )),
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),

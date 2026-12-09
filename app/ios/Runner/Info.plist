@@ -96,6 +96,8 @@
 	<array>
 		<string>audio</string>
 	</array>
+	<key>FLTEnableFlutterGPU</key>
+	<true/>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
 	<key>UILaunchStoryboardName</key>

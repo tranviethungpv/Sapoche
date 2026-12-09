@@ -1,3 +1,8 @@
+import 'widgets/play_row.dart' show roundButtonStyle;
+import 'widgets/glass.dart';
+import 'widgets/liquid/glass_surfaces.dart';
+import 'widgets/liquid/glass_snack_bar.dart';
+
 import 'dart:async';
 import 'dart:math';
 
@@ -56,7 +61,7 @@ Future<void> showChatSheet(BuildContext context) async {
 }
 
 Future<void> _showChatSheet(BuildContext context, RoomController controller) {
-  return showModalBottomSheet<void>(
+  return showGlassSheet<void>(
     useRootNavigator: true,
     // Below the status bar, the notch and the island, keyboard or not
     useSafeArea: true,
@@ -77,11 +82,13 @@ class ChatButton extends StatelessWidget {
     required this.controller,
     this.color,
     this.size,
+    this.style,
   });
 
   final RoomController controller;
   final Color? color;
   final double? size;
+  final ButtonStyle? style;
 
   @override
   Widget build(BuildContext context) {
@@ -91,6 +98,7 @@ class ChatButton extends StatelessWidget {
         if (!controller.hasChat) return const SizedBox.shrink();
         final unread = controller.unreadChat.value;
         return IconButton(
+          style: style,
           onPressed: () => showChatSheet(context),
           tooltip: unread == 0
               ? S.chat
@@ -438,7 +446,7 @@ class _ChatSheetState extends State<ChatSheet> with WidgetsBindingObserver {
   }
 
   Future<PhotoSource?> _choosePhotoSource() {
-    return showModalBottomSheet<PhotoSource>(
+    return showGlassSheet<PhotoSource>(
       context: context,
       sheetAnimationStyle: Motion.sheet(context),
       useRootNavigator: true,
@@ -634,14 +642,34 @@ class _ChatSheetState extends State<ChatSheet> with WidgetsBindingObserver {
           child: ClipRRect(
             borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
             child: look == null
-                ? ColoredBox(
-                    color: sheet,
-                    child: _sheet(context, p, theme, look, tray),
+                ? Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      // The sheet's own glass, in a layer of its own: the bubbles and buttons are glass of another layer
+                      // on top of it, and so show against it. Taller than the sheet by its radius, the clip above cuts
+                      // it flat at the bottom edge.
+                      Positioned(
+                        left: 0,
+                        right: 0,
+                        top: 0,
+                        bottom: -24,
+                        child: Glass(
+                          alone: true,
+                          // Denser than a piece of glass on a page: the words of the chat are read on it
+                          tint: p.base.withValues(alpha: 0.72),
+                          borderRadius: BorderRadius.circular(24),
+                          child: const SizedBox.expand(),
+                        ),
+                      ),
+                      GlassLayer(child: _sheet(context, p, theme, look, tray)),
+                    ],
                   )
                 : ChatBackdrop(
                     look: look,
                     sheet: sheet,
-                    child: _sheet(context, p, theme, look, tray),
+                    child: GlassLayer(
+                      child: _sheet(context, p, theme, look, tray),
+                    ),
                   ),
           ),
         );
@@ -710,10 +738,10 @@ class _ChatSheetState extends State<ChatSheet> with WidgetsBindingObserver {
                         // Only where the server has a theme to change
                         if (_c.snapshot.theme != null)
                           IconButton(
+                            style: roundButtonStyle(context, size: 40),
                             key: const ValueKey('chat-theme'),
                             onPressed: () => showChatThemeSheet(context, _c),
                             tooltip: S.chatTheme,
-                            visualDensity: VisualDensity.compact,
                             icon: Icon(
                               Icons.palette_outlined,
                               size: 22,
@@ -861,91 +889,94 @@ class _ChatSheetState extends State<ChatSheet> with WidgetsBindingObserver {
                       },
                       child: TvFieldGate(
                         focusNode: _focus,
-                        builder: (fieldNode, readOnly) => TextField(
-                          focusNode: fieldNode,
-                          readOnly: readOnly,
-                          key: const ValueKey('chat-field'),
-                          controller: _field,
-                          minLines: 1,
-                          maxLines: 4,
-                          maxLength: RoomController.maxChatChars,
-                          // Menu of the field: Paste image, where the clipboard holds one
-                          contextMenuBuilder: (context, editable) {
-                            final items = [...editable.contextMenuButtonItems];
-                            if (_clipboardPhotos) {
-                              items.insert(
-                                0,
-                                ContextMenuButtonItem(
-                                  label: S.chatPasteImage,
-                                  onPressed: () {
-                                    editable.hideToolbar();
-                                    _pastePhotos();
-                                  },
-                                ),
+                        builder: (fieldNode, readOnly) => Glass(
+                          alone: true,
+                          borderRadius: BorderRadius.circular(22),
+                          child: TextField(
+                            focusNode: fieldNode,
+                            readOnly: readOnly,
+                            key: const ValueKey('chat-field'),
+                            controller: _field,
+                            minLines: 1,
+                            maxLines: 4,
+                            maxLength: RoomController.maxChatChars,
+                            // Menu of the field: Paste image, where the clipboard holds one
+                            contextMenuBuilder: (context, editable) {
+                              final items = [
+                                ...editable.contextMenuButtonItems,
+                              ];
+                              if (_clipboardPhotos) {
+                                items.insert(
+                                  0,
+                                  ContextMenuButtonItem(
+                                    label: S.chatPasteImage,
+                                    onPressed: () {
+                                      editable.hideToolbar();
+                                      _pastePhotos();
+                                    },
+                                  ),
+                                );
+                              }
+                              return AdaptiveTextSelectionToolbar.buttonItems(
+                                anchors: editable.contextMenuAnchors,
+                                buttonItems: items,
                               );
-                            }
-                            return AdaptiveTextSelectionToolbar.buttonItems(
-                              anchors: editable.contextMenuAnchors,
-                              buttonItems: items,
-                            );
-                          },
-                          textCapitalization: TextCapitalization.sentences,
-                          textInputAction: TextInputAction.send,
-                          // The keyboard takes the place of the stickers
-                          onTap: () {
-                            if (_trayOpen) setState(() => _trayOpen = false);
-                          },
-                          // Gboard offers GIFs and stickers to put in the field; only Android has it
-                          contentInsertionConfiguration:
-                              !kIsWeb &&
-                                  defaultTargetPlatform ==
-                                      TargetPlatform.android
-                              ? ContentInsertionConfiguration(
-                                  onContentInserted: _pasted,
-                                  allowedMimeTypes: const [
-                                    'image/jpeg',
-                                    'image/png',
-                                    'image/gif',
-                                    'image/webp',
-                                  ],
-                                )
-                              : null,
-                          // Handled here, so that the keyboard's Send key does not put the keyboard away as well
-                          onEditingComplete: _send,
-                          // A touch anywhere else puts the keyboard away: its return key makes a new line
-                          onTapOutside: (_) =>
-                              FocusManager.instance.primaryFocus?.unfocus(),
-                          // The count shows only near the end, where it matters
-                          buildCounter:
-                              (
-                                context, {
-                                required currentLength,
-                                required isFocused,
-                                maxLength,
-                              }) =>
-                                  currentLength >
-                                      RoomController.maxChatChars - 50
-                                  ? Text('$currentLength/$maxLength')
-                                  : null,
-                          decoration: InputDecoration(
-                            hintText: S.chatHint,
-                            hintStyle: TextStyle(color: p.textSecondary),
-                            isDense: true,
-                            // As high as a finger: the field's own 45 was short of it
-                            constraints: const BoxConstraints(
-                              minHeight: touchSize,
-                            ),
-                            filled: true,
-                            fillColor: (look?.accent ?? p.primary).withValues(
-                              alpha: 0.10,
-                            ),
-                            contentPadding: const EdgeInsets.symmetric(
-                              horizontal: 16,
-                              vertical: 12,
-                            ),
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(22),
-                              borderSide: BorderSide.none,
+                            },
+                            textCapitalization: TextCapitalization.sentences,
+                            textInputAction: TextInputAction.send,
+                            // The keyboard takes the place of the stickers
+                            onTap: () {
+                              if (_trayOpen) setState(() => _trayOpen = false);
+                            },
+                            // Gboard offers GIFs and stickers to put in the field; only Android has it
+                            contentInsertionConfiguration:
+                                !kIsWeb &&
+                                    defaultTargetPlatform ==
+                                        TargetPlatform.android
+                                ? ContentInsertionConfiguration(
+                                    onContentInserted: _pasted,
+                                    allowedMimeTypes: const [
+                                      'image/jpeg',
+                                      'image/png',
+                                      'image/gif',
+                                      'image/webp',
+                                    ],
+                                  )
+                                : null,
+                            // Handled here, so that the keyboard's Send key does not put the keyboard away as well
+                            onEditingComplete: _send,
+                            // A touch anywhere else puts the keyboard away: its return key makes a new line
+                            onTapOutside: (_) =>
+                                FocusManager.instance.primaryFocus?.unfocus(),
+                            // The count shows only near the end, where it matters
+                            buildCounter:
+                                (
+                                  context, {
+                                  required currentLength,
+                                  required isFocused,
+                                  maxLength,
+                                }) =>
+                                    currentLength >
+                                        RoomController.maxChatChars - 50
+                                    ? Text('$currentLength/$maxLength')
+                                    : null,
+                            decoration: InputDecoration(
+                              hintText: S.chatHint,
+                              hintStyle: TextStyle(color: p.textSecondary),
+                              isDense: true,
+                              // As high as a finger: the field's own 45 was short of it
+                              constraints: const BoxConstraints(
+                                minHeight: touchSize,
+                              ),
+                              filled: false,
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                                vertical: 12,
+                              ),
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(22),
+                                borderSide: BorderSide.none,
+                              ),
                             ),
                           ),
                         ),
@@ -957,6 +988,7 @@ class _ChatSheetState extends State<ChatSheet> with WidgetsBindingObserver {
                     child: ValueListenableBuilder(
                       valueListenable: _field,
                       builder: (context, value, _) => IconButton(
+                        style: roundButtonStyle(context, size: 44),
                         onPressed:
                             value.text.trim().isEmpty &&
                                 _song == null &&
@@ -1073,6 +1105,7 @@ class _AttachButtons extends StatelessWidget {
         alignment: Alignment.centerLeft,
         child: collapsed && !preparing
             ? IconButton(
+                style: roundButtonStyle(context, size: 44),
                 key: const ValueKey('chat-attach-more'),
                 onPressed: onExpand,
                 tooltip: S.chatAttachMore,
@@ -1080,6 +1113,7 @@ class _AttachButtons extends StatelessWidget {
               )
             : Row(
                 mainAxisSize: MainAxisSize.min,
+                spacing: 4,
                 children: [
                   if (preparing)
                     Tooltip(
@@ -1103,18 +1137,21 @@ class _AttachButtons extends StatelessWidget {
                     )
                   else
                     IconButton(
+                      style: roundButtonStyle(context, size: 44),
                       key: const ValueKey('chat-add-photo'),
                       onPressed: onPhoto,
                       tooltip: S.chatAddPhoto,
                       icon: Icon(Icons.photo_outlined, color: color),
                     ),
                   IconButton(
+                    style: roundButtonStyle(context, size: 44),
                     key: const ValueKey('chat-add-song'),
                     onPressed: onSong,
                     tooltip: S.chatAddSong,
                     icon: Icon(Icons.music_note_rounded, color: color),
                   ),
                   IconButton(
+                    style: roundButtonStyle(context, size: 44),
                     key: const ValueKey('chat-add-sticker'),
                     onPressed: onSticker,
                     tooltip: stickers ? S.chatKeyboard : S.chatAddSticker,
@@ -1238,46 +1275,51 @@ class _ReplyBanner extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     final theme = Theme.of(context).textTheme;
-    return Container(
+    return Padding(
       key: const ValueKey('chat-reply-banner'),
-      margin: const EdgeInsets.fromLTRB(16, 4, 8, 0),
-      padding: const EdgeInsets.fromLTRB(10, 4, 0, 4),
-      decoration: BoxDecoration(
-        color: p.primary.withValues(alpha: 0.08),
+      padding: const EdgeInsets.fromLTRB(16, 4, 8, 0),
+      child: Glass(
+        alone: true,
         borderRadius: BorderRadius.circular(12),
-        border: Border(left: BorderSide(color: p.primary, width: 3)),
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  mine
-                      ? S.chatReplyingToYourself
-                      : S.chatReplyingTo(quote.name),
-                  style: theme.labelMedium?.copyWith(
-                    color: p.primary,
-                    fontWeight: FontWeight.w600,
-                  ),
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(10, 4, 0, 4),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      mine
+                          ? S.chatReplyingToYourself
+                          : S.chatReplyingTo(quote.name),
+                      style: theme.labelMedium?.copyWith(
+                        color: p.primary,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    Text(
+                      quote.text,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.bodySmall?.copyWith(color: p.textSecondary),
+                    ),
+                  ],
                 ),
-                Text(
-                  quote.text,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.bodySmall?.copyWith(color: p.textSecondary),
+              ),
+              IconButton(
+                onPressed: onCancel,
+                tooltip: S.chatCancelReply,
+                style: roundButtonStyle(context, size: 36),
+                icon: Icon(
+                  Icons.close_rounded,
+                  size: 18,
+                  color: p.textSecondary,
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
-          IconButton(
-            onPressed: onCancel,
-            tooltip: S.chatCancelReply,
-            visualDensity: VisualDensity.compact,
-            icon: Icon(Icons.close_rounded, size: 18, color: p.textSecondary),
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -1296,46 +1338,54 @@ class _SongBanner extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     final theme = Theme.of(context).textTheme;
-    return Container(
+    return Padding(
       key: const ValueKey('chat-song-banner'),
-      margin: const EdgeInsets.fromLTRB(16, 4, 8, 0),
-      padding: const EdgeInsets.fromLTRB(6, 6, 0, 6),
-      decoration: BoxDecoration(
-        color: p.primary.withValues(alpha: 0.08),
+      padding: const EdgeInsets.fromLTRB(16, 4, 8, 0),
+      child: Glass(
+        alone: true,
         borderRadius: BorderRadius.circular(12),
-      ),
-      child: Row(
-        children: [
-          Artwork(url: song.thumb, size: 40, radius: 8),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  song.title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.titleSmall,
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(6, 6, 0, 6),
+          child: Row(
+            children: [
+              Artwork(url: song.thumb, size: 40, radius: 8),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      song.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.titleSmall,
+                    ),
+                    if (song.artist.isNotEmpty)
+                      Text(
+                        song.artist,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.bodySmall?.copyWith(
+                          color: p.textSecondary,
+                        ),
+                      ),
+                  ],
                 ),
-                if (song.artist.isNotEmpty)
-                  Text(
-                    song.artist,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.bodySmall?.copyWith(color: p.textSecondary),
-                  ),
-              ],
-            ),
+              ),
+              IconButton(
+                key: const ValueKey('chat-song-banner-drop'),
+                onPressed: onCancel,
+                tooltip: S.chatSongDrop,
+                style: roundButtonStyle(context, size: 36),
+                icon: Icon(
+                  Icons.close_rounded,
+                  size: 20,
+                  color: p.textTertiary,
+                ),
+              ),
+            ],
           ),
-          IconButton(
-            key: const ValueKey('chat-song-banner-drop'),
-            onPressed: onCancel,
-            tooltip: S.chatSongDrop,
-            visualDensity: VisualDensity.compact,
-            icon: Icon(Icons.close_rounded, size: 20, color: p.textTertiary),
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -1370,7 +1420,7 @@ class _NoticeBanner extends StatelessWidget {
             key: const ValueKey('chat-notice-close'),
             onPressed: onClose,
             tooltip: S.close,
-            visualDensity: VisualDensity.compact,
+            style: roundButtonStyle(context, size: 36),
             icon: Icon(Icons.close_rounded, size: 20, color: p.textTertiary),
           ),
         ],
@@ -1410,6 +1460,7 @@ class _MuteButton extends StatelessWidget {
       key: const ValueKey('chat-mute'),
       popUpAnimationStyle: Motion.dialog(context),
       tooltip: S.noticesMute,
+      style: roundButtonStyle(context, size: 40),
       icon: Icon(
         until == null
             ? Icons.notifications_none_rounded
@@ -1418,11 +1469,14 @@ class _MuteButton extends StatelessWidget {
       onSelected: (choice) => controller.muteNotifications(
         choice == _Mute.off ? null : _length(choice),
       ),
-      itemBuilder: (context) => [
+      itemBuilder: (context) => glassMenu([
         if (until != null)
           PopupMenuItem(
             value: _Mute.off,
-            child: MenuLabel(Icons.notifications_active_outlined, S.noticesUnmute),
+            child: MenuLabel(
+              Icons.notifications_active_outlined,
+              S.noticesUnmute,
+            ),
           )
         else ...[
           PopupMenuItem(
@@ -1439,10 +1493,13 @@ class _MuteButton extends StatelessWidget {
           ),
           PopupMenuItem(
             value: _Mute.always,
-            child: MenuLabel(Icons.notifications_off_outlined, S.noticesMuteAlways),
+            child: MenuLabel(
+              Icons.notifications_off_outlined,
+              S.noticesMuteAlways,
+            ),
           ),
         ],
-      ],
+      ]),
     );
   }
 }
@@ -1467,55 +1524,59 @@ class _NowStrip extends StatelessWidget {
       builder: (context, _) {
         final current = controller.snapshot.current;
         if (current == null) return const SizedBox.shrink();
-        return Container(
+        return Padding(
           key: const ValueKey('chat-now'),
-          margin: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-          padding: const EdgeInsets.fromLTRB(8, 6, 6, 6),
-          decoration: BoxDecoration(
-            color: p.veil,
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+          child: Glass(
+            alone: true,
             borderRadius: BorderRadius.circular(16),
-          ),
-          child: Row(
-            children: [
-              Artwork(
-                url: current.thumb == null
-                    ? null
-                    : barlessThumbnail(current.thumb!),
-                size: 38,
-                radius: 9,
-                wide: true,
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      current.title,
-                      style: theme.titleSmall,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+            child: Container(
+              padding: const EdgeInsets.fromLTRB(8, 6, 6, 6),
+              child: Row(
+                children: [
+                  Artwork(
+                    url: current.thumb == null
+                        ? null
+                        : barlessThumbnail(current.thumb!),
+                    size: 38,
+                    radius: 9,
+                    wide: true,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          current.title,
+                          style: theme.titleSmall,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        Text(
+                          current.artist,
+                          style: theme.bodySmall?.copyWith(
+                            color: p.textSecondary,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ],
                     ),
-                    Text(
-                      current.artist,
-                      style: theme.bodySmall?.copyWith(color: p.textSecondary),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                  ),
+                  ListenableBuilder(
+                    listenable: controller.playState,
+                    builder: (context, _) => PlayPauseButton(
+                      playing: controller.isPlaying,
+                      starting: controller.isStarting,
+                      onPressed: controller.togglePlay,
+                      size: 36,
+                      filled: false,
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
-              ListenableBuilder(
-                listenable: controller.playState,
-                builder: (context, _) => PlayPauseButton(
-                  playing: controller.isPlaying,
-                  starting: controller.isStarting,
-                  onPressed: controller.togglePlay,
-                  size: 36,
-                  filled: false,
-                ),
-              ),
-            ],
+            ),
           ),
         );
       },
@@ -1559,47 +1620,57 @@ class _NoticeOfferState extends State<_NoticeOffer> {
           return const SizedBox.shrink();
         }
         final p = context.palette;
-        return Container(
+        return Padding(
           key: const ValueKey('notice-offer'),
-          margin: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-          padding: const EdgeInsets.fromLTRB(12, 4, 2, 4),
-          decoration: BoxDecoration(
-            color: p.primary.withValues(alpha: 0.08),
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+          child: Glass(
+            alone: true,
             borderRadius: BorderRadius.circular(14),
-          ),
-          child: Row(
-            children: [
-              Icon(Icons.notifications_none_rounded, size: 18, color: p.primary),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  S.noticesOffer,
-                  style: Theme.of(context).textTheme.bodyMedium,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
+            child: Container(
+              padding: const EdgeInsets.fromLTRB(12, 4, 2, 4),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.notifications_none_rounded,
+                    size: 18,
+                    color: p.primary,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      S.noticesOffer,
+                      style: Theme.of(context).textTheme.bodyMedium,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  FilledButton(
+                    onPressed: () {
+                      setState(() => _hidden = true);
+                      widget.controller.setNotifications(true);
+                    },
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size(0, 36),
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                    ),
+                    child: Text(S.noticesTurnOn),
+                  ),
+                  IconButton(
+                    onPressed: () {
+                      settings.noticeOfferedAt = DateTime.now();
+                      setState(() => _hidden = true);
+                    },
+                    tooltip: S.noticesNotNow,
+                    style: roundButtonStyle(context, size: 36),
+                    icon: Icon(
+                      Icons.close_rounded,
+                      size: 18,
+                      color: p.textTertiary,
+                    ),
+                  ),
+                ],
               ),
-              FilledButton(
-                onPressed: () {
-                  setState(() => _hidden = true);
-                  widget.controller.setNotifications(true);
-                },
-                style: FilledButton.styleFrom(
-                  minimumSize: const Size(0, 36),
-                  padding: const EdgeInsets.symmetric(horizontal: 14),
-                ),
-                child: Text(S.noticesTurnOn),
-              ),
-              IconButton(
-                onPressed: () {
-                  settings.noticeOfferedAt = DateTime.now();
-                  setState(() => _hidden = true);
-                },
-                tooltip: S.noticesNotNow,
-                visualDensity: VisualDensity.compact,
-                icon: Icon(Icons.close_rounded, size: 18, color: p.textTertiary),
-              ),
-            ],
+            ),
           ),
         );
       },
@@ -1845,18 +1916,38 @@ class _Bubble extends StatelessWidget {
             onBubbleOfMine: mine,
             onTap: () => onJumpTo(message.reply!.id),
           );
+    // The bubble is glass with a wash of the colour of whose it is: this device's in the accent, the others' clear
     BoxDecoration decoration() => BoxDecoration(
       color: look != null
-          ? (mine ? null : look.theirs)
+          ? (mine ? null : look.theirs.withValues(alpha: 0.35))
           : mine
-          ? p.primary
-          : p.primary.withValues(alpha: 0.1),
-      gradient: look != null && mine ? look.mine : null,
+          ? p.primary.withValues(alpha: 0.75)
+          : p.text.withValues(alpha: 0.08),
+      gradient: look != null && mine ? look.mine.scale(0.8) : null,
       borderRadius: BorderRadius.circular(18),
     );
     final maxWidth = BoxConstraints(
       maxWidth: MediaQuery.sizeOf(context).width * 0.72,
     );
+    Widget glassBubble({
+      EdgeInsetsGeometry? margin,
+      required EdgeInsetsGeometry padding,
+      required Widget child,
+    }) {
+      final glass = ConstrainedBox(
+        constraints: maxWidth,
+        child: Glass(
+          alone: true,
+          borderRadius: BorderRadius.circular(18),
+          child: DecoratedBox(
+            decoration: decoration(),
+            child: Padding(padding: padding, child: child),
+          ),
+        ),
+      );
+      return margin == null ? glass : Padding(padding: margin, child: glass);
+    }
+
     // Pictures are drawn with no bubble; their words, and the quote of an answer, keep one
     final pictures = album == null && upload == null
         ? null
@@ -1867,12 +1958,7 @@ class _Bubble extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               if (quote != null)
-                Container(
-                  constraints: maxWidth,
-                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 2),
-                  decoration: decoration(),
-                  child: quote,
-                ),
+                glassBubble(padding: const EdgeInsets.fromLTRB(12, 8, 12, 2), child: quote),
               AlbumBubble(
                 controller: controller,
                 message: message,
@@ -1884,19 +1970,13 @@ class _Bubble extends StatelessWidget {
                 ),
               ),
               if (caption != null && caption.isNotEmpty)
-                Container(
-                  constraints: maxWidth,
-                  margin: const EdgeInsets.only(top: 4),
-                  padding: const EdgeInsets.symmetric(
+                glassBubble(margin: const EdgeInsets.only(top: 4), padding: const EdgeInsets.symmetric(
                     horizontal: 12,
                     vertical: 8,
-                  ),
-                  decoration: decoration(),
-                  child: Text(
+                  ), child: Text(
                     caption,
                     style: theme.bodyMedium?.copyWith(color: ink),
-                  ),
-                ),
+                  )),
             ],
           );
     // A song is a card of its own; the quote of an answer keeps a bubble
@@ -1909,12 +1989,7 @@ class _Bubble extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               if (quote != null)
-                Container(
-                  constraints: maxWidth,
-                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 2),
-                  decoration: decoration(),
-                  child: quote,
-                ),
+                glassBubble(padding: const EdgeInsets.fromLTRB(12, 8, 12, 2), child: quote),
               ChatSongCard(controller: controller, song: song),
             ],
           );
@@ -1928,12 +2003,7 @@ class _Bubble extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               if (quote != null)
-                Container(
-                  constraints: maxWidth,
-                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 2),
-                  decoration: decoration(),
-                  child: quote,
-                ),
+                glassBubble(padding: const EdgeInsets.fromLTRB(12, 8, 12, 2), child: quote),
               RecapCardBubble(
                 card: recap,
                 name: message.name,
@@ -1951,12 +2021,7 @@ class _Bubble extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               if (quote != null)
-                Container(
-                  constraints: maxWidth,
-                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 2),
-                  decoration: decoration(),
-                  child: quote,
-                ),
+                glassBubble(padding: const EdgeInsets.fromLTRB(12, 8, 12, 2), child: quote),
               StickerImage(
                 key: const ValueKey('chat-sticker'),
                 pack: sticker.pack,
@@ -1975,12 +2040,7 @@ class _Bubble extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               if (quote != null)
-                Container(
-                  constraints: maxWidth,
-                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 2),
-                  decoration: decoration(),
-                  child: quote,
-                ),
+                glassBubble(padding: const EdgeInsets.fromLTRB(12, 8, 12, 2), child: quote),
               Text(
                 message.text.trim(),
                 key: const ValueKey('chat-big-emoji'),
@@ -1988,11 +2048,7 @@ class _Bubble extends StatelessWidget {
               ),
             ],
           )
-        : Container(
-            constraints: maxWidth,
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            decoration: decoration(),
-            child: Column(
+        : glassBubble(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8), child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -2021,8 +2077,7 @@ class _Bubble extends StatelessWidget {
                         style: theme.bodyMedium?.copyWith(color: ink),
                       ),
               ],
-            ),
-          );
+            ));
     // A link to a song of YouTube in plain words is the song's card: in place of the words when it is all there is, and
     // under them when there is more. Until it is looked up the words stand in.
     final songLink = extra != null || message.locked || bigEmoji != null
@@ -2047,7 +2102,8 @@ class _Bubble extends StatelessWidget {
               ),
             ],
           );
-    final bubble = pictures ?? card ?? recapView ?? stickerView ?? linkCard ?? words;
+    final bubble =
+        pictures ?? card ?? recapView ?? stickerView ?? linkCard ?? words;
     final reactions = message.reactions;
     final side = mine ? CrossAxisAlignment.end : CrossAxisAlignment.start;
     return Padding(
@@ -2277,11 +2333,10 @@ class _ToNewestButton extends StatelessWidget {
           duration: Motion.of(context, 150),
           child: Tooltip(
             message: S.chatToNewest,
-            child: Material(
+            child: Glass(
               key: const ValueKey('chat-to-newest'),
-              color: p.surfaceRaised,
-              elevation: 3,
-              shape: const CircleBorder(),
+              alone: true,
+              borderRadius: BorderRadius.circular(20),
               child: InkWell(
                 customBorder: const CircleBorder(),
                 onTap: onTap,
@@ -2328,31 +2383,27 @@ class _ReactionPill extends StatelessWidget {
     return FocusTap(
       key: const ValueKey('chat-reactions'),
       onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-        decoration: BoxDecoration(
-          color: mineGiven ? p.primary.withValues(alpha: 0.16) : p.surface,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-            color: mineGiven
-                ? p.primary
-                : p.textTertiary.withValues(alpha: 0.4),
-          ),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (final kind in kinds.take(3))
-              Text(kind.key.emoji, style: const TextStyle(fontSize: 14)),
-            if (reactions.length > 1) ...[
-              const SizedBox(width: 3),
-              Text(
-                '${reactions.length}',
-                style: Theme.of(context).textTheme.labelSmall
-                    ?.copyWith(color: p.textSecondary),
-              ),
+      child: Glass(
+        alone: true,
+        tint: mineGiven ? p.primary.withValues(alpha: 0.3) : null,
+        borderRadius: BorderRadius.circular(12),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (final kind in kinds.take(3))
+                Text(kind.key.emoji, style: const TextStyle(fontSize: 14)),
+              if (reactions.length > 1) ...[
+                const SizedBox(width: 3),
+                Text(
+                  '${reactions.length}',
+                  style: Theme.of(context).textTheme.labelSmall
+                      ?.copyWith(color: p.textSecondary),
+                ),
+              ],
             ],
-          ],
+          ),
         ),
       ),
     );
@@ -2508,7 +2559,7 @@ Future<void> _showMessageMenu(
   ChatMessage message,
   VoidCallback onReply,
 ) {
-  return showModalBottomSheet<void>(
+  return showGlassSheet<void>(
     useRootNavigator: true,
     useSafeArea: true,
     context: context,
@@ -2576,23 +2627,29 @@ class _MessageMenu extends StatelessWidget {
                         key: ValueKey('message-react-${reaction.name}'),
                         radius: 24,
                         onTap: () => give(reaction),
-                        child: Container(
-                          // The disc is as large as the emoji needs; a finger gets 48 wide
-                          constraints: const BoxConstraints(minWidth: touchSize),
-                          padding: const EdgeInsets.all(6),
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: mineGiven == reaction
-                                ? p.primary.withValues(alpha: 0.18)
-                                : null,
-                          ),
-                          child: Text(
-                            reaction.emoji,
-                            style: const TextStyle(fontSize: 26),
+                        child: Glass(
+                          alone: true,
+                          tint: mineGiven == reaction
+                              ? p.primary.withValues(alpha: 0.3)
+                              : null,
+                          borderRadius: BorderRadius.circular(100),
+                          child: ConstrainedBox(
+                            // The disc is as large as the emoji needs; a finger gets 48 wide
+                            constraints: const BoxConstraints(
+                              minWidth: touchSize,
+                              minHeight: touchSize,
+                            ),
+                            child: Center(
+                              child: Text(
+                                reaction.emoji,
+                                style: const TextStyle(fontSize: 26),
+                              ),
+                            ),
                           ),
                         ),
                       ),
                     IconButton(
+                      style: roundButtonStyle(context, size: 48),
                       key: const ValueKey('message-react-more'),
                       tooltip: S.reactMore,
                       onPressed: () async {
@@ -2652,8 +2709,9 @@ class _MessageMenu extends StatelessWidget {
                 onTap: () {
                   Clipboard.setData(ClipboardData(text: message.text));
                   Navigator.of(context).pop();
-                  ScaffoldMessenger.maybeOf(context)
-                      ?.showSnackBar(SnackBar(content: Text(S.chatCopied)));
+                  ScaffoldMessenger.maybeOf(
+                    context,
+                  )?.showSnackBar(GlassSnackBar(content: Text(S.chatCopied)));
                 },
               ),
             if (current.reactions.isNotEmpty) ...[

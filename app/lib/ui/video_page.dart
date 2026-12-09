@@ -1,3 +1,6 @@
+import 'widgets/liquid/glass_snack_bar.dart';
+import 'widgets/liquid/glass_slider.dart';
+
 import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
 
@@ -38,7 +41,7 @@ Future<void> saveVideo(BuildContext context, RoomController controller, AlbumExt
   messenger
     ?..hideCurrentSnackBar()
     ..showSnackBar(
-      SnackBar(
+      GlassSnackBar(
         content: Text(switch (result) {
           PhotoSaveResult.saved => S.videoSaved,
           PhotoSaveResult.denied => S.photoSaveDenied,
@@ -223,7 +226,7 @@ class _Controls extends StatelessWidget {
               ),
               Text(formatDuration(at), style: const TextStyle(color: Colors.white)),
               Expanded(
-                child: Slider(
+                child: GlassSlider(
                   key: const ValueKey('video-seek'),
                   value: at.toDouble(),
                   max: total > 0 ? total.toDouble() : 1,

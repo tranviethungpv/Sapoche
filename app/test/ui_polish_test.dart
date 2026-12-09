@@ -1,3 +1,4 @@
+import 'package:sapoche/ui/widgets/liquid/glass_switch.dart';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -9,6 +10,7 @@ import 'package:sapoche/data/models.dart';
 import 'package:sapoche/data/music_models.dart';
 import 'package:sapoche/strings.dart';
 import 'package:sapoche/ui/cover_glow.dart';
+import 'package:sapoche/ui/widgets/glass.dart' show GlassFade;
 import 'package:sapoche/ui/widgets/mini_player.dart';
 import 'package:sapoche/ui/widgets/avatars.dart';
 import 'package:sapoche/ui/widgets/mix_cover.dart';
@@ -77,13 +79,13 @@ void main() {
         await tester.pump(const Duration(milliseconds: 500));
 
         double mini() => tester
-            .widget<AnimatedOpacity>(
+            .widget<GlassFade>(
               find.ancestor(
                 of: find.byType(MiniPlayer),
-                matching: find.byType(AnimatedOpacity),
+                matching: find.byType(GlassFade),
               ),
             )
-            .opacity;
+            .visibility;
         expect(find.byKey(const ValueKey('room-now-card')), findsOneWidget);
         expect(mini(), 0);
         expect(
@@ -117,13 +119,13 @@ void main() {
           backend.emit(StateEvent(sampleRoom(members: three, index: index)));
           await tester.pump(const Duration(milliseconds: 500));
           await tester.pump(const Duration(milliseconds: 500));
-          final fade = tester.widget<AnimatedOpacity>(
+          final fade = tester.widget<GlassFade>(
             find.ancestor(
               of: find.byType(MiniPlayer),
-              matching: find.byType(AnimatedOpacity),
+              matching: find.byType(GlassFade),
             ),
           );
-          expect(fade.opacity, 0, reason: 'song $index');
+          expect(fade.visibility, 0, reason: 'song $index');
         }
       },
     );
@@ -135,13 +137,13 @@ void main() {
       await tester.tap(find.text(S.tabHome));
       await tester.pump(const Duration(milliseconds: 500));
       await tester.pump(const Duration(milliseconds: 500));
-      final fade = tester.widget<AnimatedOpacity>(
+      final fade = tester.widget<GlassFade>(
         find.ancestor(
           of: find.byType(MiniPlayer),
-          matching: find.byType(AnimatedOpacity),
+          matching: find.byType(GlassFade),
         ),
       );
-      expect(fade.opacity, 1);
+      expect(fade.visibility, 1);
     });
 
     testWidgets(
@@ -278,7 +280,7 @@ void main() {
         expect(find.byType(QrCodeView), findsOneWidget);
         expect(find.text('ABC234'), findsOneWidget);
         expect(find.text(S.copyLink), findsOneWidget);
-        expect(find.byType(Switch), findsNothing);
+        expect(find.byType(GlassSwitch), findsNothing);
         expect(find.text(S.encryptionTitle), findsNothing);
       },
     );
@@ -290,7 +292,7 @@ void main() {
         await tester.tap(find.byTooltip(S.roomSettings));
         await tester.pumpAndSettle();
         // Listen together, guests add only, wait for slow connections, and the encryption, all of the one make
-        expect(find.byType(Switch), findsNWidgets(4));
+        expect(find.byType(GlassSwitch), findsNWidgets(4));
         expect(find.text(S.listenTogether), findsOneWidget);
         expect(find.text(S.guestsAddOnly), findsOneWidget);
         expect(find.text(S.waitWeak), findsOneWidget);
@@ -305,7 +307,7 @@ void main() {
         await tester.pumpAndSettle();
 
         // Listening together is switched from here
-        await tester.tap(find.byType(Switch).first);
+        await tester.tap(find.byType(GlassSwitch).first);
         await tester.pump();
         expect(backend.calls.last, 'solo true');
       },
@@ -319,7 +321,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text(S.roomSettings));
       await tester.pumpAndSettle();
-      expect(find.byType(Switch), findsWidgets);
+      expect(find.byType(GlassSwitch), findsWidgets);
       expect(find.byType(QrCodeView), findsNothing);
     });
 

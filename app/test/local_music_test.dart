@@ -1,3 +1,4 @@
+import 'package:sapoche/ui/widgets/liquid/glass_switch.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -591,11 +592,11 @@ void main() {
       await openTopic(tester, 'storage');
       final toggle = find.byKey(const ValueKey('local-music-switch'));
       await tester.scrollUntilVisible(toggle, 200);
-      expect(tester.widget<SwitchListTile>(toggle).value, isTrue);
+      expect(tester.widget<GlassSwitchTile>(toggle).value, isTrue);
       await tester.tap(toggle);
       await tester.pumpAndSettle();
       expect(backend.localState.enabled, isFalse);
-      expect(tester.widget<SwitchListTile>(toggle).value, isFalse);
+      expect(tester.widget<GlassSwitchTile>(toggle).value, isFalse);
     });
 
     testWidgets('a backup says how many songs from this phone it left out', (tester) async {

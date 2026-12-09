@@ -10,6 +10,7 @@ import 'backend.dart';
 import 'calm.dart';
 import 'chat_extra.dart';
 import 'chat_media.dart';
+import 'glass_config.dart';
 import 'invite_secret.dart';
 import 'log_line.dart';
 import 'models.dart';
@@ -380,10 +381,16 @@ class RoomController extends ChangeNotifier {
         break; // LibraryController listens for these itself
       case UpdateEvent():
         break; // and UpdateController for this
-      case CalmEvent(:final on, :final weak, :final veryWeak):
+      case CalmEvent(
+        :final on,
+        :final weak,
+        :final veryWeak,
+        :final reduceTransparency,
+      ):
         Calm.weak = weak;
         Calm.veryWeak = veryWeak;
         Calm.warm = on;
+        GlassConfig.reduceTransparency.value = reduceTransparency;
       case PipEvent(:final on):
         pictureInPicture.value = on;
       case ErrorEvent(:final error):

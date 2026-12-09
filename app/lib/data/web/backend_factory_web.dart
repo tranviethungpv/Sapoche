@@ -13,6 +13,7 @@ import 'library_disk_web.dart';
 import 'library_store.dart';
 import 'media_controls_web.dart';
 import 'push_port_web.dart';
+import 'transparency_port_web.dart';
 import 'web_backend.dart';
 import 'youtube_player_web.dart';
 
@@ -58,34 +59,49 @@ Future<Backend> createBackend() async {
   // Read from the build the page came from; a page that cannot say still opens, it just does not tell its version
   final appVersion = await PackageInfo.fromPlatform().then<String?>((info) => info.version, onError: (_) => null);
   final backend = WebBackend(
-  library: LibraryStore(disk: keeping ? disk : null, stored: stored, storedParts: storedParts),
-  player: YoutubePlayer(),
-  prefs: prefs,
-  // The room server serves this app, so its address is where the page came from
-  defaultServer: web.window.location.origin,
-  region: () => PlatformDispatcher.instance.locale.countryCode ?? 'US',
-  invite: invite != null && RegExp(r'^[A-Z0-9]{6}$').hasMatch(invite) ? invite : null,
-  openChat: fromNotice,
-  inviteSecret: inviteSecret,
-  syncCode: syncCode,
-  // The service worker of the page opens the previews of notices with the secrets kept here
-  secretsDisk: IndexedDbDisk(name: 'sapoche-keys', key: 'secrets'),
-  onShare: _share,
-  media: BrowserMediaControls(),
-  push: createPushPort(),
-  appVersion: appVersion,
-  sink: (line) => web.console.log(line.toJS),
-  environment: () => [
-    'platform: ${web.window.navigator.platform}',
-    'browser: ${web.window.navigator.userAgent}',
-    'locale: ${web.window.navigator.language}',
-    'installed: ${web.window.matchMedia('(display-mode: standalone)').matches ? 'yes, as an app' : 'no, a tab'}',
-    'network: ${web.window.navigator.onLine ? 'online' : 'offline'}${_connection()}',
-    'library kept by the browser: ${keeping ? 'yes' : 'no, for this page only'}',
-    'page: ${web.document.visibilityState}',
-  ],
-);
-  if (unread != null) backend.note('could not read the stored library: $unread', tag: 'library', level: LogLevel.warn).ignore();
+    library: LibraryStore(
+      disk: keeping ? disk : null,
+      stored: stored,
+      storedParts: storedParts,
+    ),
+    player: YoutubePlayer(),
+    prefs: prefs,
+    // The room server serves this app, so its address is where the page came from
+    defaultServer: web.window.location.origin,
+    region: () => PlatformDispatcher.instance.locale.countryCode ?? 'US',
+    invite: invite != null && RegExp(r'^[A-Z0-9]{6}$').hasMatch(invite)
+        ? invite
+        : null,
+    openChat: fromNotice,
+    inviteSecret: inviteSecret,
+    syncCode: syncCode,
+    // The service worker of the page opens the previews of notices with the secrets kept here
+    secretsDisk: IndexedDbDisk(name: 'sapoche-keys', key: 'secrets'),
+    onShare: _share,
+    media: BrowserMediaControls(),
+    push: createPushPort(),
+    transparency: createTransparencyPort(),
+    appVersion: appVersion,
+    sink: (line) => web.console.log(line.toJS),
+    environment: () => [
+      'platform: ${web.window.navigator.platform}',
+      'browser: ${web.window.navigator.userAgent}',
+      'locale: ${web.window.navigator.language}',
+      'installed: ${web.window.matchMedia('(display-mode: standalone)').matches ? 'yes, as an app' : 'no, a tab'}',
+      'network: ${web.window.navigator.onLine ? 'online' : 'offline'}${_connection()}',
+      'library kept by the browser: ${keeping ? 'yes' : 'no, for this page only'}',
+      'page: ${web.document.visibilityState}',
+    ],
+  );
+  if (unread != null) {
+    backend
+        .note(
+          'could not read the stored library: $unread',
+          tag: 'library',
+          level: LogLevel.warn,
+        )
+        .ignore();
+  }
   // A page that goes away does not wait for the pause before a write
   web.document.addEventListener('visibilitychange', ((web.Event _) {
     final hidden = web.document.visibilityState == 'hidden';

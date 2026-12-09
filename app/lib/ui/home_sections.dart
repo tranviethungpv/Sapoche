@@ -1,3 +1,4 @@
+import 'widgets/glass.dart';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -130,9 +131,9 @@ class _HomeChipsState extends State<HomeChips> {
           child: SizedBox(
             height: touchSize,
             child: Center(
-              child: Material(
-                color: own ? p.primaryContainer : p.text.withValues(alpha: 0.1),
-                shape: const StadiumBorder(),
+              child: Glass(
+                alone: true,
+                borderRadius: BorderRadius.circular(18),
                 child: InkWell(
                   key: key,
                   customBorder: const StadiumBorder(),
@@ -166,7 +167,7 @@ class _HomeChipsState extends State<HomeChips> {
             ),
           ),
         );
-        return SizedBox(
+        return GlassLayer(child: SizedBox(
           height: 56,
           child: ListView.separated(
             scrollDirection: Axis.horizontal,
@@ -210,7 +211,7 @@ class _HomeChipsState extends State<HomeChips> {
               );
             },
           ),
-        );
+        ));
       },
     );
   }
@@ -248,7 +249,6 @@ class QuickAccess extends StatelessWidget {
   Widget build(BuildContext context) {
     // A single tile on its own looks like a mistake
     if (tiles.length < 2) return const SizedBox.shrink();
-    final p = context.palette;
     final theme = Theme.of(context).textTheme;
     // Taller when the text is very large, so that a name of two lines still fits; the usual sizes keep 56
     final height = math.max(_height, MediaQuery.textScalerOf(context).scale(40) + 4);
@@ -258,7 +258,8 @@ class QuickAccess extends StatelessWidget {
         builder: (context, box) {
           final columns = box.maxWidth >= 760 ? 3 : 2;
           final width = (box.maxWidth - _gap * (columns - 1)) / columns;
-          return Wrap(
+          // One layer for the six tiles: each with its own would read the page behind it again
+          return GlassLayer(child: Wrap(
             spacing: _gap,
             runSpacing: _gap,
             children: [
@@ -266,10 +267,9 @@ class QuickAccess extends StatelessWidget {
                 SizedBox(
                   width: width,
                   height: height,
-                  child: Material(
-                    color: p.veil,
-                    borderRadius: BorderRadius.circular(12),
-                    clipBehavior: Clip.antiAlias,
+                  child: Glass(
+                    alone: true,
+                    borderRadius: BorderRadius.circular(16),
                     child: InkWell(
                       key: ValueKey('quick-${tile.id}'),
                       onTap: tile.onTap,
@@ -293,7 +293,7 @@ class QuickAccess extends StatelessWidget {
                   ),
                 ),
             ],
-          );
+          ));
         },
       ),
     );
@@ -379,13 +379,14 @@ class _WideMix extends StatelessWidget {
     final theme = Theme.of(context).textTheme;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 20),
-      child: Material(
-        color: p.veil,
+      child: Glass(
+        alone: true,
         borderRadius: BorderRadius.circular(SapocheTheme.cardRadius),
         child: InkWell(
           key: ValueKey('mix-${mix.number}'),
           borderRadius: BorderRadius.circular(SapocheTheme.cardRadius),
-          onTap: () => playMix(context, mix.tracks, label: S.dailyMix(mix.number)),
+          onTap: () =>
+              playMix(context, mix.tracks, label: S.dailyMix(mix.number)),
           child: Padding(
             padding: const EdgeInsets.all(10),
             child: Row(

@@ -1,3 +1,6 @@
+import 'widgets/glass.dart';
+import 'widgets/liquid/glass_surfaces.dart';
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -55,7 +58,7 @@ String sleepMenuLabel(BuildContext context, RoomController controller) {
 
 /// Lets the person choose when the music stops by itself.
 Future<void> showSleepSheet(BuildContext context, RoomController controller) =>
-    showModalBottomSheet<void>(
+    showGlassSheet<void>(
       useRootNavigator: true,
       context: context,
       isScrollControlled: true,
@@ -215,46 +218,46 @@ class _Status extends StatelessWidget {
         ? S.sleepStatusSong
         : S.sleepStatusAt(sleepClock(context, sleep.endsAt!));
     final line = left == null ? null : S.sleepLeft(left, clock: song);
-    return Container(
+    return Glass(
       key: const ValueKey('sleep-status'),
-      padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
-      decoration: BoxDecoration(
-        color: p.primaryContainer,
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: Row(
-        children: [
-          Icon(Icons.bedtime_rounded, color: p.onPrimaryContainer),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: theme.titleMedium?.copyWith(
-                    color: p.onPrimaryContainer,
-                  ),
-                ),
-                if (line != null)
+      alone: true,
+      borderRadius: BorderRadius.circular(16),
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
+        child: Row(
+          children: [
+            Icon(Icons.bedtime_rounded, color: p.onPrimaryContainer),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
                   Text(
-                    line,
-                    style: theme.bodyMedium?.copyWith(
+                    title,
+                    style: theme.titleMedium?.copyWith(
                       color: p.onPrimaryContainer,
                     ),
                   ),
-              ],
+                  if (line != null)
+                    Text(
+                      line,
+                      style: theme.bodyMedium?.copyWith(
+                        color: p.onPrimaryContainer,
+                      ),
+                    ),
+                ],
+              ),
             ),
-          ),
-          TextButton(
-            key: const ValueKey('sleep-off'),
-            onPressed: () {
-              controller.setSleep(SleepMode.off);
-              Navigator.pop(context);
-            },
-            child: Text(S.sleepOff),
-          ),
-        ],
+            TextButton(
+              key: const ValueKey('sleep-off'),
+              onPressed: () {
+                controller.setSleep(SleepMode.off);
+                Navigator.pop(context);
+              },
+              child: Text(S.sleepOff),
+            ),
+          ],
+        ),
       ),
     );
   }

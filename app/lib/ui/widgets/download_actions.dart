@@ -1,3 +1,6 @@
+import 'liquid/glass_surfaces.dart';
+import 'liquid/glass_snack_bar.dart';
+
 import 'package:flutter/material.dart';
 
 import '../../data/models.dart';
@@ -23,7 +26,7 @@ Future<void> startDownload(
     final agreed = await showDialog<bool>(
       context: context,
       animationStyle: Motion.dialog(context),
-      builder: (context) => AlertDialog(
+      builder: (context) => GlassAlertDialog(
         title: Text(S.useMobileData),
         content: Text(S.useMobileDataBody),
         actions: [
@@ -42,7 +45,7 @@ Future<void> startDownload(
       if (kept) {
         messenger
           ..hideCurrentSnackBar()
-          ..showSnackBar(SnackBar(content: Text(S.offlineWaitsForWifi)));
+          ..showSnackBar(GlassSnackBar(content: Text(S.offlineWaitsForWifi)));
       }
       return;
     }
@@ -51,5 +54,7 @@ Future<void> startDownload(
   if (!started) return;
   messenger
     ..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(content: Text(S.downloadStarted(tracks.length))));
+    ..showSnackBar(
+      GlassSnackBar(content: Text(S.downloadStarted(tracks.length))),
+    );
 }

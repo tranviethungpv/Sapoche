@@ -23,6 +23,7 @@ import 'together.dart';
 import 'local_session.dart';
 import 'lyrics_client.dart';
 import 'push_port.dart';
+import 'transparency_port.dart';
 import 'music_client.dart';
 import 'music_feed.dart';
 import 'player_port.dart';
@@ -87,6 +88,7 @@ class WebBackend extends BackendDefaults {
     this.onShare,
     this.media,
     this.push,
+    this.transparency,
     this.appVersion,
     this.sink = _ignore,
     this.environment = _noEnvironment,
@@ -113,6 +115,7 @@ class WebBackend extends BackendDefaults {
         scheduleMicrotask(() {
           _emitState();
           _events.add(SleepEvent(_sleep.state));
+          _watchTransparency();
           // Told for the devices that steer this one: they show it, and set it
           _events.add(VolumeEvent(_chosen));
           _renewSuggestionsIfDue();
@@ -204,6 +207,9 @@ class WebBackend extends BackendDefaults {
   /// The browser's notices of the chat while the page is away; null where there is no such thing (the tests).
   final PushPort? push;
 
+  /// The setting of the browser that asks for less transparency, which turns the glass of the bars solid.
+  final TransparencyPort? transparency;
+
   /// The version of this app, like `1.26.0`, which the room shows to the other members; null when the page cannot say.
   final String? appVersion;
   final http.Client _http;
@@ -287,6 +293,22 @@ class WebBackend extends BackendDefaults {
 
   @override
   Stream<BackendEvent> get events => _events.stream;
+
+  StreamSubscription<bool>? _transparencySub;
+
+  /// Tells the screen whether the browser asks for less transparency, now and whenever it changes; the browser has no heat
+  /// or battery saver to report, so that part of the event is plain.
+  void _watchTransparency() {
+    final port = transparency;
+    if (port == null || _transparencySub != null) return;
+    void tell(bool reduced) {
+      _note('calm: reduceTransparency=$reduced', LogLevel.main);
+      _events.add(CalmEvent(false, reduceTransparency: reduced));
+    }
+
+    if (port.reduced) tell(true);
+    _transparencySub = port.changes.listen(tell);
+  }
 
   // ------------------------------------------------------------------ settings
 

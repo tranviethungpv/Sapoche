@@ -1,3 +1,7 @@
+import 'glass.dart';
+import 'liquid/glass_surfaces.dart';
+import 'liquid/glass_snack_bar.dart';
+
 import 'package:flutter/material.dart';
 
 import '../../data/models.dart';
@@ -12,7 +16,7 @@ import 'text_dialog.dart';
 Future<void> showAddToPlaylist(BuildContext context, List<Track> tracks) async {
   final library = AppScope.of(context).library;
   final messenger = ScaffoldMessenger.of(context);
-  final choice = await showModalBottomSheet<Object>(
+  final choice = await showGlassSheet<Object>(
     useRootNavigator: true,
     context: context,
     isScrollControlled: true,
@@ -23,7 +27,7 @@ Future<void> showAddToPlaylist(BuildContext context, List<Track> tracks) async {
 
   void say(String text) => messenger
     ..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(content: Text(text)));
+    ..showSnackBar(GlassSnackBar(content: Text(text)));
 
   if (choice is SavedPlaylist) {
     final added = await library.addToPlaylist(choice.id, tracks);
@@ -70,16 +74,14 @@ class _Picker extends StatelessWidget {
               child: Text(S.addToPlaylist, style: theme.titleLarge),
             ),
             ListTile(
-              leading: Container(
-                width: 46,
-                height: 46,
-                decoration: BoxDecoration(
-                  color: p.primaryContainer,
-                  borderRadius: BorderRadius.circular(
-                    SapocheTheme.artworkRadius,
-                  ),
+              leading: Glass(
+                alone: true,
+                borderRadius: BorderRadius.circular(SapocheTheme.artworkRadius),
+                child: SizedBox(
+                  width: 46,
+                  height: 46,
+                  child: Icon(Icons.add_rounded, color: p.primary),
                 ),
-                child: Icon(Icons.add_rounded, color: p.primary),
               ),
               title: Text(S.newPlaylist),
               onTap: () => Navigator.pop(context, 'new'),

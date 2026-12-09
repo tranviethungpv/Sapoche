@@ -1,3 +1,5 @@
+import 'widgets/liquid/glass_field.dart';
+import 'widgets/glass.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -528,7 +530,7 @@ class _SearchPageState extends State<SearchPage> {
               listenable: _field,
               builder: (context, _) => TvFieldGate(
                 focusNode: widget.focusNode,
-                builder: (fieldNode, readOnly) => TextField(
+                builder: (fieldNode, readOnly) => GlassField(radius: 100, child: TextField(
                   focusNode: fieldNode,
                   readOnly: readOnly,
                   controller: _field,
@@ -538,8 +540,7 @@ class _SearchPageState extends State<SearchPage> {
                   style: theme.bodyLarge,
                   // A see-through capsule on the page's backdrop, like the other things that sit on it
                   decoration: InputDecoration(
-                    filled: true,
-                    fillColor: context.palette.veil,
+                    filled: false,
                     contentPadding: const EdgeInsets.symmetric(
                       horizontal: 16,
                       vertical: 13,
@@ -578,7 +579,7 @@ class _SearchPageState extends State<SearchPage> {
                             },
                           ),
                   ),
-                ),
+                )),
               ),
             ),
           ),
@@ -937,24 +938,24 @@ class _FilterChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    return InkWell(
-      borderRadius: BorderRadius.circular(999),
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: Motion.of(context, 180),
-        height: 34,
-        alignment: Alignment.center,
-        padding: const EdgeInsets.symmetric(horizontal: 14),
-        decoration: BoxDecoration(
-          color: selected ? p.primary : p.veil,
-          borderRadius: BorderRadius.circular(999),
-        ),
-        child: Text(
-          label,
-          // The font's own spacing above and below the letters is uneven: one height for the line, centred
-          strutStyle: const StrutStyle(forceStrutHeight: true, height: 1),
-          style: Theme.of(context).textTheme.labelMedium
-              ?.copyWith(fontSize: 13, color: selected ? p.onPrimary : p.text),
+    return Glass(
+      alone: true,
+      tint: selected ? p.primary.withValues(alpha: 0.85) : null,
+      borderRadius: BorderRadius.circular(17),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(17),
+        onTap: onTap,
+        child: Container(
+          height: 34,
+          alignment: Alignment.center,
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+          child: Text(
+            label,
+            // The font's own spacing above and below the letters is uneven: one height for the line, centred
+            strutStyle: const StrutStyle(forceStrutHeight: true, height: 1),
+            style: Theme.of(context).textTheme.labelMedium
+                ?.copyWith(fontSize: 13, color: selected ? p.onPrimary : p.text),
+          ),
         ),
       ),
     );

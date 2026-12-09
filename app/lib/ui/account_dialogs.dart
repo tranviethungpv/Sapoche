@@ -1,3 +1,7 @@
+import 'widgets/liquid/glass_field.dart';
+import 'widgets/liquid/glass_surfaces.dart';
+import 'widgets/liquid/glass_snack_bar.dart';
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -25,7 +29,7 @@ String accountFailureText(AccountFailure? failure) => switch (failure) {
 
 void _say(BuildContext context, String text, {Duration duration = const Duration(seconds: 4)}) => ScaffoldMessenger.of(context)
   ..hideCurrentSnackBar()
-  ..showSnackBar(SnackBar(content: Text(text), duration: duration));
+  ..showSnackBar(GlassSnackBar(content: Text(text), duration: duration));
 
 /// Opens the Google window and signs in; when this phone syncs another library than the account's, the person chooses.
 Future<void> signInWithGoogle(BuildContext context, AccountController account) async {
@@ -37,7 +41,7 @@ Future<void> signInWithGoogle(BuildContext context, AccountController account) a
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(
-          SnackBar(
+          GlassSnackBar(
             content: Text(accountFailureText(account.failure)),
             duration: const Duration(seconds: 10),
             action: SnackBarAction(label: S.accountUseAnother, onPressed: () => showPairingDialog(context, account)),
@@ -62,7 +66,7 @@ Future<void> signInWithGoogle(BuildContext context, AccountController account) a
   final choice = await showDialog<bool>(
     context: context,
     animationStyle: Motion.dialog(context),
-    builder: (context) => AlertDialog(
+    builder: (context) => GlassAlertDialog(
       content: Text(S.accountOtherLibrary),
       actions: [
         TextButton(onPressed: () => Navigator.pop(context), child: Text(S.cancel)),
@@ -93,7 +97,7 @@ Future<void> confirmAccountAction(
   final ok = await showDialog<bool>(
     context: context,
     animationStyle: Motion.dialog(context),
-    builder: (context) => AlertDialog(
+    builder: (context) => GlassAlertDialog(
       content: Text(question),
       actions: [
         TextButton(onPressed: () => Navigator.pop(context, false), child: Text(S.cancel)),
@@ -121,7 +125,15 @@ Future<void> showPairingDialog(BuildContext context, AccountController account) 
     animationStyle: Motion.dialog(context),
     builder: (context) => _PairingDialog(account: account),
   );
-  if (done == true) messenger.showSnackBar(SnackBar(content: Text(S.accountPairSignedInAs(account.name ?? account.email ?? ''))));
+  if (done == true) {
+    messenger.showSnackBar(
+      GlassSnackBar(
+        content: Text(
+          S.accountPairSignedInAs(account.name ?? account.email ?? ''),
+        ),
+      ),
+    );
+  }
 }
 
 class _PairingDialog extends StatefulWidget {
@@ -175,7 +187,7 @@ class _PairingDialogState extends State<_PairingDialog> {
     final theme = Theme.of(context).textTheme;
     final pairing = _pairing;
     final expired = pairing?.phase == PairPhase.expired;
-    return AlertDialog(
+    return GlassAlertDialog(
       title: Text(S.accountPairTitle),
       content: SingleChildScrollView(
         child: Column(
@@ -240,7 +252,7 @@ Future<void> showPairOtherDialog(BuildContext context, AccountController account
   final code = await showDialog<String>(
     context: context,
     animationStyle: Motion.dialog(context),
-    builder: (context) => AlertDialog(
+    builder: (context) => GlassAlertDialog(
       title: Text(S.accountPairOther),
       content: Column(
         mainAxisSize: MainAxisSize.min,
@@ -248,7 +260,7 @@ Future<void> showPairOtherDialog(BuildContext context, AccountController account
         children: [
           Text(S.accountPairOtherHelp),
           const SizedBox(height: 16),
-          TextField(
+          GlassField(radius: 14, child: TextField(
             key: const ValueKey('pair-code'),
             controller: controller,
             autofocus: true,
@@ -256,7 +268,7 @@ Future<void> showPairOtherDialog(BuildContext context, AccountController account
             textCapitalization: TextCapitalization.characters,
             decoration: InputDecoration(labelText: S.accountPairCode, counterText: ''),
             onSubmitted: (text) => Navigator.pop(context, text),
-          ),
+          )),
         ],
       ),
       actions: [
@@ -270,5 +282,15 @@ Future<void> showPairOtherDialog(BuildContext context, AccountController account
   final ok = await account.pairOther(code);
   messenger
     ..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(content: Text(ok ? S.accountPairDone : (account.failure == AccountFailure.noCode ? S.accountPairBad : accountFailureText(account.failure)))));
+    ..showSnackBar(
+      GlassSnackBar(
+        content: Text(
+          ok
+              ? S.accountPairDone
+              : (account.failure == AccountFailure.noCode
+                    ? S.accountPairBad
+                    : accountFailureText(account.failure)),
+        ),
+      ),
+    );
 }

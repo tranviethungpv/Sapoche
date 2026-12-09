@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'calm.dart';
+import 'glass_config.dart';
 import 'shelf_stats.dart';
 import 'tv_mode.dart';
 
@@ -31,6 +32,7 @@ class AppSettings extends ChangeNotifier {
       _avatar = _readAvatar(_prefs),
       shelves = ShelfStats(_prefs, random: shelfRandom) {
     Calm.chosen = _readEffects(_prefs);
+    GlassConfig.tint.value = glassTint;
     Tv.mode = tvMode;
   }
 
@@ -128,6 +130,19 @@ class AppSettings extends ChangeNotifier {
       _prefs.remove(_lightEffectsKey);
     }
     Calm.chosen = value;
+    notifyListeners();
+  }
+
+  /// How much of a veil the glass has, 0 (clear) to 1 (tinted); [GlassConfig.defaultTint] until the person moves the slider.
+  double get glassTint =>
+      (_prefs.getDouble(_glassTintKey) ?? GlassConfig.defaultTint).clamp(
+        0.0,
+        1.0,
+      );
+
+  set glassTint(double value) {
+    _prefs.setDouble(_glassTintKey, value);
+    GlassConfig.setTint(value);
     notifyListeners();
   }
 
@@ -242,6 +257,7 @@ class AppSettings extends ChangeNotifier {
   static const _languageKey = 'language';
   static const _effectsKey = 'effects';
   static const _lightEffectsKey = 'light_effects';
+  static const _glassTintKey = 'glass_tint';
   static const _accentKey = 'accent';
   static const _playerStyleKey = 'player_style';
   static const _tvModeKey = 'tv_mode';

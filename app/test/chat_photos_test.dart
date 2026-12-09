@@ -655,7 +655,7 @@ void main() {
       expect(find.text(S.chatPhotoUnreadable('bad.bin')), findsOneWidget);
       // Told in the chat, above the field, where it is seen; a snack bar would be under the chat
       expect(find.descendant(of: find.byKey(const ValueKey('chat-notice')), matching: find.text(S.chatPhotoUnreadable('bad.bin'))), findsOneWidget);
-      expect(find.byType(SnackBar), findsNothing);
+      expect(find.bySubtype<SnackBar>(), findsNothing);
       expect(find.byKey(const ValueKey('photo-remove-0')), findsOneWidget);
       expect(find.byKey(const ValueKey('photo-remove-1')), findsNothing);
     });

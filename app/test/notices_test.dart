@@ -1,3 +1,4 @@
+import 'package:sapoche/ui/widgets/liquid/glass_switch.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sapoche/data/backend.dart';
@@ -64,7 +65,7 @@ void main() {
         expect(find.text(S.noticesDenied), findsOneWidget);
         expect(
           tester
-              .widget<SwitchListTile>(
+              .widget<GlassSwitchTile>(
                 find.byKey(const ValueKey('notices-switch')),
               )
               .onChanged,

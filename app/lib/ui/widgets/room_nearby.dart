@@ -172,11 +172,13 @@ class _JoinPill extends StatelessWidget {
           child: SizedBox(
             height: hit,
             child: Center(
-              child: Container(
+              child: Glass(
+                alone: true,
+                borderRadius: BorderRadius.circular(pill / 2),
+                child: Container(
                 height: pill,
                 padding: const EdgeInsets.symmetric(horizontal: 14),
                 alignment: Alignment.center,
-                decoration: ShapeDecoration(shape: const StadiumBorder(), color: p.primary.withValues(alpha: 0.16)),
                 child: busy
                     ? SizedBox.square(dimension: 16, child: CircularProgressIndicator(strokeWidth: 2, color: p.primary))
                     : Text(
@@ -184,6 +186,7 @@ class _JoinPill extends StatelessWidget {
                         maxLines: 1,
                         style: Theme.of(context).textTheme.labelLarge?.copyWith(color: p.primary, fontWeight: FontWeight.w600),
                       ),
+              ),
               ),
             ),
           ),

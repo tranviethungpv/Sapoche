@@ -184,6 +184,15 @@ ThemeData buildTheme(
       titleTextStyle: text.titleLarge,
       contentTextStyle: text.bodyMedium?.copyWith(color: p.textSecondary),
     ),
+    // The ground of a menu is glass, drawn by `glassMenu`; the menu itself has none
+    popupMenuTheme: const PopupMenuThemeData(
+      color: Colors.transparent,
+      elevation: 0,
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.all(Radius.circular(24)),
+      ),
+    ),
     bottomSheetTheme: BottomSheetThemeData(
       backgroundColor: p.sheet,
       surfaceTintColor: Colors.transparent,
@@ -194,10 +203,8 @@ ThemeData buildTheme(
       ),
     ),
     inputDecorationTheme: InputDecorationTheme(
-      filled: true,
-      fillColor: p.brightness == Brightness.light
-          ? p.surfaceRaised
-          : p.surfaceRaised,
+      // Every field sits in a GlassField, which is its ground
+      filled: false,
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
       hintStyle: text.bodyLarge?.copyWith(color: p.textTertiary),
       border: OutlineInputBorder(
@@ -216,7 +223,8 @@ ThemeData buildTheme(
     snackBarTheme: SnackBarThemeData(
       behavior: SnackBarBehavior.floating,
       backgroundColor: p.snack,
-      contentTextStyle: text.bodyMedium?.copyWith(color: p.onSnack),
+      contentTextStyle: text.bodyMedium?.copyWith(color: p.text),
+      actionTextColor: p.primary,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
     ),
     sliderTheme: SliderThemeData(

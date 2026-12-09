@@ -2323,6 +2323,23 @@ abstract final class S {
     'purple' => _t('Purple', 'Tím'),
     _ => _t('Graphite', 'Than chì'),
   };
+  static String get glassTitle => _t('Liquid Glass', 'Liquid Glass');
+  static String get glassClear => _t('Clear', 'Trong');
+  static String get glassDefault => _t('Default', 'Mặc định');
+  static String get glassTinted => _t('Tinted', 'Đậm');
+  static String get glassSlider => _t('Liquid Glass', 'Độ đậm của kính');
+  static String get glassHelp => _t(
+    'Toward Clear you see more of what is behind the bars; toward Tinted they are firmer and easier to read.',
+    'Về phía Trong, thấy rõ hơn những gì phía sau thanh; về phía Đậm, thanh đục hơn và dễ đọc hơn.',
+  );
+  static String get glassHelpNoBend => _t(
+    'This device draws the glass blurred, without bending what is behind it.',
+    'Máy này vẽ kính mờ, không có khúc xạ những gì phía sau.',
+  );
+  static String get glassHelpSolid => _t(
+    'The glass is solid while Effects is Light or Minimal, the phone is warm, or the system asks for less transparency.',
+    'Kính đang đặc vì Hiệu ứng là Nhẹ hoặc Tối giản, máy đang nóng, hoặc hệ thống đang giảm độ trong suốt.',
+  );
   static String get effectsTitle => _t('Effects', 'Hiệu ứng');
   static String get effectsFull => _t('Full', 'Đầy đủ');
   static String get effectsFullAbout => _t(

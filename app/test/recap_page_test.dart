@@ -1,3 +1,4 @@
+import 'package:sapoche/ui/widgets/liquid/glass_chip.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -361,11 +362,11 @@ void main() {
 
     testWidgets('the periods are chips, the current one chosen', (tester) async {
       await _openRecap(tester);
-      expect(tester.widget<ChoiceChip>(find.byKey(const ValueKey('recap-year'))).selected, isTrue);
+      expect(tester.widget<GlassChip>(find.byKey(const ValueKey('recap-year'))).selected, isTrue);
       await tester.tap(find.byKey(const ValueKey('recap-all')));
       await tester.pumpAndSettle();
-      expect(tester.widget<ChoiceChip>(find.byKey(const ValueKey('recap-all'))).selected, isTrue);
-      expect(tester.widget<ChoiceChip>(find.byKey(const ValueKey('recap-year'))).selected, isFalse);
+      expect(tester.widget<GlassChip>(find.byKey(const ValueKey('recap-all'))).selected, isTrue);
+      expect(tester.widget<GlassChip>(find.byKey(const ValueKey('recap-year'))).selected, isFalse);
       // 4 weeks and this month have nothing in them when the days are in January and today is later
       await tester.tap(find.byKey(const ValueKey('recap-weeks4')));
       await tester.pumpAndSettle();
@@ -392,7 +393,7 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('recap-year-2025')));
       await tester.pumpAndSettle();
       expect(find.text('5 min'), findsOneWidget);
-      expect(tester.widget<ChoiceChip>(find.byKey(const ValueKey('recap-choose'))).selected, isTrue);
+      expect(tester.widget<GlassChip>(find.byKey(const ValueKey('recap-choose'))).selected, isTrue);
       expect(find.descendant(of: find.byKey(const ValueKey('recap-choose')), matching: find.text('2025')), findsOneWidget);
     });
 
@@ -589,7 +590,7 @@ void main() {
       expect(find.text('40 songs'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('recap-by-time')));
       await tester.pumpAndSettle();
-      expect(tester.widget<ChoiceChip>(find.byKey(const ValueKey('recap-by-time'))).selected, isTrue);
+      expect(tester.widget<GlassChip>(find.byKey(const ValueKey('recap-by-time'))).selected, isTrue);
       expect(tester.takeException(), isNull);
     });
 

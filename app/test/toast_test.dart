@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sapoche/ui/home_shell.dart';
+import 'package:sapoche/ui/widgets/glass.dart';
+import 'package:sapoche/ui/widgets/liquid/glass_snack_bar.dart';
 import 'package:sapoche/ui/widgets/player_bar.dart';
 import 'package:sapoche/ui/widgets/toast_layout.dart';
 
@@ -12,20 +14,10 @@ Future<Rect> toast(WidgetTester tester, Size window) async {
   tester.view.devicePixelRatio = 1;
   await tester.pump();
   ScaffoldMessenger.of(tester.element(find.byType(HomeShell)))
-      .showSnackBar(const SnackBar(content: Text('Added to the queue')));
+      .showSnackBar(GlassSnackBar(content: Text('Added to the queue')));
   await tester.pumpAndSettle(const Duration(milliseconds: 500));
-  // The snack bar widget fills the scaffold, margin and all; the box people see is its Material
-  final background = Theme.of(tester.element(find.byType(SnackBar)))
-      .snackBarTheme
-      .backgroundColor;
-  return tester.getRect(
-    find.descendant(
-      of: find.byType(SnackBar),
-      matching: find.byWidgetPredicate(
-        (w) => w is Material && w.color == background,
-      ),
-    ),
-  );
+  // The snack bar widget fills the scaffold, margin and all; the box people see is its glass
+  return tester.getRect(find.descendant(of: find.bySubtype<SnackBar>(), matching: find.byType(Glass)));
 }
 
 void main() {

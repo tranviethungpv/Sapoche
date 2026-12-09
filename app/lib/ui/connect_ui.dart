@@ -1,3 +1,6 @@
+import 'widgets/liquid/glass_surfaces.dart';
+import 'widgets/liquid/glass_snack_bar.dart';
+
 import 'dart:async';
 
 import 'package:flutter/foundation.dart' show TargetPlatform, defaultTargetPlatform, kIsWeb;
@@ -58,7 +61,7 @@ Future<void> joinRoomOf(BuildContext context, RoomController room, RoomPresence 
   if (error != null) {
     messenger
       ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(error)));
+      ..showSnackBar(GlassSnackBar(content: Text(error)));
   }
 }
 
@@ -76,7 +79,7 @@ Future<({bool cancelled, String? error})> enterRoomAsking(BuildContext context, 
     choice = await showDialog<_Steered>(
       context: context,
       animationStyle: Motion.dialog(context),
-      builder: (context) => AlertDialog(
+      builder: (context) => GlassAlertDialog(
         title: Text(S.steeredAsk(name)),
         content: Text(S.steeredWhat),
         actionsOverflowDirection: VerticalDirection.down,
@@ -358,9 +361,8 @@ class _RemoteVolumeKeysState extends State<RemoteVolumeKeys> with WidgetsBinding
     // The ground of the theme (the other toasts are its opposite): a bar of the volume reads as part of the screen
     final p = context.palette;
     final shown = messenger.showSnackBar(
-      SnackBar(
+      GlassSnackBar(
         duration: const Duration(minutes: 1),
-        backgroundColor: p.menu,
         content: ValueListenableBuilder<double>(
           valueListenable: _level,
           builder: (context, level, _) {
@@ -419,13 +421,14 @@ class _RemoteVolumeKeysState extends State<RemoteVolumeKeys> with WidgetsBinding
 }
 
 /// The sheet of devices to play on (docs/plans/2026-11-27-listen-on-another-device.md G5).
-Future<void> showConnectSheet(BuildContext context, RoomController room) => showModalBottomSheet<void>(
-  useRootNavigator: true,
-  context: context,
-  isScrollControlled: true,
-  sheetAnimationStyle: Motion.sheet(context),
-  builder: (_) => ConnectSheet(room: room),
-);
+Future<void> showConnectSheet(BuildContext context, RoomController room) =>
+    showGlassSheet<void>(
+      useRootNavigator: true,
+      context: context,
+      isScrollControlled: true,
+      sheetAnimationStyle: Motion.sheet(context),
+      builder: (_) => ConnectSheet(room: room),
+    );
 
 class ConnectSheet extends StatelessWidget {
   const ConnectSheet({super.key, required this.room});
@@ -625,7 +628,12 @@ class _DeviceTile extends StatelessWidget {
           connect.invite(d.id);
           ScaffoldMessenger.of(context)
             ..hideCurrentSnackBar()
-            ..showSnackBar(SnackBar(content: Text(S.invitedDevice(name)), duration: const Duration(seconds: 3)));
+            ..showSnackBar(
+              GlassSnackBar(
+                content: Text(S.invitedDevice(name)),
+                duration: const Duration(seconds: 3),
+              ),
+            );
           Navigator.pop(context);
           return;
         }
@@ -641,5 +649,7 @@ class _DeviceTile extends StatelessWidget {
 void _tellMoving(BuildContext context, String text) {
   ScaffoldMessenger.of(context)
     ..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(content: Text(text), duration: const Duration(seconds: 3)));
+    ..showSnackBar(
+      GlassSnackBar(content: Text(text), duration: const Duration(seconds: 3)),
+    );
 }

@@ -1,3 +1,7 @@
+import 'widgets/liquid/glass_field.dart';
+import 'widgets/liquid/glass_surfaces.dart';
+import 'widgets/liquid/glass_snack_bar.dart';
+
 import 'dart:async';
 import 'dart:math';
 
@@ -15,14 +19,13 @@ import 'widgets/focus_nav.dart';
 /// "Pick a few artists you like": for a new person, whose taste is not known yet. Each artist picked puts their best
 /// known song among the starter songs of the taste, and the suggestions are made again from them.
 Future<void> showStarterArtists(BuildContext context) {
-  return showModalBottomSheet<void>(
+  return showGlassSheet<void>(
     context: context,
     sheetAnimationStyle: Motion.sheet(context),
     useRootNavigator: true,
     isScrollControlled: true,
     useSafeArea: true,
     showDragHandle: true,
-    backgroundColor: context.palette.surface,
     builder: (_) => const _StarterArtists(),
   );
 }
@@ -155,7 +158,7 @@ class _StarterArtistsState extends State<_StarterArtists> {
     if (started == 0) {
       messenger
         ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(content: Text(S.pickArtistsNothing)));
+        ..showSnackBar(GlassSnackBar(content: Text(S.pickArtistsNothing)));
     }
   }
 
@@ -178,7 +181,7 @@ class _StarterArtistsState extends State<_StarterArtists> {
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
                 child: TvFieldGate(
-                  builder: (fieldNode, readOnly) => TextField(
+                  builder: (fieldNode, readOnly) => GlassField(radius: 22, child: TextField(
                     focusNode: fieldNode,
                     readOnly: readOnly,
                     key: const ValueKey('starter-field'),
@@ -192,8 +195,7 @@ class _StarterArtistsState extends State<_StarterArtists> {
                         color: p.textTertiary,
                       ),
                       isDense: true,
-                      filled: true,
-                      fillColor: p.primary.withValues(alpha: 0.10),
+                      filled: false,
                       contentPadding: const EdgeInsets.symmetric(
                         horizontal: 16,
                         vertical: 12,
@@ -203,7 +205,7 @@ class _StarterArtistsState extends State<_StarterArtists> {
                         borderSide: BorderSide.none,
                       ),
                     ),
-                  ),
+                  )),
                 ),
               ),
               Expanded(child: _content(context)),

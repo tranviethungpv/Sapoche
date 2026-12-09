@@ -1,3 +1,4 @@
+import 'package:sapoche/ui/widgets/liquid/glass_switch.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sapoche/data/backend.dart';
@@ -410,7 +411,7 @@ void main() {
       const UpdateEvent(UpdateInfo(phase: UpdatePhase.upToDate, installed: '1.2.0', autoUpdate: true)),
     );
     await openTopic(tester, 'updates');
-    expect(tester.widget<SwitchListTile>(find.byKey(const ValueKey('auto-update-switch'))).value, isTrue);
+    expect(tester.widget<GlassSwitchTile>(find.byKey(const ValueKey('auto-update-switch'))).value, isTrue);
     await tester.tap(find.byKey(const ValueKey('auto-update-switch')));
     await tester.pump();
     expect(backend.calls, contains('autoUpdate false'));

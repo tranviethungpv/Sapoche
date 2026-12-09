@@ -1,3 +1,5 @@
+import 'liquid/glass_snack_bar.dart';
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -90,7 +92,9 @@ class _LinkedTextState extends State<LinkedText> {
     } on Object {
       opened = false;
     }
-    if (!opened) messenger?.showSnackBar(SnackBar(content: Text(S.linkCannotOpen)));
+    if (!opened) {
+      messenger?.showSnackBar(GlassSnackBar(content: Text(S.linkCannotOpen)));
+    }
   }
 
   /// A link to one song of YouTube or YouTube Music shows what the app knows of the song; false for any other link, or

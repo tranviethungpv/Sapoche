@@ -1,3 +1,4 @@
+import 'glass.dart';
 import 'package:flutter/material.dart';
 
 import '../../data/models.dart';
@@ -31,15 +32,15 @@ class LinkBanner extends StatelessWidget {
       ),
       child: text == null
           ? const SizedBox(width: double.infinity)
-          : Container(
+          : Padding(
               key: ValueKey(text),
-              margin: const EdgeInsets.fromLTRB(20, 4, 20, 8),
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-              decoration: BoxDecoration(
-                color: p.primaryContainer,
-                borderRadius: BorderRadius.circular(999),
-              ),
-              child: Row(
+              padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
+              child: Glass(
+                alone: true,
+                borderRadius: BorderRadius.circular(20),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+                  child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   if (link != Link.unauthorized && link != Link.closed)
@@ -63,6 +64,7 @@ class LinkBanner extends StatelessWidget {
                         ?.copyWith(color: p.onPrimaryContainer),
                   ),
                 ],
+              )),
               ),
             ),
     );

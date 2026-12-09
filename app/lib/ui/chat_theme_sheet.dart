@@ -1,3 +1,6 @@
+import 'widgets/liquid/glass_surfaces.dart';
+import 'widgets/liquid/glass_snack_bar.dart';
+
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -17,7 +20,7 @@ import 'widgets/focus_nav.dart';
 
 /// The looks the chat of the room can have. One touch on a look is the choice: the room has it at once, for everyone.
 Future<void> showChatThemeSheet(BuildContext context, RoomController room) =>
-    showModalBottomSheet<void>(
+    showGlassSheet<void>(
       context: context,
       sheetAnimationStyle: Motion.sheet(context),
       useRootNavigator: true,
@@ -41,7 +44,9 @@ class _ChatThemeSheet extends StatelessWidget {
     final choice = await showWallpaperEditor(context, photo);
     if (choice == null) return;
     if (base64Encode(choice.picture).length > maxWallpaperChars) {
-      messenger.showSnackBar(SnackBar(content: Text(S.chatThemeUnreadable)));
+      messenger.showSnackBar(
+        GlassSnackBar(content: Text(S.chatThemeUnreadable)),
+      );
       return;
     }
     room.setTheme(choice.theme.id, background: choice.picture);

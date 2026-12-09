@@ -1,3 +1,6 @@
+import '../widgets/liquid/glass_field.dart';
+import '../widgets/glass.dart';
+import '../widgets/liquid/glass_surfaces.dart';
 import 'package:flutter/material.dart';
 
 import '../../data/recap/recap_compare.dart';
@@ -117,9 +120,13 @@ class _Tile extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
             child: Row(
               children: [
-                DecoratedBox(
-                  decoration: BoxDecoration(color: p.primary.withValues(alpha: 0.14), borderRadius: BorderRadius.circular(12)),
-                  child: Padding(padding: const EdgeInsets.all(12), child: Icon(icon, color: p.primary)),
+                Glass(
+                  alone: true,
+                  borderRadius: BorderRadius.circular(12),
+                  child: Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Icon(icon, color: p.primary),
+                  ),
                 ),
                 const SizedBox(width: 14),
                 Expanded(
@@ -198,7 +205,7 @@ class _RecapImportScreenState extends State<RecapImportScreen> {
     final ok = await showDialog<bool>(
       context: context,
       animationStyle: Motion.dialog(context),
-      builder: (context) => AlertDialog(
+      builder: (context) => GlassAlertDialog(
         content: Text(S.recapImportDeleteQuestion),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context, false), child: Text(S.cancel)),
@@ -233,7 +240,7 @@ class _RecapImportScreenState extends State<RecapImportScreen> {
                     children: [
                       Text(S.recapImportBody, style: theme.bodyMedium?.copyWith(color: p.textSecondary)),
                       const SizedBox(height: 16),
-                      TextField(
+                      GlassField(radius: 14, child: TextField(
                         key: const ValueKey('recap-import-user'),
                         controller: _name,
                         enabled: !running,
@@ -242,7 +249,7 @@ class _RecapImportScreenState extends State<RecapImportScreen> {
                         textInputAction: TextInputAction.go,
                         decoration: InputDecoration(labelText: S.recapImportUser, border: const OutlineInputBorder()),
                         onSubmitted: (_) => importer.start(_name.text),
-                      ),
+                      )),
                       const SizedBox(height: 12),
                       Row(
                         children: [

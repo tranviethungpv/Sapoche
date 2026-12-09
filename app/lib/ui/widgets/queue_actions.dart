@@ -1,3 +1,5 @@
+import 'liquid/glass_snack_bar.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -23,7 +25,7 @@ Future<void> queueTrack(
   messenger
     ..hideCurrentSnackBar()
     ..showSnackBar(
-      SnackBar(
+      GlassSnackBar(
         content: Text(
           queued
               ? S.alreadyInQueue
@@ -51,7 +53,7 @@ void sendTrackToChat(BuildContext context, Track track) {
   messenger
     ..hideCurrentSnackBar()
     ..showSnackBar(
-      SnackBar(
+      GlassSnackBar(
         content: Text(S.songSentToChat),
         duration: const Duration(milliseconds: 1400),
       ),
@@ -89,7 +91,7 @@ Future<void> queueTracks(
   messenger
     ..hideCurrentSnackBar()
     ..showSnackBar(
-      SnackBar(
+      GlassSnackBar(
         content: Text(
           fresh.isEmpty
               ? S.alreadyInQueue

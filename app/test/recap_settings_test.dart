@@ -1,3 +1,4 @@
+import 'package:sapoche/ui/widgets/liquid/glass_switch.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sapoche/data/recap/musicbrainz.dart';
@@ -13,12 +14,12 @@ void main() {
     await openTopic(tester, 'storage');
     final toggle = find.byKey(const ValueKey('recap-recording-switch'));
     await tester.scrollUntilVisible(toggle, 200);
-    expect(tester.widget<SwitchListTile>(toggle).value, isTrue);
+    expect(tester.widget<GlassSwitchTile>(toggle).value, isTrue);
     await tester.tap(toggle);
     await tester.pumpAndSettle();
     expect(backend.calls, contains('recapRecording false'));
     expect(backend.recap.recording, isFalse);
-    expect(tester.widget<SwitchListTile>(toggle).value, isFalse);
+    expect(tester.widget<GlassSwitchTile>(toggle).value, isFalse);
   });
 
   testWidgets('the switch shows what the native side says', (tester) async {
@@ -26,7 +27,7 @@ void main() {
     await openTopic(tester, 'storage');
     final toggle = find.byKey(const ValueKey('recap-recording-switch'));
     await tester.scrollUntilVisible(toggle, 200);
-    expect(tester.widget<SwitchListTile>(toggle).value, isFalse);
+    expect(tester.widget<GlassSwitchTile>(toggle).value, isFalse);
   });
 
   testWidgets('deleting the statistics asks first, and keeps the history', (tester) async {
@@ -56,16 +57,16 @@ void main() {
       await openTopic(tester, 'storage');
       final toggle = find.byKey(const ValueKey('recap-genres-switch'));
       await tester.scrollUntilVisible(toggle, 200);
-      expect(tester.widget<SwitchListTile>(toggle).value, isTrue);
+      expect(tester.widget<GlassSwitchTile>(toggle).value, isTrue);
       expect(find.textContaining('musicbrainz.org'), findsOneWidget);
       expect(find.textContaining('nothing else'), findsOneWidget);
       await tester.tap(toggle);
       await tester.pumpAndSettle();
-      expect(tester.widget<SwitchListTile>(toggle).value, isFalse);
+      expect(tester.widget<GlassSwitchTile>(toggle).value, isFalse);
       expect((await SharedPreferences.getInstance()).getBool('recapGenres'), isFalse);
       await tester.tap(toggle);
       await tester.pumpAndSettle();
-      expect(tester.widget<SwitchListTile>(toggle).value, isTrue);
+      expect(tester.widget<GlassSwitchTile>(toggle).value, isTrue);
     });
 
     testWidgets('shows it off when it was turned off before', (tester) async {
@@ -73,7 +74,7 @@ void main() {
       await openTopic(tester, 'storage');
       final toggle = find.byKey(const ValueKey('recap-genres-switch'));
       await tester.scrollUntilVisible(toggle, 200);
-      expect(tester.widget<SwitchListTile>(toggle).value, isFalse);
+      expect(tester.widget<GlassSwitchTile>(toggle).value, isFalse);
     });
 
     testWidgets('is not there where nothing could be asked', (tester) async {

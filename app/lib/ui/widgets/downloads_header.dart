@@ -1,3 +1,5 @@
+import 'glass.dart';
+import 'liquid/glass_surfaces.dart';
 import 'package:flutter/material.dart';
 
 import '../../data/library_controller.dart';
@@ -26,7 +28,7 @@ class _DownloadsHeaderState extends State<DownloadsHeader> {
       await showDialog<bool>(
         context: context,
         animationStyle: Motion.dialog(context),
-        builder: (context) => AlertDialog(
+        builder: (context) => GlassAlertDialog(
           content: Text(question),
           actions: [
             TextButton(
@@ -73,13 +75,13 @@ class _DownloadsHeaderState extends State<DownloadsHeader> {
     }
     // Two things take room only when there is something to say: the run in hand and what did not get downloaded. Each is
     // one card, and the songs that did not get downloaded stay folded until the person asks for them
-    Widget card(Widget child) => Container(
-      margin: const EdgeInsets.fromLTRB(16, 0, 16, 10),
-      decoration: BoxDecoration(
-        color: p.surfaceRaised,
+    Widget card(Widget child) => Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+      child: Glass(
+        alone: true,
         borderRadius: BorderRadius.circular(16),
+        child: child,
       ),
-      child: child,
     );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,

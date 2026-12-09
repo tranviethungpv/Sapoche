@@ -1,3 +1,6 @@
+import 'widgets/liquid/glass_surfaces.dart';
+import 'widgets/liquid/glass_switch.dart';
+
 import 'package:flutter/material.dart';
 
 import '../strings.dart';
@@ -8,7 +11,7 @@ import 'widgets/focus_nav.dart';
 
 /// Lets the person mix a colour of their own for the app; resolves to it, or null when they close the sheet.
 Future<Color?> showAccentPicker(BuildContext context, Color initial) =>
-    showModalBottomSheet<Color>(
+    showGlassSheet<Color>(
       useRootNavigator: true,
       context: context,
       sheetAnimationStyle: Motion.sheet(context),
@@ -130,7 +133,7 @@ class _Preview extends StatelessWidget {
               ],
             ),
           ),
-          Switch(value: true, onChanged: (_) {}),
+          GlassSwitch(value: true, onChanged: (_) {}),
           const SizedBox(width: 8),
           FilledButton(
             style: FilledButton.styleFrom(minimumSize: const Size(0, 40)),

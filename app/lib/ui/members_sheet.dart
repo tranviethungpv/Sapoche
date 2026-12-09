@@ -1,3 +1,5 @@
+import 'widgets/liquid/glass_surfaces.dart';
+
 import 'package:flutter/material.dart';
 
 import '../data/models.dart';
@@ -14,7 +16,7 @@ import 'widgets/motion.dart';
 /// Who is in the room, what each of them is doing, and whether this device follows the room.
 void showMembersSheet(BuildContext context) {
   final controller = AppScope.roomOf(context);
-  showModalBottomSheet<void>(
+  showGlassSheet<void>(
     useRootNavigator: true,
     context: context,
     isScrollControlled: true,
@@ -102,7 +104,7 @@ Future<void> confirmRemoveMember(
   final confirmed = await showDialog<bool>(
     context: context,
     animationStyle: Motion.dialog(context),
-    builder: (context) => AlertDialog(
+    builder: (context) => GlassAlertDialog(
       title: Text(S.removeFromRoom),
       content: Text(S.removeQuestion(member.name)),
       actions: [

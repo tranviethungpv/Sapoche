@@ -1,3 +1,8 @@
+import 'widgets/liquid/glass_field.dart';
+import 'widgets/glass.dart';
+import 'widgets/liquid/glass_surfaces.dart';
+import 'widgets/liquid/glass_snack_bar.dart';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -280,7 +285,7 @@ class _LibraryScreen extends StatelessWidget {
     final ok = await showDialog<bool>(
       context: context,
       animationStyle: Motion.dialog(context),
-      builder: (context) => AlertDialog(
+      builder: (context) => GlassAlertDialog(
         content: Text(S.deleteDownloadsQuestion),
         actions: [
           TextButton(
@@ -307,7 +312,7 @@ class _LibraryScreen extends StatelessWidget {
       context: context,
       animationStyle: Motion.dialog(context),
       builder: (context) => StatefulBuilder(
-        builder: (context, setState) => AlertDialog(
+        builder: (context, setState) => GlassAlertDialog(
           content: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -432,21 +437,26 @@ class _Overview extends StatelessWidget {
                   style: roundButtonStyle(context, size: 40),
                   icon: Icon(Icons.add_rounded, color: p.text),
                   tooltip: S.newPlaylist,
-                  color: p.menu,
-                  surfaceTintColor: Colors.transparent,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                  ),
                   onSelected: (value) => switch (value) {
                     'new' => _create(context, library),
                     'folder' => _createFolder(context, library),
                     _ => _import(context, library),
                   },
-                  itemBuilder: (context) => popupLines([
-                    MenuLine('new', Icons.playlist_add_rounded, S.newPlaylist),
-                    MenuLine('folder', Icons.create_new_folder_outlined, S.newFolder),
-                    MenuLine('import', Icons.link_rounded, S.importFromLink),
-                  ]),
+                  itemBuilder: (context) => glassMenu(
+                    popupLines([
+                      MenuLine(
+                        'new',
+                        Icons.playlist_add_rounded,
+                        S.newPlaylist,
+                      ),
+                      MenuLine(
+                        'folder',
+                        Icons.create_new_folder_outlined,
+                        S.newFolder,
+                      ),
+                      MenuLine('import', Icons.link_rounded, S.importFromLink),
+                    ]),
+                  ),
                 ),
               ],
             ),
@@ -537,7 +547,7 @@ class _Overview extends StatelessWidget {
     if (text == null || text.isEmpty) return;
     void say(String message) => messenger
       ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message)));
+      ..showSnackBar(GlassSnackBar(content: Text(message)));
     final LinkResult? link;
     try {
       link = await room.lookup(text);
@@ -570,14 +580,14 @@ class _IconTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        color: p.primaryContainer,
-        borderRadius: BorderRadius.circular(radius),
+    return Glass(
+      alone: true,
+      borderRadius: BorderRadius.circular(radius),
+      child: SizedBox(
+        width: size,
+        height: size,
+        child: Icon(icon, size: iconSize, color: p.primary),
       ),
-      child: Icon(icon, size: iconSize, color: p.primary),
     );
   }
 }
@@ -732,7 +742,7 @@ class _PlaylistPage extends StatelessWidget {
     final ok = await showDialog<bool>(
       context: context,
       animationStyle: Motion.dialog(context),
-      builder: (context) => AlertDialog(
+      builder: (context) => GlassAlertDialog(
         content: Text(S.deletePlaylistQuestion(playlist?.name ?? '')),
         actions: [
           TextButton(
@@ -1024,7 +1034,7 @@ class _FolderPage extends StatelessWidget {
     final ok = await showDialog<bool>(
       context: context,
       animationStyle: Motion.dialog(context),
-      builder: (context) => AlertDialog(
+      builder: (context) => GlassAlertDialog(
         content: Text(S.deleteFolderQuestion(folder.name)),
         actions: [
           TextButton(
@@ -1130,7 +1140,7 @@ class _LocalPageState extends State<_LocalPage> with WidgetsBindingObserver {
     if (copied == null || copied == 0 || !mounted) return;
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(S.localAdded(copied))));
+      ..showSnackBar(GlassSnackBar(content: Text(S.localAdded(copied))));
   }
 
   @override
@@ -1225,7 +1235,7 @@ class _LocalFilter extends StatelessWidget {
       child: Column(
         children: [
           TvFieldGate(
-            builder: (fieldNode, readOnly) => TextField(
+            builder: (fieldNode, readOnly) => GlassField(radius: 14, child: TextField(
               focusNode: fieldNode,
               readOnly: readOnly,
               controller: controller,
@@ -1236,7 +1246,7 @@ class _LocalFilter extends StatelessWidget {
                 prefixIcon: const Icon(Icons.search_rounded),
                 isDense: true,
               ),
-            ),
+            )),
           ),
           if (unsupported > 0)
             Padding(
@@ -1368,7 +1378,7 @@ class _TrackList extends StatelessWidget {
       HapticFeedback.selectionClick();
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(content: Text(text), action: action));
+        ..showSnackBar(GlassSnackBar(content: Text(text), action: action));
     }
 
     Future<void> add(Track track, {bool playNext = false}) async {

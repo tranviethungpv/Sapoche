@@ -1,3 +1,6 @@
+import 'widgets/liquid/glass_surfaces.dart';
+import 'widgets/liquid/glass_snack_bar.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
@@ -26,7 +29,7 @@ String syncFailureText(SyncFailure? failure) => switch (failure) {
 
 void _say(BuildContext context, String text) => ScaffoldMessenger.of(context)
   ..hideCurrentSnackBar()
-  ..showSnackBar(SnackBar(content: Text(text)));
+  ..showSnackBar(GlassSnackBar(content: Text(text)));
 
 /// The first run: a library of its own is started, then the recovery code is shown and cannot be put off.
 Future<void> startSync(BuildContext context, SyncController sync) async {
@@ -77,7 +80,7 @@ Future<void> _askAndJoin(BuildContext context, SyncController sync, SyncKey key,
   final ok = await showDialog<bool>(
     context: context,
     animationStyle: Motion.dialog(context),
-    builder: (context) => AlertDialog(
+    builder: (context) => GlassAlertDialog(
       content: Text(question),
       actions: [
         TextButton(onPressed: () => Navigator.pop(context, false), child: Text(S.cancel)),
@@ -100,7 +103,7 @@ Future<void> showRecoveryCode(BuildContext context, SyncController sync, {bool r
     animationStyle: Motion.dialog(context),
     builder: (context) => PopScope(
       canPop: !required,
-      child: AlertDialog(
+      child: GlassAlertDialog(
         title: Text(S.syncRecovery),
         content: SingleChildScrollView(
           child: Column(
@@ -156,7 +159,7 @@ Future<void> showAddDevice(BuildContext context, SyncController sync) {
   return showDialog<void>(
     context: context,
     animationStyle: Motion.dialog(context),
-    builder: (context) => AlertDialog(
+    builder: (context) => GlassAlertDialog(
       title: Text(S.syncAddDevice),
       content: SingleChildScrollView(
         child: Column(
@@ -198,7 +201,7 @@ Future<void> showSyncVersions(BuildContext context, SyncController sync) async {
     _say(context, S.syncNoCopies);
     return;
   }
-  final chosen = await showModalBottomSheet<SyncVersion>(
+  final chosen = await showGlassSheet<SyncVersion>(
     context: context,
     sheetAnimationStyle: Motion.sheet(context),
     builder: (context) => SafeArea(
@@ -220,7 +223,7 @@ Future<void> showSyncVersions(BuildContext context, SyncController sync) async {
   final ok = await showDialog<bool>(
     context: context,
     animationStyle: Motion.dialog(context),
-    builder: (context) => AlertDialog(
+    builder: (context) => GlassAlertDialog(
       content: Text(S.syncRestoreQuestion(_when(chosen.at))),
       actions: [
         TextButton(onPressed: () => Navigator.pop(context, false), child: Text(S.cancel)),
@@ -248,7 +251,7 @@ Future<bool> askSyncRefused(BuildContext context, SyncRefused refused) async {
   final ok = await showDialog<bool>(
     context: context,
     animationStyle: Motion.dialog(context),
-    builder: (context) => AlertDialog(
+    builder: (context) => GlassAlertDialog(
       title: Text(S.syncPaused(refused.loss.likes, refused.loss.playlists)),
       content: Text(S.syncPausedQuestion(refused.fromHere)),
       actions: [
@@ -264,7 +267,7 @@ Future<bool> askSyncRefused(BuildContext context, SyncRefused refused) async {
 Future<bool?> askTurnOff(BuildContext context) => showDialog<bool>(
   context: context,
   animationStyle: Motion.dialog(context),
-  builder: (context) => AlertDialog(
+  builder: (context) => GlassAlertDialog(
     content: Text(S.syncTurnOffQuestion),
     actions: [
       TextButton(onPressed: () => Navigator.pop(context), child: Text(S.cancel)),

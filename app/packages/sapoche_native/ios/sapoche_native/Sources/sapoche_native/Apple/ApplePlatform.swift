@@ -11,6 +11,7 @@ import UserNotifications
 @MainActor
 final class ApplePlatform: NSObject, PlatformServices, UIDocumentPickerDelegate, UNUserNotificationCenterDelegate {
     let calm = StateFlow<Bool>(false)
+    let reduceTransparency = StateFlow<Bool>(UIAccessibility.isReduceTransparencyEnabled)
     let output = StateFlow<AudioOutput>(AudioOutput(kind: "speaker", name: ""))
     let volume = StateFlow<Float>(AVAudioSession.sharedInstance().outputVolume)
 
@@ -71,6 +72,16 @@ final class ApplePlatform: NSObject, PlatformServices, UIDocumentPickerDelegate,
         }
         center.addObserver(forName: .NSProcessInfoPowerStateDidChange, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in self?.updateCalm() }
+        }
+        // The system's Reduce Transparency turns the glass of the bars solid; the screen is told now and whenever it changes
+        EventLog.k("calm", "reduceTransparency=\(UIAccessibility.isReduceTransparencyEnabled)")
+        center.addObserver(forName: UIAccessibility.reduceTransparencyStatusDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in
+                guard let self else { return }
+                let now = UIAccessibility.isReduceTransparencyEnabled
+                if now != self.reduceTransparency.value { EventLog.k("calm", "reduceTransparency=\(now)") }
+                self.reduceTransparency.set(now)
+            }
         }
         output.set(readOutput())
         center.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { [weak self] _ in

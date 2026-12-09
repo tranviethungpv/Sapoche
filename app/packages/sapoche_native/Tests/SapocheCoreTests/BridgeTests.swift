@@ -43,6 +43,7 @@ final class FakePlatform: PlatformServices {
     func logInfo() async -> [String] { ["app: test"] }
     var isMetered = false
     let calm = StateFlow<Bool>(false)
+    let reduceTransparency = StateFlow<Bool>(false)
     let output = StateFlow<AudioOutput>(AudioOutput(kind: "speaker", name: ""))
     let volume = StateFlow<Float>(1)
     var outputPicked = 0
@@ -646,6 +647,32 @@ final class BridgeTests: XCTestCase {
         XCTAssertEqual(levels().count, before + 1)
         bridge.setVisible(true)
         XCTAssertEqual(states().last?["queue"].flatMap { ($0 as? [Any])?.count }, 1, "the screen catches up when it returns")
+    }
+
+    func testTheGlassTurnsSolidWhenTheSystemAsksForLessTransparency() async throws {
+        let told = { self.events.filter { $0["type"] as? String == "calm" } }
+        // The first state says so, and the field is there even when nothing is asked
+        bridge.setVisible(false)
+        bridge.setVisible(true)
+        XCTAssertEqual(told().last?["reduceTransparency"] as? Bool, false)
+        let before = told().count
+        platform.reduceTransparency.set(true)
+        XCTAssertEqual(told().count, before + 1)
+        XCTAssertEqual(told().last?["reduceTransparency"] as? Bool, true)
+        XCTAssertEqual(told().last?["on"] as? Bool, false, "heat is its own word")
+        // Heat does not forget it
+        platform.calm.set(true)
+        XCTAssertEqual(told().last?["reduceTransparency"] as? Bool, true)
+        XCTAssertEqual(told().last?["on"] as? Bool, true)
+        platform.reduceTransparency.set(false)
+        XCTAssertEqual(told().last?["reduceTransparency"] as? Bool, false)
+        // The screen is off: it catches up when it returns, not before
+        bridge.setVisible(false)
+        let quiet = told().count
+        platform.reduceTransparency.set(true)
+        XCTAssertEqual(told().count, quiet)
+        bridge.setVisible(true)
+        XCTAssertEqual(told().last?["reduceTransparency"] as? Bool, true)
     }
 
     func testSearchAndSuggestionsAndLookupGoToYouTube() async throws {

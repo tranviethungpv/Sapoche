@@ -1,3 +1,5 @@
+import 'widgets/liquid/glass_surfaces.dart';
+import 'widgets/liquid/glass_snack_bar.dart';
 import 'account_dialogs.dart';
 import 'dart:async';
 import 'dart:math' as math;
@@ -42,6 +44,7 @@ import 'tv/tv.dart';
 import 'tv/tv_rail.dart';
 import 'update_sheet.dart';
 import 'widgets/ambient_backdrop.dart';
+import 'widgets/liquid/liquid_tab_bar.dart';
 import 'widgets/artwork.dart';
 import 'widgets/cached_cover.dart';
 import 'widgets/focus_nav.dart' show focusFirstOfNewRoute, keysAreInUse;
@@ -277,8 +280,6 @@ class _HomeShellState extends State<HomeShell>
     with TickerProviderStateMixin, WidgetsBindingObserver {
   int _tab = 0;
 
-  /// The last tab of the capsule that was open, where its lens waits while Search is.
-  int _browsing = 0;
   late final _sheet = PlayerSheetController(
     this,
     isStill: () => mounted && Motion.still(context),
@@ -375,7 +376,7 @@ class _HomeShellState extends State<HomeShell>
     _invited!.value = null;
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(S.invitedBy(by))));
+      ..showSnackBar(GlassSnackBar(content: Text(S.invitedBy(by))));
   }
 
   void _tellDropped() {
@@ -384,7 +385,7 @@ class _HomeShellState extends State<HomeShell>
     _dropped!.value = 0;
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(S.connectDropped(left))));
+      ..showSnackBar(GlassSnackBar(content: Text(S.connectDropped(left))));
   }
 
   @override
@@ -400,7 +401,7 @@ class _HomeShellState extends State<HomeShell>
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(
-          SnackBar(
+          GlassSnackBar(
             content: Text(text),
             duration: account == null ? const Duration(milliseconds: 4000) : const Duration(seconds: 10),
             action: account == null || account.signedIn
@@ -414,7 +415,7 @@ class _HomeShellState extends State<HomeShell>
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(
-          SnackBar(
+          GlassSnackBar(
             content: PlayProblemNote(problem),
             duration: PlayProblemNote.duration,
           ),
@@ -430,14 +431,14 @@ class _HomeShellState extends State<HomeShell>
       if (!mounted) return;
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(content: Text(text)));
+        ..showSnackBar(GlassSnackBar(content: Text(text)));
     });
     _notices = room.notices.listen((notice) {
       if (!mounted) return;
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(
-          SnackBar(
+          GlassSnackBar(
             content: Text(notice.text),
             duration: const Duration(seconds: 6),
             action: notice.canKeepPlaying
@@ -562,7 +563,7 @@ class _HomeShellState extends State<HomeShell>
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
-        SnackBar(
+        GlassSnackBar(
           content: Text(S.webNewVersion),
           duration: const Duration(days: 1),
           action: SnackBarAction(label: S.webReload, onPressed: reloadPage),
@@ -766,7 +767,7 @@ class _HomeShellState extends State<HomeShell>
     final confirmed = await showDialog<bool>(
       context: context,
       animationStyle: Motion.dialog(context),
-      builder: (context) => AlertDialog(
+      builder: (context) => GlassAlertDialog(
         title: Text(S.switchRoom),
         content: Text(S.inviteSwitch(code)),
         actions: [
@@ -806,10 +807,7 @@ class _HomeShellState extends State<HomeShell>
     if (focusPage) _focusPage();
     HapticFeedback.selectionClick();
     if (!Motion.reduced(context)) _pageFade.forward(from: 0.35);
-    setState(() {
-      _tab = tab;
-      if (tab != 1) _browsing = tab;
-    });
+    setState(() => _tab = tab);
   }
 
   /// Opens Search with the cursor in its field.
@@ -1185,7 +1183,6 @@ class _HomeShellState extends State<HomeShell>
                 drop: _drop,
                 hideMini: _sheet.miniHidden,
                 index: _tab,
-                browsing: _browsing,
                 onSelect: _select,
                 onUnfold: () => _fold(false),
               ),
@@ -1391,15 +1388,17 @@ class _Side extends StatelessWidget {
                 top: padding.top + edge,
                 bottom: bottom,
                 width: railWidth,
-                child: zones.zone(
-                  FocusZone.nav,
-                  tv
-                      ? TvRail(index: index, onSelect: onSelect, zones: zones)
-                      : _Rail(
-                          index: index,
-                          onSelect: onSelect,
-                          compact: compact,
-                        ),
+                child: GlassLayer(
+                  child: zones.zone(
+                    FocusZone.nav,
+                    tv
+                        ? TvRail(index: index, onSelect: onSelect, zones: zones)
+                        : _Rail(
+                            index: index,
+                            onSelect: onSelect,
+                            compact: compact,
+                          ),
+                  ),
                 ),
               )
             else
@@ -1408,14 +1407,16 @@ class _Side extends StatelessWidget {
                 top: padding.top + _gap,
                 bottom: bottom,
                 width: _Sidebar.width,
-                child: zones.zone(
-                  FocusZone.nav,
-                  _Sidebar(
-                    index: index,
-                    where: where,
-                    onSelect: onSelect,
-                    onSearch: onSearch,
-                    onLibrary: onLibrary,
+                child: GlassLayer(
+                  child: zones.zone(
+                    FocusZone.nav,
+                    _Sidebar(
+                      index: index,
+                      where: where,
+                      onSelect: onSelect,
+                      onSearch: onSearch,
+                      onLibrary: onLibrary,
+                    ),
                   ),
                 ),
               ),
@@ -1442,19 +1443,21 @@ class _Side extends StatelessWidget {
                 right: rail ? null : right + _gap,
                 width: rail ? mini : null,
                 bottom: bottom,
-                child: zones.zone(
-                  FocusZone.player,
-                  rail
-                      ? MiniPlayer(controller: controller)
-                      // A wide window can be wider than the song and its buttons need: the bar stays a capsule in the
-                      // middle of the pages instead of running across all of them
-                      : Align(
-                          heightFactor: 1,
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 740),
-                            child: PlayerBar(controller: controller),
+                child: GlassLayer(
+                  child: zones.zone(
+                    FocusZone.player,
+                    rail
+                        ? MiniPlayer(controller: controller)
+                        // A wide window can be wider than the song and its buttons need: the bar stays a capsule in the
+                        // middle of the pages instead of running across all of them
+                        : Align(
+                            heightFactor: 1,
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 740),
+                              child: PlayerBar(controller: controller),
+                            ),
                           ),
-                        ),
+                  ),
                 ),
               ),
           ],
@@ -1625,9 +1628,10 @@ class _Sidebar extends StatelessWidget {
               ),
             ),
             // Looks like a field, and opens Search with the cursor in its own
-            Material(
-              color: index == 1 ? p.veilStrong : p.veil,
-              shape: const StadiumBorder(),
+            Glass(
+              alone: true,
+              tint: index == 1 ? p.primary.withValues(alpha: 0.18) : null,
+              borderRadius: BorderRadius.circular(24),
               child: InkWell(
                 customBorder: const StadiumBorder(),
                 onTap: onSearch,
@@ -1867,7 +1871,6 @@ class _Bars extends StatelessWidget {
     required this.drop,
     required this.hideMini,
     required this.index,
-    required this.browsing,
     required this.onSelect,
     required this.onUnfold,
   });
@@ -1881,9 +1884,8 @@ class _Bars extends StatelessWidget {
   /// Whether the mini player gives way, while the bars are open, to a card on the page that shows the same song.
   final ValueNotifier<bool> hideMini;
 
-  /// The tab that is open, and the last of the capsule's that was.
+  /// The tab that is open.
   final int index;
-  final int browsing;
   final ValueChanged<int> onSelect;
   final VoidCallback onUnfold;
 
@@ -1948,80 +1950,104 @@ class _Bars extends StatelessWidget {
                 ),
               ),
             ),
-            // Clear of the system's own bar
-            SafeArea(
-              top: false,
-              minimum: const EdgeInsets.only(bottom: HomeShell._barsBottom),
-              child: SizedBox(
-                height: row + tabs,
-                child: LayoutBuilder(
-                  builder: (context, box) {
-                    final open = box.maxWidth - 2 * side - apart - tabs;
-                    // The mini player's sides, folded: beside the tab on the left and Search on the right
-                    final inset = side + mini + apart;
-                    return Stack(
-                      // A song that ends draws its capsule above the bars as it goes
-                      clipBehavior: Clip.none,
-                      children: [
-                        Positioned(
-                          left: side + (inset - side) * drop,
-                          right: side + (inset - side) * drop,
-                          top:
-                              (row - gap - mini) * (1 - drop) +
-                              (row + tabs - mini) * drop,
-                          child: ValueListenableBuilder<bool>(
-                            valueListenable: hideMini,
-                            builder: (context, hidden, child) =>
-                                AnimatedOpacity(
-                                  duration: Motion.of(context, Motion.medium),
-                                  // Folded, the capsule sits between the tab and Search, where nothing else is
-                                  opacity: hidden && drop == 0 ? 0 : 1,
-                                  child: IgnorePointer(
-                                    ignoring: hidden && drop == 0,
+            // Clear of the system's own bar. The glass of the mini player and the tabs shares one reading of the page
+            // behind it, which is what the glass costs
+            GlassLayer(
+              child: SafeArea(
+                top: false,
+                minimum: const EdgeInsets.only(bottom: HomeShell._barsBottom),
+                child: SizedBox(
+                  height: row + tabs,
+                  child: LayoutBuilder(
+                    builder: (context, box) {
+                      final open = box.maxWidth - 2 * side;
+                      // The mini player's sides, folded: beside the tab that is open on the left and Search on the
+                      // right, which is left out while Search is the tab that is open
+                      final inset = side + mini + apart;
+                      final apartSearch = index == 1 ? 0.0 : 1.0;
+                      return Stack(
+                        // A song that ends draws its capsule above the bars as it goes
+                        clipBehavior: Clip.none,
+                        children: [
+                          Positioned(
+                            left: side + (inset - side) * drop,
+                            right: side + (inset - side) * drop * apartSearch,
+                            top:
+                                (row - gap - mini) * (1 - drop) +
+                                (row + tabs - mini) * drop,
+                            child: ValueListenableBuilder<bool>(
+                              valueListenable: hideMini,
+                              builder: (context, hidden, child) =>
+                                  TweenAnimationBuilder<double>(
+                                    duration: Motion.of(context, Motion.medium),
+                                    // Folded, the capsule sits beside the tab, where nothing else is
+                                    tween: Tween(
+                                      end: hidden && drop == 0 ? 0 : 1,
+                                    ),
+                                    builder: (context, shown, child) =>
+                                        GlassFade(
+                                          visibility: shown,
+                                          child: IgnorePointer(
+                                            ignoring: hidden && drop == 0,
+                                            child: child,
+                                          ),
+                                        ),
                                     child: child,
                                   ),
-                                ),
-                            child: MiniPlayer(
-                              controller: controller,
-                              folded: drop,
-                            ),
-                          ),
-                        ),
-                        Positioned(
-                          left: side,
-                          top: row + tabs - high,
-                          width: open + (mini - open) * shrink,
-                          height: high,
-                          child: _Tabs(
-                            index: index,
-                            browsing: browsing,
-                            folded: shrink,
-                            openWidth: open,
-                            onSelect: onSelect,
-                            onUnfold: onUnfold,
-                          ),
-                        ),
-                        Positioned(
-                          right: side,
-                          top: row + tabs - high,
-                          width: high,
-                          height: high,
-                          child: Glass(
-                            borderRadius: BorderRadius.circular(high / 2),
-                            child: IconButton(
-                              onPressed: () => onSelect(1),
-                              tooltip: S.tabSearch,
-                              icon: Icon(
-                                Icons.search_rounded,
-                                size: wide ? 22 : 26,
-                                color: index == 1 ? p.primary : p.text,
+                              child: MiniPlayer(
+                                controller: controller,
+                                folded: drop,
                               ),
                             ),
                           ),
-                        ),
-                      ],
-                    );
-                  },
+                          Positioned(
+                            left: side,
+                            top: row + tabs - high,
+                            width: open + (mini - open) * shrink,
+                            height: high,
+                            child: _Tabs(
+                              index: index,
+                              folded: shrink,
+                              openWidth: open,
+                              onSelect: onSelect,
+                              onUnfold: onUnfold,
+                            ),
+                          ),
+                          // Folded, Search stays apart as a round button: the capsule that held it is gone
+                          if (shrink > 0.5 && index != 1)
+                            Positioned(
+                              right: side,
+                              top: row + tabs - high,
+                              width: high,
+                              height: high,
+                              child: GlassFade(
+                                visibility: ((shrink - 0.5) * 2).clamp(
+                                  0.0,
+                                  1.0,
+                                ),
+                                child: IgnorePointer(
+                                  ignoring: shrink < 1,
+                                  child: Glass(
+                                    borderRadius: BorderRadius.circular(
+                                      high / 2,
+                                    ),
+                                    child: IconButton(
+                                      onPressed: () => onSelect(1),
+                                      tooltip: S.tabSearch,
+                                      icon: Icon(
+                                        Icons.search_rounded,
+                                        size: wide ? 22 : 26,
+                                        color: p.text,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                        ],
+                      );
+                    },
+                  ),
                 ),
               ),
             ),
@@ -2032,12 +2058,12 @@ class _Bars extends StatelessWidget {
   }
 }
 
-/// The capsule of tabs, with a soft lens under the tab that is open. Folded, it is a round button with only the tab
-/// that is open (or was, while Search is), which opens the bars again.
+/// The tabs, Search the last of them, in one capsule of glass with a lens that lifts under the tab that is open
+/// ([LiquidTabBar]). Folded, the capsule is gone and a round button with only the tab that is open (or Search) is left,
+/// which opens the bars again.
 class _Tabs extends StatelessWidget {
   const _Tabs({
     required this.index,
-    required this.browsing,
     required this.folded,
     required this.openWidth,
     required this.onSelect,
@@ -2045,174 +2071,77 @@ class _Tabs extends StatelessWidget {
   });
 
   final int index;
-  final int browsing;
   final double folded;
 
-  /// The capsule's width when open, which the tabs keep while it shrinks over them.
+  /// The capsule's width when open, which the tabs keep while the bars fold.
   final double openWidth;
   final ValueChanged<int> onSelect;
   final VoidCallback onUnfold;
 
-  /// The tabs of the capsule, each with its place among the tabs; Search, the second, is the round button. A getter,
+  /// The tabs of the capsule, each with its place among the tabs; Search, the second, is the last of the row. A getter,
   /// not a constant: the names follow the language.
-  static List<(int, IconData, String)> _items(String listen) => [
-    (0, Icons.home_rounded, S.tabHome),
-    (2, Icons.library_music_rounded, S.tabLibrary),
-    (3, Icons.graphic_eq_rounded, listen),
+  static List<LiquidTab> _items(String listen) => [
+    LiquidTab(id: 0, icon: Icons.home_rounded, label: S.tabHome),
+    LiquidTab(id: 2, icon: Icons.library_music_rounded, label: S.tabLibrary),
+    LiquidTab(id: 3, icon: Icons.graphic_eq_rounded, label: listen),
+    LiquidTab(id: 1, icon: Icons.search_rounded, label: S.tabSearch),
   ];
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
     final wide = HomeShell.isWide(context);
-    final round = BorderRadius.circular(HomeShell.tabHeightOf(context) / 2);
+    final tabs = HomeShell.tabHeightOf(context);
     final items = _items(HomeShell.listenLabelOf(context));
-    final slot = items.indexWhere((item) => item.$1 == browsing);
-    return Glass(
-      // A capsule whatever its height is while it shrinks
-      borderRadius: BorderRadius.circular(HomeShell.tabHeightOf(context)),
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          // The tabs are gone half way, and the one that stays comes in once the capsule is nearly round: never both
-          if (folded < 0.5)
-            Opacity(
-              opacity: 1 - 2 * folded,
-              child: IgnorePointer(
-                ignoring: folded > 0,
-                child: OverflowBox(
-                  alignment: Alignment.centerLeft,
-                  minWidth: openWidth,
-                  maxWidth: openWidth,
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      // Slides to the tab that is opened; gone while Search is open
-                      AnimatedOpacity(
-                        opacity: index == 1 ? 0 : 1,
-                        duration: Motion.of(context, 200),
-                        child: AnimatedAlign(
-                          alignment: Alignment(
-                            2 * slot / (items.length - 1) - 1,
-                            0,
-                          ),
-                          duration: Motion.of(context, 320),
-                          curve: Curves.easeOutCubic,
-                          child: FractionallySizedBox(
-                            widthFactor: 1 / items.length,
-                            heightFactor: 1,
-                            child: Padding(
-                              padding: const EdgeInsets.all(4),
-                              child: DecoratedBox(
-                                decoration: BoxDecoration(
-                                  color: p.text.withValues(alpha: 0.09),
-                                  borderRadius: round,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                      Row(
-                        children: [
-                          for (final (tab, icon, label) in items)
-                            Expanded(
-                              child: InkResponse(
-                                onTap: () => onSelect(tab),
-                                radius: 40,
-                                child: TweenAnimationBuilder<Color?>(
-                                  tween: ColorTween(
-                                    end: tab == index
-                                        ? p.primary
-                                        : p.textSecondary,
-                                  ),
-                                  duration: Motion.of(context, 200),
-                                  builder: (context, color, _) {
-                                    final glyph = Icon(
-                                      icon,
-                                      color: color,
-                                      size: wide ? 22 : 26,
-                                    );
-                                    // The word is in the deep shade of the accent: the accent itself is 3.5:1 on the tint
-                                    // of the lit pill, which is too little for a word this small
-                                    final name = TweenAnimationBuilder<Color?>(
-                                      tween: ColorTween(
-                                        end: tab == index
-                                            ? p.link
-                                            : p.textSecondary,
-                                      ),
-                                      duration: Motion.of(context, 200),
-                                      builder: (context, color, _) => Text(
-                                        label,
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .labelSmall
-                                            ?.copyWith(
-                                              color: color,
-                                              fontSize: 10.5,
-                                            ),
-                                      ),
-                                    );
-                                    // On its side the label goes beside the icon: there is no height to stack them
-                                    return wide
-                                        ? Row(
-                                            mainAxisAlignment:
-                                                MainAxisAlignment.center,
-                                            children: [
-                                              glyph,
-                                              const SizedBox(width: 6),
-                                              name,
-                                            ],
-                                          )
-                                        : Column(
-                                            mainAxisAlignment:
-                                                MainAxisAlignment.center,
-                                            children: [
-                                              glyph,
-                                              const SizedBox(height: 2),
-                                              // A longer word (Vietnamese, large text) shrinks to the room in the
-                                              // lit pill instead of touching its edge
-                                              Padding(
-                                                padding:
-                                                    const EdgeInsets.symmetric(
-                                                      horizontal: 8,
-                                                    ),
-                                                child: FittedBox(
-                                                  fit: BoxFit.scaleDown,
-                                                  child: name,
-                                                ),
-                                              ),
-                                            ],
-                                          );
-                                  },
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ],
-                  ),
+    final open = items.firstWhere((item) => item.id == index);
+    // The capsule dissolves in the first half of the fold and the round button comes in for the second
+    final bar = (1 - 2 * folded).clamp(0.0, 1.0);
+    final round = ((folded - 0.5) * 2).clamp(0.0, 1.0);
+    return Stack(
+      fit: StackFit.expand,
+      clipBehavior: Clip.none,
+      children: [
+        Visibility(
+          visible: bar > 0,
+          maintainState: true,
+          child: IgnorePointer(
+            ignoring: folded > 0,
+            child: OverflowBox(
+              alignment: Alignment.centerLeft,
+              minWidth: openWidth,
+              maxWidth: openWidth,
+              minHeight: tabs,
+              maxHeight: tabs,
+              child: GlassFade(
+                visibility: bar,
+                child: LiquidTabBar(
+                  tabs: items,
+                  selected: index,
+                  onSelected: onSelect,
+                  height: tabs,
+                  wide: wide,
+                  fading: bar < 1,
                 ),
               ),
             ),
-          if (folded > 0.6)
-            Opacity(
-              opacity: (folded - 0.6) / 0.4,
-              child: IgnorePointer(
-                ignoring: folded < 1,
+          ),
+        ),
+        if (round > 0)
+          Opacity(
+            opacity: round,
+            child: IgnorePointer(
+              ignoring: folded < 1,
+              child: Glass(
+                borderRadius: BorderRadius.circular(tabs),
                 child: IconButton(
                   onPressed: onUnfold,
-                  tooltip: items[slot].$3,
-                  icon: Icon(
-                    items[slot].$2,
-                    size: wide ? 22 : 26,
-                    color: index == 1 ? p.text : p.primary,
-                  ),
+                  tooltip: open.label,
+                  icon: Icon(open.icon, size: wide ? 22 : 26, color: p.primary),
                 ),
               ),
             ),
-        ],
-      ),
+          ),
+      ],
     );
   }
 }
@@ -2303,8 +2232,9 @@ class _KeyBand extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    return Material(
-      color: p.primaryContainer,
+    return Glass(
+      alone: true,
+      borderRadius: BorderRadius.zero,
       child: SafeArea(
         bottom: false,
         child: Padding(

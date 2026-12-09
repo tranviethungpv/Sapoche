@@ -1,3 +1,4 @@
+import '../widgets/glass.dart';
 import 'package:flutter/material.dart';
 
 import '../../data/recap/recap_compare.dart';
@@ -108,22 +109,34 @@ class _ChangeCard extends StatelessWidget {
       container: true,
       label: '$value, ${S.recapChangeSay(label, change.percent, change.direction)}',
       child: ExcludeSemantics(
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: p.surface,
-            borderRadius: BorderRadius.circular(SapocheTheme.artworkRadius),
-            border: Border.all(color: p.text.withValues(alpha: 0.14)),
-          ),
+        child: Glass(
+          alone: true,
+          borderRadius: BorderRadius.circular(SapocheTheme.artworkRadius),
           child: Padding(
             padding: const EdgeInsets.all(14),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(label, maxLines: 2, overflow: TextOverflow.ellipsis, style: theme.labelMedium?.copyWith(color: p.textSecondary)),
+                Text(
+                  label,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.labelMedium?.copyWith(color: p.textSecondary),
+                ),
                 const SizedBox(height: 4),
-                Text(value, maxLines: 2, overflow: TextOverflow.ellipsis, style: theme.titleMedium),
+                Text(
+                  value,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.titleMedium,
+                ),
                 const SizedBox(height: 2),
-                Text(shown, maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.bodySmall?.copyWith(color: p.text)),
+                Text(
+                  shown,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.bodySmall?.copyWith(color: p.text),
+                ),
               ],
             ),
           ),

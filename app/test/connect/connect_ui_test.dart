@@ -1,9 +1,11 @@
+import 'package:sapoche/ui/widgets/liquid/glass_surfaces.dart';
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sapoche/ui/widgets/glass.dart';
 import 'package:sapoche/data/app_settings.dart';
 import 'package:sapoche/data/backend.dart';
 import 'package:sapoche/data/connect/connect_controller.dart';
@@ -12,7 +14,6 @@ import 'package:sapoche/data/models.dart';
 import 'package:sapoche/data/sync/sync_crypto.dart';
 import 'package:sapoche/data/tv_mode.dart';
 import 'package:sapoche/strings.dart';
-import 'package:sapoche/theme/theme.dart';
 import 'package:sapoche/ui/connect_ui.dart';
 import 'package:sapoche/ui/now_playing_page.dart';
 import 'package:sapoche/ui/scope.dart';
@@ -286,18 +287,17 @@ void main() {
     await press(1);
     await tester.pump(const Duration(milliseconds: 200)); // the volume goes out in a moment (the clock of the test is a fake one)
     await waitReal(tester, () => remote.backend.calls.contains('setVolume 0.5625'), why: 'the playing device is asked');
-    expect(find.descendant(of: find.byType(SnackBar), matching: find.text('Living room')), findsOneWidget);
-    expect(find.descendant(of: find.byType(SnackBar), matching: find.byType(LinearProgressIndicator)), findsOneWidget);
-    // On the ground of the theme, not the opposite one the other toasts have (it was white in the dark theme)
-    final bar = tester.widget<SnackBar>(find.byType(SnackBar));
-    expect(bar.backgroundColor, tester.element(find.byType(SnackBar)).palette.menu);
+    expect(find.descendant(of: find.bySubtype<SnackBar>(), matching: find.text('Living room')), findsOneWidget);
+    expect(find.descendant(of: find.bySubtype<SnackBar>(), matching: find.byType(LinearProgressIndicator)), findsOneWidget);
+    // On glass, as every toast is
+    expect(find.descendant(of: find.bySubtype<SnackBar>(), matching: find.byType(Glass)), findsOneWidget);
     await press(-1);
     await tester.pump();
-    expect(find.byType(SnackBar), findsOneWidget, reason: 'one bar that moves, not a new one for each press');
+    expect(find.bySubtype<SnackBar>(), findsOneWidget, reason: 'one bar that moves, not a new one for each press');
     // It goes away by itself
     await tester.pump(const Duration(seconds: 2));
     await tester.pumpAndSettle();
-    expect(find.byType(SnackBar), findsNothing);
+    expect(find.bySubtype<SnackBar>(), findsNothing);
 
     // The other device goes: the keys are the system's again
     remote.connect.dispose();
@@ -666,7 +666,7 @@ void main() {
       });
       expect(entered, isTrue);
       expect(result.cancelled, isFalse);
-      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.byType(GlassAlertDialog), findsNothing);
     });
   });
 

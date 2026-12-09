@@ -1,3 +1,6 @@
+import 'widgets/liquid/glass_field.dart';
+import 'widgets/liquid/glass_surfaces.dart';
+
 import 'package:flutter/material.dart';
 
 import '../strings.dart';
@@ -11,7 +14,7 @@ import 'widgets/focus_nav.dart';
 Future<void> showProfileSheet(BuildContext context) {
   // Looked up now, not in the builder: the builder runs again when the keyboard rises, and `context` may belong to a sheet closed by then
   final model = AppScope.of(context);
-  return showModalBottomSheet<void>(
+  return showGlassSheet<void>(
     context: context,
     sheetAnimationStyle: Motion.sheet(context),
     useRootNavigator: true,
@@ -128,7 +131,7 @@ class _ProfileSheetState extends State<_ProfileSheet> {
                 ),
               ),
               const SizedBox(height: 16),
-              TextField(
+              GlassField(radius: 14, child: TextField(
                 key: const ValueKey('profile-name'),
                 controller: _name,
                 maxLength: 24,
@@ -139,7 +142,7 @@ class _ProfileSheetState extends State<_ProfileSheet> {
                 ),
                 onChanged: (_) => setState(() {}),
                 onSubmitted: (_) => _save(),
-              ),
+              )),
               // What was set here only applies on this phone; the account's own are one touch away
               if (account != null && account.signedIn && !(model.accountProfile?.isAccounts ?? true))
                 Align(

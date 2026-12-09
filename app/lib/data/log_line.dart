@@ -98,7 +98,12 @@ enum LogGroup {
     'log': system, 'service': system, 'session': system, 'awake': system, 'heat': system, 'exit': system, 'crash': system,
     'diagnostic': system, 'app': system, 'widget': system, 'widgets': system, 'bridge': system, 'main': system,
     'update': update,
-    'ui': ui, 'display': ui, 'error': ui, 'mark': ui, 'frame': ui,
+    'ui': ui,
+    'glass': ui,
+    'display': ui,
+    'error': ui,
+    'mark': ui,
+    'frame': ui,
   };
 
   static LogGroup of(String tag) => _tags[tag] ?? other;

@@ -1,3 +1,4 @@
+import '../widgets/glass.dart';
 import 'package:flutter/material.dart';
 
 import '../../data/recap/recap_controller.dart';
@@ -37,10 +38,9 @@ class RecapHomeCard extends StatelessWidget {
             : S.recapCardTitleYear;
         return Padding(
           padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
-          child: Material(
-            color: p.primaryContainer,
+          child: Glass(
+            alone: true,
             borderRadius: BorderRadius.circular(SapocheTheme.artworkRadius),
-            clipBehavior: Clip.antiAlias,
             child: Row(
               children: [
                 Expanded(
@@ -48,20 +48,42 @@ class RecapHomeCard extends StatelessWidget {
                     key: const ValueKey('recap-card'),
                     onTap: () => moment.isYear && moment.year == today.year
                         ? openRecap(context)
-                        : openRecap(context, period: RecapPeriod.custom, range: moment.range),
+                        : openRecap(
+                            context,
+                            period: RecapPeriod.custom,
+                            range: moment.range,
+                          ),
                     child: Padding(
                       padding: const EdgeInsets.fromLTRB(16, 14, 4, 14),
                       child: Row(
                         children: [
-                          Icon(Icons.insights_rounded, size: 28, color: p.primary),
+                          Icon(
+                            Icons.insights_rounded,
+                            size: 28,
+                            color: p.primary,
+                          ),
                           const SizedBox(width: 14),
                           Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text(title, maxLines: 2, overflow: TextOverflow.ellipsis, style: theme.titleMedium?.copyWith(color: p.onPrimaryContainer)),
+                                Text(
+                                  title,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.titleMedium?.copyWith(
+                                    color: p.onPrimaryContainer,
+                                  ),
+                                ),
                                 const SizedBox(height: 2),
-                                Text(S.recapCardBody, maxLines: 2, overflow: TextOverflow.ellipsis, style: theme.bodyMedium?.copyWith(color: p.onPrimaryContainer)),
+                                Text(
+                                  S.recapCardBody,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.bodyMedium?.copyWith(
+                                    color: p.onPrimaryContainer,
+                                  ),
+                                ),
                               ],
                             ),
                           ),

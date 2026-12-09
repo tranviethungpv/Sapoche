@@ -3,18 +3,29 @@ import 'package:flutter/material.dart';
 import '../../strings.dart';
 import '../../theme/theme.dart';
 import '../home_shell.dart';
+import 'glass.dart';
 
 /// Which of the buttons of a [PlayRow] is waiting for songs to arrive.
 enum PlayWorking { none, play, shuffle, other }
 
-/// The style of a round button beside the Play button: a soft disc that takes its colour from the page.
+/// The style of a round button beside the Play button: a disc of Liquid Glass that stands on the page by itself, takes
+/// its colours from what is behind it and lifts a little under a finger, as the round buttons of iOS 27 do.
 ButtonStyle roundButtonStyle(BuildContext context, {double size = 52}) {
   final p = context.palette;
   return IconButton.styleFrom(
     fixedSize: Size.square(size),
-    backgroundColor: p.text.withValues(alpha: 0.14),
+    backgroundColor: Colors.transparent,
     foregroundColor: p.text,
     shape: const CircleBorder(),
+    // The glass lifts under a finger; a ripple would be drawn under it, out of sight
+    splashFactory: NoSplash.splashFactory,
+  ).copyWith(
+    backgroundBuilder: (context, states, child) => Glass(
+      alone: true,
+      lifted: states.contains(WidgetState.pressed),
+      borderRadius: BorderRadius.circular(size / 2),
+      child: child ?? const SizedBox.shrink(),
+    ),
   );
 }
 

@@ -1,3 +1,6 @@
+import 'liquid/glass_surfaces.dart';
+import 'liquid/glass_snack_bar.dart';
+
 import 'package:flutter/material.dart';
 
 import '../../data/models.dart';
@@ -14,7 +17,7 @@ enum _Choice { blockSong, blockArtist, notCounted, suggestLess }
 Future<void> showNotInterested(BuildContext context, Track track) async {
   final library = AppScope.of(context).library;
   final messenger = ScaffoldMessenger.of(context);
-  final choice = await showModalBottomSheet<_Choice>(
+  final choice = await showGlassSheet<_Choice>(
     context: context,
     useRootNavigator: true,
     sheetAnimationStyle: Motion.sheet(context),
@@ -86,7 +89,7 @@ Future<void> showNotInterested(BuildContext context, Track track) async {
   messenger
     ..hideCurrentSnackBar()
     ..showSnackBar(
-      SnackBar(
+      GlassSnackBar(
         content: Text(switch (choice) {
           _Choice.blockSong || _Choice.blockArtist => S.wontSuggest,
           _Choice.notCounted => S.wontCount,

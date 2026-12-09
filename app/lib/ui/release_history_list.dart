@@ -1,3 +1,4 @@
+import 'widgets/glass.dart';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -92,15 +93,12 @@ class _ReleaseHistoryListState extends State<ReleaseHistoryList> {
     required bool open,
     String? badge,
   }) {
-    final p = context.palette;
     final theme = Theme.of(context).textTheme;
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: p.veil,
-          borderRadius: BorderRadius.circular(SapocheTheme.cardRadius),
-        ),
+      child: Glass(
+        alone: true,
+        borderRadius: BorderRadius.circular(SapocheTheme.cardRadius),
         child: Theme(
           // The lines the tile draws above and below itself when open
           data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
@@ -210,11 +208,9 @@ class _Badge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: p.primaryContainer,
-        borderRadius: BorderRadius.circular(8),
-      ),
+    return Glass(
+      alone: true,
+      borderRadius: BorderRadius.circular(8),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
         child: Text(

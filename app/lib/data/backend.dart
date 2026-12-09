@@ -117,10 +117,19 @@ class ReactionEvent extends BackendEvent {
 /// which the native side says along with this (Android; a platform that does not leaves it false). [veryWeak]: and no
 /// Vulkan 1.1 either, so it draws with Skia on a weak GPU; such a phone starts with the Minimal effects.
 class CalmEvent extends BackendEvent {
-  const CalmEvent(this.on, {this.weak = false, this.veryWeak = false});
+  const CalmEvent(
+    this.on, {
+    this.weak = false,
+    this.veryWeak = false,
+    this.reduceTransparency = false,
+  });
   final bool on;
   final bool weak;
   final bool veryWeak;
+
+  /// The system asks for less transparency (iOS "Reduce Transparency", a browser's `prefers-reduced-transparency`): the
+  /// glass of the bars turns solid. Absent from the native side of Android, which has no such setting.
+  final bool reduceTransparency;
 }
 
 /// The sound is now played to another place: headphones, a Bluetooth speaker, the phone itself.
@@ -768,6 +777,7 @@ class NativeBackend implements Backend {
         json['on'] as bool,
         weak: json['weak'] == true,
         veryWeak: json['veryWeak'] == true,
+        reduceTransparency: json['reduceTransparency'] == true,
       ),
       'pip' => PipEvent(json['on'] as bool),
       'output' => OutputEvent(AudioOutput.fromJson(json)),

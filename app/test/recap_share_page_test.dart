@@ -1,3 +1,5 @@
+import 'package:sapoche/ui/widgets/liquid/glass_chip.dart';
+import 'package:sapoche/ui/widgets/liquid/glass_switch.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
@@ -150,13 +152,13 @@ void main() {
         expect(_key('share-kind-${kind.name}'), findsOneWidget, reason: kind.name);
       }
       expect(_key('share-kind-card'), findsNothing);
-      expect(tester.widget<ChoiceChip>(_key('share-kind-summary')).selected, isTrue);
+      expect(tester.widget<GlassChip>(_key('share-kind-summary')).selected, isTrue);
       expect(find.text(S.shareTitle), findsOneWidget);
     });
 
     testWidgets('opens on the kind it is asked for', (tester) async {
       await _open(tester, kind: ShareKind.receipt);
-      expect(tester.widget<ChoiceChip>(_key('share-kind-receipt')).selected, isTrue);
+      expect(tester.widget<GlassChip>(_key('share-kind-receipt')).selected, isTrue);
       expect(find.text(S.shareReceiptTitle), findsOneWidget);
     });
 
@@ -407,7 +409,7 @@ void main() {
     testWidgets('is shared as it is, tall, and has no buttons of the Story in it', (tester) async {
       final story = RecapStoryController(cards, index: cards.indexWhere((c) => c is StoryFirstSong));
       final spy = await _open(tester, kind: ShareKind.card, card: story.card, story: story);
-      expect(tester.widget<ChoiceChip>(_key('share-kind-card')).selected, isTrue);
+      expect(tester.widget<GlassChip>(_key('share-kind-card')).selected, isTrue);
       expect(find.byKey(const ValueKey('story-play')), findsNothing);
       expect(find.text(S.shareShapeSquare), findsNothing, reason: 'a card has one shape');
       final images = await _share(tester, spy);
@@ -426,7 +428,7 @@ void main() {
       await _tapKey(tester, 'share-kind-video');
       expect(find.text(S.shareVideoHelp(plan.length, (plan.length * videoHoldMs(plan.length) / 1000).round())), findsOneWidget);
       expect(_key('share-video-music'), findsOneWidget);
-      expect(tester.widget<SwitchListTile>(_key('share-video-music')).value, isTrue);
+      expect(tester.widget<GlassSwitchTile>(_key('share-video-music')).value, isTrue);
       expect(_key('share-shape'), findsNothing, reason: 'a video is tall');
       expect(_key('share-room'), findsNothing);
       await _tapKey(tester, 'share-kind-summary');
@@ -477,9 +479,9 @@ void main() {
       await _tapKey(tester, 'share-kind-video');
       await _share(tester, spy);
       await tester.pumpAndSettle();
-      expect(tester.widget<ChoiceChip>(_key('share-kind-video')).selected, isTrue);
+      expect(tester.widget<GlassChip>(_key('share-kind-video')).selected, isTrue);
       await _tapKey(tester, 'share-kind-receipt');
-      expect(tester.widget<ChoiceChip>(_key('share-kind-receipt')).selected, isTrue);
+      expect(tester.widget<GlassChip>(_key('share-kind-receipt')).selected, isTrue);
     });
 
     testWidgets('is made without the song when the person turns it off', (tester) async {
@@ -533,7 +535,7 @@ void main() {
       await _until(tester, () => _deviceOf(tester).videosMade.isNotEmpty);
       expect(find.text(S.shareVideoMaking), findsOneWidget);
       expect(tester.widget<FilledButton>(_key('share-do')).onPressed, isNull);
-      expect(tester.widget<ChoiceChip>(_key('share-kind-summary')).onSelected, isNull, reason: 'the choice waits');
+      expect(tester.widget<GlassChip>(_key('share-kind-summary')).onSelected, isNull, reason: 'the choice waits');
       await _tapKey(tester, 'share-video-cancel');
       await _until(tester, () => find.byKey(const ValueKey('share-status')).evaluate().isEmpty);
       await tester.pumpAndSettle();

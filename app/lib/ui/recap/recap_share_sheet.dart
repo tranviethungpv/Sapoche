@@ -1,3 +1,8 @@
+import '../widgets/liquid/glass_chip.dart';
+import '../widgets/liquid/glass_surfaces.dart';
+import '../widgets/liquid/glass_segmented.dart';
+import '../widgets/liquid/glass_switch.dart';
+
 import 'dart:async';
 import 'dart:ui' as ui;
 
@@ -34,7 +39,7 @@ Future<void> showRecapShare(
   ShareKind? kind,
   StoryCard? card,
   RecapStoryController? story,
-}) => showModalBottomSheet<void>(
+}) => showGlassSheet<void>(
   useRootNavigator: true,
   context: context,
   isScrollControlled: true,
@@ -334,10 +339,9 @@ class _RecapShareSheetState extends State<RecapShareSheet> {
                   runSpacing: 4,
                   children: [
                     for (final kind in _kinds)
-                      ChoiceChip(
+                      GlassChip(
                         key: ValueKey('share-kind-${kind.name}'),
                         label: Text(shareKindName(kind)),
-                        materialTapTargetSize: MaterialTapTargetSize.padded,
                         selected: kind == _kind && !_video,
                         onSelected: _working
                             ? null
@@ -348,10 +352,9 @@ class _RecapShareSheetState extends State<RecapShareSheet> {
                               }),
                       ),
                     if (_canVideo)
-                      ChoiceChip(
+                      GlassChip(
                         key: const ValueKey('share-kind-video'),
                         label: Text(S.shareKindVideo),
-                        materialTapTargetSize: MaterialTapTargetSize.padded,
                         selected: _video,
                         onSelected: _working ? null : _chooseVideo,
                       ),
@@ -376,7 +379,7 @@ class _RecapShareSheetState extends State<RecapShareSheet> {
                     style: theme.bodyMedium?.copyWith(color: context.palette.textSecondary),
                   ),
                   if (videoSongOf(widget.report) != null)
-                    SwitchListTile(
+                    GlassSwitchTile(
                       key: const ValueKey('share-video-music'),
                       contentPadding: EdgeInsets.zero,
                       title: Text(S.shareVideoMusic),
@@ -385,9 +388,8 @@ class _RecapShareSheetState extends State<RecapShareSheet> {
                     ),
                 ],
                 if (shapes.length > 1 && !_video)
-                  SegmentedButton<ShareShape>(
+                  GlassSegmented<ShareShape>(
                     key: const ValueKey('share-shape'),
-                    showSelectedIcon: false,
                     segments: [
                       ButtonSegment(
                         value: ShareShape.story,
@@ -403,9 +405,8 @@ class _RecapShareSheetState extends State<RecapShareSheet> {
                   ),
                 if (_kind == ShareKind.quiz && !_video) ...[
                   const SizedBox(height: 8),
-                  SegmentedButton<int>(
+                  GlassSegmented<int>(
                     key: const ValueKey('share-part'),
-                    showSelectedIcon: false,
                     segments: [
                       ButtonSegment(value: 0, label: Text(S.shareQuizQuestion)),
                       ButtonSegment(value: 1, label: Text(S.shareQuizAnswer)),
@@ -418,9 +419,8 @@ class _RecapShareSheetState extends State<RecapShareSheet> {
                     !_video &&
                     widget.report.topArtists.length > 1) ...[
                   const SizedBox(height: 8),
-                  SegmentedButton<int>(
+                  GlassSegmented<int>(
                     key: const ValueKey('share-artist'),
-                    showSelectedIcon: false,
                     segments: [
                       for (
                         var i = 0;
@@ -435,7 +435,7 @@ class _RecapShareSheetState extends State<RecapShareSheet> {
                   ),
                 ],
                 if (_kind == ShareKind.card && widget.card is StoryTogether)
-                  SwitchListTile(
+                  GlassSwitchTile(
                     key: const ValueKey('share-others'),
                     contentPadding: EdgeInsets.zero,
                     title: Text(S.shareOthers),
@@ -443,7 +443,7 @@ class _RecapShareSheetState extends State<RecapShareSheet> {
                     onChanged: (on) => setState(() => _othersOn = on),
                   ),
                 if (_name != null)
-                  SwitchListTile(
+                  GlassSwitchTile(
                     key: const ValueKey('share-name'),
                     contentPadding: EdgeInsets.zero,
                     title: Text(S.shareName),

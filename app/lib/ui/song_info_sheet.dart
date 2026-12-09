@@ -1,3 +1,5 @@
+import 'widgets/liquid/glass_surfaces.dart';
+
 import 'package:flutter/material.dart';
 
 import '../data/models.dart';
@@ -14,7 +16,7 @@ import 'widgets/motion.dart';
 /// What is known about a song: who sings it, which album and year, how long it is, how many watched it.
 void showSongInfo(BuildContext context, Track entry, {String? addedBy}) {
   final music = AppScope.of(context).music;
-  showModalBottomSheet<void>(
+  showGlassSheet<void>(
     useRootNavigator: true,
     context: context,
     isScrollControlled: true,

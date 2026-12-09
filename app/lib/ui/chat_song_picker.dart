@@ -1,3 +1,6 @@
+import 'widgets/liquid/glass_field.dart';
+import 'widgets/liquid/glass_surfaces.dart';
+
 import 'dart:async';
 import 'dart:math';
 
@@ -19,14 +22,13 @@ import 'widgets/focus_nav.dart';
 /// heard lately, and searches YouTube Music as words are typed. Gives the song picked, or null if it was closed.
 Future<Track?> showSongPicker(BuildContext context) {
   final scope = AppScope.of(context);
-  return showModalBottomSheet<Track>(
+  return showGlassSheet<Track>(
     context: context,
     sheetAnimationStyle: Motion.sheet(context),
     useRootNavigator: true,
     isScrollControlled: true,
     useSafeArea: true,
     showDragHandle: true,
-    backgroundColor: context.palette.surface,
     builder: (_) => _SongPicker(room: scope.room, library: scope.library),
   );
 }
@@ -172,7 +174,7 @@ class _SongPickerState extends State<_SongPicker> {
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
                 child: TvFieldGate(
-                  builder: (fieldNode, readOnly) => TextField(
+                  builder: (fieldNode, readOnly) => GlassField(radius: 22, child: TextField(
                     focusNode: fieldNode,
                     readOnly: readOnly,
                     key: const ValueKey('song-picker-field'),
@@ -189,8 +191,7 @@ class _SongPickerState extends State<_SongPicker> {
                         color: p.textTertiary,
                       ),
                       isDense: true,
-                      filled: true,
-                      fillColor: p.primary.withValues(alpha: 0.10),
+                      filled: false,
                       contentPadding: const EdgeInsets.symmetric(
                         horizontal: 16,
                         vertical: 12,
@@ -200,7 +201,7 @@ class _SongPickerState extends State<_SongPicker> {
                         borderSide: BorderSide.none,
                       ),
                     ),
-                  ),
+                  )),
                 ),
               ),
               Expanded(child: _content(context)),

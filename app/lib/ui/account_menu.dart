@@ -1,3 +1,5 @@
+import 'widgets/liquid/glass_surfaces.dart';
+
 import 'package:flutter/material.dart';
 
 import '../data/account/account_controller.dart';
@@ -119,15 +121,16 @@ Future<void> showAccountMenu(BuildContext button) async {
       context: button,
       useRootNavigator: true,
       popUpAnimationStyle: Motion.dialog(button),
-      color: button.palette.menu,
+      color: Colors.transparent,
+      elevation: 0,
       surfaceTintColor: Colors.transparent,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
       position: RelativeRect.fromRect(at, Offset.zero & overlay.size),
-      items: [_MenuEntry(model)],
+      items: glassMenu([_MenuEntry(model)]),
     );
   } else {
     focusFirstOfNewRoute();
-    choice = await showModalBottomSheet<_Choice>(
+    choice = await showGlassSheet<_Choice>(
       context: button,
       sheetAnimationStyle: Motion.sheet(button),
       useRootNavigator: true,
@@ -175,7 +178,7 @@ Future<void> editProfile(BuildContext context) async {
     final go = await showDialog<bool>(
       context: context,
       animationStyle: Motion.dialog(context),
-      builder: (context) => AlertDialog(
+      builder: (context) => GlassAlertDialog(
         title: Text(S.accountChangeTitle),
         content: Text(S.accountChangeBody),
         actions: [

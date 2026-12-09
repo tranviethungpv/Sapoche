@@ -1,3 +1,10 @@
+import 'widgets/liquid/glass_surfaces.dart';
+import 'widgets/liquid/glass_chip.dart';
+import 'widgets/liquid/glass_snack_bar.dart';
+import 'widgets/liquid/glass_segmented.dart';
+import 'widgets/liquid/glass_slider.dart';
+import 'widgets/liquid/glass_switch.dart';
+
 import 'dart:async' show Timer;
 import 'dart:math' as math;
 import 'dart:io' show Platform;
@@ -12,6 +19,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../data/app_settings.dart';
 import '../data/browser_storage.dart';
 import '../data/calm.dart';
+import '../data/glass_config.dart';
 import '../data/library_controller.dart';
 import '../data/models.dart';
 import '../data/recap/recap_reminder.dart';
@@ -52,6 +60,7 @@ import 'widgets/scroll_edge.dart';
 import 'widgets/text_dialog.dart';
 import 'widgets/motion.dart';
 import 'widgets/focus_nav.dart';
+import 'widgets/glass.dart';
 
 /// A page of the settings that can be opened straight away, from outside them.
 enum SettingsTopic { account, backup }
@@ -329,22 +338,12 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   static List<Widget> _appearance(BuildContext context, AppModel model) => [
-    _Group(
-      children: [
-        ListenableBuilder(
+    // No panel behind it: the bar is glass of its own
+    ListenableBuilder(
           listenable: model.settings,
           builder: (context, _) => Padding(
-            padding: const EdgeInsets.all(12),
-            child: SegmentedButton<ThemeMode>(
-              showSelectedIcon: false,
-              expandedInsets: EdgeInsets.zero,
-              style: SegmentedButton.styleFrom(
-                backgroundColor: Colors.transparent,
-                selectedBackgroundColor: context.palette.primaryContainer,
-                selectedForegroundColor: context.palette.onPrimaryContainer,
-                foregroundColor: context.palette.textSecondary,
-                side: BorderSide(color: context.palette.outline),
-              ),
+            padding: const EdgeInsets.only(bottom: 22),
+            child: GlassSegmented<ThemeMode>(
               segments: [
                 for (final (mode, label) in [
                   (ThemeMode.system, S.themeSystem),
@@ -365,15 +364,13 @@ class _SettingsPageState extends State<SettingsPage> {
             ),
           ),
         ),
-      ],
-    ),
     _Group(
       title: S.playerStyle,
       footer: S.playerStyleHelp,
       children: [
-        ValueListenableBuilder<PlayerStyle>(
+        _Bare(child: ValueListenableBuilder<PlayerStyle>(
           valueListenable: model.settings.playerStyleListenable,
-          builder: (context, chosen, _) => Column(
+          builder: (context, chosen, _) => _Tiles(
             children: [
               for (final (style, label, about) in [
                 (
@@ -406,7 +403,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 ),
             ],
           ),
-        ),
+        )),
       ],
     ),
     _Group(
@@ -420,12 +417,16 @@ class _SettingsPageState extends State<SettingsPage> {
       ],
     ),
     _Group(
+      title: S.glassTitle,
+      children: [_GlassTint(settings: model.settings)],
+    ),
+    _Group(
       title: S.effectsTitle,
       footer: S.effectsHelp,
       children: [
-        ValueListenableBuilder<EffectsLevel>(
+        _Bare(child: ValueListenableBuilder<EffectsLevel>(
           valueListenable: Calm.level,
-          builder: (context, chosen, _) => Column(
+          builder: (context, chosen, _) => _Tiles(
             children: [
               for (final (level, label, about) in [
                 (EffectsLevel.full, S.effectsFull, S.effectsFullAbout),
@@ -446,7 +447,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 ),
             ],
           ),
-        ),
+        )),
       ],
     ),
     // An iPhone is never a TV: there is no Apple TV build, so nothing to choose
@@ -455,9 +456,9 @@ class _SettingsPageState extends State<SettingsPage> {
         title: S.tvLayout,
         footer: S.tvLayoutHelp,
         children: [
-          ListenableBuilder(
+          _Bare(child: ListenableBuilder(
             listenable: model.settings,
-            builder: (context, _) => Column(
+            builder: (context, _) => _Tiles(
               children: [
                 for (final (mode, label) in [
                   (TvMode.auto, S.tvAuto),
@@ -477,7 +478,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   ),
               ],
             ),
-          ),
+          )),
         ],
       ),
   ];
@@ -486,9 +487,9 @@ class _SettingsPageState extends State<SettingsPage> {
     _Group(
       footer: S.languageHelp,
       children: [
-        ListenableBuilder(
+        _Bare(child: ListenableBuilder(
           listenable: model.settings,
-          builder: (context, _) => Column(
+          builder: (context, _) => _Tiles(
             children: [
               for (final code in [null, ...S.languages])
                 _Row(
@@ -504,7 +505,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 ),
             ],
           ),
-        ),
+        )),
       ],
     ),
   ];
@@ -529,7 +530,7 @@ class _SettingsPageState extends State<SettingsPage> {
           listenable: model.room,
           builder: (context, _) => Material(
             type: MaterialType.transparency,
-            child: SwitchListTile(
+            child: GlassSwitchTile(
               key: const ValueKey('share-taste-switch'),
               title: Text(S.shareTaste),
               value: model.room.shareTaste,
@@ -625,7 +626,7 @@ class _SettingsPageState extends State<SettingsPage> {
               children: [
                 Material(
                   type: MaterialType.transparency,
-                  child: SwitchListTile(
+                  child: GlassSwitchTile(
                     key: const ValueKey('notices-switch'),
                     title: Text(S.noticesSwitch),
                     value: info.enabled,
@@ -645,7 +646,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 children: [
                   Material(
                     type: MaterialType.transparency,
-                    child: SwitchListTile(
+                    child: GlassSwitchTile(
                       key: const ValueKey('notices-preview'),
                       title: Text(S.noticesPreview),
                       value: info.preview,
@@ -808,7 +809,7 @@ class _SettingsPageState extends State<SettingsPage> {
           listenable: model.room,
           builder: (context, _) => Material(
             type: MaterialType.transparency,
-            child: SwitchListTile(
+            child: GlassSwitchTile(
               title: Text(S.autoplay),
               value: model.room.autoplay,
               onChanged: model.room.setAutoplay,
@@ -831,9 +832,9 @@ class _SettingsPageState extends State<SettingsPage> {
         footer: S.audioQualityHelp,
         more: S.audioQualityMore,
         children: [
-          ListenableBuilder(
+          _Bare(child: ListenableBuilder(
             listenable: model.room,
-            builder: (context, _) => Column(
+            builder: (context, _) => _Tiles(
               children: [
                 for (final (quality, label, rate) in [
                   (AudioQuality.low, S.audioQualityLow, S.audioQualityLowRate),
@@ -869,7 +870,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   ),
               ],
             ),
-          ),
+          )),
         ],
       ),
       // How songs sound next to each other, said under them rather than under the qualities
@@ -882,7 +883,7 @@ class _SettingsPageState extends State<SettingsPage> {
             listenable: model.room,
             builder: (context, _) => Material(
               type: MaterialType.transparency,
-              child: SwitchListTile(
+              child: GlassSwitchTile(
                 key: const ValueKey('normalize-volume-switch'),
                 title: Text(S.normalizeVolume),
                 subtitle: Text(S.normalizeVolumeShort),
@@ -1152,7 +1153,7 @@ class _ScrobbleGroupState extends State<_ScrobbleGroup>
 
   void _say(String text) => ScaffoldMessenger.of(context)
     ..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(content: Text(text)));
+    ..showSnackBar(GlassSnackBar(content: Text(text)));
 
   Future<void> _connect() async {
     final token = await showTextDialog(
@@ -1236,7 +1237,7 @@ class _ScrobbleGroupState extends State<_ScrobbleGroup>
       final ok = await showDialog<bool>(
         context: context,
         animationStyle: Motion.dialog(context),
-        builder: (context) => AlertDialog(
+        builder: (context) => GlassAlertDialog(
           content: Text(S.scrobbleDisconnectQuestion(_state.pending)),
           actions: [
             TextButton(
@@ -1329,7 +1330,7 @@ class _ScrobbleGroupState extends State<_ScrobbleGroup>
           children: [
             Material(
               type: MaterialType.transparency,
-              child: SwitchListTile(
+              child: GlassSwitchTile(
                 key: ValueKey('$_key-now-playing'),
                 title: Text(S.scrobbleNowPlaying),
                 value: _state.nowPlaying,
@@ -1477,7 +1478,7 @@ class _ServerGroup extends StatelessWidget {
     if (link == null) {
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(content: Text(S.setupBad)));
+        ..showSnackBar(GlassSnackBar(content: Text(S.setupBad)));
       return;
     }
     await askToUseSetup(context, room, link);
@@ -1520,7 +1521,7 @@ Future<void> _showServerCheck(BuildContext context, RoomController room) async {
           ),
         );
         final protocol = check?.protocol;
-        return AlertDialog(
+        return GlassAlertDialog(
           title: Text(S.checkConnectionRow),
           content: check == null
               ? Row(
@@ -1702,7 +1703,7 @@ class _UpdateGroup extends StatelessWidget {
                   ),
                 Material(
                   type: MaterialType.transparency,
-                  child: SwitchListTile(
+                  child: GlassSwitchTile(
                     key: const ValueKey('auto-update-switch'),
                     title: Text(S.autoUpdate),
                     subtitle: Text(S.autoUpdateHelp),
@@ -1755,7 +1756,6 @@ class _StorageGroupState extends State<_StorageGroup> {
 
   @override
   Widget build(BuildContext context) {
-    final p = context.palette;
     final theme = Theme.of(context).textTheme;
     final library = widget.library;
     return _Group(
@@ -1789,16 +1789,7 @@ class _StorageGroupState extends State<_StorageGroup> {
                 padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
                 child: Text(S.cacheLimit, style: theme.bodyMedium),
               ),
-              SegmentedButton<int>(
-                showSelectedIcon: false,
-                expandedInsets: EdgeInsets.zero,
-                style: SegmentedButton.styleFrom(
-                  backgroundColor: Colors.transparent,
-                  selectedBackgroundColor: p.primaryContainer,
-                  selectedForegroundColor: p.onPrimaryContainer,
-                  foregroundColor: p.textSecondary,
-                  side: BorderSide(color: p.outline),
-                ),
+              GlassSegmented<int>(
                 segments: [
                   for (final mb in const [128, 256, 512, 1024])
                     ButtonSegment(
@@ -1817,7 +1808,7 @@ class _StorageGroupState extends State<_StorageGroup> {
         ),
         Material(
           type: MaterialType.transparency,
-          child: SwitchListTile(
+          child: GlassSwitchTile(
             title: Text(S.autoDownload),
             subtitle: Text(S.autoDownloadHelp),
             value: _info.autoDownload,
@@ -1830,7 +1821,7 @@ class _StorageGroupState extends State<_StorageGroup> {
         // Only for playlists and folders switched on: liked songs keep to Wi-Fi, and a download asked for asks
         Material(
           type: MaterialType.transparency,
-          child: SwitchListTile(
+          child: GlassSwitchTile(
             title: Text(S.offlineCellular),
             subtitle: Text(S.offlineCellularHelp),
             value: _info.offlineCellular,
@@ -1845,7 +1836,7 @@ class _StorageGroupState extends State<_StorageGroup> {
           listenable: library,
           builder: (context, _) => Material(
             type: MaterialType.transparency,
-            child: SwitchListTile(
+            child: GlassSwitchTile(
               key: const ValueKey('local-music-switch'),
               title: Text(S.localMusicSwitch),
               subtitle: Text(S.localMusicSwitchBody),
@@ -1881,7 +1872,7 @@ class _RecapGroupState extends State<_RecapGroup> {
     final ok = await showDialog<bool>(
       context: context,
       animationStyle: Motion.dialog(context),
-      builder: (context) => AlertDialog(
+      builder: (context) => GlassAlertDialog(
         content: Text(S.recapClearQuestion),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context, false), child: Text(S.cancel)),
@@ -1903,7 +1894,7 @@ class _RecapGroupState extends State<_RecapGroup> {
           children: [
             Material(
               type: MaterialType.transparency,
-              child: SwitchListTile(
+              child: GlassSwitchTile(
                 key: const ValueKey('recap-recording-switch'),
                 title: Text(S.recapRecordingTitle),
                 value: widget.library.recapRecording,
@@ -1927,7 +1918,7 @@ class _RecapGroupState extends State<_RecapGroup> {
               children: [
                 Material(
                   type: MaterialType.transparency,
-                  child: SwitchListTile(
+                  child: GlassSwitchTile(
                     key: const ValueKey('recap-genres-switch'),
                     title: Text(S.recapGenresSwitch),
                     value: widget.settings.recapGenres,
@@ -1969,7 +1960,7 @@ class _BrowserStorageGroupState extends State<_BrowserStorageGroup> {
     if (!mounted) return;
     if (!kept) {
       ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(S.browserStorageDenied)));
+          .showSnackBar(GlassSnackBar(content: Text(S.browserStorageDenied)));
     }
     _load();
   }
@@ -2280,7 +2271,7 @@ class _PrivacyChoice extends StatelessWidget {
         children: [
           Material(
             type: MaterialType.transparency,
-            child: SwitchListTile(
+            child: GlassSwitchTile(
               key: const ValueKey('account-private'),
               secondary: Icon(Icons.lock_outline_rounded, color: p.primary),
               title: Text(S.accountPrivate),
@@ -2336,7 +2327,7 @@ class _SyncGroup extends StatelessWidget {
     final ok = await showDialog<bool>(
       context: context,
       animationStyle: Motion.dialog(context),
-      builder: (context) => AlertDialog(
+      builder: (context) => GlassAlertDialog(
         content: Text(S.syncUndoQuestion),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context, false), child: Text(S.cancel)),
@@ -2440,7 +2431,7 @@ class _BackupGroup extends StatelessWidget {
 
   void _say(BuildContext context, String text) => ScaffoldMessenger.of(context)
     ..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(content: Text(text)));
+    ..showSnackBar(GlassSnackBar(content: Text(text)));
 
   Future<void> _save(BuildContext context) async {
     final saved = await library.exportBackup();
@@ -2525,7 +2516,7 @@ class _SettingsList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ScrollEdge(
-    child: ListView(
+    child: GlassLayer(child: ListView(
       physics: const BouncingScrollPhysics(
         parent: AlwaysScrollableScrollPhysics(),
       ),
@@ -2553,7 +2544,7 @@ class _SettingsList extends StatelessWidget {
         ),
         ...children,
       ],
-    ),
+    )),
   );
 }
 
@@ -2619,20 +2610,30 @@ class _AccountCard extends StatelessWidget {
                       if (signedIn && account!.serverHoldsKey)
                         Padding(
                           padding: const EdgeInsets.only(top: 12),
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(color: p.primaryContainer, borderRadius: BorderRadius.circular(16)),
+                          child: Glass(
+                            alone: true,
+                            borderRadius: BorderRadius.circular(16),
                             child: Padding(
-                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 4,
+                              ),
                               child: Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  Icon(Icons.cloud_done_outlined, size: 15, color: p.onPrimaryContainer),
+                                  Icon(
+                                    Icons.cloud_done_outlined,
+                                    size: 15,
+                                    color: p.onPrimaryContainer,
+                                  ),
                                   const SizedBox(width: 6),
                                   Flexible(
                                     // Wraps at a larger text rather than being cut
                                     child: Text(
                                       S.accountLibrarySaved,
-                                      style: theme.labelMedium?.copyWith(color: p.onPrimaryContainer),
+                                      style: theme.labelMedium?.copyWith(
+                                        color: p.onPrimaryContainer,
+                                      ),
                                     ),
                                   ),
                                 ],
@@ -2802,7 +2803,7 @@ class _RecapReminderGroup extends StatelessWidget {
       children: [
         Material(
           type: MaterialType.transparency,
-          child: SwitchListTile(
+          child: GlassSwitchTile(
             key: const ValueKey('notices-recap'),
             title: Text(S.recapReminderSwitch),
             value: reminder.on && permission == NoticePermission.granted,
@@ -2828,7 +2829,6 @@ class _Group extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final p = context.palette;
     final theme = Theme.of(context).textTheme;
     return Padding(
       padding: const EdgeInsets.only(bottom: 22),
@@ -2843,27 +2843,19 @@ class _Group extends StatelessWidget {
                 style: theme.labelSmall?.copyWith(letterSpacing: 0.8),
               ),
             ),
-          // See-through on the page's backdrop, like the rest of what sits on it
-          if (children.isNotEmpty)
-            Container(
-              decoration: BoxDecoration(
-                color: p.veil,
-                borderRadius: BorderRadius.circular(SapocheTheme.groupRadius),
-              ),
-              clipBehavior: Clip.antiAlias,
-              child: Column(
-                children: [
-                  for (var i = 0; i < children.length; i++) ...[
-                    if (i > 0)
-                      Divider(
-                        height: 1,
-                        indent: 16,
-                        color: p.text.withValues(alpha: 0.07),
+          // Each item is a piece of glass of its own, over the page's backdrop
+          for (var i = 0; i < children.length; i++)
+            Padding(
+              padding: EdgeInsets.only(top: i == 0 ? 0 : 8),
+              child: children[i] is _Bare
+                  ? children[i]
+                  : Glass(
+                      alone: true,
+                      borderRadius: BorderRadius.circular(
+                        SapocheTheme.groupRadius,
                       ),
-                    children[i],
-                  ],
-                ],
-              ),
+                      child: children[i],
+                    ),
             ),
           if (footer != null)
             Padding(
@@ -2912,6 +2904,45 @@ class _MoreState extends State<_More> {
         ),
         toggle,
       ],
+    );
+  }
+}
+
+/// Passed through as it is: a child of a [_Group] that is already made of pieces of glass of its own.
+class _Bare extends StatelessWidget {
+  const _Bare({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => child;
+}
+
+/// The rows of one choice (the tick says which), joined in one block of glass with a line between them.
+class _Tiles extends StatelessWidget {
+  const _Tiles({required this.children});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return Glass(
+      alone: true,
+      borderRadius: BorderRadius.circular(SapocheTheme.groupRadius),
+      child: Column(
+        children: [
+          for (var i = 0; i < children.length; i++) ...[
+            if (i > 0)
+              Divider(
+                height: 1,
+                indent: 16,
+                color: p.text.withValues(alpha: 0.07),
+              ),
+            children[i],
+          ],
+        ],
+      ),
     );
   }
 }
@@ -3029,7 +3060,7 @@ class _EqualizerPanel extends StatelessWidget {
                         for (final id in [...EqPreset.all, EqPreset.custom])
                           SizedBox(
                             width: width,
-                            child: ChoiceChip(
+                            child: GlassChip(
                               key: ValueKey('eq-preset-$id'),
                               label: SizedBox(
                                 width: double.infinity,
@@ -3152,7 +3183,7 @@ class _EqBand extends StatelessWidget {
             ),
             child: RotatedBox(
               quarterTurns: 3,
-              child: Slider(
+              child: GlassSlider(
                 key: ValueKey('eq-band-$band'),
                 value: gain.toDouble(),
                 min: minEqGain.toDouble(),
@@ -3218,7 +3249,7 @@ class _CrossfadeRowState extends State<_CrossfadeRow> {
                   ),
                 ],
               ),
-              Slider(
+              GlassSlider(
                 key: const ValueKey('crossfade-slider'),
                 value: value,
                 max: maxCrossfadeSeconds.toDouble(),
@@ -3280,7 +3311,7 @@ class _TrimRowState extends State<_TrimRow> {
                   ),
                 ],
               ),
-              Slider(
+              GlassSlider(
                 value: value,
                 min: -_limit,
                 max: _limit,
@@ -3609,15 +3640,199 @@ class _SettingQualityChips extends StatelessWidget {
       runSpacing: 8,
       children: [
         for (final h in options)
-          ChoiceChip(
+          GlassChip(
             key: ValueKey('setting-quality-$h'),
             label: Text(qualityName(h)),
-            // The chip would grow by the tick when chosen, and move the ones after it
-            showCheckmark: false,
             selected: chosen == h,
             onSelected: (_) => onPick(h),
           ),
       ],
     );
   }
+}
+
+/// Settings > Appearance > Liquid Glass: how firm the glass of the bars is, from Clear to Tinted, as in the Settings of
+/// iOS 27, with a bar of glass on a picture to see it by. Locked, and says why, while the glass is solid.
+class _GlassTint extends StatefulWidget {
+  const _GlassTint({required this.settings});
+
+  final AppSettings settings;
+
+  @override
+  State<_GlassTint> createState() => _GlassTintState();
+}
+
+class _GlassTintState extends State<_GlassTint> {
+  /// A finger is on the slider: what it says is saved when it lifts, not at every frame of the drag.
+  bool _dragging = false;
+
+  /// Within this of the middle the slider holds on Default.
+  static const _hold = 0.04;
+
+  void _move(double value) {
+    GlassConfig.setTint(
+      (value - GlassConfig.defaultTint).abs() < _hold
+          ? GlassConfig.defaultTint
+          : value,
+    );
+    // The arrow keys and a screen reader move it without a drag
+    if (!_dragging) _save();
+  }
+
+  void _save() {
+    widget.settings.glassTint = GlassConfig.tint.value;
+    GlassConfig.logTint();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final theme = Theme.of(context).textTheme;
+    return ListenableBuilder(
+      listenable: GlassConfig.changes,
+      builder: (context, _) {
+        final solid = GlassConfig.mode == GlassMode.solid;
+        final help = solid
+            ? S.glassHelpSolid
+            : GlassConfig.refracts
+            ? S.glassHelp
+            : '${S.glassHelp} ${S.glassHelpNoBend}';
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(14, 14, 14, 10),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const _GlassPreview(),
+              const SizedBox(height: 8),
+              GlassSlider(
+                key: const ValueKey('glass-tint'),
+                value: GlassConfig.tint.value,
+                semanticFormatterCallback: (value) => value < 0.33
+                    ? S.glassClear
+                    : (value > 0.67 ? S.glassTinted : S.glassDefault),
+                onChangeStart: solid ? null : (_) => _dragging = true,
+                onChanged: solid ? null : _move,
+                onChangeEnd: solid
+                    ? null
+                    : (_) {
+                        _dragging = false;
+                        _save();
+                      },
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    for (final label in [
+                      S.glassClear,
+                      S.glassDefault,
+                      S.glassTinted,
+                    ])
+                      Text(
+                        label,
+                        style: theme.labelSmall?.copyWith(
+                          color: p.textSecondary,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 10),
+              Text(
+                help,
+                key: const ValueKey('glass-help'),
+                style: theme.bodySmall?.copyWith(color: p.textSecondary),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// A capsule of tabs in glass over colours, drawn with the very glass of the app, so that what the slider does is seen
+/// as it is moved.
+class _GlassPreview extends StatelessWidget {
+  const _GlassPreview();
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return ExcludeSemantics(
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(16),
+        child: SizedBox(
+          height: 104,
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              const Positioned.fill(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: [
+                        Color(0xFFFF5E8A),
+                        Color(0xFFFFB347),
+                        Color(0xFF3DDC97),
+                        Color(0xFF4DA3FF),
+                        Color(0xFF9B6BFF),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              // Stripes and dots for the glass to bend, which a plain gradient would not show
+              Positioned.fill(
+                child: CustomPaint(painter: _PreviewDots(p.text)),
+              ),
+              GlassLayer(
+                child: Glass(
+                  borderRadius: BorderRadius.circular(28),
+                  child: SizedBox(
+                    width: 220,
+                    height: 56,
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                      children: [
+                        Icon(Icons.home_rounded, color: p.primary),
+                        Icon(Icons.library_music_rounded, color: p.text),
+                        Icon(Icons.search_rounded, color: p.text),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _PreviewDots extends CustomPainter {
+  const _PreviewDots(this.color);
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()..color = color.withValues(alpha: 0.35);
+    for (var x = 12.0; x < size.width; x += 28) {
+      canvas.drawCircle(
+        Offset(x, size.height * (0.25 + 0.5 * ((x ~/ 28) % 2))),
+        5,
+        paint,
+      );
+    }
+    canvas.drawRect(
+      Rect.fromLTWH(0, size.height / 2 - 1.5, size.width, 3),
+      paint,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_PreviewDots old) => old.color != color;
 }
