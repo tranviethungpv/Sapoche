@@ -247,7 +247,7 @@ class _RecapImportScreenState extends State<RecapImportScreen> {
                         autocorrect: false,
                         enableSuggestions: false,
                         textInputAction: TextInputAction.go,
-                        decoration: InputDecoration(labelText: S.recapImportUser, border: const OutlineInputBorder()),
+                        decoration: InputDecoration(labelText: S.recapImportUser),
                         onSubmitted: (_) => importer.start(_name.text),
                       )),
                       const SizedBox(height: 12),

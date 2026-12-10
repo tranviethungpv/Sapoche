@@ -15,16 +15,15 @@ class ToastLayout extends StatelessWidget {
   /// Wide enough for a sentence and a button, and for little more.
   static const maxWidth = 420.0;
 
-  /// Material's own margin around a floating toast.
+  /// Material's own margin around a floating toast, with extra bottom clearance above the floating mini player.
   static const _side = 15.0;
-  static const _gap = 10.0;
+  static const _gap = 18.0;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final wide = MediaQuery.sizeOf(context).width - 2 * _side > maxWidth;
     final layout = HomeShell.layoutOf(context);
-    if (!wide && layout == ShellLayout.bars) return child;
     // The scaffold lifts a toast over its own bottom bar, which the phone layout has; the others draw the player
     // inside the page, so the toast clears it by its height and by the space under it
     final lift = switch (layout) {

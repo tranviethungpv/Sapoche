@@ -1,0 +1,4 @@
+Liquid Glass across Sapoche
+- A redesigned Liquid Glass interface with real glass refraction across the tab bar, sheets, menus, dialogs, and controls.
+- Slide your finger across the tab bar with Search built right in, and adjust glass opacity in Settings > Appearance.
+- Respects Reduce Transparency on iOS and the web, alongside grouped Settings and visual polish.

@@ -1,0 +1,4 @@
+Giao diện Liquid Glass mới
+- Thiết kế lại toàn bộ giao diện theo phong cách Liquid Glass có khúc xạ thật trên thanh tab, tờ trượt, menu, hộp thoại và các nút điều khiển.
+- Kéo thấu kính trực tiếp trên thanh tab đã gộp sẵn nút Tìm kiếm, và tuỳ chỉnh độ đậm nhạt của kính trong Cài đặt > Giao diện.
+- Tôn trọng tuỳ chọn Giảm độ trong suốt trên iOS và web, kèm gom nhóm Cài đặt gọn gàng hơn.

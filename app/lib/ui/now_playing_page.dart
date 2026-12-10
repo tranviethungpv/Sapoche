@@ -288,7 +288,10 @@ class _BodyState extends State<_Body> {
             Theme(
               data: _onCoverTheme(context),
               child: _PopupTheme(
-                theme: widget.appTheme,
+                // Plain-page theme matching the player's own brightness: dark glass over the dark full-cover player
+                // even when the app is light (light glass over a dark cover turns hazy and loses contrast), and the
+                // plain light theme for classic/cards
+                theme: Theme.of(context),
                 child: ReactionShower(
                   controller: _c,
                   // The TV player keeps itself clear of the system bars: its cover runs to the edges

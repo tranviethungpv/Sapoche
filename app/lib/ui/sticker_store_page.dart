@@ -6,6 +6,7 @@ import '../format.dart';
 import '../strings.dart';
 import '../theme/theme.dart';
 import 'scope.dart';
+import 'widgets/play_row.dart';
 import 'widgets/sticker_image.dart';
 
 /// The sticker store: the packs on the server, with the way to add one to this device or take it off.
@@ -39,7 +40,10 @@ class _StickerStorePageState extends State<StickerStorePage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text(S.stickerStore)),
+      appBar: AppBar(
+        leading: const RoundBackButton(),
+        title: Text(S.stickerStore),
+      ),
       body: ListenableBuilder(
         listenable: _store,
         builder: (context, _) {

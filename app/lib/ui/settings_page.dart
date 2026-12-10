@@ -2833,7 +2833,7 @@ class _Group extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(bottom: 22),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (title != null)
             Padding(
@@ -2843,20 +2843,11 @@ class _Group extends StatelessWidget {
                 style: theme.labelSmall?.copyWith(letterSpacing: 0.8),
               ),
             ),
-          // Each item is a piece of glass of its own, over the page's backdrop
-          for (var i = 0; i < children.length; i++)
-            Padding(
-              padding: EdgeInsets.only(top: i == 0 ? 0 : 8),
-              child: children[i] is _Bare
-                  ? children[i]
-                  : Glass(
-                      alone: true,
-                      borderRadius: BorderRadius.circular(
-                        SapocheTheme.groupRadius,
-                      ),
-                      child: children[i],
-                    ),
-            ),
+          // All rows of a group sit together in one piece of glass with a hairline between them, like iOS Settings
+          if (children.length == 1 && children.first is _Bare)
+            children.first
+          else if (children.isNotEmpty)
+            _Tiles(children: children),
           if (footer != null)
             Padding(
               padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
@@ -2931,6 +2922,7 @@ class _Tiles extends StatelessWidget {
       alone: true,
       borderRadius: BorderRadius.circular(SapocheTheme.groupRadius),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           for (var i = 0; i < children.length; i++) ...[
             if (i > 0)
@@ -3764,6 +3756,7 @@ class _GlassPreview extends StatelessWidget {
       child: ClipRRect(
         borderRadius: BorderRadius.circular(16),
         child: SizedBox(
+          width: double.infinity,
           height: 104,
           child: Stack(
             alignment: Alignment.center,

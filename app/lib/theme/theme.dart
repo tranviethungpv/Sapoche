@@ -203,22 +203,17 @@ ThemeData buildTheme(
       ),
     ),
     inputDecorationTheme: InputDecorationTheme(
-      // Every field sits in a GlassField, which is its ground
+      // Every field sits in a GlassField, which is its ground and edge. InputBorder.none keeps floating labels inside
+      // the field (instead of straddling the top edge, where Glass's clip cuts them) and avoids a second border on focus
       filled: false,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       hintStyle: text.bodyLarge?.copyWith(color: p.textTertiary),
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
-        borderSide: BorderSide.none,
-      ),
-      enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
-        borderSide: BorderSide.none,
-      ),
-      focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
-        borderSide: BorderSide(color: p.primary, width: 1.5),
-      ),
+      border: InputBorder.none,
+      enabledBorder: InputBorder.none,
+      focusedBorder: InputBorder.none,
+      errorBorder: InputBorder.none,
+      focusedErrorBorder: InputBorder.none,
+      disabledBorder: InputBorder.none,
     ),
     snackBarTheme: SnackBarThemeData(
       behavior: SnackBarBehavior.floating,

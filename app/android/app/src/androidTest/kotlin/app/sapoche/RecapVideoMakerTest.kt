@@ -120,8 +120,9 @@ class RecapVideoMakerTest {
 
     @Test
     fun stoppingItEndsTheRunWithTheCodeThatSaysSoAndLeavesNothingBehind() = runBlocking {
-        // Long enough that the stop comes while it is at work
-        val run = async(Dispatchers.Default) { runCatching { maker.make(frames(10), 2_000, null, 0) } }
+        // Build the PNGs first so cancel lands while make() is actually encoding, not while frames() is still writing
+        val pics = frames(10)
+        val run = async(Dispatchers.Default) { runCatching { maker.make(pics, 2_000, null, 0) } }
         delay(800)
         maker.cancel()
         val outcome = withTimeout(60_000) { run.await() }

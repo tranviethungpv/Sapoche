@@ -8,6 +8,7 @@ import 'package:sapoche/data/backend.dart';
 import 'package:sapoche/data/models.dart';
 import 'package:sapoche/data/music_models.dart';
 import 'package:sapoche/strings.dart';
+import 'package:sapoche/theme/palette.dart';
 import 'package:sapoche/theme/theme.dart';
 import 'package:sapoche/ui/now_playing_page.dart';
 import 'package:sapoche/ui/player/apple_music_player.dart';
@@ -1060,16 +1061,15 @@ void main() {
     });
 
     testWidgets(
-      'a sheet opened from it, as the sleep timer, is in the light theme of the app',
+      'a glass sheet opened from it, as the sleep timer, uses plain dark glass over the dark cover',
       (tester) async {
         await openStyled(tester, PlayerStyle.appleMusic);
-        final app = tester.element(find.byType(NowPlayingPage));
         await tester.tap(find.byTooltip(S.sleepTimer));
         await tester.pumpAndSettle();
         final sheet = tester.element(find.text(S.sleepSongEnd));
-        expect(Theme.of(sheet).brightness, Brightness.light);
-        // The greys of a plain page, not the see-through ones made for a cover
-        expect(sheet.palette.textSecondary, app.palette.textSecondary);
+        expect(Theme.of(sheet).brightness, Brightness.dark);
+        // Plain dark page greys, not the see-through ones made for a cover
+        expect(sheet.palette.textSecondary, Palette.dark.textSecondary);
       },
     );
 
