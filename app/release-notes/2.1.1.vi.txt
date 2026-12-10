@@ -1,0 +1,4 @@
+Dễ nhìn và dễ bấm hơn
+- Nút, chip và thanh tab dễ đọc, dễ bấm hơn, kể cả với trình đọc màn hình.
+- Thông báo đọc rõ trở lại ở giao diện Sáng, bìa Thư viện có lại màu.
+- Giao diện giữ Liquid Glass lâu hơn trên máy chạy nóng.

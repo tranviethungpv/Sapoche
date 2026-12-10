@@ -187,6 +187,8 @@ class _GlassSegmentedState<T> extends State<GlassSegmented<T>>
                 final each = box.maxWidth / n;
                 return GestureDetector(
                   behavior: HitTestBehavior.opaque,
+                  // The segments carry the semantics (name, selected, tap); this one is only the finger's
+                  excludeFromSemantics: true,
                   onTapUp: enabled
                       ? (d) => _choose(
                           (d.localPosition.dx / each).floor().clamp(0, n - 1),
@@ -299,26 +301,27 @@ class _GlassSegmentedState<T> extends State<GlassSegmented<T>>
         if (s.label != null) Flexible(child: s.label!),
       ],
     );
+    // The unchosen words are the page's ink a little lightened, not textSecondary: on tinted glass that measured 3.3:1
+    final ink = near || on ? p.text : p.text.withValues(alpha: 0.86);
     label = DefaultTextStyle.merge(
       style: Theme.of(context).textTheme.labelLarge?.copyWith(
-        color: (near || on ? p.text : p.textSecondary).withValues(
-          alpha: usable ? 1 : 0.5,
-        ),
+        color: ink.withValues(alpha: usable ? ink.a : 0.5),
         fontWeight: near || on ? FontWeight.w600 : FontWeight.w500,
       ),
       child: IconTheme.merge(
-        data: IconThemeData(color: near || on ? p.text : p.textSecondary),
+        data: IconThemeData(color: ink),
         child: label,
       ),
     );
-    return Semantics(
-      button: true,
-      selected: on,
-      enabled: usable,
-      inMutuallyExclusiveGroup: true,
-      tooltip: s.tooltip,
-      onTap: usable ? () => _choose(i) : null,
-      child: ExcludeSemantics(
+    // MergeSemantics: the words of the segment are its name for a screen reader (the node has no label of its own)
+    return MergeSemantics(
+      child: Semantics(
+        button: true,
+        selected: on,
+        enabled: usable,
+        inMutuallyExclusiveGroup: true,
+        tooltip: s.tooltip,
+        onTap: usable ? () => _choose(i) : null,
         child: FocusTap(
           touch: false,
           onTap: usable ? () => _choose(i) : null,

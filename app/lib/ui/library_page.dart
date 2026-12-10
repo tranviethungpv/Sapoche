@@ -1,5 +1,4 @@
 import 'widgets/liquid/glass_field.dart';
-import 'widgets/glass.dart';
 import 'widgets/liquid/glass_surfaces.dart';
 import 'widgets/liquid/glass_snack_bar.dart';
 
@@ -580,14 +579,15 @@ class _IconTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    return Glass(
-      alone: true,
-      borderRadius: BorderRadius.circular(radius),
-      child: SizedBox(
-        width: size,
-        height: size,
-        child: Icon(icon, size: iconSize, color: p.primary),
+    // A plain tinted tile, as on 1.70: the content layer is flat, and a veil here read grey beside the pink playlist covers
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        color: p.primaryContainer,
+        borderRadius: BorderRadius.circular(radius),
       ),
+      child: Icon(icon, size: iconSize, color: p.primary),
     );
   }
 }

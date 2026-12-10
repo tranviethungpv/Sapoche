@@ -1488,7 +1488,54 @@ class _Rail extends StatelessWidget {
   ];
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ValueListenableBuilder<bool>(
+    valueListenable: GlassConfig.liquid,
+    builder: (context, liquid, _) => _frame(
+      context,
+      liquid ? _liquidTabs(context) : _classicTabs(context),
+    ),
+  );
+
+  /// The tabs and the account under them, in the room the rail has.
+  Widget _frame(BuildContext context, Widget tabs) => Column(
+    children: [
+      tabs,
+      const Spacer(),
+      SizedBox.square(
+        dimension: compact ? 44 : 56,
+        child: Glass(
+          borderRadius: BorderRadius.circular(compact ? 22 : 28),
+          // The account: Settings is one touch further in, in its menu
+          child: AccountButton(extent: compact ? 44 : 56, size: compact ? 36 : 40),
+        ),
+      ),
+    ],
+  );
+
+  /// The tabs as the bar of a phone has them, turned to run down the rail: a capsule of glass with a platter under the tab
+  /// that is open, which lifts into a lens while it is held and follows the finger.
+  Widget _liquidTabs(BuildContext context) {
+    final tile = compact ? 44.0 : 64.0;
+    return SizedBox(
+      width: widthOf(compact),
+      // The tiles with 2 dp between them, and the capsule's padding
+      height: 4 * (tile + 4) + 12,
+      child: LiquidTabBar(
+        axis: Axis.vertical,
+        iconOnly: compact,
+        height: 4 * (tile + 4) + 12,
+        tabs: [
+          for (final (id, icon, label) in _items(HomeShell.listenLabelOf(context)))
+            LiquidTab(id: id, icon: icon, label: label),
+        ],
+        selected: index,
+        onSelected: onSelect,
+      ),
+    );
+  }
+
+  /// The rail of 1.70, which the classic look keeps.
+  Widget _classicTabs(BuildContext context) {
     final p = context.palette;
     final tile = compact ? 44.0 : 64.0;
     return Column(
@@ -1543,9 +1590,10 @@ class _Rail extends StatelessWidget {
                                           .textTheme
                                           .labelSmall
                                           ?.copyWith(
+                                            // 11 sp strokes are thin: the secondary colour measured 3.2:1 on the rail's glass
                                             color: tab == index
                                                 ? p.link
-                                                : p.textSecondary,
+                                                : p.text.withValues(alpha: 0.82),
                                           ),
                                     ),
                                   ],
@@ -1556,15 +1604,6 @@ class _Rail extends StatelessWidget {
                   ),
               ],
             ),
-          ),
-        ),
-        const Spacer(),
-        SizedBox.square(
-          dimension: compact ? 44 : 56,
-          child: Glass(
-            borderRadius: BorderRadius.circular(compact ? 22 : 28),
-            // The account: Settings is one touch further in, in its menu
-            child: AccountButton(extent: compact ? 44 : 56, size: compact ? 36 : 40),
           ),
         ),
       ],

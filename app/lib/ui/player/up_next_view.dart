@@ -515,7 +515,7 @@ class _Pill extends StatelessWidget {
       message: tooltip,
       child: Glass(
         alone: true,
-        tint: on ? p.primary.withValues(alpha: 0.85) : null,
+        tint: on ? p.primary : null,
         borderRadius: BorderRadius.circular(20),
         child: InkWell(
           excludeFromSemantics: true,

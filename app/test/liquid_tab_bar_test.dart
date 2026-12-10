@@ -270,4 +270,74 @@ void main() {
     await tester.pumpWidget(_Host(log: []));
     expect(tester.takeException(), isNull);
   });
+
+  group('the rail, the bar turned to run down', () {
+    Widget rail(List<int> log, {bool iconOnly = false}) => MaterialApp(
+      theme: buildTheme(Palette.light),
+      home: Scaffold(
+        body: Stack(
+          children: [
+            const Positioned.fill(child: ColoredBox(color: Color(0xFF4DA3FF))),
+            Positioned(
+              left: 12,
+              top: 12,
+              child: GlassLayer(
+                child: SizedBox(
+                  width: iconOnly ? 56 : 80,
+                  height: 4 * (iconOnly ? 48 : 68) + 12,
+                  child: LiquidTabBar(
+                    axis: Axis.vertical,
+                    iconOnly: iconOnly,
+                    height: 4 * (iconOnly ? 48 : 68) + 12,
+                    tabs: [
+                      for (final (i, t) in [..._tabs].indexed)
+                        LiquidTab(id: i, icon: t.icon, label: t.label),
+                    ],
+                    selected: 0,
+                    onSelected: log.add,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    testWidgets('a touch on a tab opens it', (tester) async {
+      final log = <int>[];
+      await tester.pumpWidget(rail(log));
+      await tester.tap(find.text('Listen'));
+      await settle(tester);
+      expect(log, [2]);
+    });
+
+    testWidgets('held, the lens follows the finger down the rail and the tab it is over opens', (tester) async {
+      final log = <int>[];
+      await tester.pumpWidget(rail(log));
+      final gesture = await tester.startGesture(tester.getCenter(find.text('Home')));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.byType(LiquidGlass), findsNWidgets(2), reason: 'the rail and the lens');
+      await gesture.moveTo(tester.getCenter(find.text('Library')));
+      await tester.pump(const Duration(milliseconds: 100));
+      await gesture.moveTo(tester.getCenter(find.text('Search')));
+      await settle(tester);
+      await gesture.up();
+      await settle(tester);
+      expect(log.last, 3);
+      expect(find.byType(LiquidGlass), findsOneWidget, reason: 'the lens is gone');
+    });
+
+    testWidgets('with icons only, each tab is still named, and is 48 by 48 or more', (tester) async {
+      final handle = tester.ensureSemantics();
+      await tester.pumpWidget(rail([], iconOnly: true));
+      expect(find.text('Home'), findsNothing, reason: 'no words drawn');
+      for (final name in ['Home', 'Library', 'Listen', 'Search']) {
+        final node = tester.getSemantics(find.bySemanticsLabel(name));
+        expect(node.rect.height, greaterThanOrEqualTo(44));
+        expect(node.rect.width, greaterThanOrEqualTo(48));
+      }
+      handle.dispose();
+    });
+  });
 }

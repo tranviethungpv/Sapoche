@@ -943,7 +943,7 @@ class _FilterChip extends StatelessWidget {
     final p = context.palette;
     return Glass(
       alone: true,
-      tint: selected ? p.primary.withValues(alpha: 0.85) : null,
+      tint: selected ? p.primary : null,
       borderRadius: BorderRadius.circular(17),
       child: InkWell(
         borderRadius: BorderRadius.circular(17),

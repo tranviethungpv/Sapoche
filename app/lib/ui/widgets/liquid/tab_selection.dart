@@ -20,7 +20,11 @@ class TabSelection {
     required this.tabCount,
     required this.backdropShrink,
     this.iconScale = 1,
+    this.axis = Axis.horizontal,
   });
+
+  /// The way the tabs run: along a bar (horizontal) or down a rail (vertical).
+  final Axis axis;
 
   /// Center of the indicator in tab indices, fractional while it moves.
   final SingleMotionController position;
@@ -62,6 +66,16 @@ class TabSelection {
   /// the end tabs.
   Rect restingRect(Size size, {double? pressAmount}) {
     final amount = pressAmount ?? _pressAmount;
+    if (axis == Axis.vertical) {
+      final slot = size.height / tabCount;
+      // The loupe's long side runs across the tabs, as on a bar, so its outsets swap
+      final grow = Size(loupeOutset.height, loupeOutset.width) * 2 * amount;
+      return Rect.fromCenter(
+        center: Offset(size.width / 2, (position.value + .5) * slot),
+        width: size.width + grow.width,
+        height: slot + 2 * platterOutset + grow.height,
+      );
+    }
     final slot = size.width / tabCount;
     final grow = loupeOutset * 2 * amount;
     return Rect.fromCenter(

@@ -155,7 +155,8 @@ ThemeData buildTheme(
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
-        foregroundColor: p.primary,
+        // The link colour, like the text buttons: the accent measured 3.6:1 on the grey of a glass sheet
+        foregroundColor: p.link,
         minimumSize: const Size(64, 52),
         shape: buttonShape,
         side: BorderSide(color: p.outline),

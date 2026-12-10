@@ -281,7 +281,7 @@ class _SortPill extends StatelessWidget {
               padding: const EdgeInsets.only(right: 8),
               child: Glass(
                 alone: true,
-                tint: selected ? p.primary.withValues(alpha: 0.85) : null,
+                tint: selected ? p.primary : null,
                 borderRadius: BorderRadius.circular(16),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),

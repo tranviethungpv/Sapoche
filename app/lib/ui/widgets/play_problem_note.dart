@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../data/glass_config.dart';
 import '../../data/room_controller.dart';
 import '../../theme/theme.dart';
 
@@ -26,6 +27,9 @@ class PlayProblemNote extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     final text = Theme.of(context).textTheme;
+    // The glass snack bar is pale in the Light theme and dark in the Dark one, so its words are the page's; only the solid
+    // snack bar of the classic look keeps the inverse colour the palette made for it
+    final ink = GlassConfig.classic ? p.onSnack : p.text;
     return Semantics(
       container: true,
       label: '${problem.headline}. ${problem.detail}',
@@ -35,7 +39,7 @@ class PlayProblemNote extends StatelessWidget {
           children: [
             Padding(
               padding: const EdgeInsets.only(top: 1),
-              child: Icon(iconOf(problem.code), size: 22, color: p.onSnack),
+              child: Icon(iconOf(problem.code), size: 22, color: ink),
             ),
             const SizedBox(width: 12),
             Expanded(
@@ -45,14 +49,14 @@ class PlayProblemNote extends StatelessWidget {
                   Text(
                     problem.headline,
                     style: text.bodyMedium?.copyWith(
-                      color: p.onSnack,
+                      color: ink,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
                   const SizedBox(height: 2),
                   Text(
                     problem.detail,
-                    style: text.bodyMedium?.copyWith(color: p.onSnack),
+                    style: text.bodyMedium?.copyWith(color: ink),
                   ),
                 ],
               ),

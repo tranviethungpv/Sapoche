@@ -18,13 +18,22 @@ import kotlinx.coroutines.flow.StateFlow
  *
  * "Warm" is the system's own thermal status at moderate or above (Android 10 and later); "short of power" is
  * the battery saver. Both are reported by the system when they change, so nothing here polls.
+ *
+ * The screen is calmer later than the background work: moderate is common after a few minutes of ordinary use
+ * on a hot-running phone (Galaxy S21 Ultra), and turning the glass solid there made the app look broken. The
+ * screen goes calm at severe or in battery saver ([screenCalm]); work nobody waits for stops already at moderate
+ * ([calm]).
  */
 class Heat(private val context: Context) {
     private val power = context.getSystemService(PowerManager::class.java)
-    private val calmFlow = MutableStateFlow(read())
+    private val calmFlow = MutableStateFlow(read(THERMAL_WORK))
+    private val screenCalmFlow = MutableStateFlow(read(THERMAL_SCREEN))
 
-    /** True while the phone is warm or in battery saver. */
+    /** True while the phone is warm or in battery saver: put off work nobody is waiting for. */
     val calm: StateFlow<Boolean> get() = calmFlow
+
+    /** True while the phone is hot (severe) or in battery saver: the screen moves its small parts more slowly. */
+    val screenCalm: StateFlow<Boolean> get() = screenCalmFlow
 
     /**
      * A phone with little memory (3 GB or less, or one Android itself calls low-RAM): the screen starts with its
@@ -53,17 +62,25 @@ class Heat(private val context: Context) {
     }
 
     private fun update() {
-        val now = read()
+        val now = read(THERMAL_WORK)
         if (now != calmFlow.value) EventLog.d("heat", if (now) "calm: warm or saving power" else "calm over")
         calmFlow.value = now
+        val screen = read(THERMAL_SCREEN)
+        if (screen != screenCalmFlow.value) {
+            EventLog.d("heat", if (screen) "screen calm: hot or saving power" else "screen calm over")
+        }
+        screenCalmFlow.value = screen
     }
 
-    private fun read(): Boolean {
-        val warm = Build.VERSION.SDK_INT >= 29 && power.currentThermalStatus >= PowerManager.THERMAL_STATUS_MODERATE
+    private fun read(threshold: Int): Boolean {
+        val warm = Build.VERSION.SDK_INT >= 29 && power.currentThermalStatus >= threshold
         return warm || power.isPowerSaveMode
     }
 
     companion object {
+        private const val THERMAL_WORK = PowerManager.THERMAL_STATUS_MODERATE
+        private const val THERMAL_SCREEN = PowerManager.THERMAL_STATUS_SEVERE
+
         /** What a "3 GB" phone reports is a little below 3 GiB; one with 4 GB reports about 3.7. */
         private const val WEAK_BYTES = 3L shl 30
 

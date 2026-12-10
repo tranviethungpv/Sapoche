@@ -52,12 +52,13 @@ class GlassChip extends StatelessWidget {
     final enabled = onSelected != null;
     final color = (selected ? p.onPrimary : p.text).withValues(alpha: enabled ? 1 : 0.5);
     void tap() => onSelected?.call(!selected);
-    return Semantics(
-      button: true,
-      selected: selected,
-      enabled: enabled,
-      onTap: enabled ? tap : null,
-      child: ExcludeSemantics(
+    // MergeSemantics: the words of the chip are its name for a screen reader (the node has no label of its own)
+    return MergeSemantics(
+      child: Semantics(
+        button: true,
+        selected: selected,
+        enabled: enabled,
+        onTap: enabled ? tap : null,
         child: FocusTap(
           onTap: enabled ? tap : null,
           semantic: false,
@@ -68,7 +69,7 @@ class GlassChip extends StatelessWidget {
               widthFactor: 1,
               child: Glass(
                 alone: true,
-                tint: selected ? p.primary.withValues(alpha: 0.85) : null,
+                tint: selected ? p.primary : null,
                 borderRadius: BorderRadius.circular(height / 2),
                 child: SizedBox(
                   height: height,

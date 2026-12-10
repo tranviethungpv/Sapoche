@@ -1,0 +1,4 @@
+Easier to see and use
+- Buttons, chips and tabs are easier to read and to tap, including with a screen reader.
+- Notices are readable again in the Light theme, and Library covers have their colour back.
+- The screen stays in Liquid Glass longer on phones that run warm.

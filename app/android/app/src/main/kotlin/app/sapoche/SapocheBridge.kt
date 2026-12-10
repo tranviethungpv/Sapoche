@@ -180,7 +180,7 @@ class SapocheBridge(
         // How the downloads stand is told on its own, so that a song finished does not make the screen read the library again
         scope.launch { SapocheApp.downloader.progress.collect { if (visible) emit(UiJson.downloads(it)) } }
         // The screen slows its small moving parts down while the phone is warm
-        scope.launch { SapocheApp.heat.calm.collect { if (visible) emit(UiJson.calm(it, SapocheApp.heat.weak, SapocheApp.heat.veryWeak)) } }
+        scope.launch { SapocheApp.heat.screenCalm.collect { if (visible) emit(UiJson.calm(it, SapocheApp.heat.weak, SapocheApp.heat.veryWeak)) } }
         scope.launch { outputs.current.collect { if (visible) emit(UiJson.output(it)) } }
         // The volume goes out with the screen off too: the buttons of this phone are what the other devices of the person show
         scope.launch { outputs.volume.collect { emit(UiJson.volume(it)) } }
@@ -289,7 +289,7 @@ class SapocheBridge(
             ensureService()
             display.reapply()
             emit(UiJson.downloads(SapocheApp.downloader.progress.value))
-            emit(UiJson.calm(SapocheApp.heat.calm.value, SapocheApp.heat.weak, SapocheApp.heat.veryWeak))
+            emit(UiJson.calm(SapocheApp.heat.screenCalm.value, SapocheApp.heat.weak, SapocheApp.heat.veryWeak))
             outputs.refresh()
             emit(UiJson.output(outputs.current.value))
             emit(UiJson.volume(outputs.volume.value))
@@ -388,7 +388,7 @@ class SapocheBridge(
             emit(UiJson.openRecap())
         }
         emit(UiJson.update(SapocheApp.updater.state.value))
-        emit(UiJson.calm(SapocheApp.heat.calm.value, SapocheApp.heat.weak, SapocheApp.heat.veryWeak))
+        emit(UiJson.calm(SapocheApp.heat.screenCalm.value, SapocheApp.heat.weak, SapocheApp.heat.veryWeak))
         emit(UiJson.output(outputs.current.value))
         emit(UiJson.volume(outputs.volume.value))
         observing?.cancel()

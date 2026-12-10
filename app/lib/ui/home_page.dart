@@ -850,7 +850,7 @@ class _RoomChipState extends State<_RoomChip> {
               semantic: false,
               child: Glass(
                 alone: true,
-                tint: inRoom ? p.primary.withValues(alpha: 0.85) : null,
+                tint: inRoom ? p.primary : null,
                 borderRadius: BorderRadius.circular(20),
                 child: MenuKeys(
                   onMenu: () => showRoomSheet(context),
