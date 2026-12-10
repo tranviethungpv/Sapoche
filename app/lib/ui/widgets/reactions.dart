@@ -1,5 +1,3 @@
-import 'glass.dart';
-import 'play_row.dart' show roundButtonStyle;
 import 'liquid/glass_surfaces.dart';
 
 import 'dart:async';
@@ -41,20 +39,16 @@ class ReactionBar extends StatelessWidget {
                 HapticFeedback.selectionClick();
                 controller.react(reaction);
               },
-              child: Glass(
-                alone: true,
-                borderRadius: BorderRadius.circular(100),
-                child: ConstrainedBox(
-                  // The emoji is 22 high; a finger gets the full 48 round it
-                  constraints: const BoxConstraints(
-                    minWidth: touchSize,
-                    minHeight: touchSize,
-                  ),
-                  child: Center(
-                    child: Text(
-                      reaction.emoji,
-                      style: const TextStyle(fontSize: 22),
-                    ),
+              child: ConstrainedBox(
+                // The emoji is 22 high; a finger gets the full 48 round it
+                constraints: const BoxConstraints(
+                  minWidth: touchSize,
+                  minHeight: touchSize,
+                ),
+                child: Center(
+                  child: Text(
+                    reaction.emoji,
+                    style: const TextStyle(fontSize: 22),
                   ),
                 ),
               ),
@@ -68,21 +62,25 @@ class ReactionBar extends StatelessWidget {
 
 /// The way to all the emoji. Nothing where the room cannot pass reactions on.
 class ReactButton extends StatelessWidget {
-  const ReactButton({super.key, required this.controller});
+  const ReactButton({super.key, required this.controller, this.size = 26});
 
   final RoomController controller;
+  final double size;
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: controller,
     builder: (context, _) => controller.hasChat
         ? IconButton(
-            style: roundButtonStyle(context, size: touchSize),
+            style: IconButton.styleFrom(
+              padding: EdgeInsets.zero,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
             onPressed: () => showReactionPicker(context, controller),
             tooltip: S.reactMore,
             icon: Icon(
-              Icons.add_reaction_outlined,
-              size: 26,
+              Icons.add_reaction_rounded,
+              size: size,
               color: context.palette.textTertiary,
             ),
           )

@@ -159,6 +159,8 @@ void main() {
           )
           .evaluate()
           .isNotEmpty;
+      await tester.scrollUntilVisible(find.byKey(const ValueKey('effects-full')), 300);
+      await tester.pumpAndSettle();
       expect(ticked(EffectsLevel.full), isTrue);
       expect(ticked(EffectsLevel.minimal), isFalse);
       await tester.ensureVisible(find.byKey(const ValueKey('effects-minimal')));

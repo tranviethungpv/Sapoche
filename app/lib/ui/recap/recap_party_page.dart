@@ -212,7 +212,7 @@ class _RecapPartyScreenState extends State<RecapPartyScreen> {
         padding: SideInset.paddingOf(context),
         child: Scaffold(
           backgroundColor: Colors.transparent,
-          appBar: AppBar(leading: const RoundBackButton(), title: Text(S.recapParty)),
+          appBar: AppBar(clipBehavior: Clip.none, toolbarHeight: RoundBackButton.barHeight, leadingWidth: RoundBackButton.barWidth, leading: const RoundBackButton(), title: Text(S.recapParty)),
           body: SideInset(
             left: 0,
             child: PageWidth(

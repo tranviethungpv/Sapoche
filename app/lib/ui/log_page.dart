@@ -536,48 +536,82 @@ class _LogPageState extends State<LogPage> {
     );
   }
 
-  Widget _header(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(16, 4, 8, 0),
-    child: SizedBox(
-      height: 56,
-      child: Row(
-        children: [
-          BackButton(style: roundButtonStyle(context, size: 48)),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              S.logTitle,
-              style: Theme.of(context).textTheme.headlineMedium,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
+  Widget _header(BuildContext context) {
+    final p = context.palette;
+    final flat = IconButton.styleFrom(
+      fixedSize: const Size(44, 48),
+      foregroundColor: p.text,
+      backgroundColor: Colors.transparent,
+      splashFactory: NoSplash.splashFactory,
+    );
+    return GlassLayer(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+        child: SizedBox(
+          height: 48,
+          child: Row(
+            children: [
+              Glass(
+                squish: true,
+                borderRadius: BorderRadius.circular(24),
+                child: SizedBox.square(
+                  dimension: 48,
+                  child: BackButton(
+                    style: IconButton.styleFrom(
+                      fixedSize: const Size.square(48),
+                      foregroundColor: p.text,
+                      backgroundColor: Colors.transparent,
+                      splashFactory: NoSplash.splashFactory,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  S.logTitle,
+                  style: Theme.of(context).textTheme.headlineMedium,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              Glass(
+                squish: true,
+                borderRadius: BorderRadius.circular(24),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton(
+                      key: const ValueKey('log-device'),
+                      tooltip: S.logDevice,
+                      onPressed: _showDevice,
+                      style: flat,
+                      icon: const Icon(Icons.smartphone_rounded),
+                    ),
+                    _menu(context, style: flat),
+                  ],
+                ),
+              ),
+            ],
           ),
-          IconButton(
-            key: const ValueKey('log-device'),
-            tooltip: S.logDevice,
-            onPressed: _showDevice,
-            style: roundButtonStyle(context, size: 48),
-            icon: const Icon(Icons.smartphone_rounded),
-          ),
-          const SizedBox(width: 4),
-          _menu(context),
-        ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 
-  Widget _menu(BuildContext context) => PopupMenuButton<String>(
-    key: const ValueKey('log-menu'),
-    tooltip: S.logMore,
-    popUpAnimationStyle: Motion.dialog(context),
-    style: roundButtonStyle(context, size: 48),
-    icon: const Icon(Icons.more_vert_rounded),
-    onSelected: (value) => value == 'short' ? _copyShort() : _clear(),
-    itemBuilder: (_) => glassMenu([
-      PopupMenuItem(value: 'short', child: Text(S.logCopyShort)),
-      PopupMenuItem(value: 'clear', child: Text(S.logClear)),
-    ]),
-  );
+  Widget _menu(BuildContext context, {required ButtonStyle style}) =>
+      PopupMenuButton<String>(
+        key: const ValueKey('log-menu'),
+        tooltip: S.logMore,
+        popUpAnimationStyle: Motion.dialog(context),
+        style: style,
+        icon: const Icon(Icons.more_vert_rounded),
+        onSelected: (value) => value == 'short' ? _copyShort() : _clear(),
+        itemBuilder: (_) => glassMenu([
+          PopupMenuItem(value: 'short', child: Text(S.logCopyShort)),
+          PopupMenuItem(value: 'clear', child: Text(S.logClear)),
+        ]),
+      );
 
   void _showDevice() => showGlassSheet<void>(
     context: context,
@@ -814,15 +848,10 @@ class _SummaryCard extends StatelessWidget {
         : Icons.check_circle_rounded;
     return _Narrow(
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
-        child: Glass(
-          alone: true,
-          borderRadius: BorderRadius.circular(16),
-          child: Padding(
-            padding: const EdgeInsets.all(12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
                 // The tiles carry the counts; the sentence is only for a run with nothing wrong
                 if (digest.clean) ...[
                   Row(
@@ -901,8 +930,6 @@ class _SummaryCard extends StatelessWidget {
                   ),
               ],
             ),
-          ),
-        ),
       ),
     );
   }
@@ -1052,6 +1079,7 @@ class _FilterBar extends StatelessWidget {
                     onSelectionChanged: (s) => onMode(s.first),
                   ),
                 ),
+                const SizedBox(width: 10),
                 IconButton(
                   key: const ValueKey('log-search-toggle'),
                   tooltip: S.logSearchOpen,

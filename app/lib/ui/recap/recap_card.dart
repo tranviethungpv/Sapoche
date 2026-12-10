@@ -40,6 +40,7 @@ class RecapHomeCard extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
           child: Glass(
             alone: true,
+            tint: p.primaryContainer,
             borderRadius: BorderRadius.circular(SapocheTheme.artworkRadius),
             child: Row(
               children: [

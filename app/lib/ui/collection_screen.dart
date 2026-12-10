@@ -100,7 +100,7 @@ class _CollectionScreenState extends State<CollectionScreen> {
                           _Content(page: page, title: title),
                     )
                   : Scaffold(
-                      appBar: AppBar(leading: const RoundBackButton()),
+                      appBar: AppBar(clipBehavior: Clip.none, toolbarHeight: RoundBackButton.barHeight, leadingWidth: RoundBackButton.barWidth, leading: const RoundBackButton()),
                       body: async.hasError
                           ? PlayerMessage(
                               icon: Icons.cloud_off_rounded,
@@ -495,7 +495,7 @@ class _ContentState extends State<_Content> {
         // take the rest of the width, as on Apple Music's web page, instead of a column in the middle with the sides empty
         if (split != null) {
           return Scaffold(
-            appBar: AppBar(leading: const RoundBackButton(), title: widget.title),
+            appBar: AppBar(clipBehavior: Clip.none, toolbarHeight: RoundBackButton.barHeight, leadingWidth: RoundBackButton.barWidth, leading: const RoundBackButton(), title: widget.title),
             body: Center(
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: splitMax),
@@ -547,7 +547,7 @@ class _ContentState extends State<_Content> {
           );
         }
         return Scaffold(
-          appBar: AppBar(leading: const RoundBackButton(), title: widget.title),
+          appBar: AppBar(clipBehavior: Clip.none, toolbarHeight: RoundBackButton.barHeight, leadingWidth: RoundBackButton.barWidth, leading: const RoundBackButton(), title: widget.title),
           body: CustomScrollView(
             controller: _scroll,
             physics: const BouncingScrollPhysics(

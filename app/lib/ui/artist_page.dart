@@ -71,6 +71,9 @@ class _ArtistScreenState extends State<ArtistScreen> {
                 title: page?.name ?? '',
                 builder: (context, title) => Scaffold(
                   appBar: AppBar(
+                    clipBehavior: Clip.none,
+                    toolbarHeight: RoundBackButton.barHeight,
+                    leadingWidth: RoundBackButton.barWidth,
                     leading: const RoundBackButton(),
                     title: title,
                   ),

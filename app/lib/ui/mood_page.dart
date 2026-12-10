@@ -51,6 +51,9 @@ class _MoodScreenState extends State<MoodScreen> {
         child: Scaffold(
           backgroundColor: Colors.transparent,
           appBar: AppBar(
+            clipBehavior: Clip.none,
+            toolbarHeight: RoundBackButton.barHeight,
+            leadingWidth: RoundBackButton.barWidth,
             leading: const RoundBackButton(),
             title: Text(widget.chip.label),
           ),

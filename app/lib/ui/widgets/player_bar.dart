@@ -102,6 +102,7 @@ class PlayerBarBody extends StatelessWidget {
     final other = controllingAnother(context) ? connectOf(context)?.activeDevice : null;
     const side = (PlayerBar.height - _cover) / 2;
     return Glass(
+      alone: ghost,
       borderRadius: BorderRadius.circular(PlayerBar.height / 2),
       child: InkWell(
         onTap: onTap,

@@ -22,6 +22,7 @@ class LibraryLostNotice extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(20, 4, 20, 10),
           child: Glass(
             alone: true,
+            tint: p.primaryContainer,
             borderRadius: BorderRadius.circular(SapocheTheme.cardRadius),
             child: Container(
               padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),

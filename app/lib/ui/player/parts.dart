@@ -364,42 +364,59 @@ class _PlayerTitleRowState extends State<PlayerTitleRow> {
           ),
         ),
         ?widget.extra,
-        // The Full cover style has them on glass, as Apple Music's own player has
-        _OnGlass(
-          on: look.star,
-          child: LikeButton(track: current, size: dense ? 22 : 26, star: look.star),
-        ),
-        if (widget.showMore)
-          _OnGlass(
-            on: look.star,
-            child: PlayerMoreButton(
+        // The Full cover style groups Like and More into one Liquid Glass pill, as Apple Music does
+        if (look.star)
+          Padding(
+            padding: const EdgeInsets.only(left: 8),
+            child: Glass(
+              alone: true,
+              squish: true,
+              borderRadius: BorderRadius.circular(21),
+              child: SizedBox(
+                height: 42,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    SizedBox(
+                      width: 42,
+                      height: 42,
+                      child: Center(
+                        child: LikeButton(
+                          track: current,
+                          size: dense ? 22 : 24,
+                          star: true,
+                        ),
+                      ),
+                    ),
+                    if (widget.showMore)
+                      SizedBox(
+                        width: 42,
+                        height: 42,
+                        child: Center(
+                          child: PlayerMoreButton(
+                            controller: widget.controller,
+                            current: current,
+                            compact: dense,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          )
+        else ...[
+          LikeButton(track: current, size: dense ? 22 : 26, star: false),
+          if (widget.showMore)
+            PlayerMoreButton(
               controller: widget.controller,
               current: current,
               compact: dense,
             ),
-          ),
+        ],
       ],
     );
   }
-}
-
-/// A round button of the player on a disc of Liquid Glass, when [on]; as it is when not.
-class _OnGlass extends StatelessWidget {
-  const _OnGlass({required this.on, required this.child});
-
-  final bool on;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => on
-      ? Padding(
-          padding: const EdgeInsets.only(left: 6),
-          child: SizedBox.square(
-            dimension: 42,
-            child: Glass(alone: true, borderRadius: BorderRadius.circular(21), child: Center(child: child)),
-          ),
-        )
-      : child;
 }
 
 /// The artist of the song, and after it, small and still, the release year (Full cover only) and how many watched it
@@ -1204,6 +1221,8 @@ class ModeToggle extends StatelessWidget {
     }
     final video = videoShown(context, controller);
     final p = context.palette;
+    final inLayer = !onPicture && GlassLayerScope.of(context);
+    final glassed = onPicture || inLayer;
     final button = IconButton(
       onPressed: () => _chooseMode(context, !video),
       tooltip: video ? S.modeAudio : S.modeVideo,
@@ -1212,14 +1231,37 @@ class ModeToggle extends StatelessWidget {
         size: 24,
       ),
       style: IconButton.styleFrom(
-        foregroundColor: onPicture ? Colors.white : p.textSecondary,
+        foregroundColor: onPicture
+            ? Colors.white
+            : (inLayer ? p.text : p.textSecondary),
+        backgroundColor: Colors.transparent,
+        splashFactory: glassed ? NoSplash.splashFactory : null,
         fixedSize: const Size(44, 44),
       ),
     );
-    // Over a cover it is a disc of glass, which a picture cannot make unreadable
-    return onPicture
-        ? Glass(alone: true, borderRadius: BorderRadius.circular(22), child: button)
-        : button;
+    // Over a cover it stands in its own layer so it refracts the album artwork directly beneath it (not the backdrop
+    // behind the artwork). Under an enclosing [GlassLayer] (e.g. full-bleed player header in video/panel mode) it joins
+    // that layer as a round Liquid Glass button too.
+    if (onPicture) {
+      return GlassLayerScope(
+        layered: false,
+        child: Glass(
+          alone: true,
+          live: true,
+          squish: true,
+          borderRadius: BorderRadius.circular(22),
+          child: button,
+        ),
+      );
+    }
+    if (inLayer) {
+      return Glass(
+        squish: true,
+        borderRadius: BorderRadius.circular(22),
+        child: button,
+      );
+    }
+    return button;
   }
 }
 
@@ -1283,12 +1325,55 @@ class RoomStrip extends StatelessWidget {
             ),
           ),
         ),
-        ReactButton(controller: controller),
-        ChatButton(
-          controller: controller,
-          color: context.palette.textTertiary,
-          size: 26,
-        ),
+        if (PlayerLookScope.of(context).star && controller.hasChat)
+          Glass(
+            alone: true,
+            squish: true,
+            borderRadius: BorderRadius.circular(compact ? 18 : 22),
+            child: SizedBox(
+              height: compact ? 36 : 42,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SizedBox(
+                    width: compact ? 38 : 42,
+                    height: compact ? 36 : 42,
+                    child: Center(
+                      child: ReactButton(
+                        controller: controller,
+                        size: compact ? 20 : 24,
+                      ),
+                    ),
+                  ),
+                  SizedBox(
+                    width: compact ? 38 : 42,
+                    height: compact ? 36 : 42,
+                    child: Center(
+                      child: ChatButton(
+                        controller: controller,
+                        filled: true,
+                        color: context.palette.textTertiary,
+                        size: compact ? 20 : 24,
+                        style: IconButton.styleFrom(
+                          padding: EdgeInsets.zero,
+                          fixedSize: Size.square(compact ? 36 : 42),
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          )
+        else ...[
+          ReactButton(controller: controller),
+          ChatButton(
+            controller: controller,
+            color: context.palette.textTertiary,
+            size: 26,
+          ),
+        ],
       ],
     );
   }

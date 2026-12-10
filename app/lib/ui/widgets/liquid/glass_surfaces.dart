@@ -31,6 +31,7 @@ Future<T?> showGlassSheet<T>({
     );
   }
   final handle = showDragHandle ?? true;
+  final light = Theme.of(context).brightness == Brightness.light;
   return showModalBottomSheet<T>(
     context: context,
     builder: (context) => GlassSheet(handle: handle, child: builder(context)),
@@ -41,6 +42,8 @@ Future<T?> showGlassSheet<T>({
     showDragHandle: false,
     sheetAnimationStyle: sheetAnimationStyle,
     backgroundColor: Colors.transparent,
+    // Lighter barrier in Light Mode so the frosted glass sheet samples a bright backdrop instead of muddy dark grey
+    barrierColor: light ? Colors.black.withValues(alpha: 0.24) : null,
     elevation: 0,
     constraints: constraints,
   );
@@ -58,28 +61,45 @@ class GlassSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
+    final light = p.brightness == Brightness.light;
     return Padding(
       padding: const EdgeInsets.fromLTRB(_gap, 0, _gap, _gap),
-      child: Glass(
-        alone: true,
-        borderRadius: BorderRadius.circular(34),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (handle)
-              Padding(
-                padding: const EdgeInsets.only(top: 10, bottom: 6),
-                child: Container(
-                  width: 36,
-                  height: 5,
-                  decoration: BoxDecoration(
-                    color: p.outline,
-                    borderRadius: BorderRadius.circular(3),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(34),
+          boxShadow: light
+              ? const [
+                  BoxShadow(
+                    color: Color(0x22000000),
+                    blurRadius: 28,
+                    offset: Offset(0, 8),
+                  ),
+                ]
+              : null,
+        ),
+        child: Glass(
+          alone: true,
+          live: true,
+          tint: light ? Colors.white.withValues(alpha: 0.50) : null,
+          borderRadius: BorderRadius.circular(34),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (handle)
+                Padding(
+                  padding: const EdgeInsets.only(top: 10, bottom: 6),
+                  child: Container(
+                    width: 36,
+                    height: 5,
+                    decoration: BoxDecoration(
+                      color: p.outline,
+                      borderRadius: BorderRadius.circular(3),
+                    ),
                   ),
                 ),
-              ),
-            Flexible(child: child),
-          ],
+              Flexible(child: child),
+            ],
+          ),
         ),
       ),
     );
@@ -105,15 +125,34 @@ class GlassMenuBody<T> extends PopupMenuEntry<T> {
 
 class _GlassMenuBodyState<T> extends State<GlassMenuBody<T>> {
   @override
-  Widget build(BuildContext context) => Glass(
-    alone: true,
-    borderRadius: BorderRadius.circular(24),
-    child: Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: widget.entries,
-    ),
-  );
+  Widget build(BuildContext context) {
+    final light = context.palette.brightness == Brightness.light;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(24),
+        boxShadow: light
+            ? const [
+                BoxShadow(
+                  color: Color(0x24000000),
+                  blurRadius: 24,
+                  offset: Offset(0, 8),
+                ),
+              ]
+            : null,
+      ),
+      child: Glass(
+        alone: true,
+        live: true,
+        tint: light ? Colors.white.withValues(alpha: 0.50) : null,
+        borderRadius: BorderRadius.circular(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: widget.entries,
+        ),
+      ),
+    );
+  }
 }
 
 /// [entries] on glass, for `showMenu` and `PopupMenuButton` (with `color: Colors.transparent` and `elevation: 0`).
@@ -141,6 +180,7 @@ class GlassAlertDialog extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     final text = Theme.of(context).textTheme;
+    final light = p.brightness == Brightness.light;
     return Dialog(
       backgroundColor: Colors.transparent,
       surfaceTintColor: Colors.transparent,
@@ -149,9 +189,26 @@ class GlassAlertDialog extends StatelessWidget {
       child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(minWidth: 280, maxWidth: 420),
-          child: Glass(
-            alone: true,
-            borderRadius: BorderRadius.circular(32),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(32),
+              // Subtle elevation shadow in Light Mode lifts the glass alert off bright pages, matching iOS 26
+              boxShadow: light
+                  ? const [
+                      BoxShadow(
+                        color: Color(0x26000000),
+                        blurRadius: 32,
+                        offset: Offset(0, 12),
+                      ),
+                    ]
+                  : null,
+            ),
+            child: Glass(
+              alone: true,
+              live: true,
+              // Higher-density frosted veil in Light Mode keeps dialog text crisp (>10:1 contrast) over bright pages
+              tint: light ? Colors.white.withValues(alpha: 0.50) : null,
+              borderRadius: BorderRadius.circular(32),
             child: Semantics(
               scopesRoute: true,
               namesRoute: true,
@@ -204,6 +261,7 @@ class GlassAlertDialog extends StatelessWidget {
                 ],
               ),
             ),
+          ),
           ),
         ),
       ),

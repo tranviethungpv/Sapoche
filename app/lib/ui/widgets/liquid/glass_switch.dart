@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:motor/motor.dart' as motor;
 
 import '../../../data/glass_config.dart';
 import '../../../theme/palette.dart';
@@ -7,9 +8,9 @@ import '../focus_nav.dart';
 import '../glass.dart';
 import '../motion.dart';
 
-/// A switch as iOS 27 draws it: a capsule track and a pill for a thumb, which turns into clear glass, a little bigger,
-/// while a finger holds it, so the track shows through (and, held on a device that bends, is bent). Dragged, the thumb
-/// follows the finger and lands on the nearer side; touched, it goes to the other side.
+/// A switch as iOS 26/27 draws it: a capsule track and an elongated pill thumb that lifts into a clear refractive
+/// liquid glass droplet while held or dragged, stretching organically with spring physics and snapping cleanly into
+/// place when released.
 ///
 /// Like the [Switch] it stands in for: a switch with no [onChanged] is faded and cannot be turned, it is reached with
 /// the arrow keys and turned with OK, and a screen reader hears it as a toggle.
@@ -27,12 +28,13 @@ class GlassSwitch extends StatefulWidget {
   /// False in a row that takes the focus itself, so that the arrows do not stop twice on the same spot.
   final bool focusable;
 
-  static const width = 60.0;
-  static const height = 32.0;
+  static const width = 62.0;
+  static const height = 28.0;
 
-  /// The thumb at rest, and under a finger.
-  static const _rest = Size(36, 26);
-  static const _held = Size(46, 30);
+  /// The thumb at rest, and lifted under a finger as an overhanging refractive glass droplet (matching iOS 26/27:
+  /// taller and wider than the track so the shrunk track and chromatic rim show cleanly above and below).
+  static const _rest = Size(38, 22);
+  static const _held = Size(54, 38);
   static const _inset = 3.0;
 
   @override
@@ -40,19 +42,32 @@ class GlassSwitch extends StatefulWidget {
 }
 
 class _GlassSwitchState extends State<GlassSwitch>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _at = AnimationController(
+    with TickerProviderStateMixin {
+  static const _follow = motor.Motion.interactiveSpring(snapToEnd: true);
+  static const _snap = motor.Motion.bouncySpring(snapToEnd: true);
+  static const _lift = motor.Motion.smoothSpring(
+    duration: Duration(milliseconds: 240),
+    snapToEnd: true,
+  );
+
+  late final _at = motor.SingleMotionController(
+    motion: _snap,
     vsync: this,
-    value: widget.value ? 1 : 0,
-    duration: const Duration(milliseconds: 220),
+    initialValue: widget.value ? 1 : 0,
+  );
+  late final _press = motor.SingleMotionController(
+    motion: _lift,
+    vsync: this,
+    initialValue: 0,
   );
   bool _held = false;
   bool _dragged = false;
+  double _stretch = 0;
 
   bool get _enabled => widget.onChanged != null;
 
   /// How far the thumb goes from one side to the other.
-  static const _travel = 60.0 - 36.0 - 2 * 3.0;
+  static const _travel = 62.0 - 38.0 - 2 * 3.0;
 
   @override
   void didUpdateWidget(GlassSwitch old) {
@@ -65,14 +80,17 @@ class _GlassSwitchState extends State<GlassSwitch>
   @override
   void dispose() {
     _at.dispose();
+    _press.dispose();
     super.dispose();
   }
 
   void _settle(bool on) {
+    final target = on ? 1.0 : 0.0;
     if (Motion.reduced(context)) {
-      _at.value = on ? 1 : 0;
+      _at.value = target;
     } else {
-      _at.animateTo(on ? 1 : 0, curve: Curves.easeOutBack);
+      _at.motion = _snap;
+      _at.animateTo(target);
     }
   }
 
@@ -84,12 +102,16 @@ class _GlassSwitchState extends State<GlassSwitch>
   void _drag(DragUpdateDetails d) {
     if (!_enabled) return;
     _dragged = true;
-    _at.value = (_at.value + d.delta.dx / _travel).clamp(0.0, 1.0);
+    final next = (_at.value + d.delta.dx / _travel).clamp(0.0, 1.0);
+    _stretch = (d.delta.dx.abs() * 0.45).clamp(0.0, 6.0);
+    _at.motion = _follow;
+    _at.value = next;
   }
 
   void _dragEnd() {
     if (!_dragged) return;
     _dragged = false;
+    _stretch = 0;
     final on = _at.value > 0.5;
     if (on != widget.value) {
       widget.onChanged?.call(on);
@@ -102,11 +124,30 @@ class _GlassSwitchState extends State<GlassSwitch>
   }
 
   void _hold(bool held) {
-    if (_held != held && mounted) setState(() => _held = held);
+    if (_held == held || !mounted) return;
+    setState(() {
+      _held = held;
+      if (!held) _stretch = 0;
+    });
+    if (!Motion.reduced(context)) {
+      _press.animateTo(held ? 1 : 0);
+    } else {
+      _press.value = 0;
+    }
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ValueListenableBuilder<bool>(
+    valueListenable: GlassConfig.liquid,
+    builder: (context, liquid, _) => liquid
+        ? _glassBuild(context)
+        : ExcludeFocus(
+            excluding: !widget.focusable,
+            child: Switch(value: widget.value, onChanged: widget.onChanged),
+          ),
+  );
+
+  Widget _glassBuild(BuildContext context) {
     final p = context.palette;
     return Semantics(
       toggled: widget.value,
@@ -132,9 +173,9 @@ class _GlassSwitchState extends State<GlassSwitch>
                 height: 48,
                 child: Center(
                   child: ListenableBuilder(
-                    listenable: GlassConfig.changes,
+                    listenable: GlassConfig.modeChanges,
                     builder: (context, _) => AnimatedBuilder(
-                      animation: _at,
+                      animation: Listenable.merge([_at, _press]),
                       builder: (context, _) => _draw(p),
                     ),
                   ),
@@ -149,19 +190,26 @@ class _GlassSwitchState extends State<GlassSwitch>
 
   Widget _draw(Palette p) {
     final t = _at.value.clamp(0.0, 1.0);
+    final lift = _press.value.clamp(0.0, 1.0);
     final fade = _enabled ? 1.0 : 0.5;
     final track = Color.lerp(
       p.outlineSoft,
       p.primary,
       t,
     )!.withValues(alpha: fade);
-    final thumb = Color.lerp(p.textTertiary, p.onPrimary, t)!;
-    final glassy = _held && _enabled && GlassConfig.mode != GlassMode.solid;
-    final size = _held && _enabled ? GlassSwitch._held : GlassSwitch._rest;
+    final glassy =
+        (_held || lift > 0.05) &&
+        _enabled &&
+        GlassConfig.mode != GlassMode.solid;
+    final w =
+        GlassSwitch._rest.width +
+        (GlassSwitch._held.width - GlassSwitch._rest.width) * lift +
+        _stretch;
+    final h =
+        GlassSwitch._rest.height +
+        (GlassSwitch._held.height - GlassSwitch._rest.height) * lift;
     final left =
-        GlassSwitch._inset +
-        _travel * t -
-        (size.width - GlassSwitch._rest.width) / 2;
+        GlassSwitch._inset + _travel * t - (w - GlassSwitch._rest.width) / 2;
     return SizedBox(
       width: GlassSwitch.width,
       height: GlassSwitch.height,
@@ -176,24 +224,30 @@ class _GlassSwitchState extends State<GlassSwitch>
               ),
             ),
           ),
-          AnimatedPositioned(
-            duration: _dragged ? Duration.zero : Motion.of(context, 140),
-            curve: Curves.easeOut,
+          Positioned(
             left: left,
-            top: (GlassSwitch.height - size.height) / 2,
-            width: size.width,
-            height: size.height,
+            top: (GlassSwitch.height - h) / 2,
+            width: w,
+            height: h,
             child: glassy
                 ? Glass(
                     alone: true,
                     clear: true,
-                    borderRadius: BorderRadius.circular(size.height / 2),
+                    clearSettings: Glass.switchLensSettings,
+                    borderRadius: BorderRadius.circular(h / 2),
                     child: const SizedBox.expand(),
                   )
                 : DecoratedBox(
                     decoration: BoxDecoration(
-                      color: thumb.withValues(alpha: fade),
-                      borderRadius: BorderRadius.circular(size.height / 2),
+                      color: Colors.white.withValues(alpha: fade),
+                      borderRadius: BorderRadius.circular(h / 2),
+                      boxShadow: const [
+                        BoxShadow(
+                          color: Color(0x33000000),
+                          blurRadius: 4,
+                          offset: Offset(0, 1.5),
+                        ),
+                      ],
                     ),
                   ),
           ),
@@ -223,7 +277,22 @@ class GlassSwitchTile extends StatelessWidget {
   final EdgeInsetsGeometry? contentPadding;
 
   @override
-  Widget build(BuildContext context) => MergeSemantics(
+  Widget build(BuildContext context) => ValueListenableBuilder<bool>(
+    valueListenable: GlassConfig.liquid,
+    builder: (context, liquid, _) => liquid ? _glassTile() : _classicTile(),
+  );
+
+  /// The row of 1.70, which the classic look keeps.
+  Widget _classicTile() => SwitchListTile(
+    value: value,
+    onChanged: onChanged,
+    title: title,
+    subtitle: subtitle,
+    secondary: secondary,
+    contentPadding: contentPadding,
+  );
+
+  Widget _glassTile() => MergeSemantics(
     child: ListTile(
       title: title,
       subtitle: subtitle,

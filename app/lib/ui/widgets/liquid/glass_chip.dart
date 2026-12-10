@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../data/glass_config.dart';
 import '../../../theme/theme.dart';
 import '../focus_nav.dart';
 import '../glass.dart';
@@ -30,7 +31,23 @@ class GlassChip extends StatelessWidget {
   final TextStyle? textStyle;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ValueListenableBuilder<bool>(
+    valueListenable: GlassConfig.liquid,
+    builder: (context, liquid, _) => liquid ? _glassBuild(context) : _classicBuild(context),
+  );
+
+  /// The chip of 1.70, which the classic look keeps.
+  Widget _classicBuild(BuildContext context) => FilterChip(
+    avatar: avatar,
+    label: label,
+    labelStyle: textStyle,
+    selected: selected,
+    showCheckmark: false,
+    onSelected: onSelected,
+    materialTapTargetSize: MaterialTapTargetSize.padded,
+  );
+
+  Widget _glassBuild(BuildContext context) {
     final p = context.palette;
     final enabled = onSelected != null;
     final color = (selected ? p.onPrimary : p.text).withValues(alpha: enabled ? 1 : 0.5);

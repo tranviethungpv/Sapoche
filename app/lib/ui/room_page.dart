@@ -1,5 +1,4 @@
 import 'widgets/liquid/glass_surfaces.dart';
-import 'widgets/play_row.dart' show roundButtonStyle;
 import 'widgets/glass.dart';
 
 import 'package:flutter/material.dart';
@@ -67,10 +66,12 @@ class _RoomPageState extends State<RoomPage> {
         WidgetsBinding.instance.addPostFrameCallback(
           (_) => _known.addAll(snapshot.queue.map((e) => e.id)),
         );
-        // The list starts below the status bar and scrolls up under it, to its glass edge
+        // The list starts below the status bar and scrolls up under it; room action pill floats stationary on top
         return ScrollEdge(
-          child: GlassLayer(
-            child: CustomScrollView(
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              CustomScrollView(
               physics: const BouncingScrollPhysics(
                 parent: AlwaysScrollableScrollPhysics(),
               ),
@@ -120,8 +121,15 @@ class _RoomPageState extends State<RoomPage> {
                 ),
               ],
             ),
-          ),
-        );
+            if (snapshot.inRoom)
+              Positioned(
+                right: 16,
+                top: ScrollEdge.topOf(context) + 18,
+                child: _RoomActionsPill(controller: controller),
+              ),
+          ],
+        ),
+      );
       },
     );
   }
@@ -325,7 +333,6 @@ class _Header extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final p = context.palette;
     final theme = Theme.of(context).textTheme;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -343,25 +350,10 @@ class _Header extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
-              if (snapshot.inRoom) ...[
-                // The code is on the invitation: nowhere else on the page
-                IconButton(
-                  style: roundButtonStyle(context, size: 44),
-                  onPressed: () => showRoomSheet(context),
-                  tooltip: S.invite,
-                  icon: Icon(Icons.ios_share_rounded, color: p.primary),
-                ),
-                ChatButton(
-                  controller: AppScope.roomOf(context),
-                  style: roundButtonStyle(context, size: 44),
-                ),
-                IconButton(
-                  style: roundButtonStyle(context, size: 44),
-                  onPressed: () => showRoomSheet(context, settings: true),
-                  tooltip: S.roomSettings,
-                  icon: Icon(Icons.more_horiz_rounded, color: p.primary),
-                ),
-              ] else
+              if (snapshot.inRoom)
+                // Room for the stationary floating Liquid Glass action pill at top right
+                const SizedBox(width: 144, height: 48)
+              else
                 const Padding(
                   padding: EdgeInsets.only(right: 8),
                   child: _RoomButton(),
@@ -371,6 +363,56 @@ class _Header extends StatelessWidget {
         ),
         if (snapshot.inRoom) _People(snapshot: snapshot),
       ],
+    );
+  }
+}
+
+/// Stationary floating Liquid Glass pill at top right of an active Room (Share, Chat, More) with clean uniform
+/// monochrome icons matching iOS 26 toolbars.
+class _RoomActionsPill extends StatelessWidget {
+  const _RoomActionsPill({required this.controller});
+
+  final RoomController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final flat = IconButton.styleFrom(
+      fixedSize: const Size(44, 48),
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      foregroundColor: p.text,
+      backgroundColor: Colors.transparent,
+      splashFactory: NoSplash.splashFactory,
+    );
+    return Glass(
+      alone: true,
+      live: true,
+      squish: true,
+      borderRadius: BorderRadius.circular(24),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          IconButton(
+            style: flat,
+            onPressed: () => showRoomSheet(context),
+            tooltip: S.invite,
+            icon: Icon(Icons.ios_share_rounded, size: 21, color: p.text),
+          ),
+          ChatButton(
+            controller: controller,
+            filled: true,
+            size: 21,
+            color: p.text,
+            style: flat,
+          ),
+          IconButton(
+            style: flat,
+            onPressed: () => showRoomSheet(context, settings: true),
+            tooltip: S.roomSettings,
+            icon: Icon(Icons.more_horiz_rounded, size: 21, color: p.text),
+          ),
+        ],
+      ),
     );
   }
 }

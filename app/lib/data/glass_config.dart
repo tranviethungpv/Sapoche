@@ -21,6 +21,41 @@ abstract final class GlassConfig {
   /// The slider's position, 0 (clear) to 1 (tinted).
   static final ValueNotifier<double> tint = ValueNotifier(defaultTint);
 
+  /// Whether the app is drawn as Liquid Glass (glass bars, the tab bar's lens, the switches, sliders, segments and chips of
+  /// 2.0) or as the classic look of 1.70 (flat bars, Material controls); true until [chooseLiquid] or a weak phone says
+  /// otherwise. Classic costs the least: no glass is read, bent or blurred anywhere ([mode] is solid).
+  static final ValueNotifier<bool> liquid = ValueNotifier(true);
+
+  static bool get classic => !liquid.value;
+
+  static bool? _liquidChoice;
+  static bool _liquidWatched = false;
+
+  /// The person's choice in Settings (null: none, so the phone decides: classic where the effects are lightened for a
+  /// weak phone, Liquid Glass otherwise).
+  static void chooseLiquid(bool? value) {
+    _liquidChoice = value;
+    if (!_liquidWatched) {
+      _liquidWatched = true;
+      Calm.light.addListener(_syncLiquid);
+    }
+    _syncLiquid();
+  }
+
+  /// Whether Liquid Glass is what the phone would pick if the person had not chosen: yes while the effects are Full (a weak
+  /// phone is given Light or Minimal until the person chooses).
+  static bool get liquidByDefault => !Calm.light.value;
+
+  static void _syncLiquid() {
+    final now = _liquidChoice ?? liquidByDefault;
+    if (now == liquid.value) return;
+    liquid.value = now;
+    AppLog.k(
+      'glass',
+      'liquid=${now ? 'on' : 'off'} reason=${_liquidChoice == null ? 'default' : 'chosen'}',
+    );
+  }
+
   /// The system's "reduce transparency" (iOS, a browser), which turns glass solid.
   static final ValueNotifier<bool> reduceTransparency = ValueNotifier(false);
 
@@ -74,22 +109,29 @@ abstract final class GlassConfig {
 
   /// The mode of glass that is inside a layer ([GlassLayer]): solid when the effects are lightened or the system asks
   /// for less transparency, else [GlassMode.full] if this device bends, [GlassMode.fake] if not.
-  static GlassMode get mode => Calm.on.value || reduceTransparency.value
+  static GlassMode get mode => Calm.on.value || reduceTransparency.value || classic
       ? GlassMode.solid
       : refracts
       ? GlassMode.full
       : GlassMode.fake;
 
-  /// Why glass is solid, for the log: `calm`, `minimal` or `reduce-transparency`.
+  /// Why glass is solid, for the log: `calm`, `minimal`, `classic` or `reduce-transparency`.
   static String get solidReason => reduceTransparency.value
       ? 'reduce-transparency'
       : Calm.minimal.value
       ? 'minimal'
-      : 'calm';
+      : Calm.on.value
+      ? 'calm'
+      : 'classic';
+
+  /// Everything that can change [mode] (without the tint slider, so content surfaces and clear lenses do not rebuild
+  /// on every pixel of the tint slider).
+  static Listenable get modeChanges =>
+      Listenable.merge([Calm.on, reduceTransparency, liquid]);
 
   /// Everything that can change [mode] or the veil.
   static Listenable get changes =>
-      Listenable.merge([Calm.on, reduceTransparency, tint]);
+      Listenable.merge([Calm.on, reduceTransparency, liquid, tint]);
 
   /// The slider, saved or moved.
   static void setTint(double value) => tint.value = value.clamp(0.0, 1.0);
@@ -117,5 +159,6 @@ abstract final class GlassConfig {
 
     Calm.on.addListener(check);
     reduceTransparency.addListener(check);
+    liquid.addListener(check);
   }
 }

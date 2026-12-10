@@ -823,7 +823,7 @@ class _FolderPage extends StatelessWidget {
         Padding(
           padding: SideInset.paddingOf(context),
           child: Scaffold(
-            appBar: AppBar(leading: const RoundBackButton()),
+            appBar: AppBar(clipBehavior: Clip.none, toolbarHeight: RoundBackButton.barHeight, leadingWidth: RoundBackButton.barWidth, leading: const RoundBackButton()),
             body: LayoutBuilder(
               builder: (context, box) {
                 final split = SplitLayout.of(box);
@@ -1458,7 +1458,7 @@ class _TrackList extends StatelessWidget {
             Padding(
               padding: SideInset.paddingOf(context),
               child: Scaffold(
-                appBar: AppBar(leading: const RoundBackButton()),
+                appBar: AppBar(clipBehavior: Clip.none, toolbarHeight: RoundBackButton.barHeight, leadingWidth: RoundBackButton.barWidth, leading: const RoundBackButton()),
                 body: LayoutBuilder(
                   builder: (context, box) {
                     // Wide, the cover goes beside what is said of it, and the songs keep to a readable width

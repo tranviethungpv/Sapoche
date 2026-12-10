@@ -157,7 +157,7 @@ class _RecapScreenState extends State<RecapScreen> {
         padding: SideInset.paddingOf(context),
         child: Scaffold(
           backgroundColor: Colors.transparent,
-          appBar: AppBar(leading: const RoundBackButton(), title: Text(S.recapTitle)),
+          appBar: AppBar(clipBehavior: Clip.none, toolbarHeight: RoundBackButton.barHeight, leadingWidth: RoundBackButton.barWidth, leading: const RoundBackButton(), title: Text(S.recapTitle)),
           body: SideInset(
             left: 0,
             child: PageWidth(
@@ -196,7 +196,7 @@ class _Body extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, box) {
         final wide = box.maxWidth >= 720;
-        return GlassLayer(child: ListView(
+        return ListView(
           padding: EdgeInsets.only(bottom: HomeShell.bottomInsetOf(context) + 12),
           children: [
             Padding(
@@ -331,7 +331,7 @@ class _Body extends StatelessWidget {
                 RecapEarlierSection(importer: AppScope.of(context).library.recapImport!, heading: (title) => _Section(title: title)),
             ],
           ],
-        ));
+        );
       },
     );
   }

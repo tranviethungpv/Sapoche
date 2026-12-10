@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../data/glass_config.dart';
 import '../glass.dart';
 
 /// A slider as iOS 27 draws it: the thumb, while a finger is on it, turns into a bigger pill of clear glass that shows
@@ -57,7 +58,26 @@ class _GlassSliderState extends State<GlassSlider> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ValueListenableBuilder<bool>(
+    valueListenable: GlassConfig.liquid,
+    builder: (context, liquid, _) => liquid
+        ? _glassBuild(context)
+        : Slider(
+            value: widget.value,
+            onChanged: widget.onChanged,
+            onChangeStart: widget.onChangeStart,
+            onChangeEnd: widget.onChangeEnd,
+            min: widget.min,
+            max: widget.max,
+            divisions: widget.divisions,
+            label: widget.label,
+            semanticFormatterCallback: widget.semanticFormatterCallback,
+            activeColor: widget.activeColor,
+            inactiveColor: widget.inactiveColor,
+          ),
+  );
+
+  Widget _glassBuild(BuildContext context) {
     final theme = SliderTheme.of(context);
     final enabled = widget.onChanged != null;
     final span = widget.max - widget.min;
@@ -106,21 +126,23 @@ class _GlassSliderState extends State<GlassSlider> {
             ),
             if (lens)
               Positioned(
-                left: x - GlassSlider._lens.width / 2,
+                left: 0,
                 top: 0,
                 bottom: 0,
-                width: GlassSlider._lens.width,
-                child: IgnorePointer(
-                  child: Center(
-                    child: SizedBox.fromSize(
-                      size: GlassSlider._lens,
-                      child: Glass(
-                        alone: true,
-                        clear: true,
-                        borderRadius: BorderRadius.circular(
-                          GlassSlider._lens.height / 2,
+                child: Transform.translate(
+                  offset: Offset(x - GlassSlider._lens.width / 2, 0),
+                  child: IgnorePointer(
+                    child: Center(
+                      child: SizedBox.fromSize(
+                        size: GlassSlider._lens,
+                        child: Glass(
+                          alone: true,
+                          clear: true,
+                          borderRadius: BorderRadius.circular(
+                            GlassSlider._lens.height / 2,
+                          ),
+                          child: const SizedBox.expand(),
                         ),
-                        child: const SizedBox.expand(),
                       ),
                     ),
                   ),

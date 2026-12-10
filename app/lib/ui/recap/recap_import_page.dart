@@ -225,7 +225,7 @@ class _RecapImportScreenState extends State<RecapImportScreen> {
         padding: SideInset.paddingOf(context),
         child: Scaffold(
           backgroundColor: Colors.transparent,
-          appBar: AppBar(leading: const RoundBackButton(), title: Text(S.recapImportTitle, maxLines: 1, overflow: TextOverflow.ellipsis)),
+          appBar: AppBar(clipBehavior: Clip.none, toolbarHeight: RoundBackButton.barHeight, leadingWidth: RoundBackButton.barWidth, leading: const RoundBackButton(), title: Text(S.recapImportTitle, maxLines: 1, overflow: TextOverflow.ellipsis)),
           body: SideInset(
             left: 0,
             child: PageWidth(
@@ -328,7 +328,7 @@ class ImportedYearScreen extends StatelessWidget {
         padding: SideInset.paddingOf(context),
         child: Scaffold(
           backgroundColor: Colors.transparent,
-          appBar: AppBar(leading: const RoundBackButton(), title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis)),
+          appBar: AppBar(clipBehavior: Clip.none, toolbarHeight: RoundBackButton.barHeight, leadingWidth: RoundBackButton.barWidth, leading: const RoundBackButton(), title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis)),
           body: SideInset(
             left: 0,
             child: PageWidth(

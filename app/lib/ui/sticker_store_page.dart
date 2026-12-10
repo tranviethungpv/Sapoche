@@ -41,6 +41,9 @@ class _StickerStorePageState extends State<StickerStorePage> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
+        clipBehavior: Clip.none,
+        toolbarHeight: RoundBackButton.barHeight,
+        leadingWidth: RoundBackButton.barWidth,
         leading: const RoundBackButton(),
         title: Text(S.stickerStore),
       ),

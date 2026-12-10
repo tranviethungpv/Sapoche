@@ -37,6 +37,7 @@ class LinkBanner extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
               child: Glass(
                 alone: true,
+                tint: p.primaryContainer,
                 borderRadius: BorderRadius.circular(20),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),

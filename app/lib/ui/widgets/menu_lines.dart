@@ -1,4 +1,3 @@
-import 'glass.dart';
 import 'liquid/glass_surfaces.dart';
 
 import 'dart:math' as math;
@@ -199,7 +198,7 @@ class _SongHeadState extends State<_SongHead> {
             ),
           ),
         ),
-        Divider(height: 1, color: p.outlineSoft),
+        Divider(height: 1, thickness: 0.5, color: p.text.withValues(alpha: 0.12)),
       ],
     );
   }
@@ -567,7 +566,7 @@ class ActionSheet extends StatelessWidget {
               ),
             for (final line in main) row(line),
             if (apart.isNotEmpty) ...[
-              Divider(height: 17, color: p.outlineSoft),
+              Divider(height: 17, thickness: 0.5, color: p.text.withValues(alpha: 0.12)),
               for (final line in apart) row(line),
             ],
           ],
@@ -601,40 +600,42 @@ class _QuickButton extends StatelessWidget {
       button: true,
       label: line.label,
       excludeSemantics: true,
-      child: Glass(
-        alone: true,
+      child: ClipRRect(
         borderRadius: BorderRadius.circular(14),
-        child: InkWell(
-          onTap: line.enabled ? onTap : null,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 72),
-            child: Padding(
-              padding: EdgeInsets.symmetric(
-                horizontal: compact ? 2 : 4,
-                vertical: 10,
-              ),
-              child: Column(
-                mainAxisAlignment: compact
-                    ? MainAxisAlignment.start
-                    : MainAxisAlignment.center,
-                children: [
-                  Icon(
-                    line.icon,
-                    color: line.enabled ? p.primary : p.textTertiary,
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    line.short!,
-                    textAlign: TextAlign.center,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style:
-                        (compact
-                                ? Theme.of(context).textTheme.labelSmall
-                                : Theme.of(context).textTheme.labelMedium)
-                            ?.copyWith(color: color),
-                  ),
-                ],
+        child: Material(
+          color: p.text.withValues(alpha: 0.07),
+          child: InkWell(
+            onTap: line.enabled ? onTap : null,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 72),
+              child: Padding(
+                padding: EdgeInsets.symmetric(
+                  horizontal: compact ? 2 : 4,
+                  vertical: 10,
+                ),
+                child: Column(
+                  mainAxisAlignment: compact
+                      ? MainAxisAlignment.start
+                      : MainAxisAlignment.center,
+                  children: [
+                    Icon(
+                      line.icon,
+                      color: line.enabled ? p.primary : p.textTertiary,
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      line.short!,
+                      textAlign: TextAlign.center,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style:
+                          (compact
+                                  ? Theme.of(context).textTheme.labelSmall
+                                  : Theme.of(context).textTheme.labelMedium)
+                              ?.copyWith(color: color),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),

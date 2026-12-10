@@ -167,7 +167,7 @@ class _HomeChipsState extends State<HomeChips> {
             ),
           ),
         );
-        return GlassLayer(child: SizedBox(
+        return SizedBox(
           height: 56,
           child: ListView.separated(
             scrollDirection: Axis.horizontal,
@@ -211,7 +211,7 @@ class _HomeChipsState extends State<HomeChips> {
               );
             },
           ),
-        ));
+        );
       },
     );
   }
@@ -258,8 +258,7 @@ class QuickAccess extends StatelessWidget {
         builder: (context, box) {
           final columns = box.maxWidth >= 760 ? 3 : 2;
           final width = (box.maxWidth - _gap * (columns - 1)) / columns;
-          // One layer for the six tiles: each with its own would read the page behind it again
-          return GlassLayer(child: Wrap(
+          return Wrap(
             spacing: _gap,
             runSpacing: _gap,
             children: [
@@ -293,7 +292,7 @@ class QuickAccess extends StatelessWidget {
                   ),
                 ),
             ],
-          ));
+          );
         },
       ),
     );

@@ -10,6 +10,7 @@ import '../../strings.dart';
 import '../../theme/theme.dart';
 import '../player_sheet.dart';
 import '../widgets/artwork.dart';
+import '../widgets/glass.dart';
 import '../widgets/playback_bar.dart';
 import '../widgets/volume_bar.dart';
 import '../widgets/whole_pixel_clip.dart';
@@ -42,11 +43,17 @@ class AppleMusicPlayer extends StatelessWidget {
   final ValueChanged<NowPlayingPanel> onChoose;
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, box) => playerIsCompact(context, box.maxHeight)
-        ? _compact(context)
-        : _tall(context),
-  );
+  Widget build(BuildContext context) {
+    // One shared Liquid Glass layer for all floating player pills (Like+More, Toolbar, React+Chat), kept mounted while
+    // dragging the player down so pills never flash to solid opaque during minimize/expand.
+    return GlassLayer(
+      child: LayoutBuilder(
+        builder: (context, box) => playerIsCompact(context, box.maxHeight)
+            ? _compact(context)
+            : _tall(context),
+      ),
+    );
+  }
 
   /// A phone on its side: the cover across the player and up to its top, melting into the colours behind it, with the
   /// song over its foot; the seek bar in one line and the buttons with Lyrics and Up next at the ends of them. A picture
@@ -148,6 +155,7 @@ class AppleMusicPlayer extends StatelessWidget {
                 height: 44,
                 width: double.infinity,
                 child: Stack(
+                  clipBehavior: Clip.none,
                   alignment: Alignment.center,
                   children: [
                     // Beside the pages the player is not pulled down: no handle

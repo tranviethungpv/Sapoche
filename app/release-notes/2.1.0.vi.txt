@@ -1,0 +1,3 @@
+Liquid Glass nhẹ hơn khi cần
+- Thêm công tắc trong Cài đặt > Giao diện để tắt Liquid Glass, dùng giao diện cổ điển nhẹ hơn trên máy yếu.
+- Thẻ hài hòa hơn với nền trang, nút kính trong và rõ hơn.

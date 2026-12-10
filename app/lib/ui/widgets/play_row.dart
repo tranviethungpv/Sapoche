@@ -8,9 +8,14 @@ import 'glass.dart';
 /// Which of the buttons of a [PlayRow] is waiting for songs to arrive.
 enum PlayWorking { none, play, shuffle, other }
 
-/// The style of a round button beside the Play button: a disc of Liquid Glass that stands on the page by itself, takes
-/// its colours from what is behind it and lifts a little under a finger, as the round buttons of iOS 27 do.
-ButtonStyle roundButtonStyle(BuildContext context, {double size = 52}) {
+/// The style of a round button beside the Play button: a disc of glass that lifts a little under a finger, as the round
+/// buttons of iOS 27 do. Pass [live] for stationary top-bar buttons (like [RoundBackButton]) so they refract content
+/// scrolling beneath them; keep it false for buttons inside scrolling lists.
+ButtonStyle roundButtonStyle(
+  BuildContext context, {
+  double size = 52,
+  bool live = false,
+}) {
   final p = context.palette;
   return IconButton.styleFrom(
     fixedSize: Size.square(size),
@@ -22,26 +27,37 @@ ButtonStyle roundButtonStyle(BuildContext context, {double size = 52}) {
   ).copyWith(
     backgroundBuilder: (context, states, child) => Glass(
       alone: true,
+      live: live,
       lifted: states.contains(WidgetState.pressed),
+      squish: true,
       borderRadius: BorderRadius.circular(size / 2),
       child: child ?? const SizedBox.shrink(),
     ),
   );
 }
 
-/// A round back button, a soft disc like the other round buttons of a page.
+/// A round back button, a soft disc like the other round buttons of a page, placed 16 dp from the left edge and 8 dp
+/// below the status bar (matching Settings). Pair with `leadingWidth: RoundBackButton.barWidth` on its [AppBar].
 class RoundBackButton extends StatelessWidget {
   const RoundBackButton({super.key});
 
+  /// Leading width for an [AppBar] holding a [RoundBackButton] (16 dp left inset + 48 dp disc).
+  static const barWidth = 64.0;
+
+  /// Toolbar height for an [AppBar] holding a [RoundBackButton] (8 dp top + 48 dp disc + 8 dp breathing room below).
+  static const barHeight = 64.0;
+
   @override
   Widget build(BuildContext context) => Padding(
-    // An app bar gives its leading 56: with 4 round it the button is 48, the least to touch
-    padding: const EdgeInsets.all(4),
-    child: IconButton(
-      onPressed: () => Navigator.maybePop(context),
-      tooltip: MaterialLocalizations.of(context).backButtonTooltip,
-      style: roundButtonStyle(context),
-      icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 18),
+    padding: const EdgeInsets.only(left: 16, top: 8),
+    child: Align(
+      alignment: Alignment.topLeft,
+      child: IconButton(
+        onPressed: () => Navigator.maybePop(context),
+        tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+        style: roundButtonStyle(context, size: 48, live: true),
+        icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 18),
+      ),
     ),
   );
 }
@@ -140,9 +156,11 @@ class PlayRow extends StatelessWidget {
               IconButton(
                 onPressed: onPlay,
                 tooltip: S.play,
-                style: roundButtonStyle(context).copyWith(
-                  backgroundColor: WidgetStatePropertyAll(p.text),
-                  foregroundColor: WidgetStatePropertyAll(p.base),
+                style: IconButton.styleFrom(
+                  fixedSize: const Size.square(_round),
+                  backgroundColor: p.text,
+                  foregroundColor: p.base,
+                  shape: const CircleBorder(),
                 ),
                 icon: working == PlayWorking.play
                     ? _spinner
@@ -159,39 +177,41 @@ class PlayRow extends StatelessWidget {
     if (!inline) {
       return Padding(
         padding: const EdgeInsets.fromLTRB(24, 18, 24, 4),
-        child: buttons(narrow: false),
+        child: GlassLayer(child: buttons(narrow: false)),
       );
     }
     return Padding(
       padding: const EdgeInsets.only(top: 18),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: _inlineMax),
-        child: LayoutBuilder(
-          builder: (context, box) {
-            // Four buttons in a column as narrow as the cover leave Play little: it takes the whole width, and the
-            // round ones go under it. Not on a phone on its side, which has no height to spare, and not in a window on
-            // its side at all (a tablet, a browser): there Play is a round button among the others, whatever the height
-            final stacked =
-                box.maxWidth < _stackBelow &&
-                (download != null || more != null) &&
-                MediaQuery.sizeOf(context).height >= 480 &&
-                !HomeShell.isWide(context);
-            if (!stacked) return buttons(narrow: true);
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                playButton(narrow: false),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    shuffle,
-                    if (download != null) ...[const SizedBox(width: 12), download!],
-                    if (more != null) ...[const SizedBox(width: 12), more!],
-                  ],
-                ),
-              ],
-            );
-          },
+        child: GlassLayer(
+          child: LayoutBuilder(
+            builder: (context, box) {
+              // Four buttons in a column as narrow as the cover leave Play little: it takes the whole width, and the
+              // round ones go under it. Not on a phone on its side, which has no height to spare, and not in a window on
+              // its side at all (a tablet, a browser): there Play is a round button among the others, whatever the height
+              final stacked =
+                  box.maxWidth < _stackBelow &&
+                  (download != null || more != null) &&
+                  MediaQuery.sizeOf(context).height >= 480 &&
+                  !HomeShell.isWide(context);
+              if (!stacked) return buttons(narrow: true);
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  playButton(narrow: false),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      shuffle,
+                      if (download != null) ...[const SizedBox(width: 12), download!],
+                      if (more != null) ...[const SizedBox(width: 12), more!],
+                    ],
+                  ),
+                ],
+              );
+            },
+          ),
         ),
       ),
     );

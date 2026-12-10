@@ -33,6 +33,7 @@ class AppSettings extends ChangeNotifier {
       shelves = ShelfStats(_prefs, random: shelfRandom) {
     Calm.chosen = _readEffects(_prefs);
     GlassConfig.tint.value = glassTint;
+    GlassConfig.chooseLiquid(_prefs.getBool(_liquidKey));
     Tv.mode = tvMode;
   }
 
@@ -130,6 +131,20 @@ class AppSettings extends ChangeNotifier {
       _prefs.remove(_lightEffectsKey);
     }
     Calm.chosen = value;
+    notifyListeners();
+  }
+
+  /// Whether the person turned Liquid Glass on or off in Settings; null while they have not chosen, when the phone decides
+  /// ([GlassConfig.liquid] is what is in force).
+  bool? get liquidGlass => _prefs.getBool(_liquidKey);
+
+  set liquidGlass(bool? value) {
+    if (value == null) {
+      _prefs.remove(_liquidKey);
+    } else {
+      _prefs.setBool(_liquidKey, value);
+    }
+    GlassConfig.chooseLiquid(value);
     notifyListeners();
   }
 
@@ -258,6 +273,7 @@ class AppSettings extends ChangeNotifier {
   static const _effectsKey = 'effects';
   static const _lightEffectsKey = 'light_effects';
   static const _glassTintKey = 'glass_tint';
+  static const _liquidKey = 'liquid_glass';
   static const _accentKey = 'accent';
   static const _playerStyleKey = 'player_style';
   static const _tvModeKey = 'tv_mode';

@@ -83,12 +83,14 @@ class ChatButton extends StatelessWidget {
     this.color,
     this.size,
     this.style,
+    this.filled = false,
   });
 
   final RoomController controller;
   final Color? color;
   final double? size;
   final ButtonStyle? style;
+  final bool filled;
 
   @override
   Widget build(BuildContext context) {
@@ -107,7 +109,9 @@ class ChatButton extends StatelessWidget {
             isLabelVisible: unread > 0,
             label: Text(unread > 99 ? '99+' : '$unread'),
             child: Icon(
-              Icons.chat_bubble_outline_rounded,
+              filled
+                  ? Icons.chat_bubble_rounded
+                  : Icons.chat_bubble_outline_rounded,
               size: size,
               color: color ?? context.palette.primary,
             ),
@@ -639,38 +643,20 @@ class _ChatSheetState extends State<ChatSheet> with WidgetsBindingObserver {
         final look = ChatLook.of(_c.snapshot.theme, p, picture: _c.background);
         return ChatLookScope(
           look: look,
-          child: ClipRRect(
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-            child: look == null
-                ? Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      // The sheet's own glass, in a layer of its own: the bubbles and buttons are glass of another layer
-                      // on top of it, and so show against it. Taller than the sheet by its radius, the clip above cuts
-                      // it flat at the bottom edge.
-                      Positioned(
-                        left: 0,
-                        right: 0,
-                        top: 0,
-                        bottom: -24,
-                        child: Glass(
-                          alone: true,
-                          // Denser than a piece of glass on a page: the words of the chat are read on it
-                          tint: p.base.withValues(alpha: 0.72),
-                          borderRadius: BorderRadius.circular(24),
-                          child: const SizedBox.expand(),
-                        ),
-                      ),
-                      GlassLayer(child: _sheet(context, p, theme, look, tray)),
-                    ],
-                  )
-                : ChatBackdrop(
-                    look: look,
-                    sheet: sheet,
-                    child: GlassLayer(
+          child: RepaintBoundary(
+            child: ClipRRect(
+              borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+              child: look == null
+                  ? DecoratedBox(
+                      decoration: BoxDecoration(color: sheet),
+                      child: _sheet(context, p, theme, look, tray),
+                    )
+                  : ChatBackdrop(
+                      look: look,
+                      sheet: sheet,
                       child: _sheet(context, p, theme, look, tray),
                     ),
-                  ),
+            ),
           ),
         );
       },
@@ -684,9 +670,12 @@ class _ChatSheetState extends State<ChatSheet> with WidgetsBindingObserver {
     ChatLook? look,
     double tray,
   ) {
-    return SafeArea(
-      top: false,
-      child: Column(
+    // Share one backdrop readback across the two tiny glass islands (header pill + bottom composer) via BackdropGroup,
+    // avoiding a single full-screen matte texture across the middle message list.
+    return BackdropGroup(
+      child: SafeArea(
+        top: false,
+        child: Column(
         children: [
           // Pulling the sheet down by its head puts the keyboard away with it
           Listener(
@@ -735,21 +724,45 @@ class _ChatSheetState extends State<ChatSheet> with WidgetsBindingObserver {
                             color: p.textSecondary,
                           ),
                         ),
-                        // Only where the server has a theme to change
-                        if (_c.snapshot.theme != null)
-                          IconButton(
-                            style: roundButtonStyle(context, size: 40),
-                            key: const ValueKey('chat-theme'),
-                            onPressed: () => showChatThemeSheet(context, _c),
-                            tooltip: S.chatTheme,
-                            icon: Icon(
-                              Icons.palette_outlined,
-                              size: 22,
-                              color: look?.accent ?? p.primary,
+                        // Grouped Liquid Glass pill for theme and mute actions (tiny island sharing BackdropGroup)
+                        if (_c.snapshot.theme != null ||
+                            _c.notificationInfo.enabled) ...[
+                          const SizedBox(width: 8),
+                          GlassLayer(
+                            useBackdropGroup: true,
+                            child: Glass(
+                              alone: true,
+                              squish: true,
+                              borderRadius: BorderRadius.circular(20),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  if (_c.snapshot.theme != null)
+                                    IconButton(
+                                      style: IconButton.styleFrom(
+                                        fixedSize: const Size(40, 40),
+                                        tapTargetSize:
+                                            MaterialTapTargetSize.shrinkWrap,
+                                        backgroundColor: Colors.transparent,
+                                        splashFactory: NoSplash.splashFactory,
+                                      ),
+                                      key: const ValueKey('chat-theme'),
+                                      onPressed: () =>
+                                          showChatThemeSheet(context, _c),
+                                      tooltip: S.chatTheme,
+                                      icon: Icon(
+                                        Icons.palette_rounded,
+                                        size: 22,
+                                        color: look?.accent ?? p.primary,
+                                      ),
+                                    ),
+                                  if (_c.notificationInfo.enabled)
+                                    _MuteButton(controller: _c),
+                                ],
+                              ),
                             ),
                           ),
-                        if (_c.notificationInfo.enabled)
-                          _MuteButton(controller: _c),
+                        ],
                       ],
                     ),
                   ),
@@ -765,9 +778,11 @@ class _ChatSheetState extends State<ChatSheet> with WidgetsBindingObserver {
           ),
           _NoticeOffer(controller: _c),
           Expanded(
-            // Part of the field as far as a touch goes: pressing a message to drag it sideways or hold it must not put
-            // the keyboard away; only a plain touch on the space between the messages does
-            child: TextFieldTapRegion(
+            // Keep scrolling chat messages in their own RepaintBoundary so scrolling never repaints the header/composer.
+            child: RepaintBoundary(
+              // Part of the field as far as a touch goes: pressing a message to drag it sideways or hold it must not
+              // put the keyboard away; only a plain touch on the space between the messages does
+              child: TextFieldTapRegion(
               child: GestureDetector(
                 behavior: HitTestBehavior.translucent,
                 // Taking the keyboard away is for a finger; a reader of the screen has no use for a nameless button over the whole list
@@ -821,6 +836,7 @@ class _ChatSheetState extends State<ChatSheet> with WidgetsBindingObserver {
                 ),
               ),
             ),
+            ),
           ),
           // The same: reacting while writing leaves the keyboard where it is
           TextFieldTapRegion(
@@ -861,9 +877,11 @@ class _ChatSheetState extends State<ChatSheet> with WidgetsBindingObserver {
           // Without the key of a sealed chat there is nothing to write, and the others could not read it
           _UnlessLocked(
             controller: _c,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(4, 4, 8, 8),
-              child: Row(
+            child: GlassLayer(
+              useBackdropGroup: true,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(8, 2, 8, 6),
+                child: Row(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
                   ValueListenableBuilder(
@@ -881,6 +899,7 @@ class _ChatSheetState extends State<ChatSheet> with WidgetsBindingObserver {
                       onSticker: _toggleTray,
                     ),
                   ),
+                  const SizedBox(width: 8),
                   Expanded(
                     // Paste with a picture on the clipboard goes to the photos; words are pasted as the field does
                     child: Actions(
@@ -964,14 +983,12 @@ class _ChatSheetState extends State<ChatSheet> with WidgetsBindingObserver {
                               hintText: S.chatHint,
                               hintStyle: TextStyle(color: p.textSecondary),
                               isDense: true,
-                              // As high as a finger: the field's own 45 was short of it
-                              constraints: const BoxConstraints(
-                                minHeight: touchSize,
-                              ),
+                              // Matches the 44 dp attach pill and send button so the composer row aligns evenly
+                              constraints: const BoxConstraints(minHeight: 44),
                               filled: false,
                               contentPadding: const EdgeInsets.symmetric(
                                 horizontal: 16,
-                                vertical: 12,
+                                vertical: 10,
                               ),
                               border: OutlineInputBorder(
                                 borderRadius: BorderRadius.circular(22),
@@ -983,12 +1000,15 @@ class _ChatSheetState extends State<ChatSheet> with WidgetsBindingObserver {
                       ),
                     ),
                   ),
+                  const SizedBox(width: 8),
                   // Part of the field as far as a touch outside it goes: sending must not put the keyboard away
                   TextFieldTapRegion(
                     child: ValueListenableBuilder(
                       valueListenable: _field,
                       builder: (context, value, _) => IconButton(
-                        style: roundButtonStyle(context, size: 44),
+                        style: roundButtonStyle(context, size: 44).copyWith(
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        ),
                         onPressed:
                             value.text.trim().isEmpty &&
                                 _song == null &&
@@ -1013,6 +1033,7 @@ class _ChatSheetState extends State<ChatSheet> with WidgetsBindingObserver {
                 ],
               ),
             ),
+            ),
           ),
           if (tray > 0)
             SizedBox(
@@ -1024,6 +1045,7 @@ class _ChatSheetState extends State<ChatSheet> with WidgetsBindingObserver {
               ),
             ),
         ],
+      ),
       ),
     );
   }
@@ -1105,64 +1127,85 @@ class _AttachButtons extends StatelessWidget {
         alignment: Alignment.centerLeft,
         child: collapsed && !preparing
             ? IconButton(
-                style: roundButtonStyle(context, size: 44),
+                style: roundButtonStyle(context, size: 44).copyWith(
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
                 key: const ValueKey('chat-attach-more'),
                 onPressed: onExpand,
                 tooltip: S.chatAttachMore,
                 icon: Icon(Icons.chevron_right_rounded, color: color),
               )
-            : Row(
-                mainAxisSize: MainAxisSize.min,
-                spacing: 4,
-                children: [
-                  if (preparing)
-                    Tooltip(
-                      message: preparingVideo
-                          ? S.videoPreparing
-                          : S.photoPreparing,
-                      child: const SizedBox(
-                        width: 48,
-                        height: 48,
-                        child: Center(
-                          child: SizedBox(
-                            width: 20,
-                            height: 20,
-                            child: CircularProgressIndicator(
-                              key: ValueKey('chat-photo-preparing'),
-                              strokeWidth: 2,
+            : Glass(
+                alone: true,
+                squish: true,
+                borderRadius: BorderRadius.circular(22),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (preparing)
+                      Tooltip(
+                        message: preparingVideo
+                            ? S.videoPreparing
+                            : S.photoPreparing,
+                        child: const SizedBox(
+                          width: 44,
+                          height: 44,
+                          child: Center(
+                            child: SizedBox(
+                              width: 20,
+                              height: 20,
+                              child: CircularProgressIndicator(
+                                key: ValueKey('chat-photo-preparing'),
+                                strokeWidth: 2,
+                              ),
                             ),
                           ),
                         ),
+                      )
+                    else
+                      IconButton(
+                        style: IconButton.styleFrom(
+                          fixedSize: const Size(40, 44),
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          backgroundColor: Colors.transparent,
+                          splashFactory: NoSplash.splashFactory,
+                        ),
+                        key: const ValueKey('chat-add-photo'),
+                        onPressed: onPhoto,
+                        tooltip: S.chatAddPhoto,
+                        icon: Icon(Icons.photo_rounded, color: color),
                       ),
-                    )
-                  else
                     IconButton(
-                      style: roundButtonStyle(context, size: 44),
-                      key: const ValueKey('chat-add-photo'),
-                      onPressed: onPhoto,
-                      tooltip: S.chatAddPhoto,
-                      icon: Icon(Icons.photo_outlined, color: color),
+                      style: IconButton.styleFrom(
+                        fixedSize: const Size(40, 44),
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        backgroundColor: Colors.transparent,
+                        splashFactory: NoSplash.splashFactory,
+                      ),
+                      key: const ValueKey('chat-add-song'),
+                      onPressed: onSong,
+                      tooltip: S.chatAddSong,
+                      icon: Icon(Icons.music_note_rounded, color: color),
                     ),
-                  IconButton(
-                    style: roundButtonStyle(context, size: 44),
-                    key: const ValueKey('chat-add-song'),
-                    onPressed: onSong,
-                    tooltip: S.chatAddSong,
-                    icon: Icon(Icons.music_note_rounded, color: color),
-                  ),
-                  IconButton(
-                    style: roundButtonStyle(context, size: 44),
-                    key: const ValueKey('chat-add-sticker'),
-                    onPressed: onSticker,
-                    tooltip: stickers ? S.chatKeyboard : S.chatAddSticker,
-                    icon: Icon(
-                      stickers
-                          ? Icons.keyboard_alt_outlined
-                          : Icons.emoji_emotions_outlined,
-                      color: color,
+                    IconButton(
+                      style: IconButton.styleFrom(
+                        fixedSize: const Size(40, 44),
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        backgroundColor: Colors.transparent,
+                        splashFactory: NoSplash.splashFactory,
+                      ),
+                      key: const ValueKey('chat-add-sticker'),
+                      onPressed: onSticker,
+                      tooltip: stickers ? S.chatKeyboard : S.chatAddSticker,
+                      icon: Icon(
+                        stickers
+                            ? Icons.keyboard_alt_rounded
+                            : Icons.emoji_emotions_rounded,
+                        color: color,
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
       ),
     );
@@ -1460,11 +1503,16 @@ class _MuteButton extends StatelessWidget {
       key: const ValueKey('chat-mute'),
       popUpAnimationStyle: Motion.dialog(context),
       tooltip: S.noticesMute,
-      style: roundButtonStyle(context, size: 40),
+      style: IconButton.styleFrom(
+        fixedSize: const Size(40, 40),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        backgroundColor: Colors.transparent,
+        splashFactory: NoSplash.splashFactory,
+      ),
       icon: Icon(
         until == null
-            ? Icons.notifications_none_rounded
-            : Icons.notifications_off_outlined,
+            ? Icons.notifications_rounded
+            : Icons.notifications_off_rounded,
       ),
       onSelected: (choice) => controller.muteNotifications(
         choice == _Mute.off ? null : _length(choice),
@@ -1529,6 +1577,9 @@ class _NowStrip extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
           child: Glass(
             alone: true,
+            // The sheet is a lifted ground of its own, so a plain content surface melts into it: the accent keeps the
+            // song the room is on in sight
+            tint: p.primary.withValues(alpha: 0.16),
             borderRadius: BorderRadius.circular(16),
             child: Container(
               padding: const EdgeInsets.fromLTRB(8, 6, 6, 6),
@@ -1538,8 +1589,8 @@ class _NowStrip extends StatelessWidget {
                     url: current.thumb == null
                         ? null
                         : barlessThumbnail(current.thumb!),
-                    size: 38,
-                    radius: 9,
+                    size: 44,
+                    radius: 10,
                     wide: true,
                   ),
                   const SizedBox(width: 10),
@@ -1549,7 +1600,7 @@ class _NowStrip extends StatelessWidget {
                       children: [
                         Text(
                           current.title,
-                          style: theme.titleSmall,
+                          style: theme.titleMedium,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),
@@ -1625,6 +1676,7 @@ class _NoticeOfferState extends State<_NoticeOffer> {
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
           child: Glass(
             alone: true,
+            tint: p.text.withValues(alpha: 0.07),
             borderRadius: BorderRadius.circular(14),
             child: Container(
               padding: const EdgeInsets.fromLTRB(12, 4, 2, 4),

@@ -1,4 +1,3 @@
-import 'widgets/liquid/glass_field.dart';
 import 'widgets/glass.dart';
 import 'dart:async';
 
@@ -530,7 +529,11 @@ class _SearchPageState extends State<SearchPage> {
               listenable: _field,
               builder: (context, _) => TvFieldGate(
                 focusNode: widget.focusNode,
-                builder: (fieldNode, readOnly) => GlassField(radius: 100, child: TextField(
+                builder: (fieldNode, readOnly) => Glass(
+                  alone: true,
+                  live: true,
+                  borderRadius: BorderRadius.circular(100),
+                  child: TextField(
                   focusNode: fieldNode,
                   readOnly: readOnly,
                   controller: _field,

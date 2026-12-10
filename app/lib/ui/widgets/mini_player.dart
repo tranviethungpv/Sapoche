@@ -121,6 +121,7 @@ class MiniPlayerCapsule extends StatelessWidget {
     // What folding takes away is gone half way
     final fading = (1 - 2 * folded).clamp(0.0, 1.0);
     return Glass(
+      alone: ghost,
       borderRadius: BorderRadius.circular(height / 2),
       child: Stack(
         children: [

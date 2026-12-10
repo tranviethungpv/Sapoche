@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:motor/motor.dart' as motor;
 
 import '../../../data/glass_config.dart';
 import '../../../theme/palette.dart';
@@ -8,9 +9,9 @@ import '../glass.dart';
 import '../motion.dart';
 
 /// A segmented control as iOS 27 draws it: a capsule of glass with a platter under the segment that is chosen. Held,
-/// the platter lifts into a clear lens that follows the finger across the segments and settles on the nearest one when
-/// it is let go; touched, the platter goes to that segment. In place of [SegmentedButton], with the parts of it that the
-/// app uses: one segment is chosen, always.
+/// the capsule swells subtly and the platter lifts into a clear refractive lens that follows the finger with spring
+/// physics (matching [LiquidTabBar]) and settles on the nearest segment when let go. In place of [SegmentedButton],
+/// with the parts of it that the app uses: one segment is chosen, always.
 ///
 /// Where glass is lightened (the effects, the system's reduced transparency) there is no lens: the platter moves to the
 /// segment that is touched. Each segment is reached with the arrow keys and chosen with OK, and a screen reader hears a
@@ -36,17 +37,30 @@ class GlassSegmented<T> extends StatefulWidget {
 }
 
 class _GlassSegmentedState<T> extends State<GlassSegmented<T>>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
+  static const _follow = motor.Motion.interactiveSpring(snapToEnd: true);
+  static const _settleMotion = motor.Motion.bouncySpring(snapToEnd: true);
+  static const _pressMotion = motor.Motion.smoothSpring(
+    duration: Duration(milliseconds: 280),
+    snapToEnd: true,
+  );
+
   /// Where the platter is, in segments from the first (a fraction while it is dragged or on its way).
-  late final AnimationController _at = AnimationController(
+  late final _at = motor.SingleMotionController(
+    motion: _settleMotion,
     vsync: this,
-    value: _index.toDouble(),
-    lowerBound: 0,
-    upperBound: (widget.segments.length - 1).clamp(0, 1 << 20).toDouble(),
-    duration: const Duration(milliseconds: 260),
+    initialValue: _index.toDouble(),
+  );
+  late final _press = motor.SingleMotionController(
+    motion: _pressMotion,
+    vsync: this,
+    initialValue: 0,
   );
   bool _held = false;
   bool _dragged = false;
+
+  double get _maxIndex =>
+      (widget.segments.length - 1).clamp(0, 1 << 20).toDouble();
 
   int get _index {
     final i = widget.segments.indexWhere(
@@ -64,6 +78,7 @@ class _GlassSegmentedState<T> extends State<GlassSegmented<T>>
   @override
   void dispose() {
     _at.dispose();
+    _press.dispose();
     super.dispose();
   }
 
@@ -73,7 +88,8 @@ class _GlassSegmentedState<T> extends State<GlassSegmented<T>>
     if (Motion.reduced(context)) {
       _at.value = to;
     } else {
-      _at.animateTo(to, curve: Curves.easeOutBack);
+      _at.motion = _settleMotion;
+      _at.animateTo(to);
     }
   }
 
@@ -86,84 +102,144 @@ class _GlassSegmentedState<T> extends State<GlassSegmented<T>>
     _settle();
   }
 
-  void _hold(bool held) {
-    if (_held != held && mounted) setState(() => _held = held);
+  void _setHeld(bool held) {
+    if (_held == held || !mounted) return;
+    setState(() => _held = held);
+    if (!Motion.reduced(context)) {
+      _press.animateTo(held ? 1 : 0);
+    } else {
+      _press.value = 0;
+    }
+  }
+
+  void _dragStart(double dx, double each) {
+    if (GlassConfig.mode == GlassMode.solid || Motion.reduced(context)) return;
+    _dragged = true;
+    _setHeld(true);
+    _at.motion = _follow;
+    _at.value = (dx / each - 0.5).clamp(-0.08, _maxIndex + 0.08);
   }
 
   void _dragTo(double dx, double each) {
-    if (GlassConfig.mode == GlassMode.solid || Motion.reduced(context)) return;
-    _dragged = true;
-    _at.value = (dx / each - 0.5).clamp(0.0, _at.upperBound);
+    if (!_dragged) {
+      _dragStart(dx, each);
+      return;
+    }
+    _at.value = (dx / each - 0.5).clamp(-0.08, _maxIndex + 0.08);
   }
 
   void _dragEnd() {
-    if (!_dragged) return;
+    if (!_dragged) {
+      _setHeld(false);
+      return;
+    }
     _dragged = false;
-    _choose(_at.value.round());
+    _setHeld(false);
+    final chosen = _at.value.round().clamp(0, widget.segments.length - 1);
+    _choose(chosen);
     _settle();
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ValueListenableBuilder<bool>(
+    valueListenable: GlassConfig.liquid,
+    builder: (context, liquid, _) => liquid ? _glassBuild(context) : _classicBuild(context),
+  );
+
+  /// The segmented button of 1.70, which the classic look keeps.
+  Widget _classicBuild(BuildContext context) {
+    final p = context.palette;
+    return SegmentedButton<T>(
+      showSelectedIcon: false,
+      expandedInsets: EdgeInsets.zero,
+      style: SegmentedButton.styleFrom(
+        backgroundColor: Colors.transparent,
+        selectedBackgroundColor: p.primaryContainer,
+        selectedForegroundColor: p.onPrimaryContainer,
+        foregroundColor: p.textSecondary,
+        side: BorderSide(color: p.outline),
+      ),
+      segments: widget.segments,
+      selected: widget.selected,
+      onSelectionChanged: widget.onSelectionChanged,
+    );
+  }
+
+  Widget _glassBuild(BuildContext context) {
     final p = context.palette;
     final n = widget.segments.length;
     final enabled = widget.onSelectionChanged != null;
     return Semantics(
       container: true,
-      child: SizedBox(
-        height: GlassSegmented.height,
-        child: Glass(
-          alone: true,
-          borderRadius: BorderRadius.circular(GlassSegmented.height / 2),
-          child: LayoutBuilder(
-            builder: (context, box) {
-              final each = box.maxWidth / n;
-              return Listener(
-                onPointerDown: (_) => _hold(true),
-                onPointerUp: (_) => _hold(false),
-                onPointerCancel: (_) => _hold(false),
-                child: GestureDetector(
+      child: AnimatedBuilder(
+        animation: _press,
+        builder: (context, child) => Transform.scale(
+          scale: 1 + 0.036 * _press.value,
+          child: child,
+        ),
+        child: SizedBox(
+          height: GlassSegmented.height,
+          child: Glass(
+            alone: true,
+            borderRadius: BorderRadius.circular(GlassSegmented.height / 2),
+            child: LayoutBuilder(
+              builder: (context, box) {
+                final each = box.maxWidth / n;
+                return GestureDetector(
                   behavior: HitTestBehavior.opaque,
+                  onTapUp: enabled
+                      ? (d) => _choose(
+                          (d.localPosition.dx / each).floor().clamp(0, n - 1),
+                        )
+                      : null,
+                  onLongPressStart: enabled
+                      ? (d) => _dragStart(d.localPosition.dx, each)
+                      : null,
+                  onLongPressMoveUpdate: enabled
+                      ? (d) => _dragTo(d.localPosition.dx, each)
+                      : null,
+                  onLongPressEnd: enabled ? (_) => _dragEnd() : null,
+                  onLongPressCancel: enabled ? _dragEnd : null,
+                  onHorizontalDragStart: enabled
+                      ? (d) => _dragStart(d.localPosition.dx, each)
+                      : null,
                   onHorizontalDragUpdate: enabled
                       ? (d) => _dragTo(d.localPosition.dx, each)
                       : null,
-                  onHorizontalDragEnd: (_) => _dragEnd(),
-                  onHorizontalDragCancel: _dragEnd,
+                  onHorizontalDragEnd: enabled ? (_) => _dragEnd() : null,
+                  onHorizontalDragCancel: enabled ? _dragEnd : null,
                   child: ListenableBuilder(
-                    listenable: GlassConfig.changes,
+                    listenable: GlassConfig.modeChanges,
                     builder: (context, _) => AnimatedBuilder(
-                      animation: _at,
+                      animation: Listenable.merge([_at, _press]),
                       builder: (context, _) {
                         final lens =
-                            _held &&
+                            (_held || _press.value > 0.05) &&
                             enabled &&
                             GlassConfig.mode != GlassMode.solid;
+                        final grow = 5.0 * _press.value;
+                        final platterLeft = _at.value * each + 4 - grow;
+                        final platterWidth = each - 8 + 2 * grow;
+                        final platterHeight =
+                            GlassSegmented.height - 8 + 2 * grow;
                         return Stack(
                           clipBehavior: Clip.none,
                           children: [
-                            Positioned(
-                              left: _at.value * each + 4,
-                              top: 4,
-                              width: each - 8,
-                              height: GlassSegmented.height - 8,
-                              child: lens
-                                  ? Glass(
-                                      alone: true,
-                                      clear: true,
-                                      borderRadius: BorderRadius.circular(
-                                        GlassSegmented.height,
-                                      ),
-                                      child: const SizedBox.expand(),
-                                    )
-                                  : DecoratedBox(
-                                      decoration: BoxDecoration(
-                                        color: p.text.withValues(alpha: 0.14),
-                                        borderRadius: BorderRadius.circular(
-                                          GlassSegmented.height,
-                                        ),
-                                      ),
+                            if (!lens)
+                              Positioned(
+                                left: _at.value * each + 4,
+                                top: 4,
+                                width: each - 8,
+                                height: GlassSegmented.height - 8,
+                                child: DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    color: p.text.withValues(alpha: 0.14),
+                                    borderRadius: BorderRadius.circular(
+                                      GlassSegmented.height,
                                     ),
-                            ),
+                                  ),
+                                ),
+                              ),
                             Row(
                               children: [
                                 for (var i = 0; i < n; i++)
@@ -176,14 +252,33 @@ class _GlassSegmentedState<T> extends State<GlassSegmented<T>>
                                   ),
                               ],
                             ),
+                            // Mounted above the labels while held/dragged so the clear lens refracts & magnifies them,
+                            // matching LiquidTabBar without interfering with single taps.
+                            if (lens)
+                              Positioned(
+                                left: platterLeft,
+                                top: 4 - grow,
+                                width: platterWidth,
+                                height: platterHeight,
+                                child: IgnorePointer(
+                                  child: Glass(
+                                    alone: true,
+                                    clear: true,
+                                    borderRadius: BorderRadius.circular(
+                                      platterHeight / 2,
+                                    ),
+                                    child: const SizedBox.expand(),
+                                  ),
+                                ),
+                              ),
                           ],
                         );
                       },
                     ),
                   ),
-                ),
-              );
-            },
+                );
+              },
+            ),
           ),
         ),
       ),
@@ -225,6 +320,7 @@ class _GlassSegmentedState<T> extends State<GlassSegmented<T>>
       onTap: usable ? () => _choose(i) : null,
       child: ExcludeSemantics(
         child: FocusTap(
+          touch: false,
           onTap: usable ? () => _choose(i) : null,
           semantic: false,
           child: Padding(

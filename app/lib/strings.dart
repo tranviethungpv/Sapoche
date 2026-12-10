@@ -2324,6 +2324,11 @@ abstract final class S {
     _ => _t('Graphite', 'Than chì'),
   };
   static String get glassTitle => _t('Liquid Glass', 'Liquid Glass');
+  static String get glassSwitch => _t('Liquid Glass', 'Dùng Liquid Glass');
+  static String get glassSwitchHelp => _t(
+    'Off, the app is drawn as it was before 2.0: flat bars and plain controls, which is lighter on a weak phone.',
+    'Tắt thì app vẽ như trước bản 2.0: thanh phẳng và nút điều khiển đơn giản, nhẹ hơn trên máy yếu.',
+  );
   static String get glassClear => _t('Clear', 'Trong');
   static String get glassDefault => _t('Default', 'Mặc định');
   static String get glassTinted => _t('Tinted', 'Đậm');

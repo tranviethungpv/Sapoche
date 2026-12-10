@@ -418,7 +418,27 @@ class _SettingsPageState extends State<SettingsPage> {
     ),
     _Group(
       title: S.glassTitle,
-      children: [_GlassTint(settings: model.settings)],
+      footer: S.glassSwitchHelp,
+      children: [
+        ValueListenableBuilder<bool>(
+          valueListenable: GlassConfig.liquid,
+          builder: (context, liquid, _) => Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Material(
+                type: MaterialType.transparency,
+                child: GlassSwitchTile(
+                  key: const ValueKey('liquid-switch'),
+                  title: Text(S.glassSwitch),
+                  value: liquid,
+                  onChanged: (on) => model.settings.liquidGlass = on,
+                ),
+              ),
+              if (liquid) _GlassTint(settings: model.settings),
+            ],
+          ),
+        ),
+      ],
     ),
     _Group(
       title: S.effectsTitle,
@@ -2515,37 +2535,48 @@ class _SettingsList extends StatelessWidget {
   final bool back;
 
   @override
-  Widget build(BuildContext context) => ScrollEdge(
-    child: GlassLayer(child: ListView(
-      physics: const BouncingScrollPhysics(
-        parent: AlwaysScrollableScrollPhysics(),
+  Widget build(BuildContext context) {
+    final top = ScrollEdge.topOf(context) + 8;
+    return ScrollEdge(
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          ListView(
+            physics: const BouncingScrollPhysics(
+              parent: AlwaysScrollableScrollPhysics(),
+            ),
+            // The mini player and the tab bar are drawn over the end of the page: it scrolls clear of them, so the
+            // last button (Install, Download) can be reached however long the text above it is
+            padding: EdgeInsets.fromLTRB(
+              16,
+              top + (back ? 56 : 0),
+              16,
+              HomeShell.bottomInsetOf(context),
+            ),
+            children: [
+              Padding(
+                padding: EdgeInsets.fromLTRB(4, back ? 4 : 12, 4, 18),
+                child: Text(
+                  title,
+                  style: Theme.of(context).textTheme.headlineLarge,
+                ),
+              ),
+              ...children,
+            ],
+          ),
+          // Stationary floating Liquid Glass back button so Settings content scrolls underneath it, as on iOS 26
+          if (back)
+            Positioned(
+              left: 16,
+              top: top,
+              child: BackButton(
+                style: roundButtonStyle(context, size: 48, live: true),
+              ),
+            ),
+        ],
       ),
-      // The mini player and the tab bar are drawn over the end of the page: it scrolls clear of them, so the
-      // last button (Install, Download) can be reached however long the text above it is
-      padding: EdgeInsets.fromLTRB(
-        16,
-        ScrollEdge.topOf(context) + 8,
-        16,
-        HomeShell.bottomInsetOf(context),
-      ),
-      children: [
-        SizedBox(
-          height: 48,
-          child: back
-              ? Align(
-                  alignment: Alignment.centerLeft,
-                  child: BackButton(style: roundButtonStyle(context, size: 48)),
-                )
-              : null,
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(4, 12, 4, 18),
-          child: Text(title, style: Theme.of(context).textTheme.headlineLarge),
-        ),
-        ...children,
-      ],
-    )),
-  );
+    );
+  }
 }
 
 /// Who this is, at the top of the settings: the account that is signed in, or a guest, with the way to sign in. Signed in, the
@@ -3782,6 +3813,7 @@ class _GlassPreview extends StatelessWidget {
               ),
               GlassLayer(
                 child: Glass(
+                  alone: true,
                   borderRadius: BorderRadius.circular(28),
                   child: SizedBox(
                     width: 220,

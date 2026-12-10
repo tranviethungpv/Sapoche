@@ -15,9 +15,9 @@ class ToastLayout extends StatelessWidget {
   /// Wide enough for a sentence and a button, and for little more.
   static const maxWidth = 420.0;
 
-  /// Material's own margin around a floating toast, with extra bottom clearance above the floating mini player.
+  /// Material's own margin around a floating toast, sitting cleanly above the floating mini player.
   static const _side = 15.0;
-  static const _gap = 18.0;
+  static const _gap = 8.0;
 
   @override
   Widget build(BuildContext context) {

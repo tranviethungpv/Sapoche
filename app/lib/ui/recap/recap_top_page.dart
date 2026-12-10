@@ -96,7 +96,7 @@ class _RecapTopScreenState extends State<RecapTopScreen> {
         padding: SideInset.paddingOf(context),
         child: Scaffold(
           backgroundColor: Colors.transparent,
-          appBar: AppBar(leading: const RoundBackButton(), title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis)),
+          appBar: AppBar(clipBehavior: Clip.none, toolbarHeight: RoundBackButton.barHeight, leadingWidth: RoundBackButton.barWidth, leading: const RoundBackButton(), title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis)),
           body: SideInset(
             left: 0,
             child: PageWidth(

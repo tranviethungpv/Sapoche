@@ -27,27 +27,70 @@ class Glass extends StatelessWidget {
     required this.child,
     required this.borderRadius,
     this.alone = false,
+    this.live = false,
     this.lifted = false,
+    this.squish = false,
     this.clear = false,
+    this.deferTransition = false,
     this.tint,
+    this.clearSettings,
   });
 
   final Widget child;
   final BorderRadius borderRadius;
 
-  /// A piece of glass that stands by itself on a page (a round button, a thumb, a snack bar, a sheet), with no
-  /// [GlassLayer] above it: it reads what is behind it with a layer of its own, which is small because the glass is.
-  /// Under a layer it is no different from any other [Glass].
+  /// A piece of glass on the content layer (cards, grouped settings, chips, fields, round buttons inside scrollables),
+  /// drawn as a lightweight surface with no backdrop readback so scrolling and overscroll stay at 120 Hz without
+  /// coordinate lag. Combine with [live] (or [clear]) for stationary floating overlays and dragging lenses that should
+  /// refract what is behind them in a layer of their own. Under a [GlassLayer], it shares the layer as usual.
   final bool alone;
+
+  /// When [alone] is true, render live refraction/blur over the backdrop (reserved for stationary floating overlays:
+  /// sheets, dialogs, popup menus, snack bars, pinned top buttons, and the chat tray). Never set on scrolling content.
+  final bool live;
 
   /// Raised a little and brighter, as the glass of iOS 27 is while a finger is on it.
   final bool lifted;
 
+  /// Gel-like squash and stretch while a finger holds and drags on the glass (iOS 26/27 floating circular buttons).
+  /// Omitted while motion is reduced.
+  final bool squish;
+
   /// A colour over the glass, for the one that is chosen (a chip that is on): the glass still shows at its rim.
   final Color? tint;
 
-  /// Clear glass, with almost no veil: a thumb that is held, which shows what it is over.
+  /// Clear glass, with almost no veil: a thumb or lens that is held, which bends what is behind it.
   final bool clear;
+
+  /// Optional lens override when [clear] is true (e.g. a switch droplet that shrinks the track strongly inside the face).
+  final LiquidGlassSettings? clearSettings;
+
+  /// Defers live GPU matte allocation while the enclosing [ModalRoute] is still sliding in, so page push transitions
+  /// stay at 120 Hz with zero first-frame hitch.
+  final bool deferTransition;
+
+  /// Strong refractive clear lens settings shared by dragging thumbs and lenses (tab bar, segmented, slider).
+  static const lensSettings = LiquidGlassSettings(
+    refractionHeight: 14,
+    refractionAmount: 14,
+    refractionFitsShape: false,
+    dispersion: -.3,
+    frost: 0,
+    contourStrength: .3,
+    backdropShrink: 0.18,
+  );
+
+  /// iOS 26/27 switch droplet lens: strongly shrinks the track inside the flat center face while a thin, high-index
+  /// outer bevel folds the track edge into a crisp chromatic rim.
+  static const switchLensSettings = LiquidGlassSettings(
+    refractionHeight: 9,
+    refractionAmount: 22,
+    refractionFitsShape: false,
+    dispersion: -.45,
+    frost: 0,
+    contourStrength: .35,
+    backdropShrink: 0.42,
+  );
 
   /// How strongly what is behind is blurred when there is no layer to do it.
   static const sigma = 20.0;
@@ -75,121 +118,257 @@ class Glass extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     final layered = GlassLayerScope.of(context);
-    // Touches ripple on the glass, not under it
-    final content = Material(
-      type: MaterialType.transparency,
-      child: tint == null ? child : DecoratedBox(decoration: BoxDecoration(color: tint), position: DecorationPosition.background, child: child),
-    );
-    return ListenableBuilder(
-      listenable: GlassConfig.changes,
-      builder: (context, _) {
-        final mode = GlassConfig.mode;
-        final shape = LiquidRoundedSuperellipse(
-          borderRadius: borderRadius.topLeft.x,
-        );
-        if (mode != GlassMode.solid && layered) {
-          return _raised(
-            context,
-            LiquidGlass(
-              shape: shape,
-              clipBehavior: Clip.antiAlias,
-              child: content,
-            ),
+    // Touches ripple on the glass (and above any tint veil), not under it
+    final inner = Material(type: MaterialType.transparency, child: child);
+    final content = tint == null
+        ? inner
+        : DecoratedBox(
+            decoration: BoxDecoration(color: tint),
+            position: DecorationPosition.background,
+            child: inner,
           );
-        }
-        if (mode == GlassMode.full && alone) {
-          final brightness = p.brightness;
-          return _raised(
-            context,
-            LiquidGlass.withOwnLayer(
-              settings: clear
-                  ? LiquidGlassSettings.ios27Clear()
-                  : GlassLayer.settingsOf(brightness),
-              appearance: clear
-                  ? const LiquidGlassAppearance.ios27Clear()
-                  : LiquidGlassAppearance.ios27Regular(brightness: brightness),
-              shape: shape,
-              clipBehavior: Clip.antiAlias,
-              child: content,
-            ),
+    // A content surface does not depend on the tint slider: skip rebuilding it on every pixel of it
+    final listenable = (alone && !live) ? GlassConfig.modeChanges : GlassConfig.changes;
+    Widget buildBody(BuildContext context, {required bool transitioning}) {
+      return ListenableBuilder(
+        listenable: listenable,
+        builder: (context, _) {
+          final mode = GlassConfig.mode;
+          final shape = LiquidRoundedSuperellipse(
+            borderRadius: borderRadius.topLeft.x,
           );
-        }
-        if (mode != GlassMode.solid && !layered && !alone && kDebugMode) {
-          AppLog.w('glass', 'no layer above, drawn fake');
-        }
-        final solid = mode == GlassMode.solid;
-        return _raised(
-          context,
-          ClipRRect(
-            borderRadius: borderRadius,
-            // A piece of glass that stands alone has no group to read the backdrop with
-            child: (alone ? BackdropFilter.new : BackdropFilter.grouped)(
-              enabled: !solid,
-              filter: _blur,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: tintOf(
-                    p,
-                    calm: solid,
-                    tint: GlassConfig.tint.value,
-                  ).withValues(alpha: clear && !solid ? 0.12 : null),
-                  borderRadius: borderRadius,
-                  border: Border.all(color: p.text.withValues(alpha: 0.09)),
-                ),
+          if (mode != GlassMode.solid && layered) {
+            return _raised(
+              context,
+              LiquidGlass(
+                shape: shape,
+                clipBehavior: Clip.antiAlias,
                 child: content,
               ),
+            );
+          }
+          if (alone && (!live && !clear || (deferTransition && transitioning))) {
+            return _raised(
+              context,
+              _surface(p, content: content),
+            );
+          }
+          if (mode == GlassMode.full && alone && (live || clear)) {
+            final brightness = p.brightness;
+            return _raised(
+              context,
+              LiquidGlass.withOwnLayer(
+                settings: clear
+                    ? (clearSettings ?? lensSettings)
+                    : GlassLayer.settingsOf(brightness),
+                appearance: clear
+                    ? const LiquidGlassAppearance.ios27Clear()
+                    : LiquidGlassAppearance.ios27Regular(brightness: brightness),
+                shape: shape,
+                clipBehavior: Clip.antiAlias,
+                child: content,
+              ),
+            );
+          }
+          if (mode != GlassMode.solid && !layered && !alone && kDebugMode) {
+            AppLog.w('glass', 'no layer above, drawn fake');
+          }
+          final solid = mode == GlassMode.solid;
+          return _raised(
+            context,
+            ClipRRect(
+              borderRadius: borderRadius,
+              // A piece of glass that stands alone has no group to read the backdrop with
+              child: (alone ? BackdropFilter.new : BackdropFilter.grouped)(
+                enabled: !solid,
+                filter: _blur,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: tintOf(
+                      p,
+                      calm: solid,
+                      tint: GlassConfig.tint.value,
+                    ).withValues(alpha: clear && !solid ? 0.12 : null),
+                    borderRadius: borderRadius,
+                    border: Border.all(color: p.text.withValues(alpha: 0.09)),
+                  ),
+                  child: content,
+                ),
+              ),
             ),
-          ),
-        );
-      },
+          );
+        },
+      );
+    }
+
+    if (deferTransition && alone && live) {
+      return _RouteTransitionGate(
+        builder: (context, transitioning) =>
+            buildBody(context, transitioning: transitioning),
+      );
+    }
+    return buildBody(context, transitioning: false);
+  }
+
+  /// A surface of the content layer (cards, grouped settings, chips, fields, buttons in a list). As in iOS 26 Settings and
+  /// Apple Music this is not glass: Apple keeps Liquid Glass for the layer of controls and navigation that floats above
+  /// the content, and draws the content itself flat. A thin see-through veil of the text colour (as the cards of 1.65
+  /// were), so the pink of the page shows through it and a card sits in the page instead of on it: no border, no
+  /// backdrop, no blur, no saveLayer, so lists scroll at 120 Hz without coordinate lag. [tint] (a chip that is chosen,
+  /// a notice) goes over it.
+  Widget _surface(Palette p, {required Widget content}) {
+    return ClipRRect(
+      borderRadius: borderRadius,
+      child: DecoratedBox(
+        decoration: BoxDecoration(color: contentFill(p), borderRadius: borderRadius),
+        child: content,
+      ),
     );
   }
 
-  /// A finger on the glass lifts it, and lets it down when it goes. Not while motion is reduced.
-  Widget _raised(BuildContext context, Widget glass) => AnimatedScale(
-    scale: lifted ? 1.1 : 1,
-    duration: Motion.of(context, 220),
-    curve: Curves.easeOutBack,
-    child: glass,
-  );
+  /// The colour of a content surface: the text colour at a few percent, over whatever the page has there. Follows the
+  /// accent the person picked, as the page does.
+  static Color contentFill(Palette p) => p.veil;
+
+  /// A finger on the glass lifts it (or stretches it like gel when [squish] is set), and lets it spring back when it
+  /// goes. Not while motion is reduced.
+  Widget _raised(BuildContext context, Widget glass) {
+    if (squish && !Motion.reduced(context) && GlassConfig.liquid.value) {
+      return LiquidStretch(
+        interactionScale: 1.1,
+        stretch: 0.5,
+        resistance: 0.08,
+        child: glass,
+      );
+    }
+    return AnimatedScale(
+      scale: lifted ? 1.1 : 1,
+      duration: Motion.of(context, 220),
+      curve: Curves.easeOutBack,
+      child: glass,
+    );
+  }
 }
 
 /// The one backdrop that the [Glass] and the glass of the tabs below it share. It goes after what it floats over in
 /// paint order (a bar is a sibling after the pages, not their parent). Solid glass has no layer: nothing is read of the
 /// page behind.
 class GlassLayer extends StatelessWidget {
-  const GlassLayer({super.key, required this.child});
+  const GlassLayer({
+    super.key,
+    required this.child,
+    this.deferTransition = false,
+    this.useBackdropGroup = false,
+  });
 
   final Widget child;
 
-  /// What the layer draws with: iOS 27's regular glass at the person's slider.
+  /// Defers mounting [LiquidGlassLayer] while the enclosing [ModalRoute] is still sliding in, avoiding first-frame
+  /// Vulkan GPU matte allocation hitches during page pushes.
+  final bool deferTransition;
+
+  /// Share one backdrop readback with sibling [GlassLayer]s inside a [BackdropGroup] so small distant glass islands
+  /// (e.g. a sheet's header pill and bottom composer) do not allocate one giant full-screen matte texture.
+  final bool useBackdropGroup;
+
+  /// What the layer draws with: iOS 27's regular glass at the person's slider (quantized to 2% steps to avoid
+  /// reallocating native shader filters on sub-pixel slider jitter).
   static LiquidGlassSettings settingsOf(Brightness brightness) =>
       LiquidGlassSettings.ios27Regular(
         brightness: brightness,
-        tintAmount: GlassConfig.tint.value,
+        tintAmount: (GlassConfig.tint.value * 50).round() / 50,
       );
 
   @override
   Widget build(BuildContext context) {
     final brightness = context.palette.brightness;
-    return ListenableBuilder(
-      listenable: GlassConfig.changes,
-      builder: (context, _) {
-        if (GlassConfig.mode == GlassMode.solid) {
-          return GlassLayerScope(layered: false, child: child);
-        }
-        return LiquidGlassLayer(
-          settings: settingsOf(brightness),
-          defaultAppearance: LiquidGlassAppearance.ios27Regular(
-            brightness: brightness,
-          ),
-          // Not a "fake" layer where the device cannot refract: the layer works that out and says so itself
-          fake: !GlassConfig.refracts,
-          child: GlassLayerScope(layered: true, child: child),
-        );
-      },
-    );
+    Widget buildLayer(BuildContext context, {required bool transitioning}) {
+      return ListenableBuilder(
+        listenable: GlassConfig.changes,
+        builder: (context, _) {
+          if (GlassConfig.mode == GlassMode.solid || transitioning) {
+            return GlassLayerScope(layered: false, child: child);
+          }
+          return LiquidGlassLayer(
+            settings: settingsOf(brightness),
+            defaultAppearance: LiquidGlassAppearance.ios27Regular(
+              brightness: brightness,
+            ),
+            useBackdropGroup: useBackdropGroup,
+            // Not a "fake" layer where the device cannot refract: the layer works that out and says so itself
+            fake: !GlassConfig.refracts,
+            child: GlassLayerScope(layered: true, child: child),
+          );
+        },
+      );
+    }
+
+    if (deferTransition) {
+      return _RouteTransitionGate(
+        builder: (context, transitioning) =>
+            buildLayer(context, transitioning: transitioning),
+      );
+    }
+    return buildLayer(context, transitioning: false);
   }
+}
+
+/// Reports whether the nearest [ModalRoute] is actively pushing in (`forward` and `< 1.0`), rebuilding only once when
+/// the transition completes so GPU glass layers can mount after the slide finishes with zero first-frame stutter.
+class _RouteTransitionGate extends StatefulWidget {
+  const _RouteTransitionGate({required this.builder});
+
+  final Widget Function(BuildContext context, bool transitioning) builder;
+
+  @override
+  State<_RouteTransitionGate> createState() => _RouteTransitionGateState();
+}
+
+class _RouteTransitionGateState extends State<_RouteTransitionGate> {
+  Animation<double>? _anim;
+  bool _entered = false;
+  bool _transitioning = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final next = ModalRoute.of(context)?.animation;
+    if (!identical(next, _anim)) {
+      _anim?.removeStatusListener(_onStatus);
+      _anim = next;
+      if (!_entered) {
+        _anim?.addStatusListener(_onStatus);
+      }
+    }
+    if (_anim == null || _anim!.value >= 1.0 || _anim!.status == AnimationStatus.completed) {
+      _entered = true;
+      _anim?.removeStatusListener(_onStatus);
+    }
+    _transitioning = !_entered && _isForwarding(_anim);
+  }
+
+  static bool _isForwarding(Animation<double>? a) =>
+      a != null && a.status == AnimationStatus.forward && a.value < 1.0;
+
+  void _onStatus(AnimationStatus status) {
+    if (status == AnimationStatus.completed) {
+      _entered = true;
+      _anim?.removeStatusListener(_onStatus);
+    }
+    final now = !_entered && _isForwarding(_anim);
+    if (now != _transitioning && mounted) {
+      setState(() => _transitioning = now);
+    }
+  }
+
+  @override
+  void dispose() {
+    _anim?.removeStatusListener(_onStatus);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.builder(context, _transitioning);
 }
 
 /// Tells a [Glass] below whether a [GlassLayer] stands above it.

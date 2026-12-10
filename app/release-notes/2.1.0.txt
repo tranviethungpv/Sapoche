@@ -1,0 +1,3 @@
+A lighter way to use Liquid Glass
+- New switch in Settings > Appearance to turn Liquid Glass off for a lighter, classic look on slower phones.
+- Softer cards that blend into the page, and clearer glass buttons.

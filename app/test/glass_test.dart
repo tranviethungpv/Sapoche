@@ -6,6 +6,10 @@ import 'package:sapoche/data/glass_config.dart';
 import 'package:sapoche/theme/palette.dart';
 import 'package:sapoche/theme/theme.dart';
 import 'package:sapoche/ui/widgets/glass.dart';
+import 'package:sapoche/ui/widgets/liquid/glass_chip.dart';
+import 'package:sapoche/ui/widgets/liquid/glass_segmented.dart';
+import 'package:sapoche/ui/widgets/liquid/glass_slider.dart';
+import 'package:sapoche/ui/widgets/liquid/glass_switch.dart';
 
 /// A [Glass] on a page of colours, with or without a layer above it.
 Widget _page({required bool layer}) {
@@ -33,14 +37,83 @@ Widget _page({required bool layer}) {
 void main() {
   setUp(() {
     Calm.chosen = null;
+    Calm.weak = false;
+    GlassConfig.chooseLiquid(null);
     GlassConfig.reduceTransparency.value = false;
     GlassConfig.refracts = false;
     GlassConfig.setTint(GlassConfig.defaultTint);
   });
   tearDown(() {
     Calm.chosen = null;
+    Calm.weak = false;
+    GlassConfig.chooseLiquid(null);
     GlassConfig.reduceTransparency.value = false;
     GlassConfig.refracts = false;
+  });
+
+  group('Liquid Glass on or off', () {
+    test('is on by default, and off by default on a weak phone, unless the person chose', () {
+      expect(GlassConfig.liquid.value, isTrue);
+      Calm.weak = true;
+      expect(GlassConfig.liquid.value, isFalse);
+      GlassConfig.chooseLiquid(true);
+      expect(GlassConfig.liquid.value, isTrue);
+      GlassConfig.chooseLiquid(null);
+      expect(GlassConfig.liquid.value, isFalse);
+      Calm.weak = false;
+      expect(GlassConfig.liquid.value, isTrue);
+      GlassConfig.chooseLiquid(false);
+      expect(GlassConfig.liquid.value, isFalse);
+      Calm.chosen = EffectsLevel.full;
+      expect(GlassConfig.liquid.value, isFalse);
+    });
+
+    test('off, all glass is solid and says why', () {
+      GlassConfig.refracts = true;
+      expect(GlassConfig.mode, GlassMode.full);
+      GlassConfig.chooseLiquid(false);
+      expect(GlassConfig.mode, GlassMode.solid);
+      expect(GlassConfig.solidReason, 'classic');
+    });
+
+    testWidgets('off, the controls are the plain ones of 1.70, and on they are the glass ones, as it is turned', (tester) async {
+      var on = true;
+      var value = 0.5;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildTheme(Palette.light),
+          home: Scaffold(
+            body: Column(
+              children: [
+                GlassSwitch(value: on, onChanged: (_) {}),
+                GlassSwitchTile(value: on, onChanged: (_) {}, title: const Text('tile')),
+                GlassSlider(value: value, onChanged: (_) {}),
+                GlassSegmented<int>(
+                  segments: const [ButtonSegment(value: 0, label: Text('a')), ButtonSegment(value: 1, label: Text('b'))],
+                  selected: const {0},
+                  onSelectionChanged: (_) {},
+                ),
+                GlassChip(label: const Text('chip'), onSelected: (_) {}),
+              ],
+            ),
+          ),
+        ),
+      );
+      Finder plain() => find.byWidgetPredicate(
+        (w) => w is Switch || w is SwitchListTile || w is SegmentedButton || w is FilterChip,
+      );
+      expect(plain(), findsNothing);
+      GlassConfig.chooseLiquid(false);
+      await tester.pump();
+      expect(find.byType(Switch), findsNWidgets(2));
+      expect(find.byType(SwitchListTile), findsOneWidget);
+      expect(find.byType(SegmentedButton<int>), findsOneWidget);
+      expect(find.byType(FilterChip), findsOneWidget);
+      GlassConfig.chooseLiquid(true);
+      await tester.pump();
+      expect(plain(), findsNothing);
+      expect(on && value > 0, isTrue);
+    });
   });
 
   group('the mode of the glass', () {
@@ -131,6 +204,126 @@ void main() {
         expect(find.byType(LiquidGlass), findsOneWidget);
       },
     );
+
+    testWidgets(
+      'alone content surface draws no LiquidGlass and no BackdropFilter',
+      (tester) async {
+        GlassConfig.refracts = true;
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: buildTheme(Palette.dark),
+            home: Scaffold(
+              body: Center(
+                child: Glass(
+                  alone: true,
+                  borderRadius: BorderRadius.circular(16),
+                  child: const Text('card'),
+                ),
+              ),
+            ),
+          ),
+        );
+        expect(find.byType(LiquidGlass), findsNothing);
+        expect(find.byType(BackdropFilter), findsNothing);
+        expect(find.text('card'), findsOneWidget);
+      },
+    );
+
+    testWidgets('a content surface is a flat see-through veil, in every mode', (tester) async {
+      Color? fillOf() {
+        final box = tester.widget<DecoratedBox>(
+          find.descendant(of: find.byType(Glass), matching: find.byType(DecoratedBox)).first,
+        );
+        return (box.decoration as BoxDecoration).color;
+      }
+
+      Widget card(Palette p) => MaterialApp(
+        theme: buildTheme(p),
+        home: Scaffold(
+          body: Center(
+            child: Glass(
+              alone: true,
+              borderRadius: BorderRadius.circular(16),
+              child: const Text('card'),
+            ),
+          ),
+        ),
+      );
+
+      for (final palette in [Palette.dark, Palette.light]) {
+        await tester.pumpWidget(card(palette));
+        await tester.pumpAndSettle();
+        expect(fillOf()!.a, lessThan(1));
+        expect(find.descendant(of: find.byType(Glass), matching: find.byType(BackdropFilter)), findsNothing);
+        expect(fillOf(), Glass.contentFill(palette));
+        expect(fillOf(), isNot(palette.base));
+        GlassConfig.reduceTransparency.value = true;
+        await tester.pump();
+        expect(fillOf(), Glass.contentFill(palette));
+        GlassConfig.reduceTransparency.value = false;
+      }
+    });
+
+    testWidgets(
+      'alone live overlay refracts when full, blurs when fake, and turns solid when calm',
+      (tester) async {
+        GlassConfig.refracts = true;
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: buildTheme(Palette.dark),
+            home: Scaffold(
+              body: Center(
+                child: Glass(
+                  alone: true,
+                  live: true,
+                  borderRadius: BorderRadius.circular(24),
+                  child: const Text('sheet'),
+                ),
+              ),
+            ),
+          ),
+        );
+        expect(find.byType(LiquidGlass), findsOneWidget);
+
+        GlassConfig.refracts = false;
+        GlassConfig.setTint(0.6);
+        await tester.pump();
+        expect(find.byType(LiquidGlass), findsNothing);
+        expect(find.byType(BackdropFilter), findsOneWidget);
+
+        Calm.chosen = EffectsLevel.light;
+        await tester.pump();
+        final blur = tester.widget<BackdropFilter>(find.byType(BackdropFilter));
+        expect(blur.enabled, isFalse);
+      },
+    );
+
+    testWidgets(
+      'squish wraps the glass in LiquidStretch unless motion is reduced',
+      (tester) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: buildTheme(Palette.dark),
+            home: Scaffold(
+              body: Center(
+                child: Glass(
+                  alone: true,
+                  live: true,
+                  squish: true,
+                  borderRadius: BorderRadius.circular(24),
+                  child: const SizedBox.square(dimension: 48),
+                ),
+              ),
+            ),
+          ),
+        );
+        expect(find.byType(LiquidStretch), findsOneWidget);
+
+        Calm.chosen = EffectsLevel.light;
+        await tester.pump();
+        expect(find.byType(LiquidStretch), findsNothing);
+      },
+    );
   });
 
   group('GlassFade', () {
@@ -164,6 +357,62 @@ void main() {
           find.ancestor(of: find.text('plain'), matching: find.byType(Opacity)),
           findsOneWidget,
         );
+      },
+    );
+  });
+
+  group('GlassLayer deferTransition', () {
+    testWidgets(
+      'defers while a sheet opens, then keeps the layer alive while dragged down',
+      (tester) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: buildTheme(Palette.light),
+            home: Scaffold(
+              body: Builder(
+                builder: (context) => ElevatedButton(
+                  onPressed: () => showModalBottomSheet<void>(
+                    context: context,
+                    builder: (_) => const SizedBox(
+                      height: 300,
+                      child: GlassLayer(
+                        deferTransition: true,
+                        child: Center(
+                          child: Glass(
+                            alone: true,
+                            borderRadius: BorderRadius.all(Radius.circular(16)),
+                            child: Text('sheet-glass'),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  child: const Text('open'),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.tap(find.text('open'));
+        // Mid-entry: deferred, no LiquidGlassLayer yet
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 50));
+        expect(find.byType(LiquidGlassLayer), findsNothing);
+
+        // Settled open: LiquidGlassLayer is mounted
+        await tester.pumpAndSettle();
+        expect(find.byType(LiquidGlassLayer), findsOneWidget);
+
+        // Drag the sheet part-way down (keeps route animation < 1.0 in forward direction):
+        // the glass layer must stay mounted instead of flashing solid.
+        final gesture = await tester.startGesture(
+          tester.getCenter(find.text('sheet-glass')),
+        );
+        await gesture.moveBy(const Offset(0, 60));
+        await tester.pump();
+        expect(find.byType(LiquidGlassLayer), findsOneWidget);
+        await gesture.up();
+        await tester.pumpAndSettle();
       },
     );
   });

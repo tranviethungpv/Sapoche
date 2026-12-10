@@ -5,6 +5,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show MethodChannel;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sapoche/data/glass_config.dart';
 import 'package:liquid_glass_renderer/liquid_glass_renderer.dart'
     show LiquidGlassLayer;
 import 'package:package_info_plus/package_info_plus.dart';
@@ -975,7 +976,26 @@ void main() {
     }
   });
 
-  testWidgets('search is the last of the tabs, in the same capsule', (
+  testWidgets('with Liquid Glass off the tabs are the capsule of 1.70, and still open their pages', (
+    tester,
+  ) async {
+    addTearDown(() => GlassConfig.chooseLiquid(null));
+    final (backend, _) = await pumpApp(tester, prefs: const {'liquid_glass': false});
+    backend.emit(const StateEvent(RoomSnapshot()));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(LiquidTabBar), findsNothing);
+    expect(find.byType(LiquidGlassLayer), findsNothing);
+    for (final name in ['Home', 'Library', 'Listen']) {
+      expect(find.text(name), findsWidgets);
+    }
+    await tester.tap(find.text('Library').last);
+    await tester.pumpAndSettle();
+    // The page has its heading as well as the tab its name
+    expect(find.text('Library'), findsNWidgets(2));
+  });
+
+  testWidgets('search is a round button apart from the capsule of tabs', (
     tester,
   ) async {
     final (backend, _) = await pumpApp(tester);
@@ -984,7 +1004,7 @@ void main() {
 
     final capsule = tester.getRect(find.byType(LiquidTabBar));
     final names = [
-      for (final name in ['Home', 'Library', 'Listen', 'Search'])
+      for (final name in ['Home', 'Library', 'Listen'])
         tester.getRect(
           find.descendant(
             of: find.byType(LiquidTabBar),
@@ -1000,10 +1020,14 @@ void main() {
     for (final name in names) {
       expect(capsule.contains(name.center), isTrue);
     }
-    // Level with the capsule's ends, as wide as the screen leaves it
+    // Search sits apart as a round button on the right, level with the capsule
+    final search = tester.getRect(find.byTooltip('Search'));
+    expect(search.left, greaterThan(capsule.right));
+    expect(search.center.dy, closeTo(capsule.center.dy, 1));
+    expect(search.width, closeTo(capsule.height, 1));
     final width = tester.view.physicalSize.width / tester.view.devicePixelRatio;
     expect(capsule.left, closeTo(24, 1));
-    expect(capsule.right, closeTo(width - 24, 1));
+    expect(search.right, closeTo(width - 24, 1));
     expect(find.byType(TextField), findsNothing);
     await tester.tap(find.byTooltip('Search'));
     await tester.pumpAndSettle();

@@ -46,6 +46,7 @@ class LiquidTabBar extends StatefulWidget {
     required this.height,
     this.wide = false,
     this.fading = false,
+    this.active = true,
   });
 
   final List<LiquidTab> tabs;
@@ -61,6 +62,10 @@ class LiquidTabBar extends StatefulWidget {
   /// Whether the bar is being faded in or out as a whole (the bars fold). The dark platter blends with what is under
   /// it, and a faded layer has nothing under it to blend with: it would flash white, so it is a plain shade meanwhile.
   final bool fading;
+
+  /// Whether one of [tabs] is currently open. False while a detached tab (Search) is open: the platter and accent tint
+  /// stay hidden until a finger touches the bar or another tab is picked.
+  final bool active;
 
   @override
   State<LiquidTabBar> createState() => _LiquidTabBarState();
@@ -371,8 +376,10 @@ class _LiquidTabBarState extends State<LiquidTabBar>
   /// began, or is cancelled, is not a touch.
   void _select(int slot, {bool again = false}) {
     final id = widget.tabs[slot].id;
-    if (id == widget.selected && !again) return;
-    if (id != widget.selected) HapticFeedback.selectionClick();
+    if (widget.active && id == widget.selected && !again) return;
+    if (!widget.active || id != widget.selected) {
+      HapticFeedback.selectionClick();
+    }
     widget.onSelected(id);
   }
 
@@ -466,47 +473,53 @@ class _LiquidTabBarState extends State<LiquidTabBar>
   }
 
   Widget _buildRows(Palette p, List<(Color, BlendMode)> platter, bool lens) {
+    final showSelection = widget.active || _held;
     return Stack(
       fit: StackFit.expand,
       children: [
-        CustomPaint(
-          painter: TabPlatterPainter(
-            _selection,
-            layers: platter,
-            fadesWithLens: lens,
+        if (showSelection)
+          CustomPaint(
+            painter: TabPlatterPainter(
+              _selection,
+              layers: platter,
+              fadesWithLens: lens,
+            ),
           ),
-        ),
-        ClipPath(
-          clipper: TabSelectionClipper(_selection, inverse: true),
-          child: _buildRow(p.text, p.text, semantics: true),
-        ),
-        IgnorePointer(
-          child: ExcludeSemantics(
-            child: ClipPath(
-              clipper: TabSelectionClipper(_selection),
-              child: ListenableTransform(
-                listenable: _selection.listenable,
-                transform: (size) => scaleAbout(
-                  _selection.rect(size).center,
-                  _selection.tintScale,
-                ),
-                // The glyph is the accent, the word its deep shade: the accent itself is 3.5:1 on the tint of the
-                // platter, too little for a word this small
-                child: CustomPaint(
-                  painter: _AccentRowPainter(
-                    selection: _selection,
-                    tabs: widget.tabs,
-                    icon: p.primary,
-                    label: p.link,
-                    wide: widget.wide,
-                    style: Theme.of(context).textTheme.labelSmall,
-                    textScaler: MediaQuery.textScalerOf(context),
+        if (showSelection)
+          ClipPath(
+            clipper: TabSelectionClipper(_selection, inverse: true),
+            child: _buildRow(p.text, p.text, semantics: true),
+          )
+        else
+          _buildRow(p.text, p.text, semantics: true),
+        if (showSelection)
+          IgnorePointer(
+            child: ExcludeSemantics(
+              child: ClipPath(
+                clipper: TabSelectionClipper(_selection),
+                child: ListenableTransform(
+                  listenable: _selection.listenable,
+                  transform: (size) => scaleAbout(
+                    _selection.rect(size).center,
+                    _selection.tintScale,
+                  ),
+                  // The glyph is the accent, the word its deep shade: the accent itself is 3.5:1 on the tint of the
+                  // platter, too little for a word this small
+                  child: CustomPaint(
+                    painter: _AccentRowPainter(
+                      selection: _selection,
+                      tabs: widget.tabs,
+                      icon: p.primary,
+                      label: p.link,
+                      wide: widget.wide,
+                      style: Theme.of(context).textTheme.labelSmall,
+                      textScaler: MediaQuery.textScalerOf(context),
+                    ),
                   ),
                 ),
               ),
             ),
           ),
-        ),
       ],
     );
   }
@@ -529,7 +542,7 @@ class _LiquidTabBarState extends State<LiquidTabBar>
                     child: Semantics(
                       container: true,
                       button: true,
-                      selected: tab.id == widget.selected,
+                      selected: widget.active && tab.id == widget.selected,
                       label: tab.label,
                       onTap: () => _activate(slot),
                       excludeSemantics: true,
