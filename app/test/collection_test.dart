@@ -218,6 +218,26 @@ void main() {
         contains('addMany a1aaaaaaaaa,a2aaaaaaaaa,a3aaaaaaaaa next=true'),
       );
     });
+    testWidgets('long album description truncates to 2 lines with More/Less', (
+      tester,
+    ) async {
+      final (backend, context) = await start(tester);
+      backend.collectionResult = CollectionPage(
+        id: 'MPREb_long',
+        title: 'Long Notes',
+        kind: 'Album',
+        year: '2026',
+        owner: 'Zen',
+        description:
+            'This is a long album description written across multiple sentences so that it exceeds two lines on a phone screen and offers a More toggle to expand and read the entire text.',
+        tracks: [music('a1aaaaaaaaa', 'One')],
+      );
+      await openAlbum(tester, context, id: 'MPREb_long');
+      expect(find.text('More'), findsOneWidget);
+      await tester.tap(find.text('More'));
+      await tester.pumpAndSettle();
+      expect(find.text('Less'), findsOneWidget);
+    });
   });
 
   group('a playlist', () {
@@ -440,7 +460,7 @@ void main() {
       expect(find.byType(PlayerBackdrop), findsOneWidget);
       expect(find.byTooltip('Back'), findsOneWidget);
       expect(find.text('1.2M subscribers'), findsOneWidget);
-      expect(find.text('Play'), findsOneWidget);
+      expect(find.byTooltip('Play'), findsWidgets);
       expect(find.byTooltip('Shuffle'), findsOneWidget);
       expect(find.text('Top songs'), findsOneWidget);
       expect(find.text('Hit'), findsOneWidget);
@@ -470,7 +490,7 @@ void main() {
       tester,
     ) async {
       final (backend, _) = await open(tester);
-      await tester.tap(find.text('Play'));
+      await tester.tap(find.byTooltip('Play').first);
       await tester.pumpAndSettle();
       expect(backend.calls, contains('musicCollection OLAKtop'));
       expect(
@@ -506,7 +526,7 @@ void main() {
         openArtist(context, 'UCzen');
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
-        final play = tester.getRect(find.byTooltip('Play'));
+        final play = tester.getRect(find.byTooltip('Play').first);
         final hit = tester.getRect(find.text('Hit'));
         // Beside each other, not one under the other: the buttons end where the songs have not begun
         expect(play.right, lessThan(hit.left));
@@ -544,7 +564,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
       final hit = tester.getRect(find.text('Hit'));
-      expect(tester.getRect(find.byTooltip('Play')).right, lessThan(hit.left));
+      expect(tester.getRect(find.byTooltip('Play').first).right, lessThan(hit.left));
       // The picture is small enough to leave room for what is under it
       expect(tester.getSize(find.byType(ClipRRect).first).height, lessThan(200));
     });

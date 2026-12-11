@@ -2191,6 +2191,35 @@ void main() {
       expect(find.text('2 songs'), findsOneWidget);
       expect(find.text('Recently played'), findsOneWidget);
       expect(find.text('1 song'), findsOneWidget);
+      // Single-line rows: the count sits to the right of the title on the same line
+      final titleRect = tester.getRect(find.text('Liked songs'));
+      final countRect = tester.getRect(find.text('2 songs'));
+      expect(countRect.left, greaterThan(titleRect.left));
+      expect((countRect.center.dy - titleRect.center.dy).abs(), lessThan(8));
+      // Recently added grid is hidden when there are no playlists
+      expect(find.byKey(const ValueKey('library-recently-added')), findsNothing);
+    });
+
+    testWidgets('shows Recently added cover grid when playlists exist', (
+      tester,
+    ) async {
+      final (backend, _) = await pumpApp(tester);
+      backend.playlistNames[1] = 'Morning coffee';
+      backend.playlistSongs[1] = [songA, songB];
+      backend.playlistNames[2] = 'Night drive';
+      backend.playlistSongs[2] = [songA];
+      backend.emit(const StateEvent(RoomSnapshot()));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Library'));
+      await tester.pumpAndSettle();
+      backend.emit(const LibraryEvent());
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('library-recently-added')), findsOneWidget);
+      expect(find.byKey(const ValueKey('recent-grid-1')), findsOneWidget);
+      expect(find.byKey(const ValueKey('recent-grid-2')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('recent-grid-1')));
+      await tester.pumpAndSettle();
+      expect(find.text('Alpha'), findsOneWidget);
     });
 
     testWidgets('play outside a room replaces the queue with the liked songs', (

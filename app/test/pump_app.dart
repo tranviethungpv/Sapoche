@@ -29,6 +29,7 @@ import 'package:sapoche/data/sync/recap_sync.dart';
 import 'package:sapoche/data/sync/sync_controller.dart';
 import 'package:sapoche/strings.dart';
 import 'package:sapoche/data/update_controller.dart';
+import 'package:sapoche/ui/home_page.dart';
 import 'package:sapoche/ui/image_share.dart';
 import 'package:sapoche/ui/scope.dart';
 import 'package:sapoche/ui/widgets/mini_player.dart';
@@ -192,8 +193,10 @@ Future<void> openSettingsViaAccount(WidgetTester tester) async {
 
 /// Opens the settings from the avatar on the home page.
 Future<void> openSettingsList(WidgetTester tester) async {
-  await tester.tap(find.text(S.tabHome));
-  await tester.pumpAndSettle();
+  if (find.byType(HomePage).hitTestable().evaluate().isEmpty) {
+    await tester.tap(find.text(S.tabHome).first);
+    await tester.pumpAndSettle();
+  }
   // The avatar at the top of Home, or in a wide window Settings in the sidebar, which has the avatar of its own
   if (find.byKey(const ValueKey('account-button')).evaluate().length == 1 && find.text(S.settingsTitle).evaluate().isEmpty) {
     await openSettingsViaAccount(tester);
@@ -237,7 +240,9 @@ Future<void> tapMiniPlayer(WidgetTester tester) async {
 
 /// Goes to the Home tab, where the mini player is always in its place, and lets the page fade in.
 Future<void> goHome(WidgetTester tester) async {
-  await tester.tap(find.text(S.tabHome));
+  if (find.byType(HomePage).hitTestable().evaluate().isEmpty) {
+    await tester.tap(find.text(S.tabHome).first);
+  }
   await tester.pump(const Duration(milliseconds: 500));
   await tester.pump(const Duration(milliseconds: 500));
 }

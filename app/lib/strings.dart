@@ -498,6 +498,7 @@ abstract final class S {
   // Library
   static String get likedSongs => _t('Liked songs', 'Bài đã thích');
   static String get recentlyPlayed => _t('Recently played', 'Nghe gần đây');
+  static String get recentlyAdded => _t('Recently added', 'Thêm gần đây');
   static String songCount(int n) =>
       _t(n == 1 ? '1 song' : '$n songs', '$n bài');
   static String get like => _t('Like', 'Thích');
@@ -2525,6 +2526,7 @@ abstract final class S {
   static String get show => _t('Show', 'Hiện');
   static String get aboutArtist => _t('About the artist', 'Về nghệ sĩ');
   static String get topSongs => _t('Top songs', 'Bài hát hàng đầu');
+  static String get newest => _t('Latest release', 'Mới nhất');
   static String get fansAlsoLike =>
       _t('Fans might also like', 'Người hâm mộ cũng có thể thích');
   static String get infoArtist => _t('Artist', 'Nghệ sĩ');

@@ -6,12 +6,14 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../data/app_settings.dart' show PlayerStyle;
 import '../../data/models.dart';
 import '../../data/music_models.dart';
 import '../../data/room_controller.dart';
 import '../../strings.dart';
 import '../../theme/theme.dart';
 import '../scope.dart';
+import 'look.dart';
 import '../widgets/touch_box.dart';
 import '../widgets/focus_nav.dart';
 import '../widgets/menu_lines.dart';
@@ -46,9 +48,12 @@ class UpNextView extends StatelessWidget {
                 builder: (context, box) {
                   final autoplay =
                       !snapshot.inRoom || snapshot.roomAutoplay != null;
-                  // The three are one size: when the longest word does not fit its pill all three give their words up
-                  // and keep the icons (the tooltips say what each does), instead of one shrinking more than the others
-                  final words = _pillWordsFit(context, box.maxWidth, autoplay);
+                  // Full cover (Apple Music iOS 27) uses icon-only evenly divided pills; classic and cards keep words
+                  // when they fit and drop them together when the longest word does not fit its pill.
+                  final iconOnly =
+                      PlayerLookScope.of(context).style == PlayerStyle.appleMusic;
+                  final words =
+                      !iconOnly && _pillWordsFit(context, box.maxWidth, autoplay);
                   return Row(
                     children: [
                       Expanded(

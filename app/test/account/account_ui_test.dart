@@ -12,6 +12,7 @@ import 'package:sapoche/data/backend.dart';
 import 'package:sapoche/data/models.dart';
 import 'package:sapoche/data/tv_mode.dart';
 import 'package:sapoche/strings.dart';
+import 'package:sapoche/ui/home_page.dart';
 import 'package:sapoche/ui/settings_page.dart' show SettingsPage;
 import 'package:sapoche/ui/account_menu.dart' show AccountAvatar;
 
@@ -431,11 +432,14 @@ void main() {
       testWidgets('is whole, with the chip and the avatar in reach, at $width dp, text x$scale, $language', (tester) async {
         await at(tester, width, scale: scale, language: language);
         expect(tester.takeException(), isNull);
-        final greeting = [S.goodMorning, S.goodAfternoon, S.goodEvening].map((g) => find.text(g)).firstWhere((f) => f.evaluate().isNotEmpty);
-        final paragraph = tester.renderObject<RenderParagraph>(greeting);
+        final heading = find.descendant(
+          of: find.byType(HomePage),
+          matching: find.text(S.tabHome),
+        );
+        final paragraph = tester.renderObject<RenderParagraph>(heading);
         expect(paragraph.didExceedMaxLines, isFalse, reason: 'it is never cut');
         // Nor does it spill out of the window
-        expect(tester.getRect(greeting).right, lessThanOrEqualTo(width));
+        expect(tester.getRect(heading).right, lessThanOrEqualTo(width));
         // The avatar and the chip are inside the window
         for (final key in [const ValueKey('account-button')]) {
           final box = tester.getRect(find.byKey(key));

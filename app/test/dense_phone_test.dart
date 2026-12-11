@@ -74,7 +74,7 @@ void main() {
   });
 
   group('a list of the library with an icon for a cover', () {
-    testWidgets('has a small tile beside its name on a phone, and Play near the top', (tester) async {
+    testWidgets('centers its icon tile and title on a phone, with Play near the top', (tester) async {
       final (backend, _) = await pumpApp(tester, listen: false);
       backend.likedSongs = const [Track(videoId: 'liked000000', title: 'Liked', artist: 'A', durMs: 1000)];
       await resize(tester, 411, 914);
@@ -85,9 +85,9 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text(S.likedSongs).last);
       await tester.pumpAndSettle();
-      final title = tester.getTopLeft(find.text(S.likedSongs).last);
-      expect(title.dx, greaterThanOrEqualTo(20 + 96), reason: 'the title is beside the tile, not under it');
-      expect(tester.getTopLeft(find.text(S.play)).dy, lessThan(260));
+      final title = tester.getRect(find.text(S.likedSongs).last);
+      expect((title.center.dx - 411 / 2).abs(), lessThan(8), reason: 'centered header rhythm');
+      expect(tester.getTopLeft(find.text(S.play)).dy, lessThan(340));
     });
   });
 

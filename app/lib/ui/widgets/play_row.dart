@@ -63,7 +63,8 @@ class RoundBackButton extends StatelessWidget {
 }
 
 /// Play, shuffle and what else can be done with the page, in the manner of Apple Music: a round shuffle button, a
-/// wide Play, then [download] and [more] (round buttons of the caller's, like a menu) when there are.
+/// compact Play pill (or large round Play disc on artist pages via [roundPlay]), then [download] and [more] (round
+/// buttons of the caller's, like a menu) when there are.
 class PlayRow extends StatelessWidget {
   const PlayRow({
     super.key,
@@ -73,11 +74,14 @@ class PlayRow extends StatelessWidget {
     this.more,
     this.download,
     this.inline = false,
+    this.roundPlay = false,
   });
 
-  /// Beside a cover, on a wide screen: the row is no wider than [_inlineMax], and starts at the left, instead of Play
-  /// taking the width of the page.
+  /// Beside a cover, on a wide screen: the row is no wider than [_inlineMax], and starts at the left.
   final bool inline;
+
+  /// Artist pages (Apple Music iOS 27): Play is a large round button centered between Shuffle and More.
+  final bool roundPlay;
 
   final VoidCallback onPlay;
   final VoidCallback onShuffle;
@@ -93,6 +97,13 @@ class PlayRow extends StatelessWidget {
   /// The round buttons are this wide, with this between them (see `roundButtonStyle`).
   static const _round = 52.0;
   static const _gap = 12.0;
+
+  /// Large round Play disc for artist headers (Apple Music iOS 27).
+  static const _artistPlay = 60.0;
+
+  /// Compact Play pill width bounds for album and playlist headers.
+  static const _compactPlayMin = 120.0;
+  static const _compactPlayMax = 172.0;
 
   /// The least Play is given to keep its word: with less it is a round button.
   static const _playLeast = 112.0;
@@ -144,32 +155,47 @@ class PlayRow extends StatelessWidget {
         final wide = HomeShell.isWide(context);
         // Beside a cover in a window on its side the column is the cover's width: Play is round there whatever the count of
         // the buttons (an artist has only Shuffle, so a playlist's 200 dp of room would leave it a pill among round ones)
-        final round = room < (wide ? _playRoomy : _playLeast) || (inline && wide);
+        final round =
+            roundPlay ||
+            room < (wide ? _playRoomy : _playLeast) ||
+            (inline && wide);
+        final playSize = roundPlay && !inline ? _artistPlay : _round;
+        final playIconSize = roundPlay && !inline ? 34.0 : 30.0;
+        final gap = roundPlay && !inline ? 16.0 : _gap;
         return Row(
-          mainAxisAlignment: round && !inline
+          mainAxisAlignment: !inline
               ? MainAxisAlignment.center
               : MainAxisAlignment.start,
           children: [
             shuffle,
-            const SizedBox(width: _gap),
+            SizedBox(width: gap),
             if (round)
               IconButton(
                 onPressed: onPlay,
                 tooltip: S.play,
                 style: IconButton.styleFrom(
-                  fixedSize: const Size.square(_round),
+                  fixedSize: Size.square(playSize),
                   backgroundColor: p.text,
                   foregroundColor: p.base,
                   shape: const CircleBorder(),
                 ),
                 icon: working == PlayWorking.play
                     ? _spinner
-                    : const Icon(Icons.play_arrow_rounded, size: 30),
+                    : Icon(Icons.play_arrow_rounded, size: playIconSize),
+              )
+            else if (!inline)
+              ConstrainedBox(
+                constraints: BoxConstraints(
+                  minWidth: _compactPlayMin,
+                  maxWidth: room.clamp(_compactPlayMin, _compactPlayMax),
+                  minHeight: _round,
+                ),
+                child: playButton(narrow: false),
               )
             else
               Expanded(child: playButton(narrow: narrow)),
-            if (download != null) ...[const SizedBox(width: _gap), download!],
-            if (more != null) ...[const SizedBox(width: _gap), more!],
+            if (download != null) ...[SizedBox(width: gap), download!],
+            if (more != null) ...[SizedBox(width: gap), more!],
           ],
         );
       },
@@ -191,6 +217,7 @@ class PlayRow extends StatelessWidget {
               // round ones go under it. Not on a phone on its side, which has no height to spare, and not in a window on
               // its side at all (a tablet, a browser): there Play is a round button among the others, whatever the height
               final stacked =
+                  !roundPlay &&
                   box.maxWidth < _stackBelow &&
                   (download != null || more != null) &&
                   MediaQuery.sizeOf(context).height >= 480 &&

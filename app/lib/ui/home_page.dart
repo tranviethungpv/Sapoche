@@ -207,11 +207,11 @@ class _HomePageState extends State<HomePage> {
                       const _Welcome(),
                       const _ListenWithFriends(),
                     ],
-                    KeptAlive(child: HomeChips(personal: _personalChips(home))),
-                    QuickAccess(tiles: _quickTiles(context, library, home)),
                     MadeForYou(mixes: home.dailyMixes),
                     if (heroes > 0)
                       _Heroes(mixes: home.mixes.take(heroes).toList()),
+                    KeptAlive(child: HomeChips(personal: _personalChips(home))),
+                    QuickAccess(tiles: _quickTiles(context, library, home)),
                     for (final id in _order) ?shelves[id],
                   ],
                 ),
@@ -319,11 +319,20 @@ class _HomePageState extends State<HomePage> {
     HomeShelves home,
     int heroes,
   ) {
-    Widget songs(String title, List<Track> tracks) => CardShelf(
+    Widget songs(
+      String title,
+      List<Track> tracks, {
+      VoidCallback? onHeadingTap,
+    }) => CardShelf(
       title: title,
+      onHeadingTap: onHeadingTap,
       cards: [
         for (final t in tracks)
-          SongCard.track(context, t, onTap: () => playNow(context, t, source: ListenSource.shelf)),
+          SongCard.track(
+            context,
+            t,
+            onTap: () => playNow(context, t, source: ListenSource.shelf),
+          ),
       ],
     );
     return {
@@ -348,7 +357,11 @@ class _HomePageState extends State<HomePage> {
                   ];
                   return tracks.isEmpty
                       ? const SizedBox.shrink()
-                      : songs(S.listenAgain, tracks);
+                      : songs(
+                          S.listenAgain,
+                          tracks,
+                          onHeadingTap: () => openRecent(context),
+                        );
                 },
               ),
             ),
@@ -494,19 +507,13 @@ class _ShelfState extends State<_Shelf> {
 class _Header extends StatelessWidget {
   const _Header();
 
-  static String greeting(int hour) => hour < 12
-      ? S.goodMorning
-      : hour < 18
-      ? S.goodAfternoon
-      : S.goodEvening;
-
   /// Wider than the chip is ever: its icon or avatars, the padding, and the longest of its words.
   static const _chipExtra = 14 + 14 + 6 + 24;
 
   @override
   Widget build(BuildContext context) {
-    final style = Theme.of(context).textTheme.headlineSmall!;
-    final text = greeting(DateTime.now().hour);
+    final style = Theme.of(context).textTheme.headlineLarge!;
+    final text = S.tabHome;
     // Beside a rail or a sidebar the account is in it, at the foot of the rail or the top of the sidebar
     final account = HomeShell.layoutOf(context) == ShellLayout.bars;
     return LayoutBuilder(
@@ -520,13 +527,11 @@ class _Header extends StatelessWidget {
         }
         final label = Theme.of(context).textTheme.labelLarge!;
         final chip = _chipExtra + [S.tabRoom, S.rejoinChip].map((s) => width(s, label)).reduce(math.max);
-        // The greeting, the chip and the avatar side by side, if they fit; else the greeting and the avatar above, and the chip
-        // under: the greeting is never made smaller, and never cut
+        // The Large Title, the Room chip and the avatar side by side, if they fit; else the title and the avatar above,
+        // and the chip under: the title is never cut
         final room = box.maxWidth - 20 - 16 - (account ? 48 : 0) - 8 - chip;
         final fits = width(text, style) <= room;
-        // One line while it fits, and if the chip turns out wider than was reckoned it shrinks a little rather than be cut; else
-        // as many lines as it takes
-        final greetingText = fits
+        final titleText = fits
             ? FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(text, maxLines: 1, style: style))
             : Text(text, style: style);
         if (fits) {
@@ -534,7 +539,7 @@ class _Header extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(20, 18, 16, 6),
             child: Row(
               children: [
-                Expanded(child: greetingText),
+                Expanded(child: titleText),
                 const SizedBox(width: 8),
                 // Smaller, if the room left is less than was reckoned, rather than overflow
                 const Flexible(
@@ -554,7 +559,7 @@ class _Header extends StatelessWidget {
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Expanded(child: Padding(padding: const EdgeInsets.only(top: 8), child: greetingText)),
+                  Expanded(child: Padding(padding: const EdgeInsets.only(top: 8), child: titleText)),
                   if (account) const AccountButton(),
                 ],
               ),

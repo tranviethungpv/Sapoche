@@ -405,7 +405,7 @@ void main() {
     );
 
     testWidgets(
-      'lyrics, a pill of output, sleep timer and comments, and the queue; plain buttons',
+      'bare icons across the foot for all five controls; plain buttons',
       (tester) async {
         await openStyled(tester, PlayerStyle.appleMusic);
         for (final label in [
@@ -417,23 +417,14 @@ void main() {
         ]) {
           expect(find.byTooltip(label), findsOneWidget, reason: label);
         }
-        // All five are in one pill: the lyrics and the queue are not off on their own
-        final pill = find.ancestor(
-          of: find.byTooltip(S.lyrics),
-          matching: find.byType(Glass),
+        // Bare icons, no glass pill wrapping the toolbar
+        expect(
+          find.ancestor(
+            of: find.byTooltip(S.lyrics),
+            matching: find.byType(Glass),
+          ),
+          findsNothing,
         );
-        for (final label in [
-          S.playOn,
-          S.sleepTimer,
-          S.youtubeComments,
-          S.upNext,
-        ]) {
-          expect(
-            find.descendant(of: pill.first, matching: find.byTooltip(label)),
-            findsOneWidget,
-            reason: label,
-          );
-        }
         // The quality of the sound sits between the two times
         expect(find.textContaining('kbps'), findsOneWidget);
         expect(tip(S.shuffle), findsNothing);
@@ -457,6 +448,21 @@ void main() {
         );
       },
     );
+
+    testWidgets('Up next uses icon-only pills with tooltips and labels', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      await openStyled(tester, PlayerStyle.appleMusic);
+      await tester.tap(find.byTooltip(S.upNext));
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.byTooltip(S.shuffle), findsOneWidget);
+      expect(find.byTooltip(S.repeatOff), findsOneWidget);
+      // Icon-only: no text labels drawn inside the pills
+      expect(find.text(S.shuffle), findsNothing);
+      expect(find.text(S.repeat), findsNothing);
+      semantics.dispose();
+    });
 
     testWidgets('the play button is as large as the two beside it', (
       tester,

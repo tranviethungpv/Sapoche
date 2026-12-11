@@ -168,6 +168,7 @@ class CardShelf extends StatelessWidget {
     required this.title,
     required this.cards,
     this.video = false,
+    this.onHeadingTap,
   });
 
   final String title;
@@ -175,6 +176,9 @@ class CardShelf extends StatelessWidget {
 
   /// The cards are videos': their covers are wide and short.
   final bool video;
+
+  /// When set, the heading shows a trailing chevron and opens the full page on tap.
+  final VoidCallback? onHeadingTap;
 
   @override
   Widget build(BuildContext context) {
@@ -189,7 +193,7 @@ class CardShelf extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        SectionHeading(title),
+        SectionHeading(title, onTap: onHeadingTap),
         SizedBox(
           // The cover and its two lines, and a third when a card has a count; the lines grow with the size of the text
           height: video

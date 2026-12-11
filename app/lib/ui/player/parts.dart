@@ -637,9 +637,6 @@ class PlayerToolbar extends StatelessWidget {
   /// Room the lit sleep timer needs to say the hour it stops at, beside the other buttons; narrower, it is a lit icon.
   static const _pillWidth = 112.0;
 
-  /// Between the pill and the thumb of a lit button in it: the thumb is round like the pill, 3 smaller all round.
-  static const _frameInset = 3.0;
-
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
@@ -651,18 +648,8 @@ class PlayerToolbar extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, box) {
         // Five buttons of 52 are 260 wide: more than a phone of 320 dp leaves between the margins of the player
-        // The thin lines between the buttons of the pill (kind `plain`) take a little room of their own
-        final slot = min(
-          52.0 * scale,
-          (box.maxWidth -
-                  (kind == ToolbarKind.plain ? 4 + 2 * _frameInset : 0)) /
-              count,
-        );
-        // In the pill (kind `plain`) a lit button is a thumb inside the frame, not a slab as high as the frame
-        // (as high as the pill was before the frame: a button is laid out 48 high at least, and the pill is 48)
-        final height = kind == ToolbarKind.plain
-            ? max(48.0, 44 * scale) - 2 * _frameInset
-            : 44 * scale;
+        final slot = min(52.0 * scale, box.maxWidth / count);
+        final height = max(48.0, 44 * scale);
         Widget button(IconData icon, String label, NowPlayingPanel target) {
           final on = panel == target;
           return IconButton(
@@ -674,9 +661,6 @@ class PlayerToolbar extends StatelessWidget {
               foregroundColor: on ? p.onPrimary : _toolTint(p),
               backgroundColor: on ? p.primary : Colors.transparent,
               fixedSize: Size(slot, height),
-              tapTargetSize: kind == ToolbarKind.plain
-                  ? MaterialTapTargetSize.shrinkWrap
-                  : null,
             ),
           );
         }
@@ -712,15 +696,7 @@ class PlayerToolbar extends StatelessWidget {
           );
         }
         if (kind == ToolbarKind.plain) {
-          // The line between two buttons goes while either is lit: the thumb has its own edge there
-          Widget divider(bool hidden) => SizedBox(
-            height: 28,
-            child: VerticalDivider(
-              width: 1,
-              color: p.text.withValues(alpha: hidden ? 0 : 0.18),
-            ),
-          );
-          // One pill for all of them: lyrics, where the sound goes, the sleep timer, the comments and the queue
+          // Bare icons across the foot of the Full cover player, matching Apple Music iOS 27 while keeping all five controls
           final items = [
             button(Icons.lyrics_outlined, S.lyrics, NowPlayingPanel.lyrics),
             if (connectShown)
@@ -738,30 +714,9 @@ class PlayerToolbar extends StatelessWidget {
             ),
             button(Icons.queue_music_rounded, S.upNext, NowPlayingPanel.upNext),
           ];
-          final lit = [
-            panel == NowPlayingPanel.lyrics,
-            if (connectShown) connectLook(context, controller).lit,
-            controller.sleep.on,
-            panel == NowPlayingPanel.comments,
-            panel == NowPlayingPanel.upNext,
-          ];
-          return Center(
-            child: Glass(
-              alone: true,
-              borderRadius: BorderRadius.circular(100),
-              child: Padding(
-                padding: const EdgeInsets.all(_frameInset),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    for (var i = 0; i < items.length; i++) ...[
-                      if (i > 0) divider(lit[i - 1] || lit[i]),
-                      items[i],
-                    ],
-                  ],
-                ),
-              ),
-            ),
+          return Row(
+            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+            children: items,
           );
         }
         return Row(

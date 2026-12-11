@@ -10,7 +10,7 @@ import '../data/new_releases.dart';
 import '../strings.dart';
 import '../theme/theme.dart';
 import 'collection_screen.dart';
-import 'home_shell.dart';
+import 'cover_glow.dart';
 import 'mood_page.dart';
 import 'player/track_section.dart';
 import 'scope.dart';
@@ -324,8 +324,9 @@ class QuickIconCover extends StatelessWidget {
   }
 }
 
-/// The mixes made for the person, one for each kind of music they come back to: a cover of four pictures, its number
-/// and who is in it.
+/// The mixes made for the person, one for each kind of music they come back to: large vertical "Top Picks" cards
+/// (Apple Music iOS 27 style) with text printed over the mix art and a small kicker above, or a single slim row when
+/// there is only one mix.
 class MadeForYou extends StatelessWidget {
   const MadeForYou({super.key, required this.mixes});
 
@@ -334,7 +335,6 @@ class MadeForYou extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (mixes.isEmpty) return const SizedBox.shrink();
-    final size = HomeShell.cardSizeOf(context);
     // One mix on its own would leave most of the row empty: it takes the whole row, with the way to play it
     if (mixes.length == 1) {
       return Column(
@@ -349,16 +349,29 @@ class MadeForYou extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         SectionHeading(S.madeForYou),
-        SizedBox(
-          // The cover and two lines under it
-          height: size + 66,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 20),
-            itemCount: mixes.length,
-            separatorBuilder: (_, _) => const SizedBox(width: 14),
-            itemBuilder: (context, i) => _MixCard(mix: mixes[i], size: size),
-          ),
+        LayoutBuilder(
+          builder: (context, box) {
+            final narrow = box.maxWidth < 600;
+            final cardWidth = narrow
+                ? (box.maxWidth * 0.70).clamp(220.0, 290.0)
+                : 256.0;
+            final textRoom = MediaQuery.textScalerOf(context).scale(128) + 120;
+            final cardHeight = math.max(cardWidth * 1.22, textRoom);
+            return SizedBox(
+              height: cardHeight,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                itemCount: mixes.length,
+                separatorBuilder: (_, _) => const SizedBox(width: 14),
+                itemBuilder: (context, i) => _TopPickMixCard(
+                  mix: mixes[i],
+                  width: cardWidth,
+                  height: cardHeight,
+                ),
+              ),
+            );
+          },
         ),
       ],
     );
@@ -443,60 +456,159 @@ class _WideMix extends StatelessWidget {
   }
 }
 
-class _MixCard extends StatelessWidget {
-  const _MixCard({required this.mix, required this.size});
+/// Large portrait "Top Picks" card for a daily mix (Apple Music iOS 27): ~70% screen width on phones, custom-drawn
+/// colour gradient with faint rings and number, small kicker above the bold title, artists printed over a bottom scrim.
+class _TopPickMixCard extends StatelessWidget {
+  const _TopPickMixCard({
+    required this.mix,
+    required this.width,
+    required this.height,
+  });
 
   final DailyMix mix;
-  final double size;
+  final double width;
+  final double height;
 
   @override
   Widget build(BuildContext context) {
-    final p = context.palette;
     final theme = Theme.of(context).textTheme;
-    return InkWell(
-      key: ValueKey('mix-${mix.number}'),
-      onTap: () => playMix(context, mix.tracks, label: S.dailyMix(mix.number)),
-      borderRadius: BorderRadius.circular(16),
-      child: SizedBox(
-        width: size,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Stack(
-              children: [
-                MixCover(mix: mix, size: size, artists: false),
-                Positioned(
-                  right: 10,
-                  bottom: 10,
-                  child: DecoratedBox(
-                    decoration: const BoxDecoration(
-                      color: Colors.white,
-                      shape: BoxShape.circle,
-                    ),
-                    child: const Padding(
-                      padding: EdgeInsets.all(5),
-                      child: Icon(
-                        Icons.play_arrow_rounded,
-                        size: 20,
-                        color: Color(0xFF22161A),
+    final tone = CoverGlow.toneFor(mix.number);
+    final light = HSLColor.fromColor(tone).withLightness(0.44).toColor();
+    return FocusScale(
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(18),
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            key: ValueKey('mix-${mix.number}'),
+            onTap: () =>
+                playMix(context, mix.tracks, label: S.dailyMix(mix.number)),
+            child: SizedBox(
+              width: width,
+              height: height,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topRight,
+                        end: Alignment.bottomLeft,
+                        colors: [light, tone],
+                        stops: const [0, 0.85],
                       ),
                     ),
                   ),
-                ),
-              ],
+                  CustomPaint(painter: _TopPickRings(width)),
+                  Positioned(
+                    right: width * 0.06,
+                    top: -width * 0.08,
+                    child: Text(
+                      '${mix.number}',
+                      textScaler: TextScaler.noScaling,
+                      style: TextStyle(
+                        fontWeight: FontWeight.w900,
+                        fontSize: width * 0.86,
+                        height: 1,
+                        color: Colors.white.withValues(alpha: 0.16),
+                      ),
+                    ),
+                  ),
+                  // Bottom scrim guarantees crisp 4.5:1 white text contrast on every mix tone
+                  const DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        stops: [0.42, 1.0],
+                        colors: [Color(0x00000000), Color(0x88000000)],
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    right: 14,
+                    top: 14,
+                    child: DecoratedBox(
+                      decoration: const BoxDecoration(
+                        color: Colors.white,
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Padding(
+                        padding: EdgeInsets.all(7),
+                        child: Icon(
+                          Icons.play_arrow_rounded,
+                          size: 22,
+                          color: Color(0xFF22161A),
+                        ),
+                      ),
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.all(18),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          S.madeForYou,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.labelSmall?.copyWith(
+                            color: Colors.white.withValues(alpha: 0.86),
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          S.dailyMix(mix.number),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.headlineMedium?.copyWith(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w800,
+                            height: 1.05,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          S.mixArtists(mix.artists),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.bodySmall?.copyWith(
+                            color: Colors.white.withValues(alpha: 0.92),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
             ),
-            const SizedBox(height: 8),
-            Text(
-              S.mixArtists(mix.artists),
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: theme.bodySmall?.copyWith(color: p.textSecondary),
-            ),
-          ],
+          ),
         ),
       ),
     );
   }
+}
+
+class _TopPickRings extends CustomPainter {
+  const _TopPickRings(this.size);
+
+  final double size;
+
+  @override
+  void paint(Canvas canvas, Size _) {
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = size * 0.01
+      ..color = Colors.white.withValues(alpha: 0.12);
+    for (final f in const [0.35, 0.55, 0.78]) {
+      canvas.drawCircle(Offset(size * 0.78, size * 0.28), size * f, paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_TopPickRings old) => old.size != size;
 }
 
 /// The newest album or single of the artists the person plays most, found on their pages. Nothing is drawn until some

@@ -58,9 +58,16 @@ class TrackSection extends StatelessWidget {
   }
 }
 
-/// A title above a block of a page, with room for something at its end.
+/// A title above a block of a page, with room for something at its end. When [onTap] is set, the heading shows a
+/// trailing chevron (Apple Music "Recently Played ›" style) and opens the full page when tapped.
 class SectionHeading extends StatelessWidget {
-  const SectionHeading(this.title, {super.key, this.action, this.icon});
+  const SectionHeading(
+    this.title, {
+    super.key,
+    this.action,
+    this.icon,
+    this.onTap,
+  });
 
   final String title;
   final Widget? action;
@@ -68,24 +75,58 @@ class SectionHeading extends StatelessWidget {
   /// Before the title: the sparkle the autoplay badge on a cover has, so that the badge is explained where it is met.
   final IconData? icon;
 
+  /// Opens the full page for this section when the heading itself is tapped.
+  final VoidCallback? onTap;
+
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: EdgeInsets.fromLTRB(20, action == null ? 18 : 6, 12, action == null ? 6 : 0),
-      child: Row(
-        children: [
-          if (icon != null) ...[
-            Icon(icon, size: 18, color: context.palette.primary),
-            const SizedBox(width: 8),
-          ],
-          Expanded(
-            child: Text(
-              title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.titleMedium,
+    final p = context.palette;
+    final label = Row(
+      mainAxisSize: onTap != null ? MainAxisSize.min : MainAxisSize.max,
+      children: [
+        if (icon != null) ...[
+          Icon(icon, size: 18, color: p.primary),
+          const SizedBox(width: 8),
+        ],
+        Flexible(
+          child: Text(
+            title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+        ),
+        if (onTap != null) ...[
+          const SizedBox(width: 2),
+          Icon(Icons.chevron_right_rounded, size: 22, color: p.textSecondary),
+        ],
+      ],
+    );
+    if (onTap != null && action == null) {
+      return Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: InkWell(
+          onTap: onTap,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 48),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+              child: Align(alignment: Alignment.centerLeft, child: label),
             ),
           ),
+        ),
+      );
+    }
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        20,
+        action == null ? 18 : 6,
+        12,
+        action == null ? 6 : 0,
+      ),
+      child: Row(
+        children: [
+          Expanded(child: label),
           ?action,
         ],
       ),

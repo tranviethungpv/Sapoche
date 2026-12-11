@@ -10,15 +10,20 @@ import 'collection_screen.dart';
 import 'player/player_message.dart';
 import 'player/track_section.dart';
 import 'home_shell.dart';
+import 'widgets/cover_header.dart';
+import 'widgets/glass.dart';
+import 'widgets/menu_lines.dart';
 import 'widgets/page_width.dart';
 import 'scope.dart';
 import 'widgets/artwork.dart';
 import 'widgets/music_shelf.dart';
 import 'widgets/play_row.dart';
+import 'widgets/queue_actions.dart';
 import 'widgets/title_on_scroll.dart';
 import 'widgets/player_backdrop.dart';
 import 'widgets/motion.dart';
 import 'widgets/focus_nav.dart';
+import 'widgets/liquid/glass_snack_bar.dart';
 
 /// Opens the page of an artist in the tab that is showing, with a way back.
 Future<void> openArtist(BuildContext context, String artistId) {
@@ -67,30 +72,30 @@ class _ArtistScreenState extends State<ArtistScreen> {
             PlayerBackdrop(coverUrl: page?.thumb, mesh: true),
             Padding(
               padding: SideInset.paddingOf(context),
-              child: TitleOnScroll(
-                title: page?.name ?? '',
-                builder: (context, title) => Scaffold(
-                  appBar: AppBar(
-                    clipBehavior: Clip.none,
-                    toolbarHeight: RoundBackButton.barHeight,
-                    leadingWidth: RoundBackButton.barWidth,
-                    leading: const RoundBackButton(),
-                    title: title,
-                  ),
-                  body: switch (page) {
-                    _ when failed => PlayerMessage(
-                      icon: Icons.cloud_off_rounded,
-                      text: S.musicFailed,
-                      action: S.tryAgain,
-                      onAction: () => setState(_load),
+              child: page != null && !failed
+                  ? TitleOnScroll(
+                      title: page.name,
+                      builder: (context, title) =>
+                          _Content(page: page, title: title),
+                    )
+                  : Scaffold(
+                      appBar: AppBar(
+                        clipBehavior: Clip.none,
+                        toolbarHeight: RoundBackButton.barHeight,
+                        leadingWidth: RoundBackButton.barWidth,
+                        leading: const RoundBackButton(),
+                      ),
+                      body: failed
+                          ? PlayerMessage(
+                              icon: Icons.cloud_off_rounded,
+                              text: S.musicFailed,
+                              action: S.tryAgain,
+                              onAction: () => setState(_load),
+                            )
+                          : const Center(
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            ),
                     ),
-                    null => const Center(
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    ),
-                    _ => _Content(page: page),
-                  },
-                ),
-              ),
             ),
           ],
         );
@@ -100,9 +105,12 @@ class _ArtistScreenState extends State<ArtistScreen> {
 }
 
 class _Content extends StatefulWidget {
-  const _Content({required this.page});
+  const _Content({required this.page, required this.title});
 
   final ArtistPage page;
+
+  /// The name of the artist for the app bar, which shows once the page has scrolled.
+  final Widget title;
 
   @override
   State<_Content> createState() => _ContentState();
@@ -144,14 +152,67 @@ class _ContentState extends State<_Content> {
     );
   }
 
+  Future<void> _menu(String action) async {
+    if (_working != PlayWorking.none) return;
+    setState(() => _working = PlayWorking.other);
+    final songs = [...await _songs()];
+    if (!mounted) return;
+    setState(() => _working = PlayWorking.none);
+    if (songs.isEmpty) return;
+    switch (action) {
+      case 'next':
+        await queueTracks(context, songs, playNext: true);
+      case 'queue':
+        await queueTracks(context, songs);
+    }
+  }
+
+  /// Picks the artist's newest release from `singles` / `albums`, preferring the higher 4-digit year (ties go to
+  /// `singles`, which is where YouTube Music puts fresh drops). Returns null when the artist has neither.
+  Release? get _latestRelease {
+    final single = _page.singles.firstOrNull;
+    final album = _page.albums.firstOrNull;
+    if (single == null) return album;
+    if (album == null) return single;
+    int yearOf(String? text) {
+      if (text == null) return 0;
+      final m = RegExp(r'\b(19|20)\d{2}\b').firstMatch(text);
+      return m == null ? 0 : int.parse(m.group(0)!);
+    }
+    return yearOf(album.subtitle) > yearOf(single.subtitle) ? album : single;
+  }
+
   @override
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, box) {
         final split = SplitLayout.of(box);
-        return split != null
-            ? _split(context, split)
-            : _column(context, box.maxWidth);
+        if (split != null) {
+          return Scaffold(
+            appBar: AppBar(
+              clipBehavior: Clip.none,
+              toolbarHeight: RoundBackButton.barHeight,
+              leadingWidth: RoundBackButton.barWidth,
+              leading: const RoundBackButton(),
+              title: widget.title,
+            ),
+            body: _split(context, split),
+          );
+        }
+        final hasCover = _page.thumb != null && _page.thumb!.isNotEmpty;
+        return Scaffold(
+          extendBodyBehindAppBar: true,
+          appBar: AppBar(
+            backgroundColor: Colors.transparent,
+            systemOverlayStyle: hasCover ? CoverHeader.statusBarStyle : null,
+            clipBehavior: Clip.none,
+            toolbarHeight: RoundBackButton.barHeight,
+            leadingWidth: RoundBackButton.barWidth,
+            leading: const RoundBackButton(),
+            title: widget.title,
+          ),
+          body: _column(context, box.maxWidth),
+        );
       },
     );
   }
@@ -204,8 +265,38 @@ class _ContentState extends State<_Content> {
   }
 
   Widget _column(BuildContext context, double available) {
+    final p = context.palette;
+    final theme = Theme.of(context).textTheme;
     // In a big window the page keeps to a readable width, in the middle
     final gutter = ((available - 1100) / 2).clamp(0.0, double.infinity);
+    final headerBottom = Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(24, 8, 24, 0),
+          child: Text(
+            // A hyphen in a name ("Sơn Tùng M-TP") is not a place to break the line: "M-" above "TP"
+            _page.name.replaceAll('-', '\u2011'),
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.center,
+            style: theme.headlineLarge,
+          ),
+        ),
+        if (_page.subscribers != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(24, 4, 24, 0),
+            child: Text(
+              S.subscribers(
+                _page.subscribers!.replaceAll(' subscribers', ''),
+              ),
+              textAlign: TextAlign.center,
+              style: theme.bodySmall?.copyWith(color: p.textSecondary),
+            ),
+          ),
+        _playRow(roundPlay: true),
+      ],
+    );
     return ListView(
       physics: const BouncingScrollPhysics(
         parent: AlwaysScrollableScrollPhysics(),
@@ -217,28 +308,90 @@ class _ContentState extends State<_Content> {
         HomeShell.bottomInsetOf(context),
       ),
       children: [
-        _Hero(page: _page, available: math.min(available, 1100.0)),
-        _playRow(),
+        CoverHeader(
+          url: _page.thumb,
+          overlap: 44,
+          fallback: Padding(
+            padding: const EdgeInsets.only(top: 4, bottom: 8),
+            child: Container(
+              width: 124,
+              height: 124,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: p.primaryContainer,
+              ),
+              child: Icon(Icons.person_rounded, size: 54, color: p.primary),
+            ),
+          ),
+          bottom: headerBottom,
+        ),
         ..._shelves(context),
         ..._about(context),
       ],
     );
   }
 
-  Widget _playRow({bool inline = false}) =>
+  Widget _playRow({bool inline = false, bool roundPlay = false}) =>
       _page.topSongs.isNotEmpty || _page.topSongsId != null
       ? PlayRow(
           inline: inline,
+          roundPlay: roundPlay,
           working: _working,
           onPlay: () => _play(shuffle: false),
           onShuffle: () => _play(shuffle: true),
+          more: roundPlay
+              ? MoreMenuButton(
+                  style: roundButtonStyle(context),
+                  head: SheetHead(
+                    leading: _page.thumb != null
+                        ? ClipOval(
+                            child: Artwork(
+                              url: _page.thumb,
+                              size: 48,
+                              radius: 24,
+                            ),
+                          )
+                        : Container(
+                            width: 48,
+                            height: 48,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: context.palette.primaryContainer,
+                            ),
+                            child: Icon(
+                              Icons.person_rounded,
+                              color: context.palette.primary,
+                            ),
+                          ),
+                    title: _page.name,
+                    subtitle: _page.subscribers == null
+                        ? null
+                        : S.subscribers(
+                            _page.subscribers!.replaceAll(' subscribers', ''),
+                          ),
+                  ),
+                  icon: _working == PlayWorking.other
+                      ? const SizedBox.square(
+                          dimension: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : null,
+                  onSelected: _menu,
+                  lines: [
+                    MenuLine('next', Icons.playlist_play_rounded, S.playNext),
+                    MenuLine('queue', Icons.queue_music_rounded, S.addToQueue),
+                  ],
+                )
+              : null,
         )
       : const SizedBox.shrink();
 
-  /// What the artist has: the best known songs, the releases, the shelves YouTube Music adds, and who else to hear.
+  /// What the artist has: the latest release card, best known songs, releases, YouTube Music shelves, and similar artists.
   List<Widget> _shelves(BuildContext context) {
     final page = _page;
+    final latest = _latestRelease;
     return [
+      if (latest != null) _LatestReleaseCard(release: latest),
       TrackSection(
         title: S.topSongs,
         tracks: page.topSongs,
@@ -252,7 +405,14 @@ class _ContentState extends State<_Content> {
                   id: page.topSongsId!,
                   title: S.topSongs,
                 ),
-                child: Text(S.seeAll),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(S.seeAll),
+                    const SizedBox(width: 2),
+                    const Icon(Icons.chevron_right_rounded, size: 18),
+                  ],
+                ),
               ),
       ),
       _releases(S.albums, page.albums),
@@ -316,6 +476,148 @@ class _ContentState extends State<_Content> {
   Widget _releases(String title, List<Release> releases) => MusicShelfView(
     shelf: MusicShelf(title: title, albums: releases),
   );
+}
+
+/// Highlight card for an artist's latest single or album (Apple Music iOS 27): cover on the left, "Latest release"
+/// kicker, title and YouTube subtitle (with year) in the middle, and a circular Play button on the right.
+class _LatestReleaseCard extends StatefulWidget {
+  const _LatestReleaseCard({required this.release});
+
+  final Release release;
+
+  @override
+  State<_LatestReleaseCard> createState() => _LatestReleaseCardState();
+}
+
+class _LatestReleaseCardState extends State<_LatestReleaseCard> {
+  bool _loading = false;
+
+  Future<void> _play() async {
+    if (_loading) return;
+    HapticFeedback.selectionClick();
+    setState(() => _loading = true);
+    try {
+      final col = await AppScope.of(context).music.collection(widget.release.id);
+      if (!mounted) return;
+      setState(() => _loading = false);
+      if (col.tracks.isEmpty) return;
+      final room = AppScope.roomOf(context);
+      final inRoom = room.snapshot.inRoom;
+      final messenger = ScaffoldMessenger.of(context);
+      await room.playTracks(col.tracks, label: widget.release.title);
+      if (inRoom) {
+        messenger
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            GlassSnackBar(
+              content: Text(S.playlistAdded),
+              duration: const Duration(milliseconds: 1400),
+            ),
+          );
+      }
+    } on Object {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final theme = Theme.of(context).textTheme;
+    final r = widget.release;
+    return Padding(
+      key: const ValueKey('artist-latest-release'),
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 4),
+      child: Glass(
+        alone: true,
+        borderRadius: BorderRadius.circular(18),
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Row(
+            children: [
+              // Separate interactive surfaces so TV D-pad focus reaches both the release and its Play button
+              Expanded(
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(12),
+                  onTap: () => openCollection(
+                    context,
+                    id: r.id,
+                    title: r.title,
+                    thumb: r.thumb,
+                  ),
+                  child: Row(
+                    children: [
+                      Artwork(url: r.thumb, size: 72, radius: 10),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              S.newest,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.labelSmall?.copyWith(
+                                color: p.textSecondary,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              r.title,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.titleSmall?.copyWith(
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            if (r.subtitle != null &&
+                                r.subtitle!.isNotEmpty) ...[
+                              const SizedBox(height: 2),
+                              Text(
+                                r.subtitle!,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.bodySmall?.copyWith(
+                                  color: p.textSecondary,
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              IconButton(
+                key: const ValueKey('latest-release-play'),
+                onPressed: _play,
+                tooltip: S.play,
+                style: IconButton.styleFrom(
+                  fixedSize: const Size.square(48),
+                  backgroundColor: p.primary,
+                  foregroundColor: p.onPrimary,
+                  shape: const CircleBorder(),
+                ),
+                icon: _loading
+                    ? SizedBox.square(
+                        dimension: 18,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: p.onPrimary,
+                        ),
+                      )
+                    : const Icon(Icons.play_arrow_rounded, size: 24),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 /// The picture of the artist across the page, with the name and what is known of their reach on it.

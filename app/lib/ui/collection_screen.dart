@@ -15,6 +15,7 @@ import 'home_shell.dart';
 import 'player/player_message.dart';
 import 'scope.dart';
 import 'widgets/artwork.dart';
+import 'widgets/cover_header.dart';
 import 'widgets/download_actions.dart';
 import 'widgets/menu_lines.dart';
 import 'widgets/music_shelf.dart';
@@ -546,8 +547,18 @@ class _ContentState extends State<_Content> {
             ),
           );
         }
+        final fullBleed = !wide && _page.thumb != null && _page.thumb!.isNotEmpty;
         return Scaffold(
-          appBar: AppBar(clipBehavior: Clip.none, toolbarHeight: RoundBackButton.barHeight, leadingWidth: RoundBackButton.barWidth, leading: const RoundBackButton(), title: widget.title),
+          extendBodyBehindAppBar: !wide,
+          appBar: AppBar(
+            backgroundColor: wide ? null : Colors.transparent,
+            systemOverlayStyle: fullBleed ? CoverHeader.statusBarStyle : null,
+            clipBehavior: Clip.none,
+            toolbarHeight: RoundBackButton.barHeight,
+            leadingWidth: RoundBackButton.barWidth,
+            leading: const RoundBackButton(),
+            title: widget.title,
+          ),
           body: CustomScrollView(
             controller: _scroll,
             physics: const BouncingScrollPhysics(
@@ -571,14 +582,16 @@ class _ContentState extends State<_Content> {
                                 ],
                               ),
                             )
-                          : Column(
-                              children: [
-                                Center(
-                                  child: CollectionCover(url: _page.thumb),
-                                ),
-                                info,
-                                const SizedBox(height: 6),
-                              ],
+                          : CoverHeader(
+                              url: _page.thumb,
+                              overlap: 36,
+                              fallback: Center(
+                                child: CollectionCover(url: _page.thumb),
+                              ),
+                              bottom: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [info, const SizedBox(height: 6)],
+                              ),
                             ),
                     ),
                     // The first song is not set hard against what is said above it
@@ -601,22 +614,57 @@ class _ContentState extends State<_Content> {
   Widget _description(BuildContext context, {bool wide = false}) {
     final p = context.palette;
     final theme = Theme.of(context).textTheme;
+    final style = theme.bodyMedium?.copyWith(color: p.textSecondary);
+    final text = _page.description!;
     return Padding(
       padding: wide
           ? const EdgeInsets.only(top: 14)
           : const EdgeInsets.fromLTRB(20, 14, 20, 0),
-      child: FocusTap(
-        onTap: () => setState(() => _open = !_open),
-        child: MotionSize(
-          milliseconds: 220,
-          alignment: wide ? Alignment.topLeft : Alignment.topCenter,
-          child: Text(
-            _page.description!,
-            maxLines: _open ? null : 3,
-            overflow: _open ? TextOverflow.visible : TextOverflow.ellipsis,
-            style: theme.bodyMedium?.copyWith(color: p.textSecondary),
-          ),
-        ),
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final painter = TextPainter(
+            text: TextSpan(text: text, style: style),
+            textDirection: Directionality.of(context),
+            textScaler: MediaQuery.textScalerOf(context),
+            maxLines: 2,
+          )..layout(maxWidth: box.maxWidth);
+          final exceeds = painter.didExceedMaxLines;
+          painter.dispose();
+          return FocusTap(
+            onTap: exceeds || _open
+                ? () => setState(() => _open = !_open)
+                : null,
+            child: MotionSize(
+              milliseconds: 220,
+              alignment: wide ? Alignment.topLeft : Alignment.topCenter,
+              child: Column(
+                crossAxisAlignment: wide
+                    ? CrossAxisAlignment.start
+                    : CrossAxisAlignment.center,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    text,
+                    textAlign: wide ? TextAlign.start : TextAlign.center,
+                    maxLines: _open ? null : 2,
+                    overflow: _open
+                        ? TextOverflow.visible
+                        : TextOverflow.ellipsis,
+                    style: style,
+                  ),
+                  if (exceeds || _open)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Text(
+                        _open ? S.showLess : S.showMore,
+                        style: theme.labelLarge?.copyWith(color: p.link),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          );
+        },
       ),
     );
   }

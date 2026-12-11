@@ -697,4 +697,29 @@ void main() {
       expect(find.text(S.roomSettings), findsOneWidget);
     });
   });
+
+  testWidgets('Home shows Large Title and Listen again heading opens Recently played', (
+    tester,
+  ) async {
+    await openHome(
+      tester,
+      prepare: (b) => b.recentSongs = [heard(anna), heard(beck)],
+    );
+    // Large Title "Home" on the page + "Home" in the tab bar
+    expect(find.text(S.tabHome), findsNWidgets(2));
+    // Tapping "Listen again ›" opens the Recently played screen
+    await tester.scrollUntilVisible(
+      find.text(S.listenAgain),
+      300,
+      scrollable: find
+          .descendant(
+            of: find.byType(RefreshIndicator),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    await tester.tap(find.text(S.listenAgain));
+    await tester.pumpAndSettle();
+    expect(find.text(S.recentlyPlayed), findsOneWidget);
+  });
 }

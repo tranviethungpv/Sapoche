@@ -5,8 +5,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sapoche/data/backend.dart';
 import 'package:sapoche/data/models.dart';
 import 'package:sapoche/strings.dart';
-import 'package:sapoche/ui/home_shell.dart';
 import 'package:sapoche/ui/home_page.dart';
+import 'package:sapoche/ui/home_shell.dart';
 import 'package:sapoche/ui/player_sheet.dart';
 import 'package:sapoche/ui/now_playing_page.dart';
 import 'package:sapoche/ui/player/lyrics_view.dart';
@@ -202,7 +202,7 @@ void main() {
       tester,
     ) async {
       await pumpAt(tester, 820, 1180);
-      final home = tester.getRect(find.text(S.tabHome));
+      final home = tester.getRect(find.text(S.tabHome).last);
       final listen = tester.getRect(find.text(S.tabRoom));
       expect(home.left, lessThan(100));
       expect(listen.top, greaterThan(home.top));
@@ -411,11 +411,10 @@ void main() {
       await tester.tap(find.text(S.tabHome).first);
       await tester.pumpAndSettle();
       final title = tester.getRect(
-        find.text(S.goodMorning).evaluate().isEmpty
-            ? find.text(S.goodAfternoon).evaluate().isEmpty
-                  ? find.text(S.goodEvening)
-                  : find.text(S.goodAfternoon)
-            : find.text(S.goodMorning),
+        find.descendant(
+          of: find.byType(HomePage),
+          matching: find.text(S.tabHome),
+        ),
       );
       // The page is 1180 wide in the middle of what is left of the sidebar: its title is not at the sidebar's edge
       expect(title.left, greaterThan(300));

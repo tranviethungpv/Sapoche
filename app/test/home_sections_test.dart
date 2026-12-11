@@ -305,9 +305,15 @@ void main() {
       tester,
     ) async {
       final backend = await openHome(tester, prepare: _twoTastes);
-      expect(find.text('Made for you'), findsOneWidget);
+      expect(find.text('Made for you'), findsWidgets);
       expect(find.byKey(const ValueKey('mix-1')), findsOneWidget);
       expect(find.byKey(const ValueKey('mix-2')), findsOneWidget);
+      // Large portrait card (~70% screen width on phones, capped at 290)
+      final screenWidth =
+          tester.view.physicalSize.width / tester.view.devicePixelRatio;
+      final mixSize = tester.getSize(find.byKey(const ValueKey('mix-1')));
+      expect(mixSize.width, closeTo((screenWidth * 0.70).clamp(220.0, 290.0), 8));
+      expect(mixSize.height, greaterThan(mixSize.width));
       expect(find.textContaining(' and more'), findsOneWidget);
       expect(
         find.textContaining(RegExp('^(Drake and Eminem|Eminem and Drake)\$')),
@@ -367,9 +373,15 @@ void main() {
           b.homeResult = moods();
         },
       );
-      expect(find.text('Made for you'), findsOneWidget);
+      expect(find.text('Made for you'), findsWidgets);
       expect(find.byKey(const ValueKey('chip-mix-1')), findsNothing);
       expect(find.byKey(const ValueKey('chip-mix-2')), findsNothing);
+      // Made for you sits above the chips and quick access tiles (Apple Music iOS 27 order)
+      final mixTop = tester.getTopLeft(find.byKey(const ValueKey('mix-1'))).dy;
+      final chipTop = tester
+          .getTopLeft(find.byKey(const ValueKey('chip-forgotten')))
+          .dy;
+      expect(mixTop, lessThan(chipTop));
     });
 
     testWidgets('come before the moods', (tester) async {

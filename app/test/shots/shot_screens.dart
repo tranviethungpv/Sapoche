@@ -899,18 +899,40 @@ final shotScreens = <ShotScreen>[
     openArtist(_shell(t), artistPage.id);
     await _settle(t);
   }),
+  ShotScreen('artist-new-release', prepare: (b) {
+    b.artistResult = const ArtistPage(
+      id: 'UCsontung',
+      name: 'Sơn Tùng M-TP',
+      subscribers: '9.2M subscribers',
+      topSongs: tracks,
+      singles: [
+        Release(id: 'MPREb_new', title: 'Đừng Làm Trái Tim Anh Đau', subtitle: 'Single · 2026'),
+      ],
+      albums: [
+        Release(id: 'MPREb_hientai', title: 'Chúng Ta Của Hiện Tại', subtitle: 'Album · 2020'),
+      ],
+      similar: [
+        ArtistCard(id: 'UCanna', name: 'Anna Lee'),
+        ArtistCard(id: 'UCbinh', name: 'Binh'),
+      ],
+    );
+  }, (t, b) async {
+    await _state(t, b, const RoomSnapshot());
+    openArtist(_shell(t), 'UCsontung');
+    await _settle(t);
+  }),
   // The account: the menu behind the avatar and the card at the top of Settings, as a guest and signed in
   for (final signedIn in [false, true]) ...[
     ShotScreen('account-menu-${signedIn ? 'in' : 'guest'}', signedIn: signedIn, (t, b) async {
       await _state(t, b, const RoomSnapshot());
-      await t.tap(find.text(S.tabHome));
+      await t.tap(find.text(S.tabHome).last);
       await _settle(t);
       await t.tap(find.byKey(const ValueKey('account-button')).first);
       await _settle(t);
     }),
     ShotScreen('settings-account-${signedIn ? 'in' : 'guest'}', signedIn: signedIn, bigText: true, (t, b) async {
       await _state(t, b, const RoomSnapshot());
-      await t.tap(find.text(S.tabHome));
+      await t.tap(find.text(S.tabHome).last);
       await _settle(t);
       await _openSettings(t);
     }),
@@ -937,7 +959,7 @@ final shotScreens = <ShotScreen>[
   }, (t, b) => _state(t, b, const RoomSnapshot())),
   ShotScreen('pairing-code', signedIn: false, (t, b) async {
     await _state(t, b, const RoomSnapshot());
-    await t.tap(find.text(S.tabHome));
+    await t.tap(find.text(S.tabHome).last);
     await _settle(t);
     await _openSettings(t);
     await t.tap(find.byKey(const ValueKey('account-pair-from-device')));
@@ -954,7 +976,7 @@ final shotScreens = <ShotScreen>[
   }),
   ShotScreen('pair-other', signedIn: true, (t, b) async {
     await _state(t, b, const RoomSnapshot());
-    await t.tap(find.text(S.tabHome));
+    await t.tap(find.text(S.tabHome).last);
     await _settle(t);
     await _openSettings(t);
     await t.tap(find.byKey(const ValueKey('settings-account')));
@@ -964,7 +986,7 @@ final shotScreens = <ShotScreen>[
   }),
   ShotScreen('account-privacy', signedIn: true, (t, b) async {
     await _state(t, b, const RoomSnapshot());
-    await t.tap(find.text(S.tabHome));
+    await t.tap(find.text(S.tabHome).last);
     await _settle(t);
     await _openSettings(t);
     await t.tap(find.byKey(const ValueKey('settings-account')));
@@ -974,7 +996,7 @@ final shotScreens = <ShotScreen>[
   }),
   ShotScreen('account-sign-out-all', signedIn: true, (t, b) async {
     await _state(t, b, const RoomSnapshot());
-    await t.tap(find.text(S.tabHome));
+    await t.tap(find.text(S.tabHome).last);
     await _settle(t);
     await _openSettings(t);
     await t.tap(find.byKey(const ValueKey('settings-account')));
@@ -984,7 +1006,7 @@ final shotScreens = <ShotScreen>[
   }),
   ShotScreen('account-page', signedIn: true, (t, b) async {
     await _state(t, b, const RoomSnapshot());
-    await t.tap(find.text(S.tabHome));
+    await t.tap(find.text(S.tabHome).last);
     await _settle(t);
     await _openSettings(t);
     await t.tap(find.byKey(const ValueKey('settings-account')));
@@ -992,7 +1014,7 @@ final shotScreens = <ShotScreen>[
   }),
   ShotScreen('settings-account-devices', signedIn: true, devices: true, bigText: true, (t, b) async {
     await _state(t, b, const RoomSnapshot());
-    await t.tap(find.text(S.tabHome));
+    await t.tap(find.text(S.tabHome).last);
     await _settle(t);
     await _openSettings(t);
     await t.tap(find.byKey(const ValueKey('settings-account')));
@@ -1000,7 +1022,7 @@ final shotScreens = <ShotScreen>[
   }),
   ShotScreen('account-notice', signedIn: true, (t, b) async {
     await _state(t, b, const RoomSnapshot());
-    await t.tap(find.text(S.tabHome));
+    await t.tap(find.text(S.tabHome).last);
     await _settle(t);
     await t.tap(find.byKey(const ValueKey('account-button')).first);
     await _settle(t);
@@ -1009,7 +1031,7 @@ final shotScreens = <ShotScreen>[
   }),
   ShotScreen('settings', bigText: true, (t, b) async {
     await _state(t, b, const RoomSnapshot());
-    await t.tap(find.text(S.tabHome));
+    await t.tap(find.text(S.tabHome).last);
     await _settle(t);
     await _openSettings(t);
     await _settle(t);
@@ -1026,7 +1048,7 @@ final shotScreens = <ShotScreen>[
   ])
     ShotScreen('settings-${path.last}', (t, b) async {
       await _state(t, b, const RoomSnapshot());
-      await t.tap(find.text(S.tabHome));
+      await t.tap(find.text(S.tabHome).last);
       await _settle(t);
       await _openSettings(t);
       await _settle(t);
@@ -1040,7 +1062,7 @@ final shotScreens = <ShotScreen>[
   // The notices: the chat's switch and the one of the Recap, on a phone that has let the app show notices
   ShotScreen('settings-notices', reminder: true, prepare: (b) => b.noticeInfo = const NotificationInfo(supported: true, permission: NoticePermission.granted, enabled: true, recapSupported: true), (t, b) async {
     await _state(t, b, const RoomSnapshot());
-    await t.tap(find.text(S.tabHome));
+    await t.tap(find.text(S.tabHome).last);
     await _settle(t);
     await _openSettings(t);
     await _settle(t);
@@ -1051,7 +1073,7 @@ final shotScreens = <ShotScreen>[
   // The statistics' two groups: the switch of the listening statistics, and the one that lets the Recap ask MusicBrainz
   ShotScreen('settings-recap', info: shotRecapInfo, (t, b) async {
     await _state(t, b, const RoomSnapshot());
-    await t.tap(find.text(S.tabHome));
+    await t.tap(find.text(S.tabHome).last);
     await _settle(t);
     await _openSettings(t);
     await _settle(t);
@@ -1066,7 +1088,7 @@ final shotScreens = <ShotScreen>[
   }),
   ShotScreen('settings-sync-off', sync: _newShotSync, (t, b) async {
     await _state(t, b, const RoomSnapshot());
-    await t.tap(find.text(S.tabHome));
+    await t.tap(find.text(S.tabHome).last);
     await _settle(t);
     await _openSettings(t);
     await _settle(t);
@@ -1077,7 +1099,7 @@ final shotScreens = <ShotScreen>[
     await _state(t, b, const RoomSnapshot());
     await _shotSync!.enable();
     await _shotSync!.markSaved();
-    await t.tap(find.text(S.tabHome));
+    await t.tap(find.text(S.tabHome).last);
     await _settle(t);
     await _openSettings(t);
     await _settle(t);
@@ -1086,7 +1108,7 @@ final shotScreens = <ShotScreen>[
   }),
   ShotScreen('sync-recovery', sync: _newShotSync, (t, b) async {
     await _state(t, b, const RoomSnapshot());
-    await t.tap(find.text(S.tabHome));
+    await t.tap(find.text(S.tabHome).last);
     await _settle(t);
     await _openSettings(t);
     await _settle(t);
@@ -1121,7 +1143,7 @@ final shotScreens = <ShotScreen>[
     b.scrobble = const ScrobbleState(connected: true, user: 'tvh', pending: 3);
   }, (t, b) async {
     await _state(t, b, const RoomSnapshot());
-    await t.tap(find.text(S.tabHome));
+    await t.tap(find.text(S.tabHome).last);
     await _settle(t);
     await _openSettings(t);
     await _settle(t);
@@ -1134,7 +1156,7 @@ final shotScreens = <ShotScreen>[
   // The heights of the picture, shared across the width, and the notes under the cards
   ShotScreen('settings-video', windows: const [ShotSize('w411', 411, 914)], (t, b) async {
     await _state(t, b, const RoomSnapshot());
-    await t.tap(find.text(S.tabHome));
+    await t.tap(find.text(S.tabHome).last);
     await _settle(t);
     await _openSettings(t);
     await _settle(t);
@@ -1146,7 +1168,7 @@ final shotScreens = <ShotScreen>[
   }),
   ShotScreen('settings-equalizer', (t, b) async {
     await _state(t, b, const RoomSnapshot());
-    await t.tap(find.text(S.tabHome));
+    await t.tap(find.text(S.tabHome).last);
     await _settle(t);
     await _openSettings(t);
     await _settle(t);
