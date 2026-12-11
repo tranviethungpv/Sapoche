@@ -36,28 +36,34 @@ Future<FakeBackend> _likedWithPlayer(WidgetTester tester, {required int songs}) 
 
 void main() {
   group('the popup menu of a song on a wide window', () {
-    testWidgets('has the song at its head', (tester) async {
+    testWidgets('anchors beside the song without repeating its head, with quick actions and grouped lines', (tester) async {
       await _likedWithPlayer(tester, songs: 3);
-      await tester.tap(find.byIcon(Icons.more_horiz_rounded).at(1));
+      await tester.tap(find.byIcon(Icons.more_horiz_rounded).first);
       await tester.pumpAndSettle();
       expect(find.text(S.playNext), findsOneWidget);
-      // The title is in the list and in the head of the menu
-      expect(find.text('Liked 0'), findsNWidgets(2));
+      // Apple Music iOS 27: no song head in the floating menu (the row itself stays visible beside it)
+      expect(find.text('Liked 0'), findsOneWidget);
+      expect(find.byKey(const ValueKey('menu-like')), findsOneWidget);
+      expect(find.byKey(const ValueKey('menu-share')), findsOneWidget);
     });
 
     testWidgets('opens above the button, clear of the player bar, when it would reach it', (tester) async {
       await _likedWithPlayer(tester, songs: 14);
       final bar = tester.getRect(find.byType(PlayerBar));
       final rows = find.byIcon(Icons.more_horiz_rounded);
-      // The last row that is on the page above the player bar
+      // Exclude the AppBar's top-right More button (tooltip S.showMore) and pick the lowest track row above the bar
+      final songDots = find.byTooltip(
+        MaterialLocalizations.of(tester.element(find.byType(PlayerBar))).showMenuTooltip,
+      );
       final lowest = [
-        for (var i = 1; i < rows.evaluate().length; i++) (i, tester.getCenter(rows.at(i)).dy),
+        for (var i = 0; i < songDots.evaluate().length; i++) (i, tester.getCenter(songDots.at(i)).dy),
       ].where((r) => r.$2 < bar.top).reduce((a, b) => a.$2 > b.$2 ? a : b);
-      await tester.tap(rows.at(lowest.$1));
+      await tester.tap(songDots.at(lowest.$1));
       await tester.pumpAndSettle();
       final menu = tester.getRect(find.byType(Material).last);
       expect(menu.bottom, lessThanOrEqualTo(bar.top), reason: 'the menu is above the bar: $menu against $bar');
       expect(find.text(S.playNext), findsOneWidget);
+      expect(rows, findsWidgets);
     });
 
     testWidgets('closes, and nothing breaks, when the window turns into a phone while it is open', (tester) async {
@@ -83,18 +89,14 @@ void main() {
       expect(find.text(S.playNext), findsNothing);
     });
 
-    testWidgets('and the sheet of a phone, turned into a wide window, both go on working', (tester) async {
+    testWidgets('and the anchored menu of a phone closes cleanly when turned into a wide window', (tester) async {
       await _likedWithPlayer(tester, songs: 3);
       tester.view.physicalSize = const Size(420, 800);
       await tester.pumpAndSettle();
-      await tester.tap(find.byIcon(Icons.more_horiz_rounded).at(1));
+      await tester.tap(find.byIcon(Icons.more_horiz_rounded).first);
       await tester.pumpAndSettle();
       expect(find.text(S.playNext), findsOneWidget);
       tester.view.physicalSize = const Size(1280, 800);
-      await tester.pumpAndSettle();
-      expect(tester.takeException(), isNull);
-      // The sheet is still a sheet, and a line of it still does its work
-      await tester.tap(find.text(S.playNext));
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
       expect(find.text(S.playNext), findsNothing);

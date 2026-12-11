@@ -109,9 +109,10 @@ class GlassSheet extends StatelessWidget {
 /// What a popup menu is given as its items, for its ground to be Liquid Glass: one entry that holds them all on a piece
 /// of glass. The menu itself is then made with a clear [color] and no elevation ([glassMenu] says both).
 class GlassMenuBody<T> extends PopupMenuEntry<T> {
-  const GlassMenuBody({super.key, required this.entries});
+  const GlassMenuBody({super.key, required this.entries, this.maxHeight});
 
   final List<PopupMenuEntry<T>> entries;
+  final double? maxHeight;
 
   @override
   double get height => entries.fold(0.0, (sum, entry) => sum + entry.height);
@@ -127,38 +128,49 @@ class _GlassMenuBodyState<T> extends State<GlassMenuBody<T>> {
   @override
   Widget build(BuildContext context) {
     final light = context.palette.brightness == Brightness.light;
+    Widget content = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: widget.entries,
+    );
+    if (widget.maxHeight case final maxH?) {
+      content = ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: maxH),
+        child: SingleChildScrollView(child: content),
+      );
+    }
+    // iOS 27 context menus sit on translucent glass that absorbs the backdrop colour, with a light lift shadow and no
+    // dark outer border (solid when Reduce Transparency or classic mode is active).
     return DecoratedBox(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(24),
-        boxShadow: light
-            ? const [
-                BoxShadow(
-                  color: Color(0x24000000),
-                  blurRadius: 24,
-                  offset: Offset(0, 8),
-                ),
-              ]
-            : null,
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: light ? 0.08 : 0.24),
+            blurRadius: light ? 18 : 22,
+            spreadRadius: -2,
+            offset: const Offset(0, 4),
+          ),
+        ],
       ),
+      // Flat while the menu grows in, real glass once it stands: refracting the page on every frame of the opening cost
+      // 2–5 ms of raster p95 against the old sheet on SH-51G
       child: Glass(
         alone: true,
         live: true,
-        tint: light ? Colors.white.withValues(alpha: 0.50) : null,
+        deferTransition: true,
         borderRadius: BorderRadius.circular(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: widget.entries,
-        ),
+        child: content,
       ),
     );
   }
 }
 
 /// [entries] on glass, for `showMenu` and `PopupMenuButton` (with `color: Colors.transparent` and `elevation: 0`).
-List<PopupMenuEntry<T>> glassMenu<T>(List<PopupMenuEntry<T>> entries) => [
-  GlassMenuBody<T>(entries: entries),
-];
+List<PopupMenuEntry<T>> glassMenu<T>(
+  List<PopupMenuEntry<T>> entries, {
+  double? maxHeight,
+}) => [GlassMenuBody<T>(entries: entries, maxHeight: maxHeight)];
 
 /// An alert as iOS 27 draws it: a floating piece of Liquid Glass over a dimmed page, with the title, the words and the
 /// buttons in a column. In place of [AlertDialog], with the parts of it that the app uses.

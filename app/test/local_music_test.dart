@@ -506,7 +506,7 @@ void main() {
       await openLibrary(tester, songs: [_file('a', title: 'Mine')]);
       await tester.tap(find.text('On this phone'));
       await tester.pumpAndSettle();
-      await tester.tap(find.byIcon(Icons.more_horiz_rounded).last);
+      await tester.tap(find.byIcon(Icons.more_horiz_rounded).first);
       await tester.pumpAndSettle();
       expect(find.text('Add to playlist'), findsOneWidget);
       expect(find.text('Download'), findsNothing);

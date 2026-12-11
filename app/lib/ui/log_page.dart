@@ -1174,6 +1174,9 @@ class _ErrorJump extends StatelessWidget {
     final p = context.palette;
     return Glass(
       alone: true,
+      live: true,
+      squish: true,
+      deferTransition: true,
       borderRadius: BorderRadius.circular(28),
       child: Row(
         mainAxisSize: MainAxisSize.min,

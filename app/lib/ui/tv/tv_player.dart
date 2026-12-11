@@ -231,12 +231,13 @@ class _TvPlayerState extends State<TvPlayer> {
     );
   }
 
-  /// Audio or Video, in the manner of the style.
-  Widget _mode(PlayerLook look) => look.style == PlayerStyle.classic
+  /// Audio or Video, in the manner of the style. [overVideo] forces a white shadowed glyph over the full-screen video.
+  Widget _mode(PlayerLook look, {bool overVideo = false}) =>
+      look.style == PlayerStyle.classic
       ? ModePill(controller: _c)
       : ModeToggle(
           controller: _c,
-          onPicture: look.style == PlayerStyle.appleMusic,
+          onPicture: overVideo || look.style == PlayerStyle.appleMusic,
         );
 
   /// The song, its bar and its buttons.
@@ -365,7 +366,7 @@ class _TvPlayerState extends State<TvPlayer> {
                             onPressed: () => showVideoSettings(context, _c),
                           ),
                           const SizedBox(width: 8),
-                          _mode(look),
+                          _mode(look, overVideo: true),
                         ],
                       ),
                       const Spacer(),

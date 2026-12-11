@@ -187,6 +187,7 @@ class _ContentState extends State<_Content> {
     return LayoutBuilder(
       builder: (context, box) {
         final split = SplitLayout.of(box);
+        final more = _moreAction(context);
         if (split != null) {
           return Scaffold(
             appBar: AppBar(
@@ -195,6 +196,7 @@ class _ContentState extends State<_Content> {
               leadingWidth: RoundBackButton.barWidth,
               leading: const RoundBackButton(),
               title: widget.title,
+              actions: [?more],
             ),
             body: _split(context, split),
           );
@@ -210,6 +212,7 @@ class _ContentState extends State<_Content> {
             leadingWidth: RoundBackButton.barWidth,
             leading: const RoundBackButton(),
             title: widget.title,
+            actions: [?more],
           ),
           body: _column(context, box.maxWidth),
         );
@@ -331,6 +334,59 @@ class _ContentState extends State<_Content> {
     );
   }
 
+  Widget? _moreAction(BuildContext context) {
+    if (_page.topSongs.isEmpty && _page.topSongsId == null) return null;
+    return TopActionSlot(
+      child: MoreMenuButton(
+        style: roundButtonStyle(
+          context,
+          size: 48,
+          live: true,
+          deferTransition: true,
+        ),
+        head: SheetHead(
+          leading: _page.thumb != null
+              ? ClipOval(
+                  child: Artwork(
+                    url: _page.thumb,
+                    size: 48,
+                    radius: 24,
+                  ),
+                )
+              : Container(
+                  width: 48,
+                  height: 48,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: context.palette.primaryContainer,
+                  ),
+                  child: Icon(
+                    Icons.person_rounded,
+                    color: context.palette.primary,
+                  ),
+                ),
+          title: _page.name,
+          subtitle: _page.subscribers == null
+              ? null
+              : S.subscribers(
+                  _page.subscribers!.replaceAll(' subscribers', ''),
+                ),
+        ),
+        icon: _working == PlayWorking.other
+            ? const SizedBox.square(
+                dimension: 20,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
+            : null,
+        onSelected: _menu,
+        lines: [
+          MenuLine('next', Icons.playlist_play_rounded, S.playNext),
+          MenuLine('queue', Icons.queue_music_rounded, S.addToQueue),
+        ],
+      ),
+    );
+  }
+
   Widget _playRow({bool inline = false, bool roundPlay = false}) =>
       _page.topSongs.isNotEmpty || _page.topSongsId != null
       ? PlayRow(
@@ -339,50 +395,6 @@ class _ContentState extends State<_Content> {
           working: _working,
           onPlay: () => _play(shuffle: false),
           onShuffle: () => _play(shuffle: true),
-          more: roundPlay
-              ? MoreMenuButton(
-                  style: roundButtonStyle(context),
-                  head: SheetHead(
-                    leading: _page.thumb != null
-                        ? ClipOval(
-                            child: Artwork(
-                              url: _page.thumb,
-                              size: 48,
-                              radius: 24,
-                            ),
-                          )
-                        : Container(
-                            width: 48,
-                            height: 48,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              color: context.palette.primaryContainer,
-                            ),
-                            child: Icon(
-                              Icons.person_rounded,
-                              color: context.palette.primary,
-                            ),
-                          ),
-                    title: _page.name,
-                    subtitle: _page.subscribers == null
-                        ? null
-                        : S.subscribers(
-                            _page.subscribers!.replaceAll(' subscribers', ''),
-                          ),
-                  ),
-                  icon: _working == PlayWorking.other
-                      ? const SizedBox.square(
-                          dimension: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : null,
-                  onSelected: _menu,
-                  lines: [
-                    MenuLine('next', Icons.playlist_play_rounded, S.playNext),
-                    MenuLine('queue', Icons.queue_music_rounded, S.addToQueue),
-                  ],
-                )
-              : null,
         )
       : const SizedBox.shrink();
 

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../../strings.dart';
@@ -15,6 +17,7 @@ ButtonStyle roundButtonStyle(
   BuildContext context, {
   double size = 46,
   bool live = false,
+  bool deferTransition = false,
 }) {
   final p = context.palette;
   return IconButton.styleFrom(
@@ -28,11 +31,26 @@ ButtonStyle roundButtonStyle(
     backgroundBuilder: (context, states, child) => Glass(
       alone: true,
       live: live,
+      deferTransition: deferTransition,
       lifted: states.contains(WidgetState.pressed),
-      squish: true,
+      squish: live,
       borderRadius: BorderRadius.circular(size / 2),
       child: child ?? const SizedBox.shrink(),
     ),
+  );
+}
+
+/// Positions a floating 48 dp top-right action button (or grouped pill of actions) in an [AppBar], aligned in size and
+/// vertical inset with [RoundBackButton] (8 dp top, 16 dp right).
+class TopActionSlot extends StatelessWidget {
+  const TopActionSlot({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(right: 16, top: 8),
+    child: Align(alignment: Alignment.topRight, child: child),
   );
 }
 
@@ -55,7 +73,7 @@ class RoundBackButton extends StatelessWidget {
       child: IconButton(
         onPressed: () => Navigator.maybePop(context),
         tooltip: MaterialLocalizations.of(context).backButtonTooltip,
-        style: roundButtonStyle(context, size: 48, live: true),
+        style: roundButtonStyle(context, size: 48, live: true, deferTransition: true),
         icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 18),
       ),
     ),
@@ -144,21 +162,30 @@ class PlayRow extends StatelessWidget {
       icon: working == PlayWorking.play
           ? _spinner
           : const Icon(Icons.play_arrow_rounded),
-      // In the narrow column beside a cover Play may be given less than its words: they shrink rather than overflow
-      label: narrow ? FittedBox(fit: BoxFit.scaleDown, child: Text(S.play)) : Text(S.play),
+      // Play may be given less than its words (the narrow column beside a cover, large text between Shuffle and the place
+      // kept on its right): they shrink rather than overflow
+      label: FittedBox(fit: BoxFit.scaleDown, child: Text(S.play)),
     );
     Widget buttons({required bool narrow}) => LayoutBuilder(
       builder: (context, box) {
         // What the round buttons leave Play. Squeezed under [_playLeast] (the player beside the pages, a phone on its
         // side) it is a round button as well, with the triangle only, rather than a pill that shrinks its word
-        final others = 1 + (download == null ? 0 : 1) + (more == null ? 0 : 1);
-        final room = box.maxWidth - others * (_round + _gap);
+        // Upright, Play stays in the middle as on Apple Music: with nothing on its right (no download, no More) an empty
+        // place as wide as Shuffle is kept there
+        final balance = !inline && download == null && more == null;
+        final others = 1 + (download == null && !balance ? 0 : 1) + (more == null ? 0 : 1);
+        // What a round button takes in the row: 48 where its touch is padded (a phone), its 46 where it is not (a computer)
+        final slot = Theme.of(context).materialTapTargetSize == MaterialTapTargetSize.padded
+            ? math.max(_round, kMinInteractiveDimension)
+            : _round;
+        final room = box.maxWidth - others * (slot + _gap);
         final wide = HomeShell.isWide(context);
         // Beside a cover in a window on its side the column is the cover's width: Play is round there whatever the count of
         // the buttons (an artist has only Shuffle, so a playlist's 200 dp of room would leave it a pill among round ones)
         final round =
             roundPlay ||
-            room < (wide ? _playRoomy : _playLeast) ||
+            // Upright, the pill is never narrower than [_compactPlayMin]: with less room than that it would overflow
+            room < (wide ? _playRoomy : (inline ? _playLeast : _compactPlayMin)) ||
             (inline && wide);
         final playSize = roundPlay && !inline ? _artistPlay : _round;
         final playIconSize = roundPlay && !inline ? 38.0 : 28.0;
@@ -195,7 +222,10 @@ class PlayRow extends StatelessWidget {
               )
             else
               Expanded(child: playButton(narrow: narrow)),
-            if (download != null) ...[SizedBox(width: gap), download!],
+            if (download != null)
+              ...[SizedBox(width: gap), download!]
+            else if (balance)
+              ...[SizedBox(width: gap), SizedBox(width: slot)],
             if (more != null) ...[SizedBox(width: gap), more!],
           ],
         );
@@ -204,42 +234,40 @@ class PlayRow extends StatelessWidget {
     if (!inline) {
       return Padding(
         padding: const EdgeInsets.fromLTRB(24, 18, 24, 4),
-        child: GlassLayer(child: buttons(narrow: false)),
+        child: buttons(narrow: false),
       );
     }
     return Padding(
       padding: const EdgeInsets.only(top: 18),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: _inlineMax),
-        child: GlassLayer(
-          child: LayoutBuilder(
-            builder: (context, box) {
-              // Four buttons in a column as narrow as the cover leave Play little: it takes the whole width, and the
-              // round ones go under it. Not on a phone on its side, which has no height to spare, and not in a window on
-              // its side at all (a tablet, a browser): there Play is a round button among the others, whatever the height
-              final stacked =
-                  !roundPlay &&
-                  box.maxWidth < _stackBelow &&
-                  (download != null || more != null) &&
-                  MediaQuery.sizeOf(context).height >= 480 &&
-                  !HomeShell.isWide(context);
-              if (!stacked) return buttons(narrow: true);
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  playButton(narrow: false),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      shuffle,
-                      if (download != null) ...[const SizedBox(width: 12), download!],
-                      if (more != null) ...[const SizedBox(width: 12), more!],
-                    ],
-                  ),
-                ],
-              );
-            },
-          ),
+        child: LayoutBuilder(
+          builder: (context, box) {
+            // Four buttons in a column as narrow as the cover leave Play little: it takes the whole width, and the
+            // round ones go under it. Not on a phone on its side, which has no height to spare, and not in a window on
+            // its side at all (a tablet, a browser): there Play is a round button among the others, whatever the height
+            final stacked =
+                !roundPlay &&
+                box.maxWidth < _stackBelow &&
+                (download != null || more != null) &&
+                MediaQuery.sizeOf(context).height >= 480 &&
+                !HomeShell.isWide(context);
+            if (!stacked) return buttons(narrow: true);
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                playButton(narrow: false),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    shuffle,
+                    if (download != null) ...[const SizedBox(width: 12), download!],
+                    if (more != null) ...[const SizedBox(width: 12), more!],
+                  ],
+                ),
+              ],
+            );
+          },
         ),
       ),
     );

@@ -1,4 +1,5 @@
 import 'widgets/glass.dart';
+import 'widgets/liquid/glass_field.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -50,6 +51,9 @@ class SearchBack extends ValueNotifier<bool> {
   SearchBack() : super(false);
 
   VoidCallback? clear;
+
+  /// Re-tapping Search while already on Search: scroll back to the top and focus the search field.
+  VoidCallback? focusTop;
 }
 
 enum _Phase { idle, loading, results, failed }
@@ -68,6 +72,7 @@ class _SearchPageState extends State<SearchPage> {
 
   final _field = TextEditingController();
   final _scroll = ScrollController();
+  final _idleScroll = ScrollController();
   Timer? _debounce;
   _Phase _phase = _Phase.idle;
 
@@ -117,9 +122,25 @@ class _SearchPageState extends State<SearchPage> {
     _scroll.addListener(_onScroll);
     _field.addListener(_report);
     widget.back?.clear = _clear;
+    widget.back?.focusTop = _focusTop;
   }
 
   void _report() => widget.back?.value = _field.text.isNotEmpty;
+
+  void _focusTop() {
+    void toTop(ScrollController c) {
+      if (!c.hasClients || c.offset <= 0) return;
+      final duration = Motion.of(context, 220);
+      if (duration == Duration.zero) {
+        c.jumpTo(0);
+      } else {
+        c.animateTo(0, duration: duration, curve: Curves.easeOut);
+      }
+    }
+    toTop(_scroll);
+    toTop(_idleScroll);
+    widget.focusNode?.requestFocus();
+  }
 
   /// Back, or the cross in the field: the words, the results and the keyboard go, and the page is as it first was.
   void _clear() {
@@ -131,10 +152,12 @@ class _SearchPageState extends State<SearchPage> {
   @override
   void dispose() {
     widget.back?.clear = null;
+    widget.back?.focusTop = null;
     _debounce?.cancel();
     _suggestTimer?.cancel();
     _field.dispose();
     _scroll.dispose();
+    _idleScroll.dispose();
     super.dispose();
   }
 
@@ -438,6 +461,7 @@ class _SearchPageState extends State<SearchPage> {
           key: const ValueKey('idle'),
           onRefresh: model.library.refreshForYou,
           child: ListView(
+            controller: _idleScroll,
             physics: const AlwaysScrollableScrollPhysics(),
             padding: EdgeInsets.only(bottom: HomeShell.bottomInsetOf(context)),
             children: [
@@ -529,10 +553,8 @@ class _SearchPageState extends State<SearchPage> {
               listenable: _field,
               builder: (context, _) => TvFieldGate(
                 focusNode: widget.focusNode,
-                builder: (fieldNode, readOnly) => Glass(
-                  alone: true,
-                  live: true,
-                  borderRadius: BorderRadius.circular(100),
+                builder: (fieldNode, readOnly) => GlassField(
+                  radius: 100,
                   child: TextField(
                   focusNode: fieldNode,
                   readOnly: readOnly,
@@ -541,7 +563,7 @@ class _SearchPageState extends State<SearchPage> {
                   onSubmitted: _submit,
                   textInputAction: TextInputAction.search,
                   style: theme.bodyLarge,
-                  // A see-through capsule on the page's backdrop, like the other things that sit on it
+                  // A flat recessed capsule under the Large Title (Apple Music iOS 27: nothing scrolls beneath it)
                   decoration: InputDecoration(
                     filled: false,
                     contentPadding: const EdgeInsets.symmetric(

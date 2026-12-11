@@ -8,6 +8,7 @@ import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 
 import '../data/chat_extra.dart';
@@ -190,6 +191,19 @@ class _ChatSheetState extends State<ChatSheet> with WidgetsBindingObserver {
 
   /// The buttons to add things are opened out although there are words in the field.
   bool _attachOpen = false;
+
+  /// Measured height of the floating bottom dock (fade scrim, reaction bar, banners, glass composer) so the message
+  /// list pads the newest bubble clear of it while older messages scroll smoothly underneath.
+  double _dockHeight = 118;
+
+  /// The clear top of the dock, where its fade begins: what is behind it shows, so a message in the empty chat may sit
+  /// there.
+  static const _dockFade = 14.0;
+
+  void _onDockSize(Size size) {
+    if (!mounted || (size.height - _dockHeight).abs() <= 0.5) return;
+    setState(() => _dockHeight = size.height);
+  }
 
   RoomController get _c => widget.controller;
 
@@ -649,12 +663,12 @@ class _ChatSheetState extends State<ChatSheet> with WidgetsBindingObserver {
               child: look == null
                   ? DecoratedBox(
                       decoration: BoxDecoration(color: sheet),
-                      child: _sheet(context, p, theme, look, tray),
+                      child: _sheet(context, p, theme, look, sheet, tray),
                     )
                   : ChatBackdrop(
                       look: look,
                       sheet: sheet,
-                      child: _sheet(context, p, theme, look, tray),
+                      child: _sheet(context, p, theme, look, sheet, tray),
                     ),
             ),
           ),
@@ -668,10 +682,18 @@ class _ChatSheetState extends State<ChatSheet> with WidgetsBindingObserver {
     Palette p,
     TextTheme theme,
     ChatLook? look,
+    Color sheet,
     double tray,
   ) {
-    // Share one backdrop readback across the two tiny glass islands (header pill + bottom composer) via BackdropGroup,
-    // avoiding a single full-screen matte texture across the middle message list.
+    // Bottom fade scrim colour matches the tray or ChatBackdrop foot so scrolling bubbles fade cleanly behind the
+    // reaction bar, reply/song/notice banners, and staged photos instead of colliding with floating text or emoji.
+    final dockGround = look == null
+        ? sheet
+        : (look.picture != null
+              ? Color.lerp(sheet, look.from, look.light ? 0.30 : 0.45)!
+              : look.backdropEnd);
+    // Share one backdrop readback across the two floating glass islands (header pill + bottom composer) via
+    // BackdropGroup, avoiding a full-screen matte texture across the middle message list.
     return BackdropGroup(
       child: SafeArea(
         top: false,
@@ -778,112 +800,143 @@ class _ChatSheetState extends State<ChatSheet> with WidgetsBindingObserver {
           ),
           _NoticeOffer(controller: _c),
           Expanded(
-            // Keep scrolling chat messages in their own RepaintBoundary so scrolling never repaints the header/composer.
-            child: RepaintBoundary(
-              // Part of the field as far as a touch goes: pressing a message to drag it sideways or hold it must not
-              // put the keyboard away; only a plain touch on the space between the messages does
-              child: TextFieldTapRegion(
-              child: GestureDetector(
-                behavior: HitTestBehavior.translucent,
-                // Taking the keyboard away is for a finger; a reader of the screen has no use for a nameless button over the whole list
-                excludeFromSemantics: true,
-                onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
-                child: Stack(
-                  children: [
-                    Positioned.fill(
-                      child: ReactionShower(
-                        controller: _c,
-                        child: ListenableBuilder(
-                          listenable: Listenable.merge([
-                            _c,
-                            _c.chat,
-                            _c.receipts,
-                            _c.chatHasOlder,
-                            _c.albumUploads,
-                          ]),
-                          builder: (context, _) =>
-                              _c.snapshot.encrypted &&
-                                  !_c.snapshot.encryptionKey
-                              ? _NeedsKey(controller: _c)
-                              : _c.chat.value.isEmpty
-                              ? const _EmptyChat()
-                              : _Messages(
-                                  controller: _c,
-                                  messages: _c.chat.value,
-                                  hasOlder: _c.chatHasOlder.value,
-                                  scroll: _scroll,
-                                  timeShownOf: _timeShownOf,
-                                  onShowTime: (key) => setState(
-                                    () => _timeShownOf = _timeShownOf == key
-                                        ? null
-                                        : key,
+            // Messages extend behind the floating glass composer (Messages iOS 26 style) while keeping their own
+            // RepaintBoundary so scrolling never repaints the header.
+            child: Stack(
+              children: [
+                Positioned.fill(
+                  child: RepaintBoundary(
+                    // Part of the field as far as a touch goes: pressing a message to drag it sideways or hold it must not
+                    // put the keyboard away; only a plain touch on the space between the messages does
+                    child: TextFieldTapRegion(
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.translucent,
+                        // Taking the keyboard away is for a finger; a reader of the screen has no use for a nameless button over the whole list
+                        excludeFromSemantics: true,
+                        onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
+                        child: ReactionShower(
+                          controller: _c,
+                          child: ListenableBuilder(
+                            listenable: Listenable.merge([
+                              _c,
+                              _c.chat,
+                              _c.receipts,
+                              _c.chatHasOlder,
+                              _c.albumUploads,
+                            ]),
+                            builder: (context, _) =>
+                                _c.snapshot.encrypted &&
+                                    !_c.snapshot.encryptionKey
+                                ? Padding(
+                                    padding: EdgeInsets.only(bottom: _dockHeight - _dockFade),
+                                    child: _NeedsKey(controller: _c),
+                                  )
+                                : _c.chat.value.isEmpty
+                                ? Padding(
+                                    padding: EdgeInsets.only(bottom: _dockHeight - _dockFade),
+                                    child: const _EmptyChat(),
+                                  )
+                                : _Messages(
+                                    controller: _c,
+                                    messages: _c.chat.value,
+                                    hasOlder: _c.chatHasOlder.value,
+                                    scroll: _scroll,
+                                    timeShownOf: _timeShownOf,
+                                    onShowTime: (key) => setState(
+                                      () => _timeShownOf = _timeShownOf == key
+                                          ? null
+                                          : key,
+                                    ),
+                                    onReply: _replyToMessage,
+                                    keyOf: (id) =>
+                                        _itemKeys.putIfAbsent(id, GlobalKey.new),
+                                    flashId: _flashId,
+                                    onJumpTo: _jumpToMessage,
+                                    bottomPadding: _dockHeight + 8,
                                   ),
-                                  onReply: _replyToMessage,
-                                  keyOf: (id) =>
-                                      _itemKeys.putIfAbsent(id, GlobalKey.new),
-                                  flashId: _flashId,
-                                  onJumpTo: _jumpToMessage,
-                                ),
+                          ),
                         ),
                       ),
                     ),
-                    Positioned(
-                      right: 14,
-                      bottom: 10,
-                      child: _ToNewestButton(away: _away, onTap: _toNewest),
-                    ),
-                  ],
+                  ),
                 ),
-              ),
-            ),
-            ),
-          ),
-          // The same: reacting while writing leaves the keyboard where it is
-          TextFieldTapRegion(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: ReactionBar(controller: _c),
-            ),
-          ),
-          if (_replyTo case final reply?)
-            TextFieldTapRegion(
-              child: _ReplyBanner(
-                quote: reply,
-                mine: reply.by == _c.snapshot.you,
-                onCancel: () => setState(() => _replyTo = null),
-              ),
-            ),
-          if (_song case final song?)
-            TextFieldTapRegion(
-              child: _SongBanner(
-                song: song,
-                onCancel: () => setState(() => _song = null),
-              ),
-            ),
-          if (_notice != null)
-            _NoticeBanner(text: _notice!, onClose: _hideNotice),
-          if (_staged.isNotEmpty || _stagedVideo != null)
-            TextFieldTapRegion(
-              child: StagedPhotos(
-                photos: _staged,
-                video: _stagedVideo,
-                onRemove: _unstage,
-                onRemoveVideo: _unstageVideo,
-                onFlip: _flipPhoto,
-                onFlipVideo: chatVideoMirrorAvailable ? _flipVideo : null,
-                onMove: _moveStaged,
-              ),
-            ),
-          // Without the key of a sealed chat there is nothing to write, and the others could not read it
-          _UnlessLocked(
-            controller: _c,
-            child: GlassLayer(
-              useBackdropGroup: true,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(8, 2, 8, 6),
-                child: Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
+                Positioned(
+                  right: 14,
+                  bottom: _dockHeight + 10,
+                  child: _ToNewestButton(away: _away, onTap: _toNewest),
+                ),
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  child: _MeasureSize(
+                    onChange: _onDockSize,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [
+                            dockGround.withValues(alpha: 0),
+                            dockGround.withValues(alpha: 0.94),
+                            dockGround.withValues(
+                              alpha: look?.picture != null ? 0.88 : 0.96,
+                            ),
+                          ],
+                          stops: const [0.0, 0.18, 1.0],
+                        ),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.only(top: _dockFade),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                        // The same: reacting while writing leaves the keyboard where it is
+                        TextFieldTapRegion(
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 12),
+                            child: ReactionBar(controller: _c),
+                          ),
+                        ),
+                        if (_replyTo case final reply?)
+                          TextFieldTapRegion(
+                            child: _ReplyBanner(
+                              quote: reply,
+                              mine: reply.by == _c.snapshot.you,
+                              onCancel: () => setState(() => _replyTo = null),
+                            ),
+                          ),
+                        if (_song case final song?)
+                          TextFieldTapRegion(
+                            child: _SongBanner(
+                              song: song,
+                              onCancel: () => setState(() => _song = null),
+                            ),
+                          ),
+                        if (_notice != null)
+                          _NoticeBanner(text: _notice!, onClose: _hideNotice),
+                        if (_staged.isNotEmpty || _stagedVideo != null)
+                          TextFieldTapRegion(
+                            child: StagedPhotos(
+                              photos: _staged,
+                              video: _stagedVideo,
+                              onRemove: _unstage,
+                              onRemoveVideo: _unstageVideo,
+                              onFlip: _flipPhoto,
+                              onFlipVideo: chatVideoMirrorAvailable ? _flipVideo : null,
+                              onMove: _moveStaged,
+                            ),
+                          ),
+                        // Without the key of a sealed chat there is nothing to write, and the others could not read it
+                        _UnlessLocked(
+                          controller: _c,
+                          child: GlassLayer(
+                            useBackdropGroup: true,
+                            child: Padding(
+                              padding: const EdgeInsets.fromLTRB(8, 2, 8, 6),
+                              child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.end,
+                              children: [
                   ValueListenableBuilder(
                     valueListenable: _field,
                     builder: (context, value, _) => _AttachButtons(
@@ -1033,6 +1086,15 @@ class _ChatSheetState extends State<ChatSheet> with WidgetsBindingObserver {
                 ],
               ),
             ),
+            ),
+          ),
+                      ],
+                    ),
+                  ),
+                ),
+                  ),
+                ),
+              ],
             ),
           ),
           if (tray > 0)
@@ -1791,6 +1853,7 @@ class _Messages extends StatelessWidget {
     required this.keyOf,
     required this.flashId,
     required this.onJumpTo,
+    required this.bottomPadding,
   });
 
   final RoomController controller;
@@ -1807,6 +1870,7 @@ class _Messages extends StatelessWidget {
   final Object? timeShownOf;
   final ValueChanged<Object> onShowTime;
   final ValueChanged<ChatMessage> onReply;
+  final double bottomPadding;
 
   @override
   Widget build(BuildContext context) {
@@ -1821,7 +1885,7 @@ class _Messages extends StatelessWidget {
       controller: scroll,
       // Pulling the messages puts the keyboard away, as in the chats of the phone
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+      padding: EdgeInsets.fromLTRB(12, 8, 12, bottomPadding),
       itemCount: messages.length + (hasOlder ? 1 : 0),
       itemBuilder: (context, i) {
         if (i == messages.length) {
@@ -2795,5 +2859,40 @@ class _MessageMenu extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+/// Reports layout size changes of its [child] once per actual change without scheduling callbacks on every rebuild.
+class _MeasureSize extends SingleChildRenderObjectWidget {
+  const _MeasureSize({required this.onChange, required super.child});
+
+  final ValueChanged<Size> onChange;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _MeasureSizeBox(onChange);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    covariant _MeasureSizeBox renderObject,
+  ) {
+    renderObject.onChange = onChange;
+  }
+}
+
+class _MeasureSizeBox extends RenderProxyBox {
+  _MeasureSizeBox(this.onChange);
+
+  ValueChanged<Size> onChange;
+  Size? _last;
+
+  @override
+  void performLayout() {
+    super.performLayout();
+    final now = size;
+    if (_last == now) return;
+    _last = now;
+    WidgetsBinding.instance.addPostFrameCallback((_) => onChange(now));
   }
 }

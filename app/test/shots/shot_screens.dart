@@ -63,6 +63,17 @@ Future<void> _playing(WidgetTester t, FakeBackend b, {bool video = false}) async
 }
 
 /// Opens the full player from whichever bar has the song: the mini player on a phone, the long bar of a wide window.
+/// Opens the chat of [room] with [shotChat] in it.
+Future<void> _chat(WidgetTester t, FakeBackend b, RoomSnapshot room) async {
+  await _state(t, b, room);
+  b.emit(ChatEvent(room: room.room!, messages: shotChat(), replace: true));
+  await _settle(t);
+  showChatSheet(_shell(t));
+  await _settle(t);
+}
+
+Finder _chatList() => find.descendant(of: find.byType(ChatSheet), matching: find.byType(ListView)).first;
+
 Future<void> _openPlayer(WidgetTester t, {bool settle = true}) async {
   final bar = find.byType(PlayerBar);
   // Beside the pages the player is there already
@@ -671,6 +682,24 @@ final shotScreens = <ShotScreen>[
     showChatSheet(_shell(t));
     await _settle(t);
   }),
+  // A long chat scrolled back a little, so bubbles pass under the floating input row and the fade behind it
+  ShotScreen('chat-long', listen: true, (t, b) async {
+    await _chat(t, b, busyRoom());
+    await t.drag(_chatList(), const Offset(0, 90));
+    await _settle(t);
+  }),
+  // Answering a message: the banner above the input row, over the messages
+  ShotScreen('chat-reply', listen: true, (t, b) async {
+    await _chat(t, b, busyRoom());
+    await t.drag(find.text(shotChat()[shotChat().length - 2].text), const Offset(120, 0));
+    await _settle(t);
+  }),
+  // A room with a theme behind the chat: the fade of the dock takes the colours of the theme, not of the app
+  ShotScreen('chat-theme', listen: true, (t, b) async {
+    await _chat(t, b, busyRoom(theme: 'c-1e88e5-d81b60'));
+    await t.drag(_chatList(), const Offset(0, 90));
+    await _settle(t);
+  }),
   ShotScreen('reactions', listen: true, (t, b) async {
     await _playing(t, b);
     showReactionPicker(_shell(t), AppScope.roomOf(_shell(t)));
@@ -792,14 +821,14 @@ final shotScreens = <ShotScreen>[
     await _state(t, b, const RoomSnapshot());
     await _tab(t, S.tabLibrary);
     await _tab(t, S.likedSongs);
-    await t.tap(find.byIcon(Icons.more_horiz_rounded).at(1));
+    await t.tap(find.byIcon(Icons.more_horiz_rounded).first);
     await _settle(t);
   }),
   ShotScreen('collection-menu', prepare: fillLibrary, (t, b) async {
     await _state(t, b, const RoomSnapshot());
     await _tab(t, S.tabLibrary);
     await _tab(t, S.likedSongs);
-    await t.tap(find.byIcon(Icons.more_horiz_rounded).first);
+    await t.tap(find.byTooltip(S.showMore).last);
     await _settle(t);
   }),
   ShotScreen(
@@ -1191,6 +1220,13 @@ final shotScreens = <ShotScreen>[
   ]) ...[
     ShotScreen('player-land$suffix', style: style, windows: shotLandscape, listen: true, (t, b) async {
       await _playing(t, b);
+      await _openPlayer(t);
+    }),
+    // In a room with its chat: React and Chat in the small strip, each a whole place for a finger
+    ShotScreen('player-land-chat$suffix', style: style, windows: shotLandscape, listen: true, (t, b) async {
+      await _playing(t, b);
+      b.emit(ChatEvent(room: busyRoom().room!, messages: shotChat(), replace: true));
+      await _settle(t);
       await _openPlayer(t);
     }),
     ShotScreen('player-land-lyrics$suffix', style: style, windows: shotLandscape, prepare: (b) => b.lyricsResult = lyricsData, listen: true, (t, b) async {

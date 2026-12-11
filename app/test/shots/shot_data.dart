@@ -232,9 +232,10 @@ RoomSnapshot splitQueue() => RoomSnapshot(
 );
 
 /// Three people in a room, a queue of five and the first song playing.
-RoomSnapshot busyRoom({String phase = 'playing', int index = 0, Link link = Link.connected, bool video = false}) {
+RoomSnapshot busyRoom({String phase = 'playing', int index = 0, Link link = Link.connected, bool video = false, String? theme}) {
   final base = sampleRoom(phase: phase, index: index, songs: 0);
   return RoomSnapshot(
+    theme: theme,
     room: base.room,
     link: link,
     you: base.you,
@@ -474,6 +475,37 @@ void fillRecapTwoYears(FakeBackend b) {
     before.add(RecapDay(day: day, videoId: songs[(n * 7 + 3) % songs.length].videoId, plays: 1, ms: 180 * 1000, roomMs: 0, firstAt: 500100 + n));
   }
   b.recap = RecapRows(days: [...before, ...rows.days], hours: rows.hours, backfill: rows.backfill, tracks: rows.tracks, exactSince: rows.exactSince);
+}
+
+/// A chat of the shot room long enough to scroll: the three of them talking about what plays, the newest last.
+List<ChatMessage> shotChat() {
+  const lines = [
+    ('b', 'Bình', 'Bài này hay quá, ai thêm vậy?'),
+    ('me', 'Anna', 'Mình đó'),
+    ('c', 'Cường', 'Đoạn điệp khúc nghe cuốn thật'),
+    ('b', 'Bình', 'Cho thêm vài bài của Hà Anh Tuấn đi'),
+    ('me', 'Anna', 'Ok, để mình xếp vào cuối hàng đợi'),
+    ('c', 'Cường', 'Tối nay nghe tới mấy giờ?'),
+    ('b', 'Bình', 'Tới khi nào buồn ngủ thì thôi'),
+    ('me', 'Anna', 'Bài kế tiếp là bài mình thích nhất năm nay, nghe thử nhé, đoạn cuối có tiếng piano rất đẹp'),
+    ('c', 'Cường', 'Hay thật'),
+    ('b', 'Bình', 'Âm lượng bên mình hơi nhỏ, chắc tại tai nghe'),
+    ('me', 'Anna', 'Thử tắt chế độ tiết kiệm pin xem'),
+    ('b', 'Bình', 'Được rồi, nghe rõ rồi'),
+    ('c', 'Cường', 'Mai nghe tiếp nha'),
+    ('me', 'Anna', 'Chắc chắn rồi'),
+  ];
+  return [
+    for (final (i, (by, name, text)) in lines.indexed)
+      ChatMessage(
+        id: i + 1,
+        by: by,
+        name: name,
+        text: text,
+        at: 1790660600000 + i * 90000,
+        cid: by == 'me' ? 'c${i + 1}' : null,
+      ),
+  ];
 }
 
 /// The Recap cards of two friends of the shot room ("b" and "c") and of this person, as the chat of [room] has them.

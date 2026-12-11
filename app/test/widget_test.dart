@@ -2452,7 +2452,7 @@ void main() {
 
       await tester.tap(find.text('Mix'));
       await tester.pumpAndSettle();
-      await tester.tap(find.byIcon(Icons.more_horiz_rounded).first);
+      await tester.tap(find.byTooltip(S.showMore).last);
       await tester.pumpAndSettle();
       await tester.tap(find.text('Delete playlist'));
       await tester.pumpAndSettle();

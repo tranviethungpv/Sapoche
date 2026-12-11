@@ -368,48 +368,16 @@ class _PlayerTitleRowState extends State<PlayerTitleRow> {
           ),
         ),
         ?widget.extra,
-        // The Full cover style groups Like and More into one Liquid Glass pill, as Apple Music does
-        if (look.star)
-          Padding(
-            padding: const EdgeInsets.only(left: 8),
-            child: Glass(
-              alone: true,
-              squish: true,
-              borderRadius: BorderRadius.circular(21),
-              child: SizedBox(
-                height: 42,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    SizedBox(
-                      width: 42,
-                      height: 42,
-                      child: Center(
-                        child: LikeButton(
-                          track: current,
-                          size: dense ? 22 : 24,
-                          star: true,
-                        ),
-                      ),
-                    ),
-                    if (widget.showMore)
-                      SizedBox(
-                        width: 42,
-                        height: 42,
-                        child: Center(
-                          child: PlayerMoreButton(
-                            controller: widget.controller,
-                            current: current,
-                            compact: dense,
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
+        // Full cover uses bare star and More icons beside the title, as Apple Music iOS 27 does
+        if (look.star) ...[
+          LikeButton(track: current, size: dense ? 22 : 24, star: true),
+          if (widget.showMore)
+            PlayerMoreButton(
+              controller: widget.controller,
+              current: current,
+              compact: dense,
             ),
-          )
-        else ...[
+        ] else ...[
           LikeButton(track: current, size: dense ? 22 : 26, star: false),
           if (widget.showMore)
             PlayerMoreButton(
@@ -1154,14 +1122,18 @@ class ModePill extends StatelessWidget {
     return Stack(
       alignment: Alignment.center,
       children: [
-        // The pill is drawn 38 high, 3 round the lit one, behind the full-height places that answer a touch
+        // The pill is drawn 38 high, 3 round the lit one, behind the full-height places that answer a touch. A flat
+        // control surface, never Liquid Glass: kept out of any [GlassLayer] the player or TV may sit under
         Positioned.fill(
           top: (touchSize - 38) / 2,
           bottom: (touchSize - 38) / 2,
-          child: Glass(
-            alone: true,
-            borderRadius: BorderRadius.circular(19),
-            child: const SizedBox.expand(),
+          child: GlassLayerScope(
+            layered: false,
+            child: Glass(
+              alone: true,
+              borderRadius: BorderRadius.circular(19),
+              child: const SizedBox.expand(),
+            ),
           ),
         ),
         Padding(
@@ -1190,8 +1162,9 @@ class ModePill extends StatelessWidget {
 }
 
 /// One button for Audio or Video, for the styles that have no pill of the two over the cover: it shows the mode it goes
-/// to (the picture while the song is heard, the cover while the picture shows) and does what the pill does. Not for a file
-/// on this phone, which has no video. [onPicture] draws it as a dark disc with a white glyph, for over a cover.
+/// to (the picture while the song is heard, the cover while the picture shows) and does what the pill does. Not for a
+/// file on this phone, which has no video. [onPicture] draws a bare white glyph with a subtle shadow so it reads over
+/// any bright or dark artwork or video frame without a disc or glass pill.
 class ModeToggle extends StatelessWidget {
   const ModeToggle({
     super.key,
@@ -1209,47 +1182,33 @@ class ModeToggle extends StatelessWidget {
     }
     final video = videoShown(context, controller);
     final p = context.palette;
-    final inLayer = !onPicture && GlassLayerScope.of(context);
-    final glassed = onPicture || inLayer;
-    final button = IconButton(
+    return IconButton(
       onPressed: () => _chooseMode(context, !video),
       tooltip: video ? S.modeAudio : S.modeVideo,
       icon: Icon(
         video ? Icons.music_note_rounded : Icons.ondemand_video_rounded,
         size: 24,
+        shadows: onPicture
+            ? const [
+                Shadow(
+                  color: Color(0x99000000),
+                  blurRadius: 8,
+                  offset: Offset(0, 1),
+                ),
+                Shadow(
+                  color: Color(0x55000000),
+                  blurRadius: 2,
+                  offset: Offset(0, 0.5),
+                ),
+              ]
+            : null,
       ),
       style: IconButton.styleFrom(
-        foregroundColor: onPicture
-            ? Colors.white
-            : (inLayer ? p.text : p.textSecondary),
+        foregroundColor: onPicture ? Colors.white : p.textSecondary,
         backgroundColor: Colors.transparent,
-        splashFactory: glassed ? NoSplash.splashFactory : null,
         fixedSize: const Size(44, 44),
       ),
     );
-    // Over a cover it stands in its own layer so it refracts the album artwork directly beneath it (not the backdrop
-    // behind the artwork). Under an enclosing [GlassLayer] (e.g. full-bleed player header in video/panel mode) it joins
-    // that layer as a round Liquid Glass button too.
-    if (onPicture) {
-      return GlassLayerScope(
-        layered: false,
-        child: Glass(
-          alone: true,
-          live: true,
-          squish: true,
-          borderRadius: BorderRadius.circular(22),
-          child: button,
-        ),
-      );
-    }
-    if (inLayer) {
-      return Glass(
-        squish: true,
-        borderRadius: BorderRadius.circular(22),
-        child: button,
-      );
-    }
-    return button;
   }
 }
 
@@ -1275,12 +1234,11 @@ class RoomStrip extends StatelessWidget {
 
   final RoomController controller;
 
-  /// A strip of 32 for the small player of a phone on its side, which has no height to spare.
+  /// Smaller icons for the compact player of a phone on its side while keeping ≥ 44 dp (48 dp padded) touch targets.
   final bool compact;
 
   @override
-  Widget build(BuildContext context) =>
-      compact ? SizedBox(height: 32, child: _row(context)) : _row(context);
+  Widget build(BuildContext context) => _row(context);
 
   Widget _row(BuildContext context) {
     final snapshot = controller.snapshot;
@@ -1291,8 +1249,8 @@ class RoomStrip extends StatelessWidget {
           borderRadius: BorderRadius.circular(12),
           onTap: () => showMembersSheet(context),
           child: Padding(
-            // 30 high faces and 9 above and below: the 48 a finger needs
-            padding: EdgeInsets.symmetric(vertical: compact ? 3 : 9),
+            // 26/30 high faces plus padding to reach the 48 a finger needs
+            padding: EdgeInsets.symmetric(vertical: compact ? 11 : 9),
             child: Semantics(
               label: S.listening(snapshot.listeningCount),
               child: AvatarStack(
@@ -1313,48 +1271,25 @@ class RoomStrip extends StatelessWidget {
             ),
           ),
         ),
-        if (PlayerLookScope.of(context).star && controller.hasChat)
-          Glass(
-            alone: true,
-            squish: true,
-            borderRadius: BorderRadius.circular(compact ? 18 : 22),
-            child: SizedBox(
-              height: compact ? 36 : 42,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  SizedBox(
-                    width: compact ? 38 : 42,
-                    height: compact ? 36 : 42,
-                    child: Center(
-                      child: ReactButton(
-                        controller: controller,
-                        size: compact ? 20 : 24,
-                      ),
-                    ),
-                  ),
-                  SizedBox(
-                    width: compact ? 38 : 42,
-                    height: compact ? 36 : 42,
-                    child: Center(
-                      child: ChatButton(
-                        controller: controller,
-                        filled: true,
-                        color: context.palette.textTertiary,
-                        size: compact ? 20 : 24,
-                        style: IconButton.styleFrom(
-                          padding: EdgeInsets.zero,
-                          fixedSize: Size.square(compact ? 36 : 42),
-                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          )
-        else ...[
+        // Full cover uses bare icons here too, matching its bottom toolbar (G6)
+        if (PlayerLookScope.of(context).star && controller.hasChat) ...[
+          ReactButton(
+            controller: controller,
+            size: compact ? 20 : 24,
+          ),
+          ChatButton(
+            controller: controller,
+            filled: true,
+            color: context.palette.textTertiary,
+            size: compact ? 20 : 24,
+            style: compact
+                ? IconButton.styleFrom(
+                    padding: EdgeInsets.zero,
+                    minimumSize: const Size.square(44),
+                  )
+                : null,
+          ),
+        ] else ...[
           ReactButton(controller: controller),
           ChatButton(
             controller: controller,

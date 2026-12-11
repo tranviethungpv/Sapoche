@@ -10,7 +10,6 @@ import '../../strings.dart';
 import '../../theme/theme.dart';
 import '../player_sheet.dart';
 import '../widgets/artwork.dart';
-import '../widgets/glass.dart';
 import '../widgets/playback_bar.dart';
 import '../widgets/volume_bar.dart';
 import '../widgets/whole_pixel_clip.dart';
@@ -44,14 +43,11 @@ class AppleMusicPlayer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // One shared Liquid Glass layer for all floating player pills (Like+More, Toolbar, React+Chat), kept mounted while
-    // dragging the player down so pills never flash to solid opaque during minimize/expand.
-    return GlassLayer(
-      child: LayoutBuilder(
-        builder: (context, box) => playerIsCompact(context, box.maxHeight)
-            ? _compact(context)
-            : _tall(context),
-      ),
+    // Full cover player uses bare icons and flat panel surfaces with no Liquid Glass layer inside the player.
+    return LayoutBuilder(
+      builder: (context, box) => playerIsCompact(context, box.maxHeight)
+          ? _compact(context)
+          : _tall(context),
     );
   }
 

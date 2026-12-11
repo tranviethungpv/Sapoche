@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../data/models.dart';
 import '../../data/music_models.dart';
@@ -86,6 +87,7 @@ class TrackTile extends StatefulWidget {
 
 class _TrackTileState extends State<TrackTile> {
   final _menu = SongMenuHandle();
+  Offset? _pressAt;
 
   @override
   Widget build(BuildContext context) {
@@ -183,6 +185,11 @@ class _TrackTileState extends State<TrackTile> {
         ],
       ],
     );
+    // Rows inside a drag-to-reorder list reserve long-press for dragging; elsewhere long-press anchors the song menu
+    // at the finger (Apple Music iOS 27).
+    final reorderable =
+        context.findAncestorWidgetOfExactType<ReorderableDelayedDragStartListener>() !=
+        null;
     return RowMenuKey(
       menuKey: _menu,
       // Holding OK, the Menu key or X on a remote opens the same "…" that a right click does
@@ -193,7 +200,15 @@ class _TrackTileState extends State<TrackTile> {
           // The buttons in the row would be nearer to every arrow than the row itself: for a finger only
           canRequestFocus: false,
           onTap: onTap,
-          onSecondaryTap: () => _menu.open?.call(),
+          onTapDown: (details) => _pressAt = details.globalPosition,
+          onLongPress: reorderable || trailing == null
+              ? null
+              : () {
+                  if (_menu.open == null) return;
+                  HapticFeedback.mediumImpact();
+                  _menu.open?.call(_pressAt);
+                },
+          onSecondaryTapUp: (details) => _menu.open?.call(details.globalPosition),
           child: LayoutBuilder(
             builder: (context, box) {
               // In a wide window the row stands in columns: the song, its album if the list has one, its length

@@ -220,7 +220,7 @@ void main() {
       await open(tester);
       await tester.tap(find.text('Mixes'));
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('More').last);
+      await tester.tap(find.byTooltip('More').first);
       await tester.pumpAndSettle();
       await tester.tap(find.text('Remove from folder'));
       await tester.pumpAndSettle();

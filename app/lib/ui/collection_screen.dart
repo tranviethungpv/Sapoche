@@ -19,6 +19,7 @@ import 'widgets/cover_header.dart';
 import 'widgets/download_actions.dart';
 import 'widgets/menu_lines.dart';
 import 'widgets/music_shelf.dart';
+import 'widgets/offline_button.dart';
 import 'widgets/page_width.dart';
 import 'widgets/title_on_scroll.dart';
 import 'widgets/play_actions.dart';
@@ -379,6 +380,36 @@ class _ContentState extends State<_Content> {
             ? CrossAxisAlignment.start
             : CrossAxisAlignment.center;
         final textAlign = wide ? TextAlign.start : TextAlign.center;
+        final moreButton = TopActionSlot(
+          child: MoreMenuButton(
+            style: roundButtonStyle(
+              context,
+              size: 48,
+              live: true,
+              deferTransition: true,
+            ),
+            head: SheetHead(
+              leading: Artwork(url: _page.thumb, size: 48, radius: 10),
+              title: _page.title,
+              subtitle: _page.owner,
+            ),
+            icon: _working == PlayWorking.other
+                ? const SizedBox.square(
+                    dimension: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : null,
+            onSelected: _menu,
+            lines: [
+              MenuLine('next', Icons.playlist_play_rounded, S.playNext),
+              MenuLine('queue', Icons.queue_music_rounded, S.addToQueue),
+              MenuLine('save', Icons.library_add_outlined, S.saveAsPlaylist),
+              // A browser downloads nothing
+              if (!kIsWeb)
+                MenuLine('download', Icons.download_rounded, S.downloadAll),
+            ],
+          ),
+        );
         final info = Column(
           crossAxisAlignment: align,
           mainAxisSize: MainAxisSize.min,
@@ -429,31 +460,13 @@ class _ContentState extends State<_Content> {
               working: _working,
               onPlay: () => _playAll(shuffle: false),
               onShuffle: () => _playAll(shuffle: true),
-              // A sheet from the bottom on a phone, with the album or the playlist at its head; the small menu where
-              // there is room
-              more: MoreMenuButton(
-                style: roundButtonStyle(context),
-                head: SheetHead(
-                  leading: Artwork(url: _page.thumb, size: 48, radius: 10),
-                  title: _page.title,
-                  subtitle: _page.owner,
-                ),
-                icon: _working == PlayWorking.other
-                    ? const SizedBox.square(
-                        dimension: 20,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : null,
-                onSelected: _menu,
-                lines: [
-                  MenuLine('next', Icons.playlist_play_rounded, S.playNext),
-                  MenuLine('queue', Icons.queue_music_rounded, S.addToQueue),
-                  MenuLine('save', Icons.library_add_outlined, S.saveAsPlaylist),
-                  // A browser downloads nothing
-                  if (!kIsWeb)
-                    MenuLine('download', Icons.download_rounded, S.downloadAll),
-                ],
-              ),
+              // A browser downloads nothing
+              download: kIsWeb
+                  ? null
+                  : DownloadAllButton(
+                      tracks: _tracks,
+                      onPressed: () => _menu('download'),
+                    ),
             ),
             if (_page.description != null) _description(context, wide: wide),
           ],
@@ -497,7 +510,14 @@ class _ContentState extends State<_Content> {
         // take the rest of the width, as on Apple Music's web page, instead of a column in the middle with the sides empty
         if (split != null) {
           return Scaffold(
-            appBar: AppBar(clipBehavior: Clip.none, toolbarHeight: RoundBackButton.barHeight, leadingWidth: RoundBackButton.barWidth, leading: const RoundBackButton(), title: widget.title),
+            appBar: AppBar(
+              clipBehavior: Clip.none,
+              toolbarHeight: RoundBackButton.barHeight,
+              leadingWidth: RoundBackButton.barWidth,
+              leading: const RoundBackButton(),
+              title: widget.title,
+              actions: [moreButton],
+            ),
             body: Center(
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: splitMax),
@@ -559,6 +579,7 @@ class _ContentState extends State<_Content> {
             leadingWidth: RoundBackButton.barWidth,
             leading: const RoundBackButton(),
             title: widget.title,
+            actions: [moreButton],
           ),
           body: CustomScrollView(
             controller: _scroll,

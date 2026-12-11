@@ -790,8 +790,13 @@ class _HomeShellState extends State<HomeShell>
   void _select(int tab, {bool focusPage = true}) {
     _fold(false);
     if (tab == _tab) {
-      // The tab that is open is touched again: back to its first page
+      // The tab that is open is touched again: back to its first page; on Search at root, scroll to top and focus
+      final atRoot = !(_current?.canPop() ?? false);
       _current?.popUntil((route) => route.isFirst);
+      if (tab == 1 && atRoot) {
+        _searchBack.focusTop?.call();
+        return;
+      }
       if (focusPage) _focusPage();
       return;
     }

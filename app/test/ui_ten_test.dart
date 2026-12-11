@@ -339,13 +339,13 @@ void main() {
       return backend;
     }
 
-    testWidgets('on a phone is a sheet with the song at its head, and icons', (
+    testWidgets('on a phone is an anchored glass menu with icons and Apple grouping', (
       tester,
     ) async {
       await phone(tester);
-      // The title is on the player and, over it, at the head of the sheet
+      // The title stays on the player behind; the floating menu has no duplicate song head
       expect(find.text('Song 0'), findsWidgets);
-      expect(find.byType(BottomSheet), findsOneWidget);
+      expect(find.byType(BottomSheet), findsNothing);
       for (final line in [
         'Song info',
         'Go to artist',

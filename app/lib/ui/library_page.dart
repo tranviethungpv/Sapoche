@@ -222,6 +222,12 @@ class _LibraryScreen extends StatelessWidget {
             radius: 16,
             iconSize: side * 0.4,
           ),
+          download: library.liked.isEmpty || kIsWeb
+              ? null
+              : DownloadAllButton(
+                  tracks: library.liked,
+                  onPressed: () => startDownload(context, library.liked),
+                ),
           menu: [
             if (library.liked.isNotEmpty && !kIsWeb)
               _MenuAction(Icons.download_rounded, S.downloadAll,
@@ -1002,18 +1008,23 @@ class _PlaylistPage extends StatelessWidget {
 /// The "…" button of a page or a row, with what it offers: a soft round disc beside Play, or a plain icon in a row. On a
 /// phone it is a sheet from the bottom, with [head] (what the page is) at its top, as for a song or an album.
 class _MoreButton extends StatelessWidget {
-  const _MoreButton(this.menu, {this.round = true, this.head});
+  const _MoreButton(this.menu, {this.round = true, this.topBar = false, this.head});
 
   final List<_MenuAction> menu;
   final bool round;
+  final bool topBar;
   final Widget? head;
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
     return MoreMenuButton(
-      iconColor: round ? null : p.textTertiary,
-      style: round ? roundButtonStyle(context) : null,
+      iconColor: round || topBar ? null : p.textTertiary,
+      style: topBar
+          ? roundButtonStyle(context, size: 48, live: true, deferTransition: true)
+          : round
+          ? roundButtonStyle(context)
+          : null,
       head: head,
       lines: [
         for (final (i, action) in menu.indexed)
@@ -1102,29 +1113,19 @@ class _FolderPage extends StatelessWidget {
                       download: folder == null || kIsWeb
                           ? null
                           : OfflineButton.folder(folder),
-                      more: _MoreButton(menu),
                     )
-                  else
+                  else if (folder != null)
                     Padding(
                       padding: const EdgeInsets.only(top: 18),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          if (folder != null)
-                            FilledButton.icon(
-                              onPressed: () =>
-                                  showAddPlaylists(context, folder),
-                              style: FilledButton.styleFrom(
-                                backgroundColor: p.text,
-                                foregroundColor: p.base,
-                                shape: const StadiumBorder(),
-                              ),
-                              icon: const Icon(Icons.add_rounded),
-                              label: Text(S.addPlaylists),
-                            ),
-                          const SizedBox(width: 12),
-                          _MoreButton(menu),
-                        ],
+                      child: FilledButton.icon(
+                        onPressed: () => showAddPlaylists(context, folder),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: p.text,
+                          foregroundColor: p.base,
+                          shape: const StadiumBorder(),
+                        ),
+                        icon: const Icon(Icons.add_rounded),
+                        label: Text(S.addPlaylists),
                       ),
                     ),
                   const SizedBox(height: 6),
@@ -1247,6 +1248,24 @@ class _FolderPage extends StatelessWidget {
                   toolbarHeight: RoundBackButton.barHeight,
                   leadingWidth: RoundBackButton.barWidth,
                   leading: const RoundBackButton(),
+                  actions: [
+                    if (menu.isNotEmpty)
+                      TopActionSlot(
+                        child: _MoreButton(
+                          menu,
+                          topBar: true,
+                          head: SheetHead(
+                            leading: FolderCover(
+                              thumbs: thumbs,
+                              size: 48,
+                              radius: 10,
+                            ),
+                            title: folder?.name ?? '',
+                            subtitle: _folderSummary(playlists),
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
                 // A browser with room: the folder on the left, its playlists on the right
                 body: split != null
@@ -1794,19 +1813,6 @@ class _TrackList extends StatelessWidget {
                           onPlay: () => playAll(shuffle: false),
                           onShuffle: () => playAll(shuffle: true),
                           download: download,
-                          more: menu.isEmpty
-                              ? null
-                              : _MoreButton(
-                                  menu,
-                                  head: SheetHead(
-                                    leading: SizedBox.square(
-                                      dimension: 48,
-                                      child: cover(48),
-                                    ),
-                                    title: title,
-                                    subtitle: S.songCount(tracks.length),
-                                  ),
-                                ),
                         ),
                     ],
                   );
@@ -1874,6 +1880,23 @@ class _TrackList extends StatelessWidget {
                       toolbarHeight: RoundBackButton.barHeight,
                       leadingWidth: RoundBackButton.barWidth,
                       leading: const RoundBackButton(),
+                      actions: [
+                        if (menu.isNotEmpty)
+                          TopActionSlot(
+                            child: _MoreButton(
+                              menu,
+                              topBar: true,
+                              head: SheetHead(
+                                leading: SizedBox.square(
+                                  dimension: 48,
+                                  child: cover(48),
+                                ),
+                                title: title,
+                                subtitle: S.songCount(tracks.length),
+                              ),
+                            ),
+                          ),
+                      ],
                     ),
                     // A browser with room: the cover and what is said of the songs on the left, the songs on the right
                     body: !bare && split != null

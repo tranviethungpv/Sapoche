@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 
 import '../../data/models.dart';
+import '../../data/music_models.dart';
 import '../../strings.dart';
 import '../scope.dart';
 import '../song_info_sheet.dart';
@@ -45,31 +46,11 @@ class TrackMenu extends StatelessWidget {
     final room = AppScope.roomOf(context);
     // A file on this phone has no YouTube artist or album, is not downloaded, has no link and is not to be blocked
     final online = !track.isLocal;
+    final albumName = track is MusicTrack ? (track as MusicTrack).album : null;
+    final liked = library.isLikedSong(track);
+    final hasQueueGroup = onPlayNext != null || onAdd != null;
     List<MenuLine> lines() => [
-      if (onPlayNext != null)
-        MenuLine(
-          'next',
-          Icons.playlist_play_rounded,
-          S.playNext,
-          short: S.playNextShort,
-        ),
-      if (onAdd != null)
-        MenuLine(
-          'end',
-          Icons.queue_music_rounded,
-          S.addToQueue,
-          short: S.addToQueueShort,
-        ),
-      MenuLine(
-        'like',
-        library.isLikedSong(track)
-            ? Icons.favorite_rounded
-            : Icons.favorite_border_rounded,
-        library.isLikedSong(track) ? S.unlike : S.like,
-        short: library.isLikedSong(track) ? S.unlike : S.like,
-      ),
-      MenuLine('playlist', Icons.playlist_add_rounded, S.addToPlaylist),
-      // A browser downloads nothing
+      // Quick top row (Apple Music iOS 27: Download, Like, Share — borderless icon+label buttons)
       if (online && !kIsWeb)
         ...switch (library.downloadState(track.videoId)) {
           DownloadState.done => [
@@ -98,15 +79,58 @@ class TrackMenu extends StatelessWidget {
             ),
           ],
         },
+      MenuLine(
+        'like',
+        liked ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+        liked ? S.unlike : S.like,
+        short: liked ? S.unlike : S.like,
+      ),
+      if (online)
+        MenuLine(
+          'share',
+          Icons.ios_share_rounded,
+          S.shareSong,
+          short: S.shareSong,
+        ),
+      // Group 1: Add to playlist
+      MenuLine('playlist', Icons.playlist_add_rounded, S.addToPlaylist),
+      // Group 2: Queue actions (Play next, Add to queue)
+      if (onPlayNext != null)
+        MenuLine(
+          'next',
+          Icons.playlist_play_rounded,
+          S.playNext,
+          apart: true,
+        ),
+      if (onAdd != null)
+        MenuLine(
+          'end',
+          Icons.queue_music_rounded,
+          S.addToQueue,
+          apart: onPlayNext == null,
+        ),
+      // Group 3: Navigation, chat, player extras, song info
+      if (online)
+        MenuLine(
+          'album',
+          Icons.album_outlined,
+          S.goToAlbum,
+          subtitle: albumName,
+          apart: true,
+        ),
       if (online)
         MenuLine('artist', Icons.person_outline_rounded, S.goToArtist),
-      if (online) MenuLine('album', Icons.album_outlined, S.goToAlbum),
-      if (online) MenuLine('share', Icons.ios_share_rounded, S.shareSong),
       // Only where the room has a chat to send it to
       if (canSendToChat(room, track))
         MenuLine('chat', Icons.chat_bubble_outline_rounded, S.songSendToChat),
       ...extra,
-      MenuLine('info', Icons.info_outline_rounded, S.songInfo),
+      MenuLine(
+        'info',
+        Icons.info_outline_rounded,
+        S.songInfo,
+        apart: !online && (hasQueueGroup || extra.isEmpty),
+      ),
+      // Group 4: Less like this
       if (online)
         MenuLine('blocked', Icons.block_rounded, S.notInterested, apart: true),
     ];

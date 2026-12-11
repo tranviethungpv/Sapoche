@@ -74,7 +74,7 @@ class ReactButton extends StatelessWidget {
         ? IconButton(
             style: IconButton.styleFrom(
               padding: EdgeInsets.zero,
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              minimumSize: const Size.square(44),
             ),
             onPressed: () => showReactionPicker(context, controller),
             tooltip: S.reactMore,

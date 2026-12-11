@@ -81,7 +81,7 @@ class _OfflineButtonState extends State<OfflineButton> {
             onPressed: _switchOff,
             tooltip: S.downloadedSongs,
             style: IconButton.styleFrom(
-              fixedSize: const Size.square(52),
+              fixedSize: const Size.square(46),
               backgroundColor: p.primary,
               foregroundColor: p.onPrimary,
               shape: const CircleBorder(),
@@ -100,7 +100,7 @@ class _OfflineButtonState extends State<OfflineButton> {
             ),
             IgnorePointer(
               child: SizedBox.square(
-                dimension: 52,
+                dimension: 46,
                 child: CircularProgressIndicator(
                   value: wanted.isEmpty ? null : done / wanted.length,
                   strokeWidth: 2.5,
@@ -172,5 +172,77 @@ class _OfflineButtonState extends State<OfflineButton> {
     } else {
       await library.setPlaylistOffline(playlist!.id, false, remove: remove);
     }
+  }
+}
+
+/// The round button beside Play of a page whose songs come to the phone in one go but are not kept by it (an album, a
+/// YouTube playlist, Liked songs), as Apple Music has: an arrow, a ring that fills while [tracks] come, or an arrow on a
+/// disc of the accent colour once all are there. [onPressed] does what "Download all" of the page's menu does, and only
+/// from the arrow: asked again, the songs already coming or there would be counted as started once more. A browser
+/// downloads nothing, so the caller does not show it there.
+class DownloadAllButton extends StatelessWidget {
+  const DownloadAllButton({super.key, required this.tracks, required this.onPressed});
+
+  final List<Track> tracks;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final library = AppScope.of(context).library;
+    final p = context.palette;
+    return ValueListenableBuilder(
+      valueListenable: library.downloadList,
+      builder: (context, _, _) {
+        final wanted = [
+          for (final t in tracks)
+            if (!t.isLocal && library.downloadState(t.videoId) != DownloadState.unavailable) t,
+        ];
+        final done = wanted.where((t) => library.downloadState(t.videoId) == DownloadState.done).length;
+        final coming = wanted.any(
+          (t) => switch (library.downloadState(t.videoId)) {
+            DownloadState.queued || DownloadState.waiting => true,
+            _ => false,
+          },
+        );
+        const arrow = Icon(Icons.arrow_downward_rounded);
+        if (wanted.isNotEmpty && done == wanted.length) {
+          return IconButton(
+            onPressed: null,
+            tooltip: S.downloadedSongs,
+            style: IconButton.styleFrom(
+              fixedSize: const Size.square(46),
+              disabledBackgroundColor: p.primary,
+              disabledForegroundColor: p.onPrimary,
+              shape: const CircleBorder(),
+            ),
+            icon: arrow,
+          );
+        }
+        if (coming) {
+          return Stack(
+            alignment: Alignment.center,
+            children: [
+              IconButton(
+                onPressed: null,
+                tooltip: S.downloadingOf(done, wanted.length),
+                style: roundButtonStyle(context).copyWith(foregroundColor: WidgetStatePropertyAll(p.primary)),
+                icon: arrow,
+              ),
+              IgnorePointer(
+                child: SizedBox.square(
+                  dimension: 46,
+                  child: CircularProgressIndicator(
+                    value: wanted.isEmpty ? null : done / wanted.length,
+                    strokeWidth: 2.5,
+                    color: p.primary,
+                  ),
+                ),
+              ),
+            ],
+          );
+        }
+        return IconButton(onPressed: onPressed, tooltip: S.downloadAll, style: roundButtonStyle(context), icon: arrow);
+      },
+    );
   }
 }

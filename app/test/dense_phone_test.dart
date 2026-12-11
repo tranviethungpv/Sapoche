@@ -121,10 +121,10 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    testWidgets('is a sheet from the bottom on a phone, with the album at its head', (tester) async {
+    testWidgets('is an anchored glass menu on a phone, with no album head', (tester) async {
       await openAlbum(tester, 411);
-      expect(find.byType(ActionSheet), findsOneWidget);
-      expect(find.byType(SheetHead), findsOneWidget);
+      expect(find.byType(ActionSheet), findsNothing);
+      expect(find.byType(SheetHead), findsNothing);
       expect(find.text(S.addToQueue), findsOneWidget);
     });
 

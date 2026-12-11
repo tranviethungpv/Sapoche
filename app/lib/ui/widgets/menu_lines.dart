@@ -5,6 +5,7 @@ import 'dart:ui' show FlutterView;
 
 import 'package:flutter/material.dart';
 
+import '../../data/app_log.dart';
 import '../../data/models.dart';
 import '../../strings.dart';
 import '../../theme/theme.dart';
@@ -14,9 +15,9 @@ import 'focus_nav.dart';
 import 'motion.dart';
 import 'sheet_tile.dart';
 
-/// One line of a menu: an icon, the words, and what it does. [apart] sets it at the bottom under a rule, for what the
-/// person is least likely to want (not being shown a song again). [short] makes it one of the big buttons at the top
-/// of a phone's sheet, under those words, for what is done most; a popup lists it as a line like the others.
+/// One line of a menu: an icon, the words, an optional [subtitle] (e.g. album name under "Go to album"), and what it
+/// does. [apart] starts a new visual group with a hairline divider above it. [short] puts the action in the compact
+/// top row of icon+label quick buttons (Apple Music iOS 27: Download, Like, Share) when at least two quick actions exist.
 class MenuLine {
   const MenuLine(
     this.value,
@@ -25,6 +26,7 @@ class MenuLine {
     this.enabled = true,
     this.apart = false,
     this.short,
+    this.subtitle,
   });
 
   final String value;
@@ -33,31 +35,58 @@ class MenuLine {
   final bool enabled;
   final bool apart;
   final String? short;
+  final String? subtitle;
 }
 
-/// What a line of a popup menu says: its icon, then the words.
+/// What a line of a popup menu says: its icon, the words, and an optional quiet subtitle below.
 class MenuLabel extends StatelessWidget {
-  const MenuLabel(this.icon, this.label, {super.key, this.enabled = true});
+  const MenuLabel(
+    this.icon,
+    this.label, {
+    super.key,
+    this.enabled = true,
+    this.subtitle,
+  });
 
   final IconData icon;
   final String label;
   final bool enabled;
+  final String? subtitle;
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
+    final theme = Theme.of(context).textTheme;
+    final sub = subtitle;
+    final hasSub = sub != null && sub.isNotEmpty;
     return Row(
       children: [
         Icon(icon, size: 20, color: enabled ? p.textSecondary : p.textTertiary),
         const SizedBox(width: 12),
-        Flexible(child: Text(label)),
+        Expanded(
+          child: hasSub
+              ? Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
+                    Text(
+                      sub,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.bodySmall?.copyWith(color: p.textSecondary),
+                    ),
+                  ],
+                )
+              : Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
+        ),
       ],
     );
   }
 }
 
-/// The lines of [lines] that are done most ([MenuLine.short]), for the row of big buttons at the top of a menu: none if
-/// there is only one, as a row of one looks lost.
+/// The lines of [lines] that are done most ([MenuLine.short]), for the compact row of quick buttons at the top of a
+/// menu: none if there is only one, as a row of one looks lost.
 List<MenuLine> quickLines(List<MenuLine> lines) {
   final quick = [
     for (final line in lines)
@@ -66,38 +95,80 @@ List<MenuLine> quickLines(List<MenuLine> lines) {
   return quick.length < 2 ? const [] : quick;
 }
 
-/// The popup items of [lines], each with its icon: for a menu at the touch, where there is room for one. With [head], the
-/// song the menu is about comes first, as at the head of the sheet of a phone, and the lines done most are the row of big
-/// buttons under it, as there.
-List<PopupMenuEntry<String>> popupLines(List<MenuLine> lines, {Track? head}) {
-  final quick = quickLines(lines);
-  return [
-    if (head != null) _SongHead(head),
-    if (quick.isNotEmpty) _QuickRow(quick),
-    for (final line in lines)
-      if (!quick.contains(line))
-        PopupMenuItem(
-          value: line.value,
-          enabled: line.enabled,
-          child: MenuLabel(line.icon, line.label, enabled: line.enabled),
-        ),
-  ];
+/// A hairline divider between groups inside an anchored glass menu.
+class _MenuRule extends PopupMenuEntry<String> {
+  const _MenuRule();
+
+  static const heightOf = 9.0;
+
+  @override
+  double get height => heightOf;
+
+  @override
+  bool represents(String? value) => false;
+
+  @override
+  State<_MenuRule> createState() => _MenuRuleState();
 }
 
-/// The row of big buttons of a popup: what is done most, as at the top of the sheet of a phone, with room round it and
-/// between the buttons like there. Its width is the most the popup is given ([maxWidth] in [showPopup]), so that four
-/// buttons have room for their words.
+class _MenuRuleState extends State<_MenuRule> {
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 4),
+    child: Divider(
+      height: 1,
+      thickness: 0.5,
+      color: context.palette.text.withValues(alpha: 0.14),
+    ),
+  );
+}
+
+/// The popup items of [lines], each with its icon and group dividers, matching Apple Music iOS 27: compact quick row
+/// at the top (no song header — the menu anchors directly beside the track or button), then grouped actions below.
+List<PopupMenuEntry<String>> popupLines(List<MenuLine> lines) {
+  final quick = quickLines(lines);
+  final regular = [
+    for (final line in lines)
+      if (!quick.contains(line)) line,
+  ];
+  final entries = <PopupMenuEntry<String>>[
+    if (quick.isNotEmpty) _QuickRow(quick),
+  ];
+  for (var i = 0; i < regular.length; i++) {
+    final line = regular[i];
+    if (i > 0 && line.apart) {
+      entries.add(const _MenuRule());
+    }
+    entries.add(
+      PopupMenuItem<String>(
+        key: ValueKey('menu-${line.value}'),
+        value: line.value,
+        enabled: line.enabled,
+        child: MenuLabel(
+          line.icon,
+          line.label,
+          enabled: line.enabled,
+          subtitle: line.subtitle,
+        ),
+      ),
+    );
+  }
+  return entries;
+}
+
+/// The compact top row of quick actions in an anchored glass menu (Apple Music iOS 27: 3 borderless icon+label buttons
+/// separated from the list below by a hairline rule).
 class _QuickRow extends PopupMenuEntry<String> {
   const _QuickRow(this.lines);
 
   final List<MenuLine> lines;
 
-  static const width = 336.0;
-  static const _padding = EdgeInsets.fromLTRB(16, 8, 16, 8);
-  static const _gap = 8.0;
+  static const width = 276.0;
+  static const _padding = EdgeInsets.fromLTRB(10, 8, 10, 6);
+  static const _gap = 4.0;
 
-  /// What the menu adds to its height for it: the buttons and the space round them.
-  static const heightOf = 72.0 + 16;
+  /// What the menu adds to its height for the quick row and its bottom rule.
+  static const heightOf = 60.0 + 14 + 1;
 
   @override
   double get height => heightOf;
@@ -111,177 +182,210 @@ class _QuickRow extends PopupMenuEntry<String> {
 
 class _QuickRowState extends State<_QuickRow> {
   @override
-  Widget build(BuildContext context) => SizedBox(
-    width: _QuickRow.width,
-    child: Padding(
-      padding: _QuickRow._padding,
-      child: IntrinsicHeight(
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            for (final (i, line) in widget.lines.indexed) ...[
-              if (i > 0) const SizedBox(width: _QuickRow._gap),
-              Expanded(
-                child: _QuickButton(
-                  key: ValueKey('menu-${line.value}'),
-                  line: line,
-                  compact: true,
-                  onTap: () => Navigator.of(context).pop(line.value),
-                ),
-              ),
-            ],
-          ],
-        ),
-      ),
-    ),
-  );
-}
-
-/// The song a popup menu is about: its cover, title and artist, above the lines, like the head of a sheet. It cannot be chosen.
-class _SongHead extends PopupMenuEntry<String> {
-  const _SongHead(this.track);
-
-  final Track track;
-
-  /// What the menu adds to its height for it: the row and the rule under it.
-  static const heightOf = 64.0 + 1;
-
-  @override
-  double get height => heightOf;
-
-  @override
-  bool represents(String? value) => false;
-
-  @override
-  State<_SongHead> createState() => _SongHeadState();
-}
-
-class _SongHeadState extends State<_SongHead> {
-  @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final theme = Theme.of(context).textTheme;
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
         SizedBox(
-          height: 64,
+          width: _QuickRow.width,
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Row(
-              children: [
-                Artwork(url: widget.track.thumb, size: 40, radius: 8),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        widget.track.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.titleSmall,
+            padding: _QuickRow._padding,
+            child: IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (final (i, line) in widget.lines.indexed) ...[
+                    if (i > 0) const SizedBox(width: _QuickRow._gap),
+                    Expanded(
+                      child: _QuickButton(
+                        key: ValueKey('menu-${line.value}'),
+                        line: line,
+                        compact: true,
+                        onTap: () => Navigator.of(context).pop(line.value),
                       ),
-                      Text(
-                        widget.track.artist,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.bodySmall?.copyWith(
-                          color: p.textSecondary,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
+                    ),
+                  ],
+                ],
+              ),
             ),
           ),
         ),
-        Divider(height: 1, thickness: 0.5, color: p.text.withValues(alpha: 0.12)),
+        Divider(height: 1, thickness: 0.5, color: p.text.withValues(alpha: 0.14)),
       ],
     );
   }
 }
 
-/// Where a popup menu of [lines] lines (and a head, if [head]) opens from the button of [button]: under it, as a popup
-/// does, unless that would reach the floating player at the foot of a wide window, and then above it. The popup's own
-/// fitting only keeps it on the screen, and the player is drawn on the screen, over the page.
-///
-/// The popup lays itself out again whenever the window changes, and by then the page may have been made over (a tablet
-/// turned on its side gets another layout, so the button is a new one): it keeps to where it last was rather than ask
-/// a button that is gone, which would break the whole screen. [showPopup] closes it as the window changes.
+/// Estimates the height of a popup menu for [lines] at the current [textScale], accounting for the quick row,
+/// two-line subtitles, and group rules, to decide placement and scrolling bounds.
+double _estimatedMenuHeight(
+  List<MenuLine> lines, {
+  required double textScale,
+}) {
+  final quick = quickLines(lines);
+  final regular = [
+    for (final line in lines)
+      if (!quick.contains(line)) line,
+  ];
+  final rowBase = math.max(kMinInteractiveDimension, 48.0 * textScale);
+  var h = 16.0;
+  if (quick.isNotEmpty) h += math.max(_QuickRow.heightOf, 60.0 * textScale + 18);
+  for (var i = 0; i < regular.length; i++) {
+    if (i > 0 && regular[i].apart) h += _MenuRule.heightOf;
+    final hasSub =
+        regular[i].subtitle != null && regular[i].subtitle!.isNotEmpty;
+    h += rowBase + (hasSub ? 18.0 * textScale : 0);
+  }
+  return h;
+}
+
+/// Where a popup menu of [lines] opens from [button] or [anchorPoint]: below the anchor by default, flipping above it
+/// when that would cross the bottom bars or viewport foot, and clamping within the safe area.
 RelativeRect Function(BuildContext, BoxConstraints) popupAbovePlayer(
   BuildContext button, {
   required int lines,
-  bool head = false,
   bool quick = false,
+  Offset? anchorPoint,
+  double? estimatedHeight,
 }) {
-  // The button's box as it is now: a button made over leaves it detached, and that is how to know it is gone
-  final box = button.findRenderObject() as RenderBox;
+  final render = button.findRenderObject();
+  final box = render is RenderBox ? render : null;
   RelativeRect? last;
   return (route, constraints) {
     final size = constraints.biggest;
-    if (!box.attached || !box.hasSize) {
+    final Rect at;
+    if (anchorPoint != null) {
+      at = Rect.fromCenter(center: anchorPoint, width: 1, height: 1);
+    } else if (box != null && box.attached && box.hasSize) {
+      at = box.localToGlobal(Offset.zero) & box.size;
+    } else {
       return last ?? RelativeRect.fromLTRB(0, 0, size.width, size.height);
     }
-    final at = box.localToGlobal(Offset.zero) & box.size;
-    // A popup menu is padded 8 dp above and below its lines, and its lines are as tall as a thing to tap
     final height =
-        16 +
-        lines * kMinInteractiveDimension +
-        (head ? _SongHead.heightOf : 0) +
-        (quick ? _QuickRow.heightOf : 0);
-    final floor = size.height - HomeShell.bottomInsetOf(button);
-    var top = at.top;
+        estimatedHeight ??
+        (16 +
+            lines * kMinInteractiveDimension +
+            (quick ? _QuickRow.heightOf : 0));
+    final padding = MediaQuery.viewPaddingOf(route);
+    final topSafe = math.max(8.0, padding.top + 8);
+    // Clear of the bars as they are at the top of a page (the mini player open above the tabs), the most they cover
+    final floor = size.height - HomeShell.openBottomInsetOf(button);
+    final bottomSafe = size.height - math.max(8.0, padding.bottom + 8);
+    // Prefer below the anchor (right under the "…" button or finger), flipping above if it would cross the player/bars
+    var top = at.bottom;
     if (top + height > floor) {
-      // Flipped: its foot on the button's head, and never below the floor
-      top = math.min(at.top, floor) - height;
-      if (top < 8) top = (floor - height).clamp(8.0, size.height);
+      final above = math.min(at.top, floor) - height;
+      if (above >= topSafe) {
+        top = above;
+      } else {
+        // Keep the menu clear of the bottom bar / player bar whenever it fits above [floor]
+        top = (floor - height).clamp(topSafe, bottomSafe);
+      }
     }
     return last = RelativeRect.fromRect(
-      Rect.fromLTWH(at.left, top, at.width, at.height),
+      Rect.fromLTWH(at.left, top, at.width, 0),
       Offset.zero & size,
     );
   };
 }
 
-/// A popup menu of [lines] from the button of [button], with the song at its head if [head]: [showMenu] with the make
-/// and the place every popup of the app has, and one thing more. It closes when the window changes size (a tablet
-/// turned, a browser window dragged), since the place it was opened for is gone with the page it was drawn over.
+/// A popup menu of [lines] from [button] (or [anchorPoint]): [showMenu] with Liquid Glass and zero backdrop dimming,
+/// closing when the window changes size. When [maxHeight] is set, the glass body caps its height and scrolls inside.
 Future<String?> showPopup(
   BuildContext button, {
   required List<MenuLine> lines,
-  Track? head,
+  Offset? anchorPoint,
+  double? estimatedHeight,
+  double? maxHeight,
 }) {
   final navigator = Navigator.of(button, rootNavigator: true);
   final watch = _ClosesOnResize(navigator, View.of(button))..start();
   final quick = quickLines(lines);
   focusFirstOfNewRoute();
+  final minW = quick.isEmpty ? 220.0 : _QuickRow.width;
+  final maxW = quick.isEmpty ? 280.0 : _QuickRow.width;
   return showMenu<String>(
     context: button,
     useRootNavigator: true,
     popUpAnimationStyle: Motion.dialog(button),
-    // The glass is the ground of the menu ([glassMenu])
+    // The glass is the ground of the menu ([glassMenu]); the page behind stays undimmed and unblurred
     color: Colors.transparent,
     elevation: 0,
     surfaceTintColor: Colors.transparent,
     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-    // The row of big buttons needs more than the 280 dp a popup has by default
-    constraints: quick.isEmpty
-        ? null
-        : const BoxConstraints(
-            minWidth: _QuickRow.width,
-            maxWidth: _QuickRow.width,
-          ),
-    items: glassMenu(popupLines(lines, head: head)),
+    constraints: BoxConstraints(
+      minWidth: minW,
+      maxWidth: maxW,
+      maxHeight: maxHeight != null ? maxHeight + 16 : double.infinity,
+    ),
+    items: glassMenu(popupLines(lines), maxHeight: maxHeight),
     positionBuilder: popupAbovePlayer(
       button,
       lines: lines.length - quick.length,
-      head: head != null,
       quick: quick.isNotEmpty,
+      anchorPoint: anchorPoint,
+      estimatedHeight: estimatedHeight,
     ),
   ).whenComplete(watch.stop);
+}
+
+/// Shows an anchored iOS 27 Liquid Glass menu near [context] (or [anchorPoint]). When taller than the viewport (e.g.
+/// phone landscape), caps height and scrolls inside the anchored popup. Falls back to a bottom [ActionSheet] (with
+/// [sheetHead]) and logs one warning (`[ui] song menu fell back to sheet: reason=<tv|no-anchor|too-tall>`) when D-pad
+/// TV mode is active, no anchor can be resolved, or the viewport cannot even fit the quick row plus 3 rows.
+Future<String?> showAnchoredMenu(
+  BuildContext context, {
+  required List<MenuLine> lines,
+  Widget? sheetHead,
+  Offset? anchorPoint,
+}) {
+  Future<String?> fallback(String reason) {
+    AppLog.w('ui', 'song menu fell back to sheet: reason=$reason');
+    focusFirstOfNewRoute();
+    return showGlassSheet<String>(
+      context: context,
+      useRootNavigator: true,
+      isScrollControlled: true,
+      sheetAnimationStyle: Motion.sheet(context),
+      builder: (sheet) => ActionSheet(
+        head: sheetHead,
+        lines: lines,
+        onSelected: (value) => Navigator.of(sheet).pop(value),
+      ),
+    );
+  }
+
+  if (HomeShell.isTv(context)) return fallback('tv');
+
+  final render = context.findRenderObject();
+  final hasBox = render is RenderBox && render.attached && render.hasSize;
+  if (anchorPoint == null && !hasBox) return fallback('no-anchor');
+
+  final media = MediaQuery.of(context);
+  final textScale = media.textScaler.scale(16) / 16;
+  final estHeight = _estimatedMenuHeight(lines, textScale: textScale);
+  final availHeight =
+      media.size.height - media.viewPadding.top - media.viewPadding.bottom - 24;
+  final quick = quickLines(lines);
+  final regularCount = lines.length - quick.length;
+  final rowBase = math.max(kMinInteractiveDimension, 48.0 * textScale);
+  final quickHeight = quick.isEmpty
+      ? 0.0
+      : math.max(_QuickRow.heightOf, 60.0 * textScale + 18);
+  final minNeeded = 16.0 + quickHeight + math.min(regularCount, 3) * rowBase;
+  if (availHeight < minNeeded) return fallback('too-tall');
+
+  final maxBodyHeight = estHeight > availHeight
+      ? math.max(0.0, availHeight - 16)
+      : null;
+  return showPopup(
+    context,
+    lines: lines,
+    anchorPoint: anchorPoint,
+    estimatedHeight: math.min(estHeight, availHeight),
+    maxHeight: maxBodyHeight,
+  );
 }
 
 /// Pops the menu that is on top of [navigator] when the size of [view] changes. A popup is modal, so while this runs it
@@ -305,30 +409,17 @@ class _ClosesOnResize with WidgetsBindingObserver {
   }
 }
 
-/// Lines in a menu of their own, for a row whose "…" is not drawn: a sheet from the bottom on a phone, the small menu where
-/// there is room. What was chosen comes back, or null.
-Future<String?> showLinesMenu(BuildContext context, List<MenuLine> lines) {
-  if (HomeShell.layoutOf(context) != ShellLayout.bars) {
-    return showPopup(context, lines: lines);
-  }
-  focusFirstOfNewRoute();
-  return showGlassSheet<String>(
-    context: context,
-    useRootNavigator: true,
-    isScrollControlled: true,
-    sheetAnimationStyle: Motion.sheet(context),
-    builder: (sheet) => ActionSheet(
-      lines: lines,
-      onSelected: (value) => Navigator.of(sheet).pop(value),
-    ),
-  );
-}
+/// Lines in a menu of their own, for a row whose "…" is not drawn: anchored glass menu on phones/desktop, falling back
+/// to a bottom sheet on TV or when too tall. What was chosen comes back, or null.
+Future<String?> showLinesMenu(
+  BuildContext context,
+  List<MenuLine> lines, {
+  Offset? anchorPoint,
+}) => showAnchoredMenu(context, lines: lines, anchorPoint: anchorPoint);
 
-/// The "…" of a song. On a phone it opens a sheet from the bottom, with the cover, the title and the artist of the song
-/// at its head and a line for each thing to do, as the music apps do; where there is room (a tablet on its side, a
-/// computer) it is the small menu at the touch, with the same icons. [menuKey] lets a row open the small one from a
-/// right click.
-class SongMenuButton extends StatelessWidget {
+/// The "…" of a song: opens an Apple Music iOS 27 anchored Liquid Glass menu beside the button (or at the finger when
+/// long-pressed on the row via [menuKey]), falling back to a bottom sheet with the song header on TV or when too tall.
+class SongMenuButton extends StatefulWidget {
   const SongMenuButton({
     super.key,
     required this.track,
@@ -346,87 +437,49 @@ class SongMenuButton extends StatelessWidget {
   final SongMenuHandle? menuKey;
 
   @override
-  Widget build(BuildContext context) {
-    final p = context.palette;
-    final icon = Icon(Icons.more_horiz_rounded, color: p.textSecondary);
-    if (HomeShell.layoutOf(context) != ShellLayout.bars) {
-      return _SongPopup(
-        track: track,
-        lines: lines,
-        onSelected: onSelected,
-        handle: menuKey,
-      );
-    }
-    return IconButton(
-      icon: icon,
-      tooltip: MaterialLocalizations.of(context).showMenuTooltip,
-      onPressed: () => showGlassSheet<void>(
-        context: context,
-        useRootNavigator: true,
-        isScrollControlled: true,
-        sheetAnimationStyle: Motion.sheet(context),
-        builder: (sheet) => _SongSheet(
-          track: track,
-          lines: lines(),
-          onSelected: (value) {
-            Navigator.of(sheet).pop();
-            onSelected(value);
-          },
-        ),
-      ),
-    );
-  }
+  State<SongMenuButton> createState() => _SongMenuButtonState();
 }
 
-/// What a row holds to open the menu of its "…" from a right click: the menu puts its way of opening in it.
+/// What a row holds to open the menu of its "…" from a long-press, right click, or remote Menu key.
 class SongMenuHandle {
-  VoidCallback? open;
+  Future<void> Function([Offset? anchorPoint])? open;
 }
 
-/// The "…" of a song where the menu is a popup: opened by the button, or by [handle] from a right click.
-class _SongPopup extends StatefulWidget {
-  const _SongPopup({
-    required this.track,
-    required this.lines,
-    required this.onSelected,
-    required this.handle,
-  });
-
-  final Track track;
-  final List<MenuLine> Function() lines;
-  final void Function(String value) onSelected;
-  final SongMenuHandle? handle;
-
-  @override
-  State<_SongPopup> createState() => _SongPopupState();
-}
-
-class _SongPopupState extends State<_SongPopup> {
+class _SongMenuButtonState extends State<SongMenuButton> {
   @override
   void initState() {
     super.initState();
-    widget.handle?.open = _open;
+    widget.menuKey?.open = _open;
   }
 
   @override
-  void didUpdateWidget(_SongPopup old) {
+  void didUpdateWidget(SongMenuButton old) {
     super.didUpdateWidget(old);
-    if (old.handle != widget.handle) {
-      if (identical(old.handle?.open, _open)) old.handle?.open = null;
-      widget.handle?.open = _open;
+    if (old.menuKey != widget.menuKey) {
+      if (identical(old.menuKey?.open, _open)) old.menuKey?.open = null;
+      widget.menuKey?.open = _open;
     }
   }
 
   @override
   void dispose() {
-    if (identical(widget.handle?.open, _open)) widget.handle?.open = null;
+    if (identical(widget.menuKey?.open, _open)) widget.menuKey?.open = null;
     super.dispose();
   }
 
-  Future<void> _open() async {
+  Future<void> _open([Offset? anchorPoint]) async {
     final made = widget.lines();
     if (made.isEmpty) return;
-    final value = await showPopup(context, lines: made, head: widget.track);
+    final value = await showAnchoredMenu(
+      context,
+      lines: made,
+      anchorPoint: anchorPoint,
+      sheetHead: SheetHead(
+        leading: Artwork(url: widget.track.thumb, size: 48, radius: 10),
+        title: widget.track.title,
+        subtitle: widget.track.artist,
+      ),
+    );
     if (value != null && mounted) widget.onSelected(value);
   }
 
@@ -435,29 +488,6 @@ class _SongPopupState extends State<_SongPopup> {
     icon: Icon(Icons.more_horiz_rounded, color: context.palette.textSecondary),
     tooltip: MaterialLocalizations.of(context).showMenuTooltip,
     onPressed: _open,
-  );
-}
-
-class _SongSheet extends StatelessWidget {
-  const _SongSheet({
-    required this.track,
-    required this.lines,
-    required this.onSelected,
-  });
-
-  final Track track;
-  final List<MenuLine> lines;
-  final void Function(String value) onSelected;
-
-  @override
-  Widget build(BuildContext context) => ActionSheet(
-    head: SheetHead(
-      leading: Artwork(url: track.thumb, size: 48, radius: 10),
-      title: track.title,
-      subtitle: track.artist,
-    ),
-    lines: lines,
-    onSelected: onSelected,
   );
 }
 
@@ -521,18 +551,15 @@ class ActionSheet extends StatelessWidget {
       key: ValueKey('menu-${line.value}'),
       icon: line.icon,
       title: line.label,
+      help: line.subtitle,
       enabled: line.enabled,
       onTap: () => onSelected(line.value),
     );
-    // Two or more things done most become a row of big buttons; one alone stays a line, as a row of one looks lost
+    // Two or more things done most become a row of compact quick buttons; one alone stays a line
     final quick = quickLines(lines);
-    final main = [
+    final regular = [
       for (final line in lines)
-        if (!line.apart && !quick.contains(line)) line,
-    ];
-    final apart = [
-      for (final line in lines)
-        if (line.apart) line,
+        if (!quick.contains(line)) line,
     ];
     return SafeArea(
       child: SingleChildScrollView(
@@ -564,10 +591,10 @@ class ActionSheet extends StatelessWidget {
                   ),
                 ),
               ),
-            for (final line in main) row(line),
-            if (apart.isNotEmpty) ...[
-              Divider(height: 17, thickness: 0.5, color: p.text.withValues(alpha: 0.12)),
-              for (final line in apart) row(line),
+            for (final (i, line) in regular.indexed) ...[
+              if (i > 0 && line.apart)
+                Divider(height: 17, thickness: 0.5, color: p.text.withValues(alpha: 0.12)),
+              row(line),
             ],
           ],
         ),
@@ -603,30 +630,32 @@ class _QuickButton extends StatelessWidget {
       child: ClipRRect(
         borderRadius: BorderRadius.circular(14),
         child: Material(
-          color: p.text.withValues(alpha: 0.07),
+          // Apple Music iOS 27 quick buttons sit bare on the glass menu (no filled box behind them)
+          color: compact ? Colors.transparent : p.text.withValues(alpha: 0.07),
           child: InkWell(
             onTap: line.enabled ? onTap : null,
             child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 72),
+              constraints: BoxConstraints(minHeight: compact ? 58 : 72),
               child: Padding(
                 padding: EdgeInsets.symmetric(
-                  horizontal: compact ? 2 : 4,
-                  vertical: 10,
+                  horizontal: compact ? 4 : 4,
+                  vertical: compact ? 8 : 10,
                 ),
                 child: Column(
-                  mainAxisAlignment: compact
-                      ? MainAxisAlignment.start
-                      : MainAxisAlignment.center,
+                  mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     Icon(
                       line.icon,
-                      color: line.enabled ? p.primary : p.textTertiary,
+                      size: compact ? 22 : 24,
+                      color: compact
+                          ? (line.enabled ? p.text : p.textTertiary)
+                          : (line.enabled ? p.primary : p.textTertiary),
                     ),
-                    const SizedBox(height: 6),
+                    const SizedBox(height: 5),
                     Text(
                       line.short!,
                       textAlign: TextAlign.center,
-                      maxLines: 2,
+                      maxLines: compact ? 1 : 2,
                       overflow: TextOverflow.ellipsis,
                       style:
                           (compact
@@ -672,34 +701,17 @@ class MoreMenuButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final dots = icon ?? Icon(Icons.more_horiz_rounded, color: iconColor);
     final label = tooltip ?? S.showMore;
-    if (HomeShell.layoutOf(context) == ShellLayout.bars) {
-      return IconButton(
-        icon: dots,
-        tooltip: label,
-        style: style,
-        onPressed: () => showGlassSheet<void>(
-          context: context,
-          useRootNavigator: true,
-          isScrollControlled: true,
-          sheetAnimationStyle: Motion.sheet(context),
-          builder: (sheet) => ActionSheet(
-            head: head,
-            lines: lines,
-            onSelected: (value) {
-              Navigator.of(sheet).pop();
-              onSelected(value);
-            },
-          ),
-        ),
-      );
-    }
     return Builder(
       builder: (button) => IconButton(
         icon: dots,
         tooltip: label,
         style: style,
         onPressed: () async {
-          final value = await showPopup(button, lines: lines);
+          final value = await showAnchoredMenu(
+            button,
+            lines: lines,
+            sheetHead: head,
+          );
           if (value != null && button.mounted) onSelected(value);
         },
       ),
