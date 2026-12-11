@@ -64,11 +64,11 @@ void main() {
     final nameRect = tester.getRect(find.text('Sơn Tùng M\u2011TP'));
     expect((nameRect.center.dx - screenCenter).abs(), lessThan(8));
 
-    // Large round Play button (60x60) centered between Shuffle and More
+    // Large round Play button (70x70) centered between Shuffle and More
     final playButton = find.byTooltip(S.play).first;
     final playSize = tester.getSize(playButton);
-    expect(playSize.width, 60);
-    expect(playSize.height, 60);
+    expect(playSize.width, 70);
+    expect(playSize.height, 70);
     expect(find.byTooltip(S.shuffle), findsOneWidget);
     expect(find.byTooltip(S.showMore), findsWidgets);
 

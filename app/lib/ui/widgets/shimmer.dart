@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../data/calm.dart';
 import '../../theme/theme.dart';
+import 'track_tile.dart';
 
 /// Placeholder rows shown while search results load: same shape as a track row, with a light
 /// sweeping across them. One animation drives every row.
@@ -70,11 +71,18 @@ class _SkeletonListState extends State<SkeletonList>
         padding: const EdgeInsets.only(top: 8),
         itemCount: widget.rows,
         itemBuilder: (context, i) => Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 7),
+          padding: const EdgeInsets.symmetric(
+            horizontal: TrackTile.horizontalPadding,
+            vertical: TrackTile.verticalPadding,
+          ),
           child: Row(
             children: [
-              _block(54, 54, SapocheTheme.artworkRadius),
-              const SizedBox(width: 14),
+              _block(
+                TrackTile.coverSize,
+                TrackTile.coverSize,
+                SapocheTheme.artworkRadius,
+              ),
+              const SizedBox(width: TrackTile.coverGap),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,

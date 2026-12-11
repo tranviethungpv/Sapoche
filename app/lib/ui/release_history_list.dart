@@ -112,7 +112,7 @@ class _ReleaseHistoryListState extends State<ReleaseHistoryList> {
             expandedCrossAxisAlignment: CrossAxisAlignment.start,
             title: Row(
               children: [
-                Text(entry.version, style: theme.titleMedium),
+                Text(entry.version, style: theme.bodyLarge),
                 if (badge != null) ...[
                   const SizedBox(width: 10),
                   _Badge(badge),

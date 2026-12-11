@@ -15,6 +15,7 @@ class PlayPauseButton extends StatelessWidget {
     required this.starting,
     required this.onPressed,
     this.size = 72,
+    this.glyphSize,
     this.filled = true,
     this.white = false,
   });
@@ -23,6 +24,9 @@ class PlayPauseButton extends StatelessWidget {
   final bool starting;
   final VoidCallback onPressed;
   final double size;
+
+  /// Overrides the icon size inside the button (defaults to `size * 0.56`), used by the bare Full cover pause glyph.
+  final double? glyphSize;
 
   /// Filled pink disc (full player) or bare glyph (mini player).
   final bool filled;
@@ -65,7 +69,7 @@ class PlayPauseButton extends StatelessWidget {
                     child: Icon(
                       playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
                       key: ValueKey(playing),
-                      size: size * 0.56,
+                      size: glyphSize ?? size * 0.56,
                       color: glyphColor,
                     ),
                   ),

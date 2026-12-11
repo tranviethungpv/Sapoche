@@ -119,39 +119,43 @@ Future<({bool cancelled, String? error})> enterRoomAsking(BuildContext context, 
   return (cancelled: false, error: await entering);
 }
 
-IconData deviceIcon(DeviceKind kind) => switch (kind) {
-  DeviceKind.phone => Icons.smartphone_rounded,
-  DeviceKind.tablet => Icons.tablet_android_rounded,
-  DeviceKind.tv => Icons.tv_rounded,
-  DeviceKind.computer => Icons.laptop_rounded,
-  DeviceKind.web => Icons.language_rounded,
-  DeviceKind.iphone => Icons.phone_iphone_rounded,
-  DeviceKind.ipad => Icons.tablet_mac_rounded,
+IconData deviceIcon(DeviceKind kind, {bool outlined = false}) => switch (kind) {
+  DeviceKind.phone => outlined ? Icons.smartphone_outlined : Icons.smartphone_rounded,
+  DeviceKind.tablet => outlined ? Icons.tablet_android_outlined : Icons.tablet_android_rounded,
+  DeviceKind.tv => outlined ? Icons.tv_outlined : Icons.tv_rounded,
+  DeviceKind.computer => outlined ? Icons.laptop_outlined : Icons.laptop_rounded,
+  DeviceKind.web => outlined ? Icons.language_outlined : Icons.language_rounded,
+  DeviceKind.iphone => outlined ? Icons.phone_iphone_outlined : Icons.phone_iphone_rounded,
+  DeviceKind.ipad => outlined ? Icons.tablet_mac_outlined : Icons.tablet_mac_rounded,
 };
 
-IconData _outputIcon(String kind) => switch (kind) {
-  'headphones' => Icons.headphones_rounded,
-  'bluetooth' => Icons.bluetooth_audio_rounded,
-  'airplay' => Icons.airplay_rounded,
-  'car' => Icons.directions_car_rounded,
-  'other' => Icons.speaker_group_rounded,
-  _ => Icons.speaker_rounded,
+IconData _outputIcon(String kind, {bool outlined = false}) => switch (kind) {
+  'headphones' => outlined ? Icons.headphones_outlined : Icons.headphones_rounded,
+  'bluetooth' => outlined ? Icons.bluetooth_audio_outlined : Icons.bluetooth_audio_rounded,
+  'airplay' => outlined ? Icons.airplay_outlined : Icons.airplay_rounded,
+  'car' => outlined ? Icons.directions_car_outlined : Icons.directions_car_rounded,
+  'other' => outlined ? Icons.speaker_group_outlined : Icons.speaker_group_rounded,
+  _ => outlined ? Icons.speaker_outlined : Icons.speaker_rounded,
 };
 
 /// What the button says: the device that plays while another does, else where the sound goes on this one.
-({IconData icon, String tooltip, bool lit}) connectLook(BuildContext context, RoomController room) {
+({IconData icon, String tooltip, bool lit}) connectLook(
+  BuildContext context,
+  RoomController room, {
+  bool outlined = false,
+}) {
   final connect = connectOf(context);
   final output = room.output;
   if (connect != null && connect.controlling) {
     final device = connect.activeDevice!;
     return (
-      icon: deviceIcon(device.info?.kind ?? DeviceKind.phone),
+      icon: deviceIcon(device.info?.kind ?? DeviceKind.phone, outlined: outlined),
       tooltip: S.playOnDevice(device.info?.name ?? ''),
       lit: true,
     );
   }
   return (
-    icon: _outputIcon(output.kind),
+    icon: _outputIcon(output.kind, outlined: outlined),
     tooltip: output.name.isEmpty ? S.playOn : '${S.playOn} · ${output.name}',
     lit: output.kind != 'speaker',
   );

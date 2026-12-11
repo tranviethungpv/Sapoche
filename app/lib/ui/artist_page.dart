@@ -437,7 +437,7 @@ class _ContentState extends State<_Content> {
     return [
       Padding(
         padding: EdgeInsets.fromLTRB(inset, 18, inset, 6),
-        child: Text(S.aboutArtist, style: theme.titleMedium),
+        child: Text(S.aboutArtist, style: theme.titleLarge),
       ),
       Padding(
         padding: EdgeInsets.symmetric(horizontal: inset),

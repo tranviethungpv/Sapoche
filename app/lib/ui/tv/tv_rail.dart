@@ -181,7 +181,7 @@ class _TvRailItem extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           style: Theme.of(
                             context,
-                          ).textTheme.titleMedium?.copyWith(color: color),
+                          ).textTheme.bodyLarge?.copyWith(color: color),
                         ),
                       ),
                   ],

@@ -13,7 +13,7 @@ enum PlayWorking { none, play, shuffle, other }
 /// scrolling beneath them; keep it false for buttons inside scrolling lists.
 ButtonStyle roundButtonStyle(
   BuildContext context, {
-  double size = 52,
+  double size = 46,
   bool live = false,
 }) {
   final p = context.palette;
@@ -95,11 +95,11 @@ class PlayRow extends StatelessWidget {
   static const _inlineMax = 420.0;
 
   /// The round buttons are this wide, with this between them (see `roundButtonStyle`).
-  static const _round = 52.0;
+  static const _round = 46.0;
   static const _gap = 12.0;
 
   /// Large round Play disc for artist headers (Apple Music iOS 27).
-  static const _artistPlay = 60.0;
+  static const _artistPlay = 70.0;
 
   /// Compact Play pill width bounds for album and playlist headers.
   static const _compactPlayMin = 120.0;
@@ -136,6 +136,7 @@ class PlayRow extends StatelessWidget {
       style: FilledButton.styleFrom(
         backgroundColor: p.text,
         foregroundColor: p.base,
+        minimumSize: const Size(64, _round),
         shape: const StadiumBorder(),
         // Beside a cover with four buttons, the narrower Play keeps them in the column at large text
         padding: narrow ? EdgeInsets.symmetric(horizontal: download == null ? 32 : 20) : null,
@@ -160,7 +161,7 @@ class PlayRow extends StatelessWidget {
             room < (wide ? _playRoomy : _playLeast) ||
             (inline && wide);
         final playSize = roundPlay && !inline ? _artistPlay : _round;
-        final playIconSize = roundPlay && !inline ? 34.0 : 30.0;
+        final playIconSize = roundPlay && !inline ? 38.0 : 28.0;
         final gap = roundPlay && !inline ? 16.0 : _gap;
         return Row(
           mainAxisAlignment: !inline

@@ -464,7 +464,7 @@ void main() {
       semantics.dispose();
     });
 
-    testWidgets('the play button is as large as the two beside it', (
+    testWidgets('the play button stands taller than the skip buttons beside it', (
       tester,
     ) async {
       await openStyled(tester, PlayerStyle.appleMusic);
@@ -476,7 +476,8 @@ void main() {
       final play = tester
           .widget<Icon>(find.byIcon(Icons.pause_rounded).first)
           .size!;
-      expect(play, closeTo(skip, skip * 0.12), reason: 'one size, to the eye');
+      expect(play, greaterThan(skip));
+      expect(play, greaterThanOrEqualTo(72));
     });
 
     testWidgets('the picture is blurred under the status bar', (tester) async {

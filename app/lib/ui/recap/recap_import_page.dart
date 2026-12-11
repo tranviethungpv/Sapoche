@@ -384,12 +384,12 @@ class _Line extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 7),
           child: Row(
             children: [
-              SizedBox(width: 36, child: Text('$rank', style: theme.titleMedium?.copyWith(color: p.textTertiary))),
+              SizedBox(width: 36, child: Text('$rank', style: theme.bodyLarge?.copyWith(color: p.textTertiary))),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(title, maxLines: 2, overflow: TextOverflow.ellipsis, style: theme.titleMedium),
+                    Text(title, maxLines: 2, overflow: TextOverflow.ellipsis, style: theme.bodyLarge),
                     Text(meta, maxLines: 2, overflow: TextOverflow.ellipsis, style: theme.bodyMedium?.copyWith(color: p.textSecondary)),
                   ],
                 ),

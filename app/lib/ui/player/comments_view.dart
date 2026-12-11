@@ -214,7 +214,7 @@ class _HeaderRow extends StatelessWidget {
                   total == null ? S.comments : '${S.comments} · $total',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: theme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+                  style: theme.titleLarge,
                 ),
               ),
               // How many liked the song, where YouTube says (a song's own page does not, a video's does)

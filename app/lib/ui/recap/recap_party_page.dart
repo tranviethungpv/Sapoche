@@ -343,7 +343,7 @@ class _PersonRow extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 6),
           child: Row(
             children: [
-              if (rank != null) SizedBox(width: 24, child: Text('$rank', style: theme.titleMedium?.copyWith(color: p.textSecondary))),
+              if (rank != null) SizedBox(width: 24, child: Text('$rank', style: theme.bodyLarge?.copyWith(color: p.textSecondary))),
               avatar,
               const SizedBox(width: 12),
               Expanded(

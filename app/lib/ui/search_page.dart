@@ -447,7 +447,7 @@ class _SearchPageState extends State<SearchPage> {
                   child: Row(
                     children: [
                       Expanded(
-                        child: Text(S.recentSearches, style: theme.titleMedium),
+                        child: Text(S.recentSearches, style: theme.titleLarge),
                       ),
                       TextButton(
                         onPressed: model.searches.clear,
@@ -490,7 +490,7 @@ class _SearchPageState extends State<SearchPage> {
               if (songs.isNotEmpty) ...[
                 Padding(
                   padding: const EdgeInsets.fromLTRB(20, 18, 20, 6),
-                  child: Text(S.forYou, style: theme.titleMedium),
+                  child: Text(S.forYou, style: theme.titleLarge),
                 ),
                 for (final track in songs)
                   TrackTile(
@@ -829,14 +829,17 @@ class _ResultRow extends StatelessWidget {
     final theme = Theme.of(context).textTheme;
     final round = item.kind == 'artist' || item.kind == 'profile';
     // The same picture and the same height as the row of a song, so all kinds of result line up
-    const size = 54.0;
+    const size = TrackTile.coverSize;
     final split = splitViews(item.subtitle);
     // What kind of result it is stays: with no way to play it from here, it is what tells an album from an artist
     final line = [_kind, split.text].where((e) => e.isNotEmpty).join(' · ');
     return InkWell(
       onTap: () => onTap(item),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 7),
+        padding: const EdgeInsets.symmetric(
+          horizontal: TrackTile.horizontalPadding,
+          vertical: TrackTile.verticalPadding,
+        ),
         child: Row(
           children: [
             Artwork(
@@ -844,7 +847,7 @@ class _ResultRow extends StatelessWidget {
               size: size,
               radius: round ? size / 2 : SapocheTheme.artworkRadius,
             ),
-            const SizedBox(width: 14),
+            const SizedBox(width: TrackTile.coverGap),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -853,7 +856,7 @@ class _ResultRow extends StatelessWidget {
                     item.title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: theme.titleMedium,
+                    style: theme.bodyLarge,
                   ),
                   const SizedBox(height: 2),
                   MetaLine(

@@ -407,10 +407,11 @@ class _ContentState extends State<_Content> {
                   child: Text(
                     _page.owner!,
                     textAlign: textAlign,
-                    style: theme.titleMedium?.copyWith(
+                    style: theme.bodyLarge?.copyWith(
+                      fontSize: 20,
                       color: _page.ownerId == null
                           ? p.textSecondary
-                          : p.primary,
+                          : p.text,
                     ),
                   ),
                 ),

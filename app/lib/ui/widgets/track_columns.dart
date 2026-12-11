@@ -5,6 +5,7 @@ import '../../data/music_models.dart';
 import '../../strings.dart';
 import '../../theme/theme.dart';
 import '../home_shell.dart';
+import 'track_tile.dart';
 
 /// What a list of songs says to its rows about itself, so that in a wide window they can stand in columns, as in
 /// Spotify's: the song, its album, its length. A list opens one with [TrackColumnsScope]; a row outside any has no album.
@@ -90,7 +91,8 @@ class TrackColumnsHeader extends StatelessWidget {
   const TrackColumnsHeader({super.key});
 
   /// Where the title starts: the padding of a row, a cover and the gap after it.
-  static const _titleAt = 20 + 54 + 14.0;
+  static const _titleAt =
+      TrackTile.horizontalPadding + TrackTile.coverSize + TrackTile.coverGap;
 
   @override
   Widget build(BuildContext context) {
@@ -107,12 +109,20 @@ class TrackColumnsHeader extends StatelessWidget {
         final style = Theme.of(context).textTheme.labelMedium
             ?.copyWith(color: p.textTertiary, letterSpacing: 0.4);
         return Padding(
-          padding: const EdgeInsets.fromLTRB(_titleAt, 4, 20, 4),
+          padding: const EdgeInsets.fromLTRB(
+            _titleAt,
+            4,
+            TrackTile.horizontalPadding,
+            4,
+          ),
           child: Align(
             alignment: Alignment.topLeft,
             child: ConstrainedBox(
               constraints: BoxConstraints(
-                maxWidth: TrackColumns.maxContentOf(context, album: album) - _titleAt + 20,
+                maxWidth:
+                    TrackColumns.maxContentOf(context, album: album) -
+                    _titleAt +
+                    TrackTile.horizontalPadding,
               ),
               child: Row(
                 children: [

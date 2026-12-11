@@ -186,7 +186,7 @@ class _MemberRow extends StatelessWidget {
                       Flexible(
                         child: Text(
                           isYou ? '${member.name} (${S.you})' : member.name,
-                          style: theme.titleMedium?.copyWith(
+                          style: theme.bodyLarge?.copyWith(
                             color: member.away ? p.textTertiary : p.text,
                           ),
                           maxLines: 1,

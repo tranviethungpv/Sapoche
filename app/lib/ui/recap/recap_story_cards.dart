@@ -211,7 +211,7 @@ class _SongBlock extends StatelessWidget {
             const SizedBox(height: 16),
             Text(track.title, maxLines: 3, overflow: TextOverflow.ellipsis, style: theme.headlineSmall?.copyWith(color: StoryInk.text, fontWeight: FontWeight.w700)),
             const SizedBox(height: 2),
-            Text(track.artist, maxLines: 2, overflow: TextOverflow.ellipsis, style: theme.titleMedium?.copyWith(color: StoryInk.soft)),
+            Text(track.artist, maxLines: 2, overflow: TextOverflow.ellipsis, style: theme.bodyLarge?.copyWith(color: StoryInk.soft)),
             if (detail != null) ...[
               const SizedBox(height: 6),
               Text(detail!, style: theme.bodyLarge?.copyWith(color: StoryInk.soft)),
@@ -518,7 +518,7 @@ class _TopSongs extends StatelessWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(song.track.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: theme.titleMedium?.copyWith(color: StoryInk.text)),
+                          Text(song.track.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: theme.bodyLarge?.copyWith(color: StoryInk.text)),
                           Text(song.track.artist, maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.bodyMedium?.copyWith(color: StoryInk.soft)),
                         ],
                       ),
@@ -600,7 +600,7 @@ class _TopArtist extends StatelessWidget {
             child: Text(S.storyReveal),
           )
         else ...[
-          Text(S.recapArtistMeta(artist.songs, artist.ms), textAlign: TextAlign.center, style: theme.titleMedium?.copyWith(color: StoryInk.text)),
+          Text(S.recapArtistMeta(artist.songs, artist.ms), textAlign: TextAlign.center, style: theme.bodyLarge?.copyWith(color: StoryInk.text)),
           const SizedBox(height: 2),
           Text(S.storyArtistDays(artist.days), textAlign: TextAlign.center, style: _body(context)),
           Text(S.storyArtistSince(artist.firstDay), textAlign: TextAlign.center, style: _body(context)),
@@ -820,7 +820,7 @@ class _TopArtists extends StatelessWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(artist.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: theme.titleMedium?.copyWith(color: StoryInk.text)),
+                          Text(artist.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: theme.bodyLarge?.copyWith(color: StoryInk.text)),
                           Text(S.recapArtistMeta(artist.songs, artist.ms), maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.bodyMedium?.copyWith(color: StoryInk.soft)),
                         ],
                       ),
@@ -863,7 +863,7 @@ class _TopAlbums extends StatelessWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(album.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: theme.titleMedium?.copyWith(color: StoryInk.text)),
+                          Text(album.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: theme.bodyLarge?.copyWith(color: StoryInk.text)),
                           Text(S.recapAlbumMeta(album.artist, album.songs, album.ms), maxLines: 2, overflow: TextOverflow.ellipsis, style: theme.bodyMedium?.copyWith(color: StoryInk.soft)),
                         ],
                       ),
@@ -954,7 +954,7 @@ class _Passport extends StatelessWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(countryName(country.code), maxLines: 2, overflow: TextOverflow.ellipsis, style: theme.titleMedium?.copyWith(color: StoryInk.text)),
+                          Text(countryName(country.code), maxLines: 2, overflow: TextOverflow.ellipsis, style: theme.bodyLarge?.copyWith(color: StoryInk.text)),
                           Text(S.recapCountryMeta(country.top, country.artists), maxLines: 2, overflow: TextOverflow.ellipsis, style: theme.bodyMedium?.copyWith(color: StoryInk.soft)),
                         ],
                       ),
@@ -1233,7 +1233,7 @@ class _Discovery extends StatelessWidget {
                   children: [
                     Artwork(url: artist.thumb, size: 52, radius: 26),
                     const SizedBox(width: 12),
-                    Expanded(child: Text(artist.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: theme.titleMedium?.copyWith(color: StoryInk.text))),
+                    Expanded(child: Text(artist.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: theme.bodyLarge?.copyWith(color: StoryInk.text))),
                   ],
                 ),
               ),

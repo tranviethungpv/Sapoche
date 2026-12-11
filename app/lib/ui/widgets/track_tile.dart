@@ -74,6 +74,12 @@ class TrackTile extends StatefulWidget {
   /// Rows closer together, for a list of songs with no cover to give each its height.
   final bool dense;
 
+  /// Shared row geometry used by [TrackTile], search result rows, [SkeletonList], and [TrackColumnsHeader].
+  static const coverSize = 48.0;
+  static const coverGap = 14.0;
+  static const horizontalPadding = 20.0;
+  static const verticalPadding = 4.0;
+
   @override
   State<TrackTile> createState() => _TrackTileState();
 }
@@ -112,7 +118,7 @@ class _TrackTileState extends State<TrackTile> {
           alignment: Alignment.center,
           clipBehavior: Clip.none,
           children: [
-            Artwork(url: track.thumb, size: 54),
+            Artwork(url: track.thumb, size: TrackTile.coverSize),
             if (leadingOverlay != null)
               Positioned.fill(
                 child: DecoratedBox(
@@ -138,7 +144,7 @@ class _TrackTileState extends State<TrackTile> {
           track.title,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: theme.titleMedium?.copyWith(
+          style: theme.bodyLarge?.copyWith(
             color: highlight
                 ? p.primary
                 : dimmed
@@ -196,7 +202,7 @@ class _TrackTileState extends State<TrackTile> {
               final row = Row(
                 children: [
                   cover(),
-                  const SizedBox(width: 14),
+                  const SizedBox(width: TrackTile.coverGap),
                   Expanded(
                     flex: columns ? TrackColumns.titleFlex : 1,
                     // The words are what a remote takes hold of; the buttons beside them are not inside it. (The
@@ -247,8 +253,8 @@ class _TrackTileState extends State<TrackTile> {
               );
               return Padding(
                 padding: EdgeInsets.symmetric(
-                  horizontal: 20,
-                  vertical: dense ? 0 : 7,
+                  horizontal: TrackTile.horizontalPadding,
+                  vertical: dense ? 0 : TrackTile.verticalPadding,
                 ),
                 child: columns
                     // The Align loosens the width a list gives (a ListView's is tight), or the cap would hold for nothing

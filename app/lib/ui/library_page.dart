@@ -384,7 +384,7 @@ class _Overview extends StatelessWidget {
           const LibraryLostNotice(),
           const SyncCard(),
           _LibraryNavRow(
-            icon: Icons.favorite_rounded,
+            icon: Icons.favorite_border_rounded,
             title: S.likedSongs,
             count: S.songCount(library.liked.length),
             onTap: () => onOpen(const _Liked()),
@@ -397,13 +397,13 @@ class _Overview extends StatelessWidget {
           ),
           _LibraryNavRow(
             key: const ValueKey('recap-row'),
-            icon: Icons.insights_rounded,
+            icon: Icons.insights_outlined,
             title: S.recapTitle,
             onTap: () => openRecap(context),
           ),
           _LibraryNavRow(
             key: const ValueKey('recap-top-row'),
-            icon: Icons.emoji_events_rounded,
+            icon: Icons.emoji_events_outlined,
             title: S.recapTopTitle(DateTime.now().year),
             onTap: () => openRecapTop(context),
           ),
@@ -424,7 +424,7 @@ class _Overview extends StatelessWidget {
             ),
           if (library.localStatus.enabled)
             _LibraryNavRow(
-              icon: Icons.smartphone_rounded,
+              icon: Icons.smartphone_outlined,
               title: S.localMusic,
               count: library.localStatus.access == LocalAccess.granted
                   ? S.songCount(library.localStatus.count)
@@ -592,7 +592,7 @@ class _LibraryNavRow extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
               child: Row(
                 children: [
-                  Icon(icon, size: 24, color: p.text),
+                  Icon(icon, size: 22, color: p.text),
                   const SizedBox(width: 14),
                   Expanded(
                     child: stackCount
@@ -604,7 +604,7 @@ class _LibraryNavRow extends StatelessWidget {
                                 title,
                                 maxLines: 2,
                                 overflow: TextOverflow.ellipsis,
-                                style: theme.titleMedium,
+                                style: theme.bodyLarge,
                               ),
                               Text(
                                 count!,
@@ -620,7 +620,7 @@ class _LibraryNavRow extends StatelessWidget {
                             title,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: theme.titleMedium,
+                            style: theme.bodyLarge,
                           ),
                   ),
                   if (hasCount && !stackCount) ...[
@@ -648,7 +648,7 @@ class _LibraryNavRow extends StatelessWidget {
           Divider(
             height: 1,
             thickness: 1,
-            indent: 58,
+            indent: 56,
             endIndent: 20,
             color: p.text.withValues(alpha: 0.08),
           ),
@@ -866,7 +866,7 @@ class _CollectionRow extends StatelessWidget {
                     title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: theme.titleMedium,
+                    style: theme.bodyLarge,
                   ),
                   const SizedBox(height: 2),
                   Row(

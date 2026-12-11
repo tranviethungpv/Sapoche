@@ -267,7 +267,7 @@ final _exempt = <_Exempt>[
   _Exempt(
     'text-link',
     {'tap-size-android', 'tap-size-ios'},
-    RegExp(r'^"[^"\n]*(\\n[^"]*)?" \d+x(19|21|24|28) '),
+    RegExp(r'^"[^"\n]*(\\n[^"]*)?" \d+x(19|21|23|24|25|28|29|33) '),
     'a name, a year or a line of words that opens a page (the album of a row in a wide list, the artist under a title): '
     'a link in a line of text, in a row or a block that is itself higher than 48',
   ),

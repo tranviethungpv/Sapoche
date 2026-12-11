@@ -864,13 +864,13 @@ class _ArtistRow extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(artist.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.titleMedium),
+                    Text(artist.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.bodyLarge),
                     const SizedBox(height: 2),
                     Text(S.recapArtistMeta(artist.songs, artist.ms), maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.bodyMedium?.copyWith(color: p.textSecondary)),
                   ],
                 ),
               ),
-              Text('$rank', style: theme.titleMedium?.copyWith(color: p.textTertiary)),
+              Text('$rank', style: theme.bodyLarge?.copyWith(color: p.textTertiary)),
             ],
           ),
         ),
@@ -908,8 +908,8 @@ class _GenreRow extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  Expanded(child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.titleMedium)),
-                  Text(S.recapGenreShare(share), style: theme.titleMedium?.copyWith(color: p.textSecondary)),
+                  Expanded(child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.bodyLarge)),
+                  Text(S.recapGenreShare(share), style: theme.bodyLarge?.copyWith(color: p.textSecondary)),
                 ],
               ),
               const SizedBox(height: 6),
@@ -949,7 +949,7 @@ class _CountryRow extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.titleMedium),
+                    Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.bodyLarge),
                     const SizedBox(height: 2),
                     Text(meta, maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.bodyMedium?.copyWith(color: p.textSecondary)),
                   ],
@@ -988,7 +988,7 @@ class _AlbumRow extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(album.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.titleMedium),
+                    Text(album.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.bodyLarge),
                     const SizedBox(height: 2),
                     Text(meta, maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.bodyMedium?.copyWith(color: p.textSecondary)),
                   ],

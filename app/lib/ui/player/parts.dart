@@ -89,12 +89,13 @@ class TransportRow extends StatelessWidget {
             onPressed: controller.togglePlay,
             size:
                 (bare
-                    // The bare glyph is as large as the two beside it: the disc's size is for the glyph to be 56 across
+                    // Keep the button box the same width as before; the bare pause glyph is enlarged via glyphSize to ~48 pt like Apple Music
                     ? playSize * 1.4
                     : look.shuffleRepeat
                     ? playSize * 0.9
                     : playSize) *
                 scale,
+            glyphSize: bare ? 78 * scale : null,
             filled: !bare,
             white: look.disc == PlayDisc.white,
           ),
@@ -321,13 +322,16 @@ class _PlayerTitleRowState extends State<PlayerTitleRow> {
             rawYear.isNotEmpty
         ? rawYear
         : null;
+    final apple = look.style == PlayerStyle.appleMusic;
     final title = MarqueeText(
       current.title,
       style: dense
           ? theme.titleMedium?.copyWith(
               fontSize: look.star ? 17 : 16,
-              fontWeight: FontWeight.w700,
+              fontWeight: apple ? FontWeight.w600 : FontWeight.w700,
             )
+          : apple
+          ? theme.titleMedium?.copyWith(fontSize: 18)
           : look.compactTitle
           ? theme.headlineSmall?.copyWith(fontSize: 18)
           : theme.headlineSmall,
@@ -493,26 +497,36 @@ class _ArtistLineState extends State<_ArtistLine> {
     final p = context.palette;
     final theme = Theme.of(context).textTheme;
     final track = widget.current;
+    final look = PlayerLookScope.of(context);
+    final apple = look.style == PlayerStyle.appleMusic;
     // A file on this phone has no YouTube artist to go to, so its name is not made to look like a link
-    final style = theme.titleMedium?.copyWith(
-      // The pink accent is 2.8:1 on a peach cover: a name that opens a page is in the deep shade of it in the light
-      // theme (see Palette.link), and in the accent itself in the dark one
-      color: track.isLocal || PlayerLookScope.of(context).quietArtist
-          ? p.textSecondary
-          : p.link,
-      fontWeight: FontWeight.w500,
-      fontSize: widget.dense ? 13 : null,
-    );
+    final style = apple
+        ? theme.bodyLarge?.copyWith(
+            color: p.textSecondary,
+            fontSize: widget.dense ? 13 : 18,
+          )
+        : theme.titleMedium?.copyWith(
+            // The pink accent is 2.8:1 on a peach cover: a name that opens a page is in the deep shade of it in the light
+            // theme (see Palette.link), and in the accent itself in the dark one
+            color: track.isLocal || look.quietArtist ? p.textSecondary : p.link,
+            fontWeight: FontWeight.w500,
+            fontSize: widget.dense ? 13 : null,
+          );
     final seen = AppScope.of(context).music.seenViews(track.videoId);
     final views = _views;
     final count =
         seen ??
         (views == null ? null : formatViews(views.count, plays: views.plays));
     final year = widget.year;
-    final tail = theme.titleMedium?.copyWith(
-      color: p.textSecondary,
-      fontSize: widget.dense ? 13 : null,
-    );
+    final tail = apple
+        ? theme.bodyLarge?.copyWith(
+            color: p.textSecondary,
+            fontSize: widget.dense ? 13 : 18,
+          )
+        : theme.titleMedium?.copyWith(
+            color: p.textSecondary,
+            fontSize: widget.dense ? 13 : null,
+          );
     Widget artist(String name) {
       final line = MarqueeText(
         name,
@@ -650,13 +664,15 @@ class PlayerToolbar extends StatelessWidget {
         // Five buttons of 52 are 260 wide: more than a phone of 320 dp leaves between the margins of the player
         final slot = min(52.0 * scale, box.maxWidth / count);
         final height = max(48.0, 44 * scale);
+        final plain = kind == ToolbarKind.plain;
+        final glyphSize = (plain ? 22.0 : 26.0) * scale;
         Widget button(IconData icon, String label, NowPlayingPanel target) {
           final on = panel == target;
           return IconButton(
             onPressed: () => onPanel(target),
             tooltip: label,
             isSelected: on,
-            icon: Icon(icon, size: 26 * scale),
+            icon: Icon(icon, size: glyphSize),
             style: IconButton.styleFrom(
               foregroundColor: on ? p.onPrimary : _toolTint(p),
               backgroundColor: on ? p.primary : Colors.transparent,
@@ -695,16 +711,23 @@ class PlayerToolbar extends StatelessWidget {
             ],
           );
         }
-        if (kind == ToolbarKind.plain) {
-          // Bare icons across the foot of the Full cover player, matching Apple Music iOS 27 while keeping all five controls
+        if (plain) {
+          // Bare thin-stroke icons across the foot of the Full cover player, matching Apple Music iOS 27 while keeping all five controls
           final items = [
             button(Icons.lyrics_outlined, S.lyrics, NowPlayingPanel.lyrics),
             if (connectShown)
-              ConnectButton(controller: controller, width: slot, height: height),
+              ConnectButton(
+                controller: controller,
+                width: slot,
+                height: height,
+                iconSize: glyphSize,
+                outlined: true,
+              ),
             SleepButton(
               controller: controller,
               width: slot,
               height: height,
+              iconSize: glyphSize,
               pill: false,
             ),
             button(
@@ -712,7 +735,11 @@ class PlayerToolbar extends StatelessWidget {
               S.youtubeComments,
               NowPlayingPanel.comments,
             ),
-            button(Icons.queue_music_rounded, S.upNext, NowPlayingPanel.upNext),
+            button(
+              Icons.queue_music_outlined,
+              S.upNext,
+              NowPlayingPanel.upNext,
+            ),
           ];
           return Row(
             mainAxisAlignment: MainAxisAlignment.spaceEvenly,
@@ -934,11 +961,15 @@ class ConnectButton extends StatelessWidget {
     required this.controller,
     this.width = 52,
     this.height = 44,
+    this.iconSize = 26,
+    this.outlined = false,
   });
 
   final RoomController controller;
   final double width;
   final double height;
+  final double iconSize;
+  final bool outlined;
 
   @override
   Widget build(BuildContext context) {
@@ -947,11 +978,11 @@ class ConnectButton extends StatelessWidget {
       listenable: Listenable.merge([controller, ?connect]),
       builder: (context, _) {
         final p = context.palette;
-        final look = connectLook(context, controller);
+        final look = connectLook(context, controller, outlined: outlined);
         return IconButton(
           onPressed: () => openConnect(context, controller),
           tooltip: look.tooltip,
-          icon: Icon(look.icon, size: 26),
+          icon: Icon(look.icon, size: iconSize),
           style: IconButton.styleFrom(
             foregroundColor: look.lit ? p.onPrimary : _toolTint(p),
             backgroundColor: look.lit ? p.primary : Colors.transparent,
@@ -975,11 +1006,13 @@ class SleepButton extends StatelessWidget {
     required this.width,
     required this.pill,
     this.height = 44,
+    this.iconSize = 26,
   });
 
   final RoomController controller;
   final double width;
   final double height;
+  final double iconSize;
 
   /// Whether there is room to say the hour; without it a timer that is set is only lit.
   final bool pill;
@@ -1009,7 +1042,7 @@ class SleepButton extends StatelessWidget {
     return IconButton(
       onPressed: () => showSleepSheet(context, controller),
       tooltip: sleep.on ? sleepLabel(context, sleep) : S.sleepTimer,
-      icon: const Icon(Icons.bedtime_outlined, size: 26),
+      icon: Icon(Icons.bedtime_outlined, size: iconSize),
       style: IconButton.styleFrom(
         foregroundColor: sleep.on ? p.onPrimary : _toolTint(p),
         backgroundColor: sleep.on ? p.primary : Colors.transparent,

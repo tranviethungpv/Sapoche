@@ -651,7 +651,7 @@ class _SuggestionsState extends State<_Suggestions> {
                     children: [
                       TextSpan(
                         text: S.autoplay,
-                        style: Theme.of(context).textTheme.titleMedium,
+                        style: Theme.of(context).textTheme.titleLarge,
                       ),
                       TextSpan(
                         text:

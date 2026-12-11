@@ -79,8 +79,8 @@ ThemeData buildTheme(
   final text = Typography.material2021().black
       .apply(fontFamily: fontFamily)
       .copyWith(
-        displayLarge: _style(40, FontWeight.w800, -1.0, p.text),
-        headlineLarge: _style(34, FontWeight.w800, -0.8, p.text),
+        displayLarge: _style(40, FontWeight.w700, -0.8, p.text),
+        headlineLarge: _style(34, FontWeight.w700, -0.6, p.text),
         headlineMedium: _style(28, FontWeight.w700, -0.6, p.text),
         headlineSmall: _style(22, FontWeight.w700, -0.4, p.text),
         titleLarge: _style(20, FontWeight.w700, -0.3, p.text),
