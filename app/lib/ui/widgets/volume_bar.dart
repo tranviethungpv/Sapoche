@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 
 import '../../data/room_controller.dart';
@@ -91,7 +92,7 @@ class _VolumeBarState extends State<VolumeBar> {
             ),
           ),
           const SizedBox(width: 12),
-          speaker(Icons.volume_up_rounded),
+          speaker(CupertinoIcons.speaker_2_fill),
         ],
       ),
     );

@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'widgets/liquid/glass_surfaces.dart';
 import 'widgets/liquid/glass_switch.dart';
 
@@ -138,7 +139,7 @@ class _Preview extends StatelessWidget {
           FilledButton(
             style: FilledButton.styleFrom(minimumSize: const Size(0, 40)),
             onPressed: () {},
-            child: const Icon(Icons.play_arrow_rounded),
+            child: const Icon(CupertinoIcons.play_fill),
           ),
         ],
       ),

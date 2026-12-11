@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 
 import '../../data/models.dart';
@@ -98,7 +99,7 @@ class SectionHeading extends StatelessWidget {
         ),
         if (onTap != null) ...[
           const SizedBox(width: 2),
-          Icon(Icons.chevron_right_rounded, size: 22, color: p.textSecondary),
+          Icon(CupertinoIcons.chevron_right, size: 22, color: p.textSecondary),
         ],
       ],
     );
@@ -167,7 +168,7 @@ class ArtistRow extends StatelessWidget {
                           ? ColoredBox(
                               color: p.primaryContainer,
                               child: Icon(
-                                Icons.person_rounded,
+                                CupertinoIcons.person_fill,
                                 color: p.primary,
                               ),
                             )

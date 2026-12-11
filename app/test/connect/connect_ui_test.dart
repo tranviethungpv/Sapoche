@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:sapoche/ui/widgets/liquid/glass_surfaces.dart';
 import 'dart:async';
 
@@ -122,7 +123,7 @@ void main() {
         // The song and the queue are the playing device's
         expect(find.text('Song 0'), findsWidgets);
         // The play button steers it: the player of this device is left alone
-        await tester.tap(find.byIcon(Icons.pause_rounded).first);
+        await tester.tap(find.byIcon(CupertinoIcons.pause_fill).first);
         await waitReal(tester, () => remote!.backend.calls.contains('pause'), why: 'the remote device is paused');
         expect(backend.calls, isNot(contains('pause')));
         // The sheet marks the one that plays

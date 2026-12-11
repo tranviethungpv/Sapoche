@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:sapoche/ui/widgets/liquid/glass_switch.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -506,7 +507,7 @@ void main() {
       await openLibrary(tester, songs: [_file('a', title: 'Mine')]);
       await tester.tap(find.text('On this phone'));
       await tester.pumpAndSettle();
-      await tester.tap(find.byIcon(Icons.more_horiz_rounded).first);
+      await tester.tap(find.byIcon(CupertinoIcons.ellipsis).first);
       await tester.pumpAndSettle();
       expect(find.text('Add to playlist'), findsOneWidget);
       expect(find.text('Download'), findsNothing);

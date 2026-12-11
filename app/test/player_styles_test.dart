@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:sapoche/ui/widgets/glass.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -211,7 +212,7 @@ void main() {
       expect(tester.takeException(), isNull);
       // The play button is a disc in the accent of the app, not a white one
       final disc = find.ancestor(
-        of: find.byIcon(Icons.pause_rounded),
+        of: find.byIcon(CupertinoIcons.pause_fill),
         matching: find.byType(Material),
       );
       expect(
@@ -431,7 +432,7 @@ void main() {
         expect(find.byType(VolumeBar), findsOneWidget);
         // The play button has no disc
         final play = find.ancestor(
-          of: find.byIcon(Icons.pause_rounded),
+          of: find.byIcon(CupertinoIcons.pause_fill),
           matching: find.byType(Material),
         );
         expect(tester.widget<Material>(play.first).color, Colors.transparent);
@@ -470,11 +471,11 @@ void main() {
       await openStyled(tester, PlayerStyle.appleMusic);
       final skip = tester
           .widget<IconButton>(
-            find.widgetWithIcon(IconButton, Icons.fast_forward_rounded).first,
+            find.widgetWithIcon(IconButton, CupertinoIcons.forward_fill).first,
           )
           .iconSize!;
       final play = tester
-          .widget<Icon>(find.byIcon(Icons.pause_rounded).first)
+          .widget<Icon>(find.byIcon(CupertinoIcons.pause_fill).first)
           .size!;
       expect(play, greaterThan(skip));
       expect(play, greaterThanOrEqualTo(72));

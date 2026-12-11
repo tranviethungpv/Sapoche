@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -72,8 +73,8 @@ void main() {
         width: 360,
         child: LiquidTabBar(
           tabs: const [
-            LiquidTab(id: 0, icon: Icons.home_rounded, label: 'Home'),
-            LiquidTab(id: 1, icon: Icons.search_rounded, label: 'Search'),
+            LiquidTab(id: 0, icon: CupertinoIcons.house_fill, label: 'Home'),
+            LiquidTab(id: 1, icon: CupertinoIcons.search, label: 'Search'),
           ],
           selected: 0,
           height: 54,

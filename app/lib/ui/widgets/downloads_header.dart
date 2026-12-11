@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'glass.dart';
 import 'liquid/glass_surfaces.dart';
 import 'package:flutter/material.dart';
@@ -168,8 +169,8 @@ class _DownloadsHeaderState extends State<DownloadsHeader> {
                         ),
                         Icon(
                           _open
-                              ? Icons.expand_less_rounded
-                              : Icons.expand_more_rounded,
+                              ? CupertinoIcons.chevron_up
+                              : CupertinoIcons.chevron_down,
                           color: p.textSecondary,
                         ),
                         const SizedBox(width: 4),
@@ -220,7 +221,7 @@ class _DownloadsHeaderState extends State<DownloadsHeader> {
                             tooltip: S.dropFromList,
                             onPressed: () =>
                                 library.removeDownload(d.track.videoId),
-                            icon: const Icon(Icons.close_rounded),
+                            icon: const Icon(CupertinoIcons.xmark),
                           ),
                         ],
                       ),

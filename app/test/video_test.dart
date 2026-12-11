@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:sapoche/ui/widgets/liquid/glass_chip.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -14,6 +15,7 @@ import 'package:sapoche/ui/widgets/video_view.dart';
 
 import 'fake_backend.dart';
 import 'pump_app.dart';
+import 'package:sapoche/ui/widgets/spinner.dart';
 
 /// Calls to the system: the screen's orientations and whether its bars show.
 final systemCalls = <MethodCall>[];
@@ -478,7 +480,7 @@ void main() {
       expect(
         find.descendant(
           of: find.byType(VideoControls),
-          matching: find.byType(CircularProgressIndicator),
+          matching: find.byType(Spinner),
         ),
         findsOneWidget,
       );
@@ -636,7 +638,7 @@ void main() {
           .avatar as Icon?;
       expect(wifi(1440)?.icon, Icons.wifi_rounded);
       expect(wifi(2160)?.icon, Icons.wifi_rounded);
-      expect(wifi(1080)?.icon, Icons.play_arrow_rounded, reason: 'what plays');
+      expect(wifi(1080)?.icon, CupertinoIcons.play_fill, reason: 'what plays');
     });
 
     for (final (width, language, text) in <(double, String, double)>[
@@ -963,7 +965,8 @@ void main() {
       await tester.pump();
       expect(backend.calls, contains('prev'));
       backend.emit(StateEvent(sampleRoom(video: true, index: 1)));
-      await tester.pump();
+      // A frame later: with no ripple after the taps (iOS has none), nothing else draws frames in between
+      await tester.pump(const Duration(milliseconds: 100));
       expect(
         find.descendant(
           of: find.byType(VideoFullScreen),

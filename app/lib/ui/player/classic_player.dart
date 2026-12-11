@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'dart:math';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
@@ -155,14 +156,14 @@ class ClassicPlayer extends StatelessWidget {
                     CompactTransport(
                       controller: _c,
                       leading: PanelButton(
-                        icon: Icons.lyrics_outlined,
+                        icon: CupertinoIcons.quote_bubble,
                         label: S.lyrics,
                         target: NowPlayingPanel.lyrics,
                         panel: panel,
                         onPanel: onPanel,
                       ),
                       trailing: PanelButton(
-                        icon: Icons.queue_music_rounded,
+                        icon: CupertinoIcons.list_bullet,
                         label: S.upNext,
                         target: NowPlayingPanel.upNext,
                         panel: panel,

@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 
 import '../../data/models.dart';
@@ -143,7 +144,7 @@ class TrackColumnsHeader extends StatelessWidget {
                         child: Tooltip(
                           message: S.infoLength,
                           child: Icon(
-                            Icons.schedule_rounded,
+                            CupertinoIcons.clock,
                             size: 15,
                             color: p.textTertiary,
                           ),

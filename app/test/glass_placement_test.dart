@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid_glass_renderer/liquid_glass_renderer.dart';
@@ -123,7 +124,7 @@ void main() {
         expect(
           find.descendant(
             of: toggles,
-            matching: find.byIcon(video ? Icons.music_note_rounded : Icons.ondemand_video_rounded),
+            matching: find.byIcon(video ? CupertinoIcons.music_note : Icons.ondemand_video_rounded),
           ),
           findsWidgets,
           reason: 'video=$video',
@@ -397,7 +398,7 @@ void main() {
       await tester.pumpAndSettle();
 
       // Tap "…" on the track row
-      await tester.tap(find.byIcon(Icons.more_horiz_rounded).first);
+      await tester.tap(find.byIcon(CupertinoIcons.ellipsis).first);
       await tester.pumpAndSettle();
 
       expect(find.byType(ActionSheet), findsNothing);
@@ -454,7 +455,7 @@ void main() {
       await tester.testTextInput.receiveAction(TextInputAction.search);
       await tester.pumpAndSettle();
 
-      await tester.tap(find.byIcon(Icons.more_horiz_rounded).first);
+      await tester.tap(find.byIcon(CupertinoIcons.ellipsis).first);
       await tester.pumpAndSettle();
       final menu = find.byType(GlassMenuBody<String>);
       expect(menu, findsOneWidget);
@@ -563,7 +564,7 @@ void main() {
       addTearDown(() => AppLog.attach((_, {tag = '', level}) async {}));
 
       await searchOneSong(tester, size: const Size(844, 390));
-      await tester.tap(find.byIcon(Icons.more_horiz_rounded).first);
+      await tester.tap(find.byIcon(CupertinoIcons.ellipsis).first);
       await tester.pumpAndSettle();
       expect(find.byType(ActionSheet), findsNothing);
       final menu = find.byType(GlassMenuBody<String>);
@@ -604,13 +605,13 @@ void main() {
                   onPressed: () => showAnchoredMenu(
                     ctx,
                     lines: const [
-                      MenuLine('download', Icons.download_rounded, 'Download', short: 'Download'),
-                      MenuLine('like', Icons.favorite_border_rounded, 'Like', short: 'Like'),
-                      MenuLine('share', Icons.ios_share_rounded, 'Share', short: 'Share'),
-                      MenuLine('playlist', Icons.playlist_add_rounded, 'Add to playlist'),
+                      MenuLine('download', CupertinoIcons.arrow_down_circle, 'Download', short: 'Download'),
+                      MenuLine('like', CupertinoIcons.heart, 'Like', short: 'Like'),
+                      MenuLine('share', CupertinoIcons.share, 'Share', short: 'Share'),
+                      MenuLine('playlist', CupertinoIcons.text_badge_plus, 'Add to playlist'),
                       MenuLine('next', Icons.playlist_play_rounded, 'Play next'),
-                      MenuLine('end', Icons.queue_music_rounded, 'Add to queue'),
-                      MenuLine('info', Icons.info_outline_rounded, 'Song info'),
+                      MenuLine('end', CupertinoIcons.list_bullet, 'Add to queue'),
+                      MenuLine('info', CupertinoIcons.info_circle, 'Song info'),
                     ],
                   ),
                   child: const Text('open'),
@@ -670,7 +671,7 @@ void main() {
       );
       showAnchoredMenu(
         noBoxContext,
-        lines: const [MenuLine('a', Icons.info_outline_rounded, 'Info')],
+        lines: const [MenuLine('a', CupertinoIcons.info_circle, 'Info')],
       );
       await tester.pumpAndSettle();
       expect(find.byType(ActionSheet), findsOneWidget);

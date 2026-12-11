@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sapoche/data/backend.dart';
@@ -38,7 +39,7 @@ void main() {
   group('the popup menu of a song on a wide window', () {
     testWidgets('anchors beside the song without repeating its head, with quick actions and grouped lines', (tester) async {
       await _likedWithPlayer(tester, songs: 3);
-      await tester.tap(find.byIcon(Icons.more_horiz_rounded).first);
+      await tester.tap(find.byIcon(CupertinoIcons.ellipsis).first);
       await tester.pumpAndSettle();
       expect(find.text(S.playNext), findsOneWidget);
       // Apple Music iOS 27: no song head in the floating menu (the row itself stays visible beside it)
@@ -50,7 +51,7 @@ void main() {
     testWidgets('opens above the button, clear of the player bar, when it would reach it', (tester) async {
       await _likedWithPlayer(tester, songs: 14);
       final bar = tester.getRect(find.byType(PlayerBar));
-      final rows = find.byIcon(Icons.more_horiz_rounded);
+      final rows = find.byIcon(CupertinoIcons.ellipsis);
       // Exclude the AppBar's top-right More button (tooltip S.showMore) and pick the lowest track row above the bar
       final songDots = find.byTooltip(
         MaterialLocalizations.of(tester.element(find.byType(PlayerBar))).showMenuTooltip,
@@ -68,7 +69,7 @@ void main() {
 
     testWidgets('closes, and nothing breaks, when the window turns into a phone while it is open', (tester) async {
       await _likedWithPlayer(tester, songs: 3);
-      await tester.tap(find.byIcon(Icons.more_horiz_rounded).at(1));
+      await tester.tap(find.byIcon(CupertinoIcons.ellipsis).at(1));
       await tester.pumpAndSettle();
       expect(find.text(S.playNext), findsOneWidget);
       // A tablet turned upright: the button the menu came from is made over as the one of a phone
@@ -76,12 +77,12 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
       expect(find.text(S.playNext), findsNothing);
-      expect(find.byIcon(Icons.more_horiz_rounded), findsWidgets);
+      expect(find.byIcon(CupertinoIcons.ellipsis), findsWidgets);
     });
 
     testWidgets('closes when the window is turned between two wide layouts', (tester) async {
       await _likedWithPlayer(tester, songs: 3);
-      await tester.tap(find.byIcon(Icons.more_horiz_rounded).at(1));
+      await tester.tap(find.byIcon(CupertinoIcons.ellipsis).at(1));
       await tester.pumpAndSettle();
       tester.view.physicalSize = const Size(700, 1000);
       await tester.pumpAndSettle();
@@ -93,7 +94,7 @@ void main() {
       await _likedWithPlayer(tester, songs: 3);
       tester.view.physicalSize = const Size(420, 800);
       await tester.pumpAndSettle();
-      await tester.tap(find.byIcon(Icons.more_horiz_rounded).first);
+      await tester.tap(find.byIcon(CupertinoIcons.ellipsis).first);
       await tester.pumpAndSettle();
       expect(find.text(S.playNext), findsOneWidget);
       tester.view.physicalSize = const Size(1280, 800);
@@ -106,7 +107,7 @@ void main() {
       await _likedWithPlayer(tester, songs: 1);
       await tester.pageBack();
       await tester.pumpAndSettle();
-      await tester.tap(find.byIcon(Icons.add_rounded).first);
+      await tester.tap(find.byIcon(CupertinoIcons.add).first);
       await tester.pumpAndSettle();
       expect(find.text(S.newFolder), findsOneWidget);
       tester.view.physicalSize = const Size(420, 800);

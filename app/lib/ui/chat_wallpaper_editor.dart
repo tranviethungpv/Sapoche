@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'widgets/liquid/glass_snack_bar.dart';
 import 'widgets/liquid/glass_slider.dart';
 
@@ -12,6 +13,7 @@ import '../data/photo_picker.dart';
 import '../strings.dart';
 import '../theme/theme.dart';
 import 'chat_look.dart';
+import 'widgets/spinner.dart';
 
 /// A photo placed in the frame of the chat, and the theme made of its colours.
 class WallpaperChoice {
@@ -184,7 +186,7 @@ class _WallpaperEditorState extends State<WallpaperEditor> {
           key: const ValueKey('wallpaper-cancel'),
           tooltip: S.cancel,
           onPressed: () => Navigator.of(context).pop(),
-          icon: const Icon(Icons.close_rounded),
+          icon: const Icon(CupertinoIcons.xmark),
         ),
         title: Text(S.wallpaperTitle),
         actions: [
@@ -213,7 +215,7 @@ class _WallpaperEditorState extends State<WallpaperEditor> {
             ? Center(
                 child: _loaded
                     ? Text(S.chatThemeUnreadable, style: text.bodyLarge)
-                    : const CircularProgressIndicator(),
+                    : const Spinner(),
               )
             : LayoutBuilder(
                 builder: (context, box) {

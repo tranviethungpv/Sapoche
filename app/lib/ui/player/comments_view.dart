@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import '../widgets/glass.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -11,6 +12,7 @@ import '../scope.dart';
 import '../widgets/avatars.dart';
 import '../widgets/cached_cover.dart';
 import 'player_message.dart';
+import '../widgets/spinner.dart';
 
 /// What people wrote under the song on YouTube, to read: the comments from the top or the newest, the replies of one,
 /// and how many liked the song when YouTube says. Writing and liking need a YouTube account, which the app does not
@@ -93,7 +95,7 @@ class _CommentsViewState extends State<CommentsView> {
         }
         if (feed.loading && feed.comments.isEmpty) return const _Skeleton();
         if (feed.comments.isEmpty) {
-          return PlayerMessage(icon: Icons.chat_bubble_outline_rounded, text: S.commentsNone);
+          return PlayerMessage(icon: CupertinoIcons.chat_bubble, text: S.commentsNone);
         }
         return _CommentList(feed: feed, likes: _likes!, videoId: _for!);
       },
@@ -464,7 +466,7 @@ class _RepliesRow extends StatelessWidget {
     return _TextAction(
       indent: 48,
       label: row.open ? S.commentsHideReplies : (n == null ? S.commentsMoreReplies : S.commentReplies(n)),
-      icon: row.open ? Icons.expand_less_rounded : Icons.expand_more_rounded,
+      icon: row.open ? CupertinoIcons.chevron_up : CupertinoIcons.chevron_down,
       loading: row.loading && !row.open || (row.open && row.loading && feed.replies[c.id]!.items.isEmpty),
       onTap: () => feed.toggleReplies(c),
     );
@@ -506,7 +508,7 @@ class _TextAction extends StatelessWidget {
                 ),
                 const SizedBox(width: 4),
                 if (loading)
-                  const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
+                  const SizedBox(width: 14, height: 14, child: Spinner())
                 else if (icon != null)
                   Icon(icon, size: 20, color: p.link),
               ],
@@ -533,7 +535,7 @@ class _FootRow extends StatelessWidget {
         if (feed.loadingMore)
           const Padding(
             padding: EdgeInsets.symmetric(vertical: 12),
-            child: Center(child: SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))),
+            child: Center(child: SizedBox(width: 20, height: 20, child: Spinner())),
           ),
         TextButton.icon(
           onPressed: () => launchUrl(
@@ -541,7 +543,7 @@ class _FootRow extends StatelessWidget {
             mode: LaunchMode.externalApplication,
           ),
           style: TextButton.styleFrom(minimumSize: const Size(48, 48), foregroundColor: p.link),
-          icon: const Icon(Icons.open_in_new_rounded, size: 18),
+          icon: const Icon(CupertinoIcons.arrow_up_right_square, size: 18),
           label: Text(S.commentsOpenOnYoutube),
         ),
       ],

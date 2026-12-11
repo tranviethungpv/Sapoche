@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:sapoche/ui/widgets/liquid/glass_switch.dart';
 import 'package:emoji_picker_flutter/emoji_picker_flutter.dart';
 import 'package:flutter/material.dart';
@@ -514,7 +515,7 @@ void main() {
       final strip = find.byKey(const ValueKey('chat-now'));
       expect(strip, findsOneWidget);
       expect(find.descendant(of: strip, matching: find.text('Song 0')), findsOneWidget);
-      await tester.tap(find.descendant(of: strip, matching: find.byIcon(Icons.pause_rounded)));
+      await tester.tap(find.descendant(of: strip, matching: find.byIcon(CupertinoIcons.pause_fill)));
       await tester.pump();
       expect(backend.calls.last, 'pause');
     });
@@ -598,7 +599,7 @@ void main() {
         await tester.tap(find.byTooltip(S.chat));
         await tester.pumpAndSettle();
         final send = tester.widget<IconButton>(
-          find.widgetWithIcon(IconButton, Icons.send_rounded),
+          find.widgetWithIcon(IconButton, CupertinoIcons.arrow_up),
         );
         expect(send.onPressed, isNull);
         await tester.enterText(

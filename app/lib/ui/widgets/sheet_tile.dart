@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'liquid/glass_switch.dart';
 
 import 'package:flutter/material.dart';
@@ -69,7 +70,7 @@ class SheetTile extends StatelessWidget {
                 style: theme.bodyMedium?.copyWith(color: p.textSecondary),
               )
             : chevron
-            ? Icon(Icons.chevron_right_rounded, color: p.textTertiary)
+            ? Icon(CupertinoIcons.chevron_right, color: p.textTertiary)
             : null);
     final row = Padding(
       padding: const EdgeInsets.symmetric(vertical: 10),

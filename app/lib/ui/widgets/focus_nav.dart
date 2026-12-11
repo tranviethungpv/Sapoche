@@ -413,8 +413,8 @@ class KeySlider extends StatelessWidget {
 
 /// Draws a ring round whatever has the focus, over everything, while the person uses keys. One place for all of the app:
 /// the ring does not depend on what the control is made of (an ink well, a button, a [FocusTap]). It is three
-/// dp wide in the colour of the text, with a thin halo of the other colour so that it shows over a bright cover as well
-/// as over the page.
+/// dp wide in the accent, with a thin halo of the other colour so that it shows over a bright cover as well as over the
+/// page; on a TV it is a light over the control instead, in the colour of the text.
 class FocusRingLayer extends StatefulWidget {
   const FocusRingLayer({super.key, required this.child});
 
@@ -520,6 +520,7 @@ class _FocusRingLayerState extends State<FocusRingLayer>
   Widget build(BuildContext context) {
     final p = context.palette;
     final ring = _ring;
+    final tv = TvScope.of(context);
     return NotificationListener<ScrollNotification>(
       onNotification: (_) {
         if (_ring != null) _changed();
@@ -535,10 +536,13 @@ class _FocusRingLayerState extends State<FocusRingLayer>
                 child: CustomPaint(
                   painter: _RingPainter(
                     ring,
-                    main: p.text,
+                    // A keyboard's ring is in the accent, as on a Mac or an iPad; a TV's light is in the colour of the
+                    // text, which keeps 3:1 with the page in either theme (`docs/ops/ui-standard.md`, TV column)
+                    main: tv ? p.text : p.primary,
                     halo: p.text.computeLuminance() > 0.5
                         ? const Color(0xFF000000)
                         : const Color(0xFFFFFFFF),
+                    lift: tv,
                   ),
                 ),
               ),
@@ -550,11 +554,20 @@ class _FocusRingLayerState extends State<FocusRingLayer>
 }
 
 class _RingPainter extends CustomPainter {
-  const _RingPainter(this.rect, {required this.main, required this.halo});
+  const _RingPainter(
+    this.rect, {
+    required this.main,
+    required this.halo,
+    this.lift = false,
+  });
 
   final Rect rect;
   final Color main;
   final Color halo;
+
+  /// A TV's focus: the control is lit, a veil of light over it and a fine bright edge, as Apple TV lights what is
+  /// chosen (the cards grow as well, by [FocusScale]), rather than ringed.
+  final bool lift;
 
   /// What shape the ring has: a round control a circle, a pill a pill, anything else a rounded rectangle.
   static double radiusOf(Rect rect) {
@@ -574,6 +587,18 @@ class _RingPainter extends CustomPainter {
       rect.inflate(2).intersect(inside),
       Radius.circular(radiusOf(rect) + 2),
     );
+    if (lift) {
+      canvas
+        ..drawRRect(shape, Paint()..color = main.withValues(alpha: 0.12))
+        ..drawRRect(
+          shape,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 2.5
+            ..color = main,
+        );
+      return;
+    }
     canvas
       ..drawRRect(
         shape,
@@ -593,5 +618,8 @@ class _RingPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_RingPainter old) =>
-      rect != old.rect || main != old.main || halo != old.halo;
+      rect != old.rect ||
+      main != old.main ||
+      halo != old.halo ||
+      lift != old.lift;
 }

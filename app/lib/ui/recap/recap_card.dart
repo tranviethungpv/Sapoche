@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import '../widgets/glass.dart';
 import 'package:flutter/material.dart';
 
@@ -96,7 +97,7 @@ class RecapHomeCard extends StatelessWidget {
                 IconButton(
                   key: const ValueKey('recap-card-hide'),
                   tooltip: S.recapCardDismiss,
-                  icon: Icon(Icons.close_rounded, color: p.onPrimaryContainer),
+                  icon: Icon(CupertinoIcons.xmark, color: p.onPrimaryContainer),
                   onPressed: () => scope.settings.hideRecapCard(moment.key),
                 ),
               ],

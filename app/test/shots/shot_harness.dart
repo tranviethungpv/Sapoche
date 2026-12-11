@@ -209,6 +209,15 @@ Future<void> loadFonts() async {
       ..addFont(Future.value(ByteData.sublistView(icons.readAsBytesSync())));
     await loader.load();
   }
+  // The glyphs drawn after SF Symbols, from the package that ships them (found through the package config of the app)
+  final config = File('.dart_tool/package_config.json');
+  final cupertino = RegExp(r'"rootUri":\s*"([^"]*cupertino_icons-[^"]*)"').firstMatch(config.readAsStringSync());
+  if (cupertino != null) {
+    final font = File('${Uri.parse(cupertino.group(1)!).toFilePath()}/assets/CupertinoIcons.ttf');
+    final loader = FontLoader('packages/cupertino_icons/CupertinoIcons')
+      ..addFont(Future.value(ByteData.sublistView(font.readAsBytesSync())));
+    await loader.load();
+  }
 }
 
 /// What a screen has to let go of before its test ends; the camera runs and clears it.

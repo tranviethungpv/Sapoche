@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sapoche/data/app_settings.dart';
@@ -94,6 +95,6 @@ void main() {
     await tester.tap(find.descendant(of: find.byType(NowPlayingPage), matching: find.byType(PlayerMoreButton)));
     await tester.pumpAndSettle();
     expect(find.text(S.sleepTimerAt('11:00 PM')), findsOneWidget);
-    expect(find.byIcon(Icons.bedtime_rounded), findsOneWidget);
+    expect(find.byIcon(CupertinoIcons.moon_fill), findsOneWidget);
   });
 }

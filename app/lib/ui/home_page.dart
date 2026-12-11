@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'widgets/glass.dart';
 import 'widgets/liquid/glass_snack_bar.dart';
 
@@ -40,6 +41,7 @@ import 'widgets/playlist_cover.dart';
 import 'widgets/scroll_edge.dart';
 import 'widgets/song_card.dart';
 import 'widgets/touch_box.dart';
+import 'widgets/spinner.dart';
 
 /// The rows below the ones that are always on top. The order here is the one the page was made in; the order shown is
 /// drawn from what the person touches (see `ShelfStats`).
@@ -259,7 +261,7 @@ class _HomePageState extends State<HomePage> {
         QuickTile(
           id: 'liked',
           title: S.likedSongs,
-          cover: (side) => QuickIconCover(Icons.favorite_rounded, side: side),
+          cover: (side) => QuickIconCover(CupertinoIcons.heart_fill, side: side),
           onTap: () => openLibrarySpot(context, LibraryRequests.liked),
         ),
       if (library.hasDownloaded)
@@ -267,7 +269,7 @@ class _HomePageState extends State<HomePage> {
           id: 'downloaded',
           title: S.downloadedSongs,
           cover: (side) =>
-              QuickIconCover(Icons.download_done_rounded, side: side),
+              QuickIconCover(CupertinoIcons.arrow_down_circle_fill, side: side),
           onTap: () => openLibrarySpot(context, LibraryRequests.downloaded),
         ),
       // Only when there is music on the phone to open
@@ -276,7 +278,7 @@ class _HomePageState extends State<HomePage> {
           id: 'local',
           title: S.localMusic,
           cover: (side) =>
-              QuickIconCover(Icons.smartphone_rounded, side: side),
+              QuickIconCover(CupertinoIcons.device_phone_portrait, side: side),
           onTap: () => openLibrarySpot(context, LibraryRequests.local),
         ),
       for (final list in library.playlists.where((l) => l.count > 0).take(2))
@@ -721,7 +723,7 @@ class _FriendsListeningState extends State<_FriendsListening>
                                 color: p.primary.withValues(alpha: 0.16),
                               ),
                               child: Icon(
-                                Icons.groups_rounded,
+                                CupertinoIcons.person_3_fill,
                                 size: 20,
                                 color: p.primary,
                               ),
@@ -757,10 +759,7 @@ class _FriendsListeningState extends State<_FriendsListening>
                           _busy
                               ? SizedBox.square(
                                   dimension: 16,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                    color: p.primary,
-                                  ),
+                                  child: Spinner(color: p.primary),
                                 )
                               : Text(
                                   S.join,
@@ -873,10 +872,7 @@ class _RoomChipState extends State<_RoomChip> {
                             if (_busy)
                               SizedBox.square(
                                 dimension: 16,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  color: color,
-                                ),
+                                child: Spinner(color: color),
                               )
                             else if (inRoom)
                               // Who is there, not the code: the code is on the invitation
@@ -887,7 +883,7 @@ class _RoomChipState extends State<_RoomChip> {
                               )
                             else
                               Icon(
-                                Icons.groups_rounded,
+                                CupertinoIcons.person_3_fill,
                                 size: 18,
                                 color: color,
                               ),
@@ -1053,7 +1049,7 @@ class _Hero extends StatelessWidget {
                                         mainAxisSize: MainAxisSize.min,
                                         children: [
                                           const Icon(
-                                            Icons.play_arrow_rounded,
+                                            CupertinoIcons.play_fill,
                                             size: 16,
                                             color: Color(0xFF22161A),
                                           ),
@@ -1219,7 +1215,7 @@ class _Welcome extends StatelessWidget {
           padding: const EdgeInsets.all(18),
           child: Row(
             children: [
-              Icon(Icons.auto_awesome_rounded, color: p.primary, size: 30),
+              Icon(CupertinoIcons.sparkles, color: p.primary, size: 30),
               const SizedBox(width: 14),
               Expanded(
                 child: Column(
@@ -1295,7 +1291,7 @@ class _ListenWithFriendsState extends State<_ListenWithFriends> {
                 child: Row(
                   children: [
                     Icon(
-                      Icons.groups_rounded,
+                      CupertinoIcons.person_3_fill,
                       color: p.onPrimaryContainer,
                       size: 28,
                     ),

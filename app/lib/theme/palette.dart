@@ -89,6 +89,11 @@ class Palette {
       ? onPrimaryContainer
       : const Color(0xFFFFCFDD);
 
+  /// The words of a button that deletes or signs out (an alert's `DestructiveAction`): in the light theme a deeper red
+  /// than [error], which measured 3.3:1 on the grey capsule of an alert over a dimmed page (4.9:1 for this one).
+  Color get destructive =>
+      brightness == Brightness.light ? const Color(0xFF96202F) : error;
+
   /// This palette for what stands straight on the colours of a cover, as in the full player: the quiet words and
   /// icons are the text colour a little see-through instead of a grey. A grey was picked for a plain ground and fell to
   /// 1.4:1 to 3:1 on the colours of a cover; the text colour over a cover keeps what it has over any ground the cover

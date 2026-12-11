@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -217,7 +218,7 @@ void main() {
   group('whatever opens from', () {
     testWidgets('the settings is reached by the arrows', (tester) async {
       await pumpTv(tester);
-      await tester.tap(find.byIcon(Icons.settings_outlined).first);
+      await tester.tap(find.byIcon(CupertinoIcons.gear).first);
       await tester.pump(const Duration(milliseconds: 600));
       await tester.pump(const Duration(milliseconds: 600));
       expect(await openEverything(tester), isEmpty);
@@ -226,7 +227,7 @@ void main() {
 
     testWidgets('the library is reached by the arrows', (tester) async {
       await pumpTv(tester);
-      await tester.tap(find.byIcon(Icons.library_music_rounded).first);
+      await tester.tap(find.byIcon(CupertinoIcons.music_albums_fill).first);
       await tester.pump(const Duration(milliseconds: 600));
       await tester.pump(const Duration(milliseconds: 600));
       expect(await openEverything(tester), isEmpty);
@@ -243,7 +244,7 @@ void main() {
         exactSince: 1,
       );
       await pumpTv(tester, prepare: (b) => b.recap = rows);
-      await tester.tap(find.byIcon(Icons.library_music_rounded).first);
+      await tester.tap(find.byIcon(CupertinoIcons.music_albums_fill).first);
       await tester.pump(const Duration(milliseconds: 600));
       await tester.pump(const Duration(milliseconds: 600));
       // Each row opens its page, and the page is walked: the chips, Play, Shuffle, a song, the sheet of other times
@@ -262,7 +263,7 @@ void main() {
         exactSince: 1,
       );
       await pumpTv(tester, prepare: (b) => b.recap = rows);
-      await tester.tap(find.byIcon(Icons.library_music_rounded).first);
+      await tester.tap(find.byIcon(CupertinoIcons.music_albums_fill).first);
       await tester.pump(const Duration(milliseconds: 600));
       await tester.pump(const Duration(milliseconds: 600));
       await tester.tap(find.byKey(const ValueKey('recap-row')));
@@ -292,7 +293,7 @@ void main() {
 
     testWidgets('the search is reached by the arrows', (tester) async {
       await pumpTv(tester);
-      await tester.tap(find.byIcon(Icons.search_rounded).first);
+      await tester.tap(find.byIcon(CupertinoIcons.search).first);
       await tester.pump(const Duration(milliseconds: 600));
       await tester.pump(const Duration(milliseconds: 600));
       expect(await openEverything(tester), isEmpty);
@@ -301,7 +302,7 @@ void main() {
 
     testWidgets('the listen page is reached by the arrows', (tester) async {
       await pumpTv(tester);
-      await tester.tap(find.byIcon(Icons.graphic_eq_rounded).first);
+      await tester.tap(find.byIcon(CupertinoIcons.waveform).first);
       await tester.pump(const Duration(milliseconds: 600));
       await tester.pump(const Duration(milliseconds: 600));
       expect(await openEverything(tester), isEmpty);

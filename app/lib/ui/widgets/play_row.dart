@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -6,6 +7,7 @@ import '../../strings.dart';
 import '../../theme/theme.dart';
 import '../home_shell.dart';
 import 'glass.dart';
+import 'spinner.dart';
 
 /// Which of the buttons of a [PlayRow] is waiting for songs to arrive.
 enum PlayWorking { none, play, shuffle, other }
@@ -74,7 +76,7 @@ class RoundBackButton extends StatelessWidget {
         onPressed: () => Navigator.maybePop(context),
         tooltip: MaterialLocalizations.of(context).backButtonTooltip,
         style: roundButtonStyle(context, size: 48, live: true, deferTransition: true),
-        icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 18),
+        icon: const Icon(CupertinoIcons.chevron_back, size: 18),
       ),
     ),
   );
@@ -135,7 +137,7 @@ class PlayRow extends StatelessWidget {
 
   static const _spinner = SizedBox.square(
     dimension: 20,
-    child: CircularProgressIndicator(strokeWidth: 2),
+    child: Spinner(),
   );
 
   @override
@@ -147,7 +149,7 @@ class PlayRow extends StatelessWidget {
       style: roundButtonStyle(context),
       icon: working == PlayWorking.shuffle
           ? _spinner
-          : const Icon(Icons.shuffle_rounded),
+          : const Icon(CupertinoIcons.shuffle),
     );
     FilledButton playButton({required bool narrow}) => FilledButton.icon(
       onPressed: onPlay,
@@ -161,7 +163,7 @@ class PlayRow extends StatelessWidget {
       ),
       icon: working == PlayWorking.play
           ? _spinner
-          : const Icon(Icons.play_arrow_rounded),
+          : const Icon(CupertinoIcons.play_fill),
       // Play may be given less than its words (the narrow column beside a cover, large text between Shuffle and the place
       // kept on its right): they shrink rather than overflow
       label: FittedBox(fit: BoxFit.scaleDown, child: Text(S.play)),
@@ -180,13 +182,14 @@ class PlayRow extends StatelessWidget {
             : _round;
         final room = box.maxWidth - others * (slot + _gap);
         final wide = HomeShell.isWide(context);
-        // Beside a cover in a window on its side the column is the cover's width: Play is round there whatever the count of
-        // the buttons (an artist has only Shuffle, so a playlist's 200 dp of room would leave it a pill among round ones)
+        // Beside a cover in a wide window Play keeps its word, as the Play of Music on a Mac or an iPad does, unless the
+        // column leaves it less than [_playLeast]. A phone on its side (under 480 dp high) keeps the round one there
+        final sideways = MediaQuery.sizeOf(context).height < 480;
         final round =
             roundPlay ||
+            (inline && wide && sideways) ||
             // Upright, the pill is never narrower than [_compactPlayMin]: with less room than that it would overflow
-            room < (wide ? _playRoomy : (inline ? _playLeast : _compactPlayMin)) ||
-            (inline && wide);
+            room < (inline ? _playLeast : (wide ? _playRoomy : _compactPlayMin));
         final playSize = roundPlay && !inline ? _artistPlay : _round;
         final playIconSize = roundPlay && !inline ? 38.0 : 28.0;
         final gap = roundPlay && !inline ? 16.0 : _gap;
@@ -209,7 +212,7 @@ class PlayRow extends StatelessWidget {
                 ),
                 icon: working == PlayWorking.play
                     ? _spinner
-                    : Icon(Icons.play_arrow_rounded, size: playIconSize),
+                    : Icon(CupertinoIcons.play_fill, size: playIconSize),
               )
             else if (!inline)
               ConstrainedBox(

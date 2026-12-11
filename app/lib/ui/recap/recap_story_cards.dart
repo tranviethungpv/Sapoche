@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'dart:math';
 
 import 'package:flutter/material.dart';
@@ -261,7 +262,7 @@ class _PlayButtonState extends State<_PlayButton> {
   Widget build(BuildContext context) => _StoryButton(
     key: const ValueKey('story-play'),
     label: _played ? S.storyPlaying : S.play,
-    icon: _played ? Icons.check_rounded : Icons.play_arrow_rounded,
+    icon: _played ? CupertinoIcons.checkmark : CupertinoIcons.play_fill,
     onPressed: _played
         ? null
         : () async {
@@ -345,7 +346,7 @@ class _Option extends StatelessWidget {
       _ => StoryInk.line,
     };
     final mark = switch (state) {
-      _OptionState.right => Icons.check_circle_rounded,
+      _OptionState.right => CupertinoIcons.checkmark_circle_fill,
       _OptionState.wrong => Icons.cancel_rounded,
       _ => null,
     };
@@ -1156,7 +1157,7 @@ class _Habits extends StatelessWidget {
         if (card.streak != null) _Fact(icon: Icons.local_fire_department_rounded, label: S.recapStreak, value: S.recapDays(card.streak!.length), detail: S.recapRange(card.streak!.from, card.streak!.to), ink: ink),
         if (card.busiestDay != null) _Fact(icon: Icons.bolt_rounded, label: S.recapBusiestDay, value: S.recapTime(card.busiestDay!.ms), detail: S.recapDate(card.busiestDay!.key), ink: ink),
         if (favourite != null)
-          _Fact(icon: Icons.repeat_rounded, label: S.recapDayFavourite, value: favourite.track.title, detail: '${favourite.track.artist} · ${S.recapDayFavouriteValue(favourite.plays, favourite.day)}', ink: ink),
+          _Fact(icon: CupertinoIcons.repeat, label: S.recapDayFavourite, value: favourite.track.title, detail: '${favourite.track.artist} · ${S.recapDayFavouriteValue(favourite.plays, favourite.day)}', ink: ink),
       ],
     );
   }
@@ -1188,19 +1189,19 @@ class _Together extends StatelessWidget {
         const SizedBox(height: 4),
         Text(S.recapTogetherPeople(t.peopleCount), style: _headline(context)),
         const SizedBox(height: 12),
-        if (showNames && t.people.isNotEmpty) _Fact(icon: Icons.groups_rounded, label: S.storyTogetherWho, value: people, ink: ink),
+        if (showNames && t.people.isNotEmpty) _Fact(icon: CupertinoIcons.person_3_fill, label: S.storyTogetherWho, value: people, ink: ink),
         if (showNames && place != null)
           _Fact(icon: Icons.meeting_room_rounded, label: S.storyTogetherRoom, value: place.name.isEmpty ? S.recapTogetherNoName : place.name, detail: '${S.recapTime(place.ms)} · ${S.recapDays(place.days)}', ink: ink),
         if (t.addedByMe > 0)
           _Fact(
-            icon: Icons.playlist_add_rounded,
+            icon: CupertinoIcons.text_badge_plus,
             label: S.recapTogetherAdded,
             value: S.recapTogetherSongs(t.addedByMe),
             detail: showNames && t.topAdder != null ? S.recapTogetherAdder(t.topAdder!.name.isEmpty ? S.recapTogetherSomeone : t.topAdder!.name, t.topAdder!.added) : null,
             ink: ink,
           ),
         if (t.topSong != null && !compact)
-          _Fact(icon: Icons.music_note_rounded, label: S.recapTogetherTopSong, value: t.topSong!.track.title, detail: '${t.topSong!.track.artist} · ${S.recapTime(t.topSongMs)}', ink: ink),
+          _Fact(icon: CupertinoIcons.music_note, label: S.recapTogetherTopSong, value: t.topSong!.track.title, detail: '${t.topSong!.track.artist} · ${S.recapTime(t.topSongMs)}', ink: ink),
       ],
     );
   }
@@ -1317,8 +1318,8 @@ class _Badges extends StatelessWidget {
       for (final badge in card.badges)
         () {
           final (icon, text) = switch (badge.kind) {
-            RecapBadgeKind.artistHours => (Icons.person_rounded, S.recapBadgeArtist(badge.subject ?? '', badge.level)),
-            RecapBadgeKind.songPlays => (Icons.repeat_rounded, S.recapBadgeSong(badge.subject ?? '', badge.level)),
+            RecapBadgeKind.artistHours => (CupertinoIcons.person_fill, S.recapBadgeArtist(badge.subject ?? '', badge.level)),
+            RecapBadgeKind.songPlays => (CupertinoIcons.repeat, S.recapBadgeSong(badge.subject ?? '', badge.level)),
             RecapBadgeKind.streak => (Icons.local_fire_department_rounded, S.recapBadgeStreak(badge.level)),
             RecapBadgeKind.monthMinutes => (Icons.calendar_month_rounded, S.recapBadgeMonth(badge.subject ?? '', badge.level)),
           };
@@ -1386,10 +1387,10 @@ class _Summary extends StatelessWidget {
   Widget build(BuildContext context) => _Page(
     kicker: S.storySummaryKicker,
     children: [
-      _Fact(icon: Icons.music_note_rounded, label: S.storySummaryTopSong, value: card.song.track.title, detail: card.song.track.artist, ink: ink),
-      _Fact(icon: Icons.person_rounded, label: S.storySummaryTopArtist, value: card.artist.name, ink: ink),
-      _Fact(icon: Icons.schedule_rounded, label: S.recapTotalLabel, value: S.recapTime(card.totalMs), ink: ink),
-      if (card.personality != null) _Fact(icon: Icons.auto_awesome_rounded, label: S.recapYou, value: S.recapLabel(card.personality!.label.name), ink: ink),
+      _Fact(icon: CupertinoIcons.music_note, label: S.storySummaryTopSong, value: card.song.track.title, detail: card.song.track.artist, ink: ink),
+      _Fact(icon: CupertinoIcons.person_fill, label: S.storySummaryTopArtist, value: card.artist.name, ink: ink),
+      _Fact(icon: CupertinoIcons.clock, label: S.recapTotalLabel, value: S.recapTime(card.totalMs), ink: ink),
+      if (card.personality != null) _Fact(icon: CupertinoIcons.sparkles, label: S.recapYou, value: S.recapLabel(card.personality!.label.name), ink: ink),
     ],
   );
 }
@@ -1411,12 +1412,12 @@ class _End extends StatelessWidget {
       const SizedBox(height: 8),
       Text(S.storyEndBody(card.songs), textAlign: TextAlign.center, style: _body(context)),
       const SizedBox(height: 24),
-      _StoryButton(key: const ValueKey('story-play-top'), label: S.storyPlayTop, icon: Icons.play_arrow_rounded, onPressed: actions.playTop),
+      _StoryButton(key: const ValueKey('story-play-top'), label: S.storyPlayTop, icon: CupertinoIcons.play_fill, onPressed: actions.playTop),
       const SizedBox(height: 12),
       _StoryButton(key: const ValueKey('story-see-top'), label: S.storySeeTop, icon: Icons.list_rounded, filled: false, onPressed: actions.seeAll),
       if (actions.share case final share?) ...[
         const SizedBox(height: 12),
-        _StoryButton(key: const ValueKey('story-share-end'), label: S.storyShareEnd, icon: Icons.ios_share_rounded, filled: false, onPressed: share),
+        _StoryButton(key: const ValueKey('story-share-end'), label: S.storyShareEnd, icon: CupertinoIcons.share, filled: false, onPressed: share),
       ],
     ],
   );

@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:sapoche/ui/widgets/liquid/glass_segmented.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -123,14 +124,14 @@ void main() {
       expect(
         find.descendant(
           of: find.byKey(const ValueKey('language-vi')),
-          matching: find.byIcon(Icons.check_rounded),
+          matching: find.byIcon(CupertinoIcons.checkmark),
         ),
         findsOneWidget,
       );
       expect(
         find.descendant(
           of: find.byKey(const ValueKey('language-en')),
-          matching: find.byIcon(Icons.check_rounded),
+          matching: find.byIcon(CupertinoIcons.checkmark),
         ),
         findsNothing,
       );

@@ -1,4 +1,7 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 
 import '../../../theme/theme.dart';
 import '../glass.dart';
@@ -238,7 +241,7 @@ class GlassAlertDialog extends StatelessWidget {
                         content == null ? 8 : 12,
                       ),
                       child: DefaultTextStyle(
-                        style: text.titleLarge ?? const TextStyle(),
+                        style: text.titleMedium ?? const TextStyle(),
                         child: title!,
                       ),
                     ),
@@ -260,14 +263,11 @@ class GlassAlertDialog extends StatelessWidget {
                     ),
                   if (actions != null && actions!.isNotEmpty)
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-                      child: OverflowBar(
-                        alignment: MainAxisAlignment.end,
-                        spacing: 8,
-                        overflowSpacing: 4,
-                        overflowDirection:
+                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+                      child: _AlertActions(
+                        actions: actions!,
+                        stackDirection:
                             actionsOverflowDirection ?? VerticalDirection.down,
-                        children: actions!,
                       ),
                     ),
                 ],
@@ -279,4 +279,179 @@ class GlassAlertDialog extends StatelessWidget {
       ),
     );
   }
+}
+
+/// An alert's action that deletes, signs out or loses something: its words are red ([Palette.destructive]), as iOS
+/// marks it.
+class DestructiveAction extends StatelessWidget {
+  const DestructiveAction({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final base = TextButtonTheme.of(context).style ?? const ButtonStyle();
+    return TextButtonTheme(
+      data: TextButtonThemeData(
+        style: base.copyWith(
+          foregroundColor: WidgetStatePropertyAll(context.palette.destructive),
+        ),
+      ),
+      child: child,
+    );
+  }
+}
+
+/// The buttons of an alert as iOS 27 draws them: capsules on a faint grey, side by side and each half the width, or
+/// one under the other when a label would not fit in half. Their words keep the accent, red for a [DestructiveAction].
+class _AlertActions extends StatelessWidget {
+  const _AlertActions({required this.actions, required this.stackDirection});
+
+  final List<Widget> actions;
+
+  /// Which way the capsules run when they are stacked: down keeps the order they are given in, top to bottom.
+  final VerticalDirection stackDirection;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return TextButtonTheme(
+      data: TextButtonThemeData(
+        style: TextButton.styleFrom(
+          backgroundColor: p.text.withValues(alpha: 0.08),
+          foregroundColor: p.link,
+          minimumSize: const Size(0, 48),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          shape: const StadiumBorder(),
+          textStyle: Theme.of(context).textTheme.labelLarge,
+        ),
+      ),
+      child: _CapsuleRow(stackDirection: stackDirection, children: actions),
+    );
+  }
+}
+
+/// Lays [children] out in a row of equal widths when each fits its share at its natural width, otherwise in a column
+/// of full-width rows in [stackDirection].
+class _CapsuleRow extends MultiChildRenderObjectWidget {
+  const _CapsuleRow({required super.children, required this.stackDirection});
+
+  final VerticalDirection stackDirection;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderCapsuleRow(stackDirection);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderCapsuleRow renderObject) {
+    renderObject.stackDirection = stackDirection;
+  }
+}
+
+class _CapsuleParentData extends ContainerBoxParentData<RenderBox> {}
+
+class _RenderCapsuleRow extends RenderBox
+    with
+        ContainerRenderObjectMixin<RenderBox, _CapsuleParentData>,
+        RenderBoxContainerDefaultsMixin<RenderBox, _CapsuleParentData> {
+  _RenderCapsuleRow(this._stackDirection);
+
+  static const _gap = 8.0;
+
+  VerticalDirection _stackDirection;
+  set stackDirection(VerticalDirection value) {
+    if (value == _stackDirection) return;
+    _stackDirection = value;
+    markNeedsLayout();
+  }
+
+  @override
+  void setupParentData(RenderBox child) {
+    if (child.parentData is! _CapsuleParentData) {
+      child.parentData = _CapsuleParentData();
+    }
+  }
+
+  List<RenderBox> get _children {
+    final list = <RenderBox>[];
+    var child = firstChild;
+    while (child != null) {
+      list.add(child);
+      child = childAfter(child);
+    }
+    return list;
+  }
+
+  bool _inRow(List<RenderBox> children, double width) {
+    if (children.length > 2) return false;
+    final share = (width - _gap * (children.length - 1)) / children.length;
+    return children.every((c) => c.getMaxIntrinsicWidth(double.infinity) <= share);
+  }
+
+  Size _layout(BoxConstraints constraints, {required bool dry}) {
+    final children = _children;
+    final width = constraints.maxWidth;
+    if (children.isEmpty || !width.isFinite) return constraints.smallest;
+    Size place(RenderBox child, BoxConstraints c) =>
+        dry ? child.getDryLayout(c) : (child..layout(c, parentUsesSize: true)).size;
+    if (_inRow(children, width)) {
+      final share = (width - _gap * (children.length - 1)) / children.length;
+      var height = 0.0;
+      for (final (i, child) in children.indexed) {
+        final size = place(child, BoxConstraints.tightFor(width: share));
+        height = math.max(height, size.height);
+        if (!dry) (child.parentData! as _CapsuleParentData).offset = Offset(i * (share + _gap), 0);
+      }
+      return constraints.constrain(Size(width, height));
+    }
+    final ordered = _stackDirection == VerticalDirection.up ? children.reversed : children;
+    var y = 0.0;
+    for (final child in ordered) {
+      final size = place(child, BoxConstraints.tightFor(width: width));
+      if (!dry) (child.parentData! as _CapsuleParentData).offset = Offset(0, y);
+      y += size.height + _gap;
+    }
+    return constraints.constrain(Size(width, y - _gap));
+  }
+
+  @override
+  Size computeDryLayout(BoxConstraints constraints) => _layout(constraints, dry: true);
+
+  @override
+  void performLayout() => size = _layout(constraints, dry: false);
+
+  @override
+  double computeMinIntrinsicWidth(double height) =>
+      _children.fold(0.0, (w, c) => math.max(w, c.getMinIntrinsicWidth(height)));
+
+  @override
+  double computeMaxIntrinsicWidth(double height) {
+    final children = _children;
+    if (children.isEmpty) return 0;
+    final widest = children.fold(0.0, (w, c) => math.max(w, c.getMaxIntrinsicWidth(height)));
+    return children.length > 2 ? widest : widest * children.length + _gap * (children.length - 1);
+  }
+
+  @override
+  double computeMinIntrinsicHeight(double width) => _intrinsicHeight(width);
+
+  @override
+  double computeMaxIntrinsicHeight(double width) => _intrinsicHeight(width);
+
+  double _intrinsicHeight(double width) {
+    final children = _children;
+    if (children.isEmpty) return 0;
+    if (width.isFinite && _inRow(children, width)) {
+      final share = (width - _gap * (children.length - 1)) / children.length;
+      return children.fold(0.0, (h, c) => math.max(h, c.getMaxIntrinsicHeight(share)));
+    }
+    return children.fold(0.0, (h, c) => h + c.getMaxIntrinsicHeight(width)) + _gap * (children.length - 1);
+  }
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>
+      defaultHitTestChildren(result, position: position);
+
+  @override
+  void paint(PaintingContext context, Offset offset) => defaultPaint(context, offset);
 }

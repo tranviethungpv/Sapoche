@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:sapoche/ui/widgets/liquid/glass_chip.dart';
 import 'package:sapoche/ui/widgets/liquid/glass_switch.dart';
 import 'dart:async';
@@ -413,7 +414,7 @@ void main() {
       await tester.tap(find.byKey(ValueKey('story-option-$wrong')));
       await tester.pump();
       expect(find.text('Not this time'), findsOneWidget);
-      expect(find.byIcon(Icons.check_circle_rounded), findsOneWidget);
+      expect(find.byIcon(CupertinoIcons.checkmark_circle_fill), findsOneWidget);
       expect(find.byIcon(Icons.cancel_rounded), findsOneWidget);
       // A touch on a choice once answered is a touch on the card: it goes on, and the answer stays what it was
       await tester.tap(find.byKey(ValueKey('story-option-${guess.answer}')));

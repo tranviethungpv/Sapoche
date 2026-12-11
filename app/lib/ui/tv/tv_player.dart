@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'dart:async';
 import 'dart:math' as math;
 
@@ -354,7 +355,7 @@ class _TvPlayerState extends State<TvPlayer> {
                           // Quality and speed: the touch controls that had them are not drawn on a TV
                           IconButton(
                             tooltip: S.videoSettings,
-                            icon: const Icon(Icons.settings_rounded),
+                            icon: const Icon(CupertinoIcons.gear_solid),
                             style: IconButton.styleFrom(
                               // On the picture, as the pill of Audio and Video is
                               foregroundColor: Colors.white,

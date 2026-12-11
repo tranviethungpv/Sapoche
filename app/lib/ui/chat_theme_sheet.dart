@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'widgets/liquid/glass_surfaces.dart';
 import 'widgets/liquid/glass_snack_bar.dart';
 
@@ -262,7 +263,7 @@ class _Preview extends StatelessWidget {
               right: -2,
               top: -2,
               child: Icon(
-                Icons.check_circle_rounded,
+                CupertinoIcons.checkmark_circle_fill,
                 size: 18,
                 color: look?.accent ?? palette.primary,
               ),

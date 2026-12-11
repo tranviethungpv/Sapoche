@@ -13,6 +13,7 @@ import '../data/account/pairing.dart';
 import 'sync_dialogs.dart';
 import '../theme/theme.dart';
 import 'widgets/motion.dart';
+import 'widgets/spinner.dart';
 
 /// What a failed account call says, in a few words.
 String accountFailureText(AccountFailure? failure) => switch (failure) {
@@ -101,7 +102,7 @@ Future<void> confirmAccountAction(
       content: Text(question),
       actions: [
         TextButton(onPressed: () => Navigator.pop(context, false), child: Text(S.cancel)),
-        TextButton(key: const ValueKey('account-confirm'), onPressed: () => Navigator.pop(context, true), child: Text(action)),
+        DestructiveAction(child: TextButton(key: const ValueKey('account-confirm'), onPressed: () => Navigator.pop(context, true), child: Text(action))),
       ],
     ),
   );
@@ -217,7 +218,7 @@ class _PairingDialogState extends State<_PairingDialog> {
             if (_failure != null)
               Text(accountFailureText(_failure), style: theme.bodyMedium?.copyWith(color: p.error))
             else if (pairing == null)
-              const Center(child: CircularProgressIndicator())
+              const Center(child: Spinner())
             else ...[
               // The code is read from across a room: large, in groups of four
               Center(

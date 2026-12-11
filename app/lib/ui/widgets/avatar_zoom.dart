@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'dart:math';
 import 'dart:typed_data';
 
@@ -114,7 +115,7 @@ class _AvatarZoomState extends State<_AvatarZoom> {
               key: const ValueKey('avatar-zoom-close'),
               tooltip: S.close,
               onPressed: () => Navigator.of(context).maybePop(),
-              icon: const Icon(Icons.close_rounded, color: Colors.white),
+              icon: const Icon(CupertinoIcons.xmark, color: Colors.white),
             ),
           ),
         ),

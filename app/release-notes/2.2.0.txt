@@ -1,0 +1,4 @@
+A look closer to Apple Music
+- Home, Library, albums, artists and the player have new layouts, type and icons.
+- Song menus open right where you tap, and dialogs and loading look cleaner.
+- Small fixes and smoother scrolling.

@@ -25,6 +25,7 @@ import 'package:sapoche/ui/widgets/volume_bar.dart';
 import 'fake_backend.dart';
 import 'player_panels_test.dart' show openPanel, openPlayer;
 import 'pump_app.dart';
+import 'package:sapoche/ui/widgets/spinner.dart';
 
 /// Turns the window to [width] x [height] dp, as the phone is turned or another one is held.
 Future<void> resize(WidgetTester tester, double width, double height) async {
@@ -231,7 +232,7 @@ void main() {
         );
         final spinner = find.descendant(
           of: find.byType(VideoView),
-          matching: find.byType(CircularProgressIndicator),
+          matching: find.byType(Spinner),
         );
         expect(spinner, findsOneWidget, reason: 'waiting for the picture');
         backend.emit(

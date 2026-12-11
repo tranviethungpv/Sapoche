@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 
 import '../../data/chat_media.dart';
@@ -57,7 +58,7 @@ class StagedPhotos extends StatelessWidget {
                     decoration: BoxDecoration(color: Colors.black54, shape: BoxShape.circle),
                     child: Padding(
                       padding: EdgeInsets.all(4),
-                      child: Icon(Icons.play_arrow_rounded, color: Colors.white, size: 22),
+                      child: Icon(CupertinoIcons.play_fill, color: Colors.white, size: 22),
                     ),
                   ),
                 ),
@@ -212,7 +213,7 @@ class _Thumb extends StatelessWidget {
                     message: S.photoRemove,
                     child: const Padding(
                       padding: EdgeInsets.all(4),
-                      child: Icon(Icons.close_rounded, size: 16, color: Colors.white),
+                      child: Icon(CupertinoIcons.xmark, size: 16, color: Colors.white),
                     ),
                   ),
                 ),

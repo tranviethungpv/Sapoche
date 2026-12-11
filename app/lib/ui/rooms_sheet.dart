@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'widgets/liquid/glass_field.dart';
 import 'widgets/liquid/glass_surfaces.dart';
 import 'widgets/liquid/glass_snack_bar.dart';
@@ -381,7 +382,7 @@ class _RecentTileState extends State<_RecentTile> {
           leading: CircleAvatar(
             backgroundColor: p.primaryContainer,
             child: Icon(
-              Icons.graphic_eq_rounded,
+              CupertinoIcons.waveform,
               color: gone ? p.textTertiary : p.onPrimaryContainer,
             ),
           ),
@@ -396,7 +397,7 @@ class _RecentTileState extends State<_RecentTile> {
           trailing: IconButton(
             onPressed: widget.onForget,
             tooltip: S.forgetRoom,
-            icon: Icon(Icons.close_rounded, color: p.textTertiary),
+            icon: Icon(CupertinoIcons.xmark, color: p.textTertiary),
           ),
         );
       },
@@ -465,7 +466,7 @@ class _InRoomState extends State<_InRoom> {
             Expanded(
               child: FilledButton.icon(
                 onPressed: room.shareInvite,
-                icon: const Icon(Icons.ios_share_rounded, size: 18),
+                icon: const Icon(CupertinoIcons.share, size: 18),
                 label: FittedBox(fit: BoxFit.scaleDown, child: Text(S.invite, maxLines: 1)),
               ),
             ),
@@ -500,7 +501,7 @@ class _InRoomState extends State<_InRoom> {
         const SizedBox(height: 8),
         // Every row has the same make: an icon, what it is, a line on what it does, and its control at the end
         SheetTile(
-          icon: Icons.headphones_rounded,
+          icon: CupertinoIcons.headphones,
           title: S.listenTogether,
           help: snapshot.solo ? S.listenTogetherOff : S.listenTogetherOn,
           value: !snapshot.solo,
@@ -508,7 +509,7 @@ class _InRoomState extends State<_InRoom> {
         ),
         if (snapshot.iOwn)
           SheetTile(
-            icon: Icons.playlist_add_rounded,
+            icon: CupertinoIcons.text_badge_plus,
             title: S.guestsAddOnly,
             help: S.guestsAddOnlyHelp,
             value: snapshot.guestControl == GuestControl.add,
@@ -528,7 +529,7 @@ class _InRoomState extends State<_InRoom> {
           EncryptionCard(room: room),
         if (snapshot.canControl)
           SheetTile(
-            icon: Icons.edit_outlined,
+            icon: CupertinoIcons.pencil,
             title: S.roomName,
             help: snapshot.name ?? S.addRoomName,
             onTap: () => _rename(context),
@@ -542,7 +543,7 @@ class _InRoomState extends State<_InRoom> {
           chevron: true,
         ),
         SheetTile(
-          icon: Icons.logout_rounded,
+          icon: CupertinoIcons.square_arrow_right,
           title: S.leaveRoom,
           destructive: true,
           onTap: () => _confirmLeave(context),
@@ -622,7 +623,7 @@ class EncryptionCard extends StatelessWidget {
     return KeyedSubtree(
       key: const ValueKey('encryption-card'),
       child: SheetTile(
-        icon: Icons.lock_outline_rounded,
+        icon: CupertinoIcons.lock,
         title: S.encryptionTitle,
         help: noKey ? S.encryptionNoKey : S.encryptionShort,
         below: FocusTap(

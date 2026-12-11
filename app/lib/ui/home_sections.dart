@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'widgets/glass.dart';
 import 'dart:math' as math;
 
@@ -146,7 +147,7 @@ class _HomeChipsState extends State<HomeChips> {
                         // The own chips play at a touch: the arrow says so
                         if (own) ...[
                           Icon(
-                            Icons.play_arrow_rounded,
+                            CupertinoIcons.play_fill,
                             size: 20,
                             color: p.onPrimaryContainer,
                           ),
@@ -441,7 +442,7 @@ class _WideMix extends StatelessWidget {
                       shape: BoxShape.circle,
                     ),
                     child: Icon(
-                      Icons.play_arrow_rounded,
+                      CupertinoIcons.play_fill,
                       size: 24,
                       color: p.onPrimary,
                     ),
@@ -536,7 +537,7 @@ class _TopPickMixCard extends StatelessWidget {
                       child: const Padding(
                         padding: EdgeInsets.all(7),
                         child: Icon(
-                          Icons.play_arrow_rounded,
+                          CupertinoIcons.play_fill,
                           size: 22,
                           color: Color(0xFF22161A),
                         ),

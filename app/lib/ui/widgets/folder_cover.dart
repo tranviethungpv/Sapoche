@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 
 import '../../theme/theme.dart';
@@ -33,7 +34,7 @@ class FolderCover extends StatelessWidget {
           color: p.primaryContainer,
           borderRadius: BorderRadius.circular(radius),
         ),
-        child: Icon(Icons.folder_rounded, size: size * 0.42, color: p.primary),
+        child: Icon(CupertinoIcons.folder_fill, size: size * 0.42, color: p.primary),
       );
     }
     final badge = (size * 0.34).clamp(16.0, 56.0);
@@ -58,7 +59,7 @@ class FolderCover extends StatelessWidget {
                 color: Colors.black.withValues(alpha: 0.6),
               ),
               child: Icon(
-                Icons.folder_rounded,
+                CupertinoIcons.folder_fill,
                 size: badge * 0.58,
                 color: Colors.white,
               ),

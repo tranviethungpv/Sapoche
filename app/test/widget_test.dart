@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:sapoche/ui/widgets/liquid/glass_slider.dart';
 import 'package:sapoche/ui/widgets/liquid/glass_switch.dart';
 import 'dart:async';
@@ -31,6 +32,7 @@ import 'package:sapoche/ui/widgets/track_tile.dart';
 import 'fake_backend.dart';
 import 'landscape_test.dart' show resize;
 import 'pump_app.dart';
+import 'package:sapoche/ui/widgets/spinner.dart';
 
 void main() {
   for (final mode in [ThemeMode.light, ThemeMode.dark]) {
@@ -122,7 +124,7 @@ void main() {
           await tester.tap(
             find.descendant(
               of: find.byType(MiniPlayer),
-              matching: find.byIcon(Icons.pause_rounded),
+              matching: find.byIcon(CupertinoIcons.pause_fill),
             ),
           );
           await tester.pump();
@@ -262,13 +264,13 @@ void main() {
     // Repeat is in Up Next, as in Apple Music
     await tester.tap(find.byTooltip('Up next'));
     await tester.pump(const Duration(milliseconds: 500));
-    await tester.tap(find.byIcon(Icons.repeat_rounded));
+    await tester.tap(find.byIcon(CupertinoIcons.repeat));
     await tester.pump();
     expect(backend.calls.last, 'repeat all');
 
     backend.emit(StateEvent(sampleRoom(repeat: Repeat.one)));
     await tester.pump(const Duration(milliseconds: 300));
-    expect(find.byIcon(Icons.repeat_one_rounded), findsOneWidget);
+    expect(find.byIcon(CupertinoIcons.repeat_1), findsOneWidget);
   });
 
   testWidgets('the sleep timer is set from the full player and shown there', (
@@ -385,7 +387,7 @@ void main() {
       expect(find.textContaining('listening'), findsNothing);
       expect(find.byType(MiniPlayer), findsOneWidget);
 
-      await tester.tap(find.byIcon(Icons.play_arrow_rounded).first);
+      await tester.tap(find.byIcon(CupertinoIcons.play_fill).first);
       await tester.pump();
       expect(backend.calls.last, 'play');
     },
@@ -1693,7 +1695,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
 
       // The plus is gone: a touch plays, the menu holds the rest
-      expect(find.byIcon(Icons.add_rounded), findsNothing);
+      expect(find.byIcon(CupertinoIcons.add), findsNothing);
       await tester.tap(find.widgetWithText(TrackTile, 'Found'));
       await tester.pump();
       expect(
@@ -2143,7 +2145,7 @@ void main() {
       expect(
         find.descendant(
           of: find.byType(TrackTile),
-          matching: find.byType(CircularProgressIndicator),
+          matching: find.byType(Spinner),
         ),
         findsOneWidget,
       );
@@ -2154,7 +2156,7 @@ void main() {
       );
       backend.emit(const DownloadsEvent(DownloadBatch(done: 1, total: 1)));
       await tester.pumpAndSettle();
-      expect(find.byIcon(Icons.download_done_rounded), findsOneWidget);
+      expect(find.byIcon(CupertinoIcons.arrow_down_circle_fill), findsOneWidget);
       expect(find.text('Downloaded 1 song'), findsOneWidget);
 
       backend.downloadList[0] = const DownloadEntry(
@@ -2163,8 +2165,8 @@ void main() {
       );
       backend.emit(const DownloadsEvent(DownloadBatch(failed: 1, total: 1)));
       await tester.pumpAndSettle();
-      expect(find.byIcon(Icons.error_outline_rounded), findsOneWidget);
-      expect(find.byIcon(Icons.download_done_rounded), findsNothing);
+      expect(find.byIcon(CupertinoIcons.exclamationmark_circle), findsOneWidget);
+      expect(find.byIcon(CupertinoIcons.arrow_down_circle_fill), findsNothing);
     });
 
     Future<FakeBackend> openLibrary(WidgetTester tester) async {
@@ -2577,7 +2579,7 @@ void main() {
       await tester.tap(
         find.descendant(
           of: find.byType(NowPlayingPage),
-          matching: find.byIcon(Icons.more_horiz_rounded),
+          matching: find.byIcon(CupertinoIcons.ellipsis),
         ),
       );
       await tester.pumpAndSettle();
@@ -2722,12 +2724,12 @@ void main() {
       await tester.testTextInput.receiveAction(TextInputAction.search);
       await tester.pumpAndSettle();
 
-      expect(find.byIcon(Icons.download_done_rounded), findsOneWidget);
+      expect(find.byIcon(CupertinoIcons.arrow_down_circle_fill), findsOneWidget);
       await openMenu(tester);
       await tester.tap(find.text('Remove download'));
       await tester.pumpAndSettle();
       expect(backend.calls, contains('removeDownload aaaaaaaaaaa'));
-      expect(find.byIcon(Icons.download_done_rounded), findsNothing);
+      expect(find.byIcon(CupertinoIcons.arrow_down_circle_fill), findsNothing);
     });
 
     Future<FakeBackend> openLibrary(WidgetTester tester) async {
@@ -3194,7 +3196,7 @@ void main() {
       bool checked(String quality) => find
           .descendant(
             of: find.byKey(ValueKey('audio-quality-$quality')),
-            matching: find.byIcon(Icons.check_rounded),
+            matching: find.byIcon(CupertinoIcons.checkmark),
           )
           .evaluate()
           .isNotEmpty;

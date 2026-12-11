@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'widgets/liquid/glass_field.dart';
 import 'dart:math';
 
@@ -10,6 +11,7 @@ import '../strings.dart';
 import '../theme/theme.dart';
 import 'scope.dart';
 import 'widgets/sticker_image.dart';
+import 'widgets/spinner.dart';
 
 /// The stickers, in the place of the keyboard: a search field, the stickers of the pack chosen below (or the ones used
 /// lately), and a row of tabs ending in the way to the store. A touch on a sticker sends it and the tray stays open;
@@ -175,14 +177,14 @@ class _StickerTrayState extends State<StickerTray> {
             hintText: S.stickerSearchHint,
             isDense: true,
             filled: false,
-            prefixIcon: Icon(Icons.search_rounded, size: 20, color: p.textSecondary),
+            prefixIcon: Icon(CupertinoIcons.search, size: 20, color: p.textSecondary),
             suffixIcon: _search.text.isEmpty
                 ? null
                 : IconButton(
                     key: const ValueKey('sticker-search-clear'),
                     tooltip: S.stickerSearchClear,
                     visualDensity: VisualDensity.compact,
-                    icon: Icon(Icons.close_rounded, size: 18, color: p.textSecondary),
+                    icon: Icon(CupertinoIcons.xmark, size: 18, color: p.textSecondary),
                     onPressed: () => setState(_search.clear),
                   ),
             contentPadding: const EdgeInsets.symmetric(horizontal: 12),
@@ -274,7 +276,7 @@ class _StickerTrayState extends State<StickerTray> {
           tab(
             'sticker-tab-recent',
             S.stickerRecent,
-            Icon(Icons.schedule_rounded, size: 22, color: p.textSecondary),
+            Icon(CupertinoIcons.clock, size: 22, color: p.textSecondary),
             _recentTab,
           ),
           Expanded(
@@ -317,7 +319,7 @@ class _Note extends StatelessWidget {
     final p = context.palette;
     return Center(
       child: loading
-          ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2))
+          ? const SizedBox(width: 22, height: 22, child: Spinner())
           : Padding(
               padding: const EdgeInsets.symmetric(horizontal: 32),
               child: Text(

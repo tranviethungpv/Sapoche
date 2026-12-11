@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'widgets/glass.dart';
 import 'widgets/liquid/glass_surfaces.dart';
 
@@ -111,7 +112,7 @@ class _SleepSheetState extends State<_SleepSheet> {
           bool selected = false,
           String? at,
         }) => SheetTile(
-          icon: selected ? Icons.check_rounded : icon,
+          icon: selected ? CupertinoIcons.checkmark : icon,
           title: label,
           detail: at,
           onTap: () {
@@ -146,7 +147,7 @@ class _SleepSheetState extends State<_SleepSheet> {
                   ),
                 SheetTile(
                   key: const ValueKey('sleep-custom'),
-                  icon: Icons.edit_outlined,
+                  icon: CupertinoIcons.pencil,
                   title: S.sleepCustom,
                   chevron: true,
                   onTap: () async {
@@ -174,7 +175,7 @@ class _SleepSheetState extends State<_SleepSheet> {
                   },
                 ),
                 choice(
-                  Icons.music_note_rounded,
+                  CupertinoIcons.music_note,
                   S.sleepSongEnd,
                   () => controller.setSleep(SleepMode.song),
                   selected: sleep.mode == SleepMode.song,
@@ -226,7 +227,7 @@ class _Status extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
         child: Row(
           children: [
-            Icon(Icons.bedtime_rounded, color: p.onPrimaryContainer),
+            Icon(CupertinoIcons.moon_fill, color: p.onPrimaryContainer),
             const SizedBox(width: 12),
             Expanded(
               child: Column(

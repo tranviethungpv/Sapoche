@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'widgets/liquid/glass_field.dart';
 import 'widgets/liquid/glass_surfaces.dart';
 
@@ -17,6 +18,7 @@ import 'scope.dart';
 import 'widgets/track_tile.dart';
 import 'widgets/motion.dart';
 import 'widgets/focus_nav.dart';
+import 'widgets/spinner.dart';
 
 /// "Send a song": a sheet to pick the song to put in the chat. It opens on the song playing, the liked ones and the ones
 /// heard lately, and searches YouTube Music as words are typed. Gives the song picked, or null if it was closed.
@@ -187,7 +189,7 @@ class _SongPickerState extends State<_SongPicker> {
                     decoration: InputDecoration(
                       hintText: S.chatSongSearchHint,
                       prefixIcon: Icon(
-                        Icons.search_rounded,
+                        CupertinoIcons.search,
                         color: p.textTertiary,
                       ),
                       isDense: true,
@@ -251,14 +253,14 @@ class _SongPickerState extends State<_SongPicker> {
           ListTile(
             key: ValueKey('song-picker-term-$term'),
             dense: true,
-            leading: Icon(Icons.search_rounded, color: p.textTertiary),
+            leading: Icon(CupertinoIcons.search, color: p.textTertiary),
             title: Text(term),
             onTap: () => _pick(term),
           ),
         switch (_phase) {
           _Phase.loading => const Padding(
             padding: EdgeInsets.all(32),
-            child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+            child: Center(child: Spinner()),
           ),
           _Phase.failed => SizedBox(height: 120, child: message(S.chatSongSearchFailed)),
           _Phase.done when _found.isEmpty => SizedBox(height: 120, child: message(S.chatSongNoResults)),

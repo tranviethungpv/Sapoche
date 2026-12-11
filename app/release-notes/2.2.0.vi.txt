@@ -1,0 +1,4 @@
+Giao diện gần Apple Music hơn
+- Trang chủ, Thư viện, album, nghệ sĩ và trình phát có bố cục, chữ và biểu tượng mới.
+- Menu bài hát mở ngay chỗ bạn chạm, hộp thoại và vòng chờ gọn gàng hơn.
+- Sửa lỗi nhỏ và cuộn mượt hơn.

@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 
 import '../../data/chat_extra.dart';
@@ -132,7 +133,7 @@ class _PlayBadge extends StatelessWidget {
               width: 48,
               height: 48,
               decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.5), shape: BoxShape.circle),
-              child: const Icon(Icons.play_arrow_rounded, color: Colors.white, size: 32),
+              child: const Icon(CupertinoIcons.play_fill, color: Colors.white, size: 32),
             ),
           ),
         if (durMs > 0)

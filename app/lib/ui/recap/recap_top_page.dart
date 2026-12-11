@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import '../widgets/liquid/glass_chip.dart';
 import '../widgets/liquid/glass_snack_bar.dart';
 
@@ -16,6 +17,7 @@ import '../widgets/play_actions.dart';
 import '../widgets/play_row.dart';
 import '../widgets/track_tile.dart';
 import 'recap_page.dart';
+import '../widgets/spinner.dart';
 
 /// Opens the Top 100 of the current year, the virtual playlist of the library: worked out afresh each time it opens.
 Future<void> openRecapTop(BuildContext context) {
@@ -105,9 +107,9 @@ class _RecapTopScreenState extends State<RecapTopScreen> {
                 builder: (context, _) {
                   final report = controller.report;
                   if (controller.failed) {
-                    return PlayerMessage(icon: Icons.error_outline_rounded, text: S.recapFailed, action: S.tryAgain, onAction: controller.load);
+                    return PlayerMessage(icon: CupertinoIcons.exclamationmark_circle, text: S.recapFailed, action: S.tryAgain, onAction: controller.load);
                   }
-                  if (report == null) return const Center(child: CircularProgressIndicator(strokeWidth: 2));
+                  if (report == null) return const Center(child: Spinner());
                   final songs = _byTime ? report.topSongsByTime : report.topSongs;
                   if (songs.isEmpty) {
                     return PlayerMessage(
@@ -148,7 +150,7 @@ class _RecapTopScreenState extends State<RecapTopScreen> {
                             TextButton.icon(
                               key: const ValueKey('recap-save-copy'),
                               onPressed: _saving ? null : () => _save(songs),
-                              icon: const Icon(Icons.playlist_add_rounded),
+                              icon: const Icon(CupertinoIcons.text_badge_plus),
                               label: Text(S.recapSaveCopy),
                             ),
                           ],

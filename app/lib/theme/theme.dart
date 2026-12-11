@@ -1,4 +1,6 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/cupertino.dart' show CupertinoPageTransitionsBuilder;
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -44,6 +46,38 @@ extension SapocheThemeContext on BuildContext {
 
 const fontFamily = 'Inter';
 
+/// On an iPhone the text is Apple's own (SF Pro), as in Apple Music; Inter, which is drawn after it, is bundled for
+/// Android and the web, where SF may not be shipped. Read once: the platform does not change while the app runs.
+final _systemFont =
+    !kIsWeb &&
+    (defaultTargetPlatform == TargetPlatform.iOS ||
+        defaultTargetPlatform == TargetPlatform.macOS);
+
+/// The family a style of [size] is drawn in: SF Pro Display from 20 pt up and SF Pro Text below, as iOS picks them.
+String familyFor(double size) => !_systemFont
+    ? fontFamily
+    : size >= 20
+    ? 'CupertinoSystemDisplay'
+    : 'CupertinoSystemText';
+
+/// SF Pro's tracking for [size] from Apple's type tables, where Inter keeps the [inter] spacing it was tuned with.
+double _tracking(double size, double inter) {
+  if (!_systemFont) return inter;
+  return switch (size) {
+    11 => 0.06,
+    13 => -0.08,
+    15 => -0.23,
+    16 => -0.31,
+    17 => -0.43,
+    20 => -0.45,
+    22 => -0.26,
+    28 => 0.38,
+    34 => 0.40,
+    40 => 0.37,
+    _ => inter,
+  };
+}
+
 ThemeData buildTheme(
   Palette p, {
   EffectsLevel effects = EffectsLevel.full,
@@ -77,7 +111,7 @@ ThemeData buildTheme(
 
   // Large, tight, bold titles and calm body text in the style of Apple's apps
   final text = Typography.material2021().black
-      .apply(fontFamily: fontFamily)
+      .apply(fontFamily: familyFor(17))
       .copyWith(
         displayLarge: _style(40, FontWeight.w700, -0.8, p.text),
         headlineLarge: _style(34, FontWeight.w700, -0.6, p.text),
@@ -100,17 +134,15 @@ ThemeData buildTheme(
 
   return ThemeData(
     useMaterial3: true,
-    fontFamily: fontFamily,
+    fontFamily: familyFor(17),
     brightness: p.brightness,
     colorScheme: scheme,
     textTheme: text,
     scaffoldBackgroundColor: Colors.transparent,
     canvasColor: p.base,
-    splashFactory: switch (effects) {
-      EffectsLevel.full => InkSparkle.splashFactory,
-      EffectsLevel.light => InkRipple.splashFactory,
-      EffectsLevel.minimal => NoSplash.splashFactory,
-    },
+    // A press dims what is under the finger, as on iOS, with no ripple spreading from it
+    splashFactory: NoSplash.splashFactory,
+    highlightColor: p.text.withValues(alpha: 0.08),
     // A mouse lights the row it is over, and a remote's or a keyboard's focus is clearly seen
     hoverColor: p.text.withValues(alpha: 0.06),
     focusColor: p.primary.withValues(alpha: 0.24),
@@ -176,7 +208,7 @@ ThemeData buildTheme(
     // Back is the same chevron everywhere, as on the round Back of an album page
     actionIconTheme: ActionIconThemeData(
       backButtonIconBuilder: (context) =>
-          const Icon(Icons.arrow_back_ios_new_rounded, size: 18),
+          const Icon(CupertinoIcons.chevron_back, size: 18),
     ),
     dialogTheme: DialogThemeData(
       backgroundColor: p.dialog,
@@ -221,7 +253,8 @@ ThemeData buildTheme(
       backgroundColor: p.snack,
       contentTextStyle: text.bodyMedium?.copyWith(color: p.text),
       actionTextColor: p.primary,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      // Rounded as the floating glass of iOS 27, not as Material's toast
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
     ),
     sliderTheme: SliderThemeData(
       activeTrackColor: p.primary,
@@ -264,8 +297,16 @@ ThemeData buildTheme(
               TargetPlatform.fuchsia: _InstantTransitionsBuilder(),
             },
           )
+        // A page slides in from the side everywhere, the web on Windows and Linux included, as on iOS
         : const PageTransitionsTheme(
-            builders: {TargetPlatform.android: CupertinoPageTransitionsBuilder()},
+            builders: {
+              TargetPlatform.android: CupertinoPageTransitionsBuilder(),
+              TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
+              TargetPlatform.linux: CupertinoPageTransitionsBuilder(),
+              TargetPlatform.macOS: CupertinoPageTransitionsBuilder(),
+              TargetPlatform.windows: CupertinoPageTransitionsBuilder(),
+              TargetPlatform.fuchsia: CupertinoPageTransitionsBuilder(),
+            },
           ),
   );
 }
@@ -291,10 +332,10 @@ class _InstantTransitionsBuilder extends PageTransitionsBuilder {
 
 TextStyle _style(double size, FontWeight weight, double spacing, Color color) =>
     TextStyle(
-      fontFamily: fontFamily,
+      fontFamily: familyFor(size),
       fontSize: size,
       fontWeight: weight,
-      letterSpacing: spacing,
+      letterSpacing: _tracking(size, spacing),
       color: color,
       height: 1.25,
     );

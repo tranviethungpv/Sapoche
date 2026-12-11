@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 
 import '../../data/glass_config.dart';
@@ -20,7 +21,7 @@ class PlayProblemNote extends StatelessWidget {
     'load_offline' => Icons.wifi_off_rounded,
     'load_skipped' || 'load_unplayable' => Icons.music_off_rounded,
     'load_broken' => Icons.signal_wifi_bad_rounded,
-    _ => Icons.error_outline_rounded,
+    _ => CupertinoIcons.exclamationmark_circle,
   };
 
   @override

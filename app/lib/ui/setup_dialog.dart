@@ -11,6 +11,7 @@ import '../strings.dart';
 import '../theme/theme.dart';
 import 'widgets/qr_code_view.dart';
 import 'widgets/motion.dart';
+import 'widgets/spinner.dart';
 
 /// Shows this phone's server and key as a code another phone can scan, so that a phone without them (an iPhone) is set
 /// up without typing the key.
@@ -27,7 +28,7 @@ Future<void> showSetupLinkDialog(BuildContext context, RoomController room) {
           if (snapshot.connectionState != ConnectionState.done) {
             return const SizedBox(
               height: 120,
-              child: Center(child: CircularProgressIndicator()),
+              child: Center(child: Spinner()),
             );
           }
           if (link == null) return Text(S.setupNone);

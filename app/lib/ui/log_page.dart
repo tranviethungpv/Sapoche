@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'widgets/liquid/glass_field.dart';
 import 'widgets/glass.dart';
 import 'widgets/liquid/glass_chip.dart';
@@ -25,6 +26,7 @@ import 'widgets/motion.dart';
 import 'widgets/page_width.dart' show SideInset;
 import 'widgets/play_row.dart';
 import 'widgets/focus_nav.dart';
+import 'widgets/spinner.dart';
 
 /// Reads the lines the log page was given: off the main isolate when there are many.
 LogModel _parseLog(List<String> raw) => LogModel.parse(raw);
@@ -374,10 +376,10 @@ class _LogPageState extends State<LogPage> {
         title: Text(S.logClearQuestion),
         content: Text(S.logClearHelp),
         actions: [
-          TextButton(
+          DestructiveAction(child: TextButton(
             onPressed: () => Navigator.of(dialog).pop(false),
             child: Text(S.cancel),
-          ),
+          )),
           FilledButton(
             onPressed: () => Navigator.of(dialog).pop(true),
             child: Text(S.logClear),
@@ -482,7 +484,7 @@ class _LogPageState extends State<LogPage> {
         if (model != null && !compact) _top(model),
         Expanded(
           child: _loading
-              ? const Center(child: CircularProgressIndicator())
+              ? const Center(child: Spinner())
               : Stack(
                   children: [
                     _timeline(context, wide, compact),
@@ -510,7 +512,7 @@ class _LogPageState extends State<LogPage> {
                               });
                               _toBottom();
                             },
-                            icon: const Icon(Icons.arrow_downward_rounded),
+                            icon: const Icon(CupertinoIcons.arrow_down),
                             label: Text(S.logNewLines),
                           ),
                         ),
@@ -544,10 +546,10 @@ class _LogPageState extends State<LogPage> {
       backgroundColor: Colors.transparent,
       splashFactory: NoSplash.splashFactory,
     );
-    return GlassLayer(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-        child: SizedBox(
+    // A Large Title under the round buttons, as the other pages of Settings have, where the screen is tall enough to
+    // spare the line (not on a phone on its side)
+    final large = MediaQuery.sizeOf(context).height >= 600;
+    final bar = SizedBox(
           height: 48,
           child: Row(
             children: [
@@ -568,12 +570,14 @@ class _LogPageState extends State<LogPage> {
               ),
               const SizedBox(width: 12),
               Expanded(
-                child: Text(
-                  S.logTitle,
-                  style: Theme.of(context).textTheme.headlineMedium,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
+                child: large
+                    ? const SizedBox.shrink()
+                    : Text(
+                        S.logTitle,
+                        style: Theme.of(context).textTheme.headlineMedium,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
               ),
               Glass(
                 squish: true,
@@ -586,7 +590,7 @@ class _LogPageState extends State<LogPage> {
                       tooltip: S.logDevice,
                       onPressed: _showDevice,
                       style: flat,
-                      icon: const Icon(Icons.smartphone_rounded),
+                      icon: const Icon(CupertinoIcons.device_phone_portrait),
                     ),
                     _menu(context, style: flat),
                   ],
@@ -594,7 +598,27 @@ class _LogPageState extends State<LogPage> {
               ),
             ],
           ),
-        ),
+        );
+    return GlassLayer(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+        child: !large
+            ? bar
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  bar,
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
+                    child: Text(
+                      S.logTitle,
+                      style: Theme.of(context).textTheme.headlineLarge,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ],
+              ),
       ),
     );
   }
@@ -605,7 +629,7 @@ class _LogPageState extends State<LogPage> {
         tooltip: S.logMore,
         popUpAnimationStyle: Motion.dialog(context),
         style: style,
-        icon: const Icon(Icons.more_vert_rounded),
+        icon: const Icon(CupertinoIcons.ellipsis),
         onSelected: (value) => value == 'short' ? _copyShort() : _clear(),
         itemBuilder: (_) => glassMenu([
           PopupMenuItem(value: 'short', child: Text(S.logCopyShort)),
@@ -653,14 +677,14 @@ class _LogPageState extends State<LogPage> {
         backgroundColor: p.primaryContainer,
         foregroundColor: p.onPrimaryContainer,
       ),
-      icon: const Icon(Icons.flag_rounded, size: 20),
+      icon: const Icon(CupertinoIcons.flag_fill, size: 20),
       label: Text(S.logMark),
     );
     final share = FilledButton.icon(
       key: const ValueKey('log-share'),
       onPressed: _share,
       style: FilledButton.styleFrom(minimumSize: size),
-      icon: const Icon(Icons.ios_share_rounded, size: 20),
+      icon: const Icon(CupertinoIcons.share, size: 20),
       label: Text(S.logShare, maxLines: 1, overflow: TextOverflow.ellipsis),
     );
     // Large text: the two buttons one above the other, as side by side the second would be cut
@@ -756,7 +780,7 @@ class _LevelLook {
       LogLevel.error => _LevelLook(
         p.error,
         p.error.withValues(alpha: dark ? .16 : .09),
-        Icons.error_rounded,
+        CupertinoIcons.exclamationmark_circle_fill,
         S.logErrors,
       ),
       LogLevel.warn => _LevelLook(
@@ -778,14 +802,14 @@ class _LevelLook {
 }
 
 IconData _groupIcon(LogGroup group) => switch (group) {
-  LogGroup.play => Icons.music_note_rounded,
-  LogGroup.room => Icons.groups_rounded,
+  LogGroup.play => CupertinoIcons.music_note,
+  LogGroup.room => CupertinoIcons.person_3_fill,
   LogGroup.account => Icons.account_circle_rounded,
   LogGroup.network => Icons.wifi_rounded,
   LogGroup.system => Icons.memory_rounded,
   LogGroup.update => Icons.system_update_rounded,
   LogGroup.ui => Icons.phone_android_rounded,
-  LogGroup.other => Icons.more_horiz_rounded,
+  LogGroup.other => CupertinoIcons.ellipsis,
 };
 
 String _groupName(LogGroup group) => switch (group) {
@@ -842,10 +866,10 @@ class _SummaryCard extends StatelessWidget {
         ? warn.fg
         : p.success;
     final icon = digest.errors > 0
-        ? Icons.error_rounded
+        ? CupertinoIcons.exclamationmark_circle_fill
         : digest.warnings > 0
         ? Icons.warning_rounded
-        : Icons.check_circle_rounded;
+        : CupertinoIcons.checkmark_circle_fill;
     return _Narrow(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
@@ -905,7 +929,7 @@ class _SummaryCard extends StatelessWidget {
                           children: [
                             const SizedBox(width: 12),
                             Icon(
-                              Icons.history_rounded,
+                              CupertinoIcons.clock,
                               size: 20,
                               color: warn.fg,
                             ),
@@ -987,7 +1011,7 @@ class _CountTile extends StatelessWidget {
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       Icon(
-                        level == LogLevel.main ? Icons.flag_rounded : look.icon,
+                        level == LogLevel.main ? CupertinoIcons.flag_fill : look.icon,
                         size: 18,
                         color: count > 0 ? look.fg : p.textTertiary,
                       ),
@@ -1086,7 +1110,7 @@ class _FilterBar extends StatelessWidget {
                   onPressed: onSearch,
                   style: roundButtonStyle(context, size: 48),
                   icon: Icon(
-                    searching ? Icons.search_off_rounded : Icons.search_rounded,
+                    searching ? Icons.search_off_rounded : CupertinoIcons.search,
                   ),
                 ),
               ],
@@ -1125,7 +1149,7 @@ class _FilterBar extends StatelessWidget {
                     IconButton(
                       tooltip: S.logSearchNext,
                       onPressed: matches == 0 ? null : onNextMatch,
-                      icon: const Icon(Icons.keyboard_arrow_down_rounded),
+                      icon: const Icon(CupertinoIcons.chevron_down),
                     ),
                   ],
                 ),
@@ -1187,12 +1211,12 @@ class _ErrorJump extends StatelessWidget {
             onPressed: onPrevious,
             icon: Icon(Icons.keyboard_arrow_up_rounded, color: p.error),
           ),
-          Icon(Icons.error_rounded, size: 18, color: p.error),
+          Icon(CupertinoIcons.exclamationmark_circle_fill, size: 18, color: p.error),
           IconButton(
             key: const ValueKey('log-error-next'),
             tooltip: S.logNextError,
             onPressed: onNext,
-            icon: Icon(Icons.keyboard_arrow_down_rounded, color: p.error),
+            icon: Icon(CupertinoIcons.chevron_down, color: p.error),
           ),
         ],
       ),
@@ -1214,11 +1238,11 @@ class _RunHeader extends StatelessWidget {
       RunEnd.running => (S.logEndRunning, Icons.play_circle_rounded, p.success),
       RunEnd.normal => (
         S.logEndNormal,
-        Icons.check_circle_rounded,
+        CupertinoIcons.checkmark_circle_fill,
         p.textSecondary,
       ),
-      RunEnd.crash => (S.logEndCrash, Icons.error_rounded, p.error),
-      RunEnd.anr => (S.logEndAnr, Icons.error_rounded, p.error),
+      RunEnd.crash => (S.logEndCrash, CupertinoIcons.exclamationmark_circle_fill, p.error),
+      RunEnd.anr => (S.logEndAnr, CupertinoIcons.exclamationmark_circle_fill, p.error),
       RunEnd.killed => (
         S.logEndKilled,
         Icons.warning_rounded,
@@ -1375,7 +1399,7 @@ class _LineTile extends StatelessWidget {
                           padding: const EdgeInsets.only(top: 2),
                           child: mark
                               ? Icon(
-                                  Icons.flag_rounded,
+                                  CupertinoIcons.flag_fill,
                                   size: 18,
                                   color: p.primary,
                                 )

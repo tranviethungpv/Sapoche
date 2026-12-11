@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 
 import '../../theme/theme.dart';
@@ -13,7 +14,7 @@ class DeleteBackground extends StatelessWidget {
       alignment: Alignment.centerRight,
       padding: const EdgeInsets.only(right: 28),
       color: p.error.withValues(alpha: 0.16),
-      child: Icon(Icons.delete_outline_rounded, color: p.error),
+      child: Icon(CupertinoIcons.delete, color: p.error),
     );
   }
 }

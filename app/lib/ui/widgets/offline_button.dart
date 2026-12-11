@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'liquid/glass_surfaces.dart';
 import 'liquid/glass_snack_bar.dart';
 
@@ -72,7 +73,7 @@ class _OfflineButtonState extends State<OfflineButton> {
         // The songs of a playlist that has some are read as its page opens: until then there is nothing to say it is all there
         final unread = widget.playlist != null && _songs(library).isEmpty && widget.playlist!.count > 0;
         final complete = done == wanted.length && !unread;
-        const arrow = Icon(Icons.arrow_downward_rounded);
+        const arrow = Icon(CupertinoIcons.arrow_down);
         if (!on) {
           return IconButton(onPressed: () => _switchOn(wanted), tooltip: S.download, style: roundButtonStyle(context), icon: arrow);
         }
@@ -161,7 +162,7 @@ class _OfflineButtonState extends State<OfflineButton> {
           content: Text(S.stopOfflineBody(n)),
           actions: [
             TextButton(onPressed: () => Navigator.pop(context, false), child: Text(S.keepSongs)),
-            TextButton(onPressed: () => Navigator.pop(context, true), child: Text(S.delete)),
+            DestructiveAction(child: TextButton(onPressed: () => Navigator.pop(context, true), child: Text(S.delete))),
           ],
         ),
       );
@@ -204,7 +205,7 @@ class DownloadAllButton extends StatelessWidget {
             _ => false,
           },
         );
-        const arrow = Icon(Icons.arrow_downward_rounded);
+        const arrow = Icon(CupertinoIcons.arrow_down);
         if (wanted.isNotEmpty && done == wanted.length) {
           return IconButton(
             onPressed: null,

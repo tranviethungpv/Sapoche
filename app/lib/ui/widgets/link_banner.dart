@@ -5,6 +5,7 @@ import '../../data/models.dart';
 import '../../strings.dart';
 import '../../theme/theme.dart';
 import 'motion.dart';
+import 'spinner.dart';
 
 /// A small pill that slides in when the connection to the room is not healthy.
 class LinkBanner extends StatelessWidget {
@@ -47,10 +48,7 @@ class LinkBanner extends StatelessWidget {
                   if (link != Link.unauthorized && link != Link.closed)
                     SizedBox.square(
                       dimension: 14,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: p.onPrimaryContainer,
-                      ),
+                      child: Spinner(color: p.onPrimaryContainer),
                     )
                   else
                     Icon(

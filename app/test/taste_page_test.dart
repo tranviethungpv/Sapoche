@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sapoche/data/models.dart';
@@ -196,7 +197,7 @@ void main() {
 
       await tester.tap(find.byKey(const ValueKey('starter-artist-UCa')));
       await tester.pumpAndSettle();
-      expect(find.byIcon(Icons.check_rounded), findsOneWidget);
+      expect(find.byIcon(CupertinoIcons.checkmark), findsOneWidget);
       expect(start().onPressed, isNotNull);
       await tester.tap(find.byKey(const ValueKey('starter-start')));
       await tester.pumpAndSettle();

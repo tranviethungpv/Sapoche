@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'dart:math';
 
 import 'package:flutter/material.dart';
@@ -289,12 +290,12 @@ void main() {
       await tester.pump();
       expect(find.byKey(const ValueKey('chat-song-banner')), findsNothing);
       // Nothing to send now
-      expect(tester.widget<IconButton>(find.widgetWithIcon(IconButton, Icons.send_rounded)).onPressed, isNull);
+      expect(tester.widget<IconButton>(find.widgetWithIcon(IconButton, CupertinoIcons.arrow_up)).onPressed, isNull);
 
       await openPicker(tester);
       await tester.tap(find.byKey(const ValueKey('song-picker-aaaaaaaaaaa')));
       await tester.pumpAndSettle();
-      expect(tester.widget<IconButton>(find.widgetWithIcon(IconButton, Icons.send_rounded)).onPressed, isNotNull);
+      expect(tester.widget<IconButton>(find.widgetWithIcon(IconButton, CupertinoIcons.arrow_up)).onPressed, isNotNull);
       await tester.tap(find.byTooltip(S.chatSend));
       await tester.pump();
       expect(find.byKey(const ValueKey('chat-song-banner')), findsNothing);
@@ -354,7 +355,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 600));
       await tester.pump(const Duration(milliseconds: 300));
       await tester.tap(
-        find.descendant(of: find.widgetWithText(TrackTile, 'Found'), matching: find.byIcon(Icons.more_horiz_rounded)),
+        find.descendant(of: find.widgetWithText(TrackTile, 'Found'), matching: find.byIcon(CupertinoIcons.ellipsis)),
       );
       await tester.pumpAndSettle();
       return (backend, controller);

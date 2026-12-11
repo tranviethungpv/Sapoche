@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -13,6 +14,7 @@ import 'package:sapoche/ui/widgets/player_backdrop.dart';
 
 import 'fake_backend.dart';
 import 'pump_app.dart';
+import 'package:sapoche/ui/widgets/spinner.dart';
 
 MusicTrack music(String id, String title, {String artist = 'Zen'}) =>
     MusicTrack(
@@ -404,7 +406,7 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
       expect(find.text('Long Mix'), findsOneWidget);
-      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(find.byType(Spinner), findsOneWidget);
       backend.musicGate!.complete();
       await tester.pumpAndSettle();
     });
@@ -526,7 +528,8 @@ void main() {
         openArtist(context, 'UCzen');
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
-        final play = tester.getRect(find.byTooltip('Play').first);
+        // Play keeps its word beside the picture, as on Music for a Mac or an iPad
+        final play = tester.getRect(find.widgetWithText(FilledButton, 'Play'));
         final hit = tester.getRect(find.text('Hit'));
         // Beside each other, not one under the other: the buttons end where the songs have not begun
         expect(play.right, lessThan(hit.left));
@@ -589,7 +592,7 @@ void main() {
       openArtist(context, 'UCzen');
       await tester.pumpAndSettle();
       final seeAll = tester.getRect(find.text('See all'));
-      final menu = tester.getRect(find.byIcon(Icons.more_horiz_rounded).first);
+      final menu = tester.getRect(find.byIcon(CupertinoIcons.ellipsis).first);
       expect(seeAll.right, closeTo(menu.right, 16));
     });
 

@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -10,6 +11,7 @@ import '../connect_ui.dart';
 import 'artwork.dart';
 import 'glass.dart';
 import 'marquee_text.dart';
+import 'spinner.dart';
 
 /// Where the mini player is when this device has no song and no room, and another device of the person is in one: the room,
 /// what it is on and where, with a button that goes in. The words open the list of devices (to see where and to ask again),
@@ -85,7 +87,7 @@ class _RoomNearbyCapsuleState extends State<RoomNearbyCapsule> {
                           width: cover,
                           height: cover,
                           decoration: BoxDecoration(shape: BoxShape.circle, color: p.veilStrong),
-                          child: Icon(Icons.groups_rounded, size: cover * 0.55, color: p.primary),
+                          child: Icon(CupertinoIcons.person_3_fill, size: cover * 0.55, color: p.primary),
                         ),
                       const SizedBox(width: 12),
                       Expanded(
@@ -180,7 +182,7 @@ class _JoinPill extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(horizontal: 14),
                 alignment: Alignment.center,
                 child: busy
-                    ? SizedBox.square(dimension: 16, child: CircularProgressIndicator(strokeWidth: 2, color: p.primary))
+                    ? SizedBox.square(dimension: 16, child: Spinner(color: p.primary))
                     : Text(
                         S.enterRoomHere,
                         maxLines: 1,

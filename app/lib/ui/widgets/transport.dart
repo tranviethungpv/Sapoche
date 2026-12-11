@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -67,7 +68,7 @@ class PlayPauseButton extends StatelessWidget {
                       child: FadeTransition(opacity: animation, child: child),
                     ),
                     child: Icon(
-                      playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                      playing ? CupertinoIcons.pause_fill : CupertinoIcons.play_fill,
                       key: ValueKey(playing),
                       size: glyphSize ?? size * 0.56,
                       color: glyphColor,
@@ -133,11 +134,11 @@ class SkipButton extends StatelessWidget {
       icon: Icon(
         fast
             ? (forward
-                  ? Icons.fast_forward_rounded
-                  : Icons.fast_rewind_rounded)
+                  ? CupertinoIcons.forward_fill
+                  : CupertinoIcons.backward_fill)
             : (forward
-                  ? Icons.skip_next_rounded
-                  : Icons.skip_previous_rounded),
+                  ? CupertinoIcons.forward_end_fill
+                  : CupertinoIcons.backward_end_fill),
       ),
       color: context.palette.text,
     );

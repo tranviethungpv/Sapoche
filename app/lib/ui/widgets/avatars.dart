@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -93,7 +94,7 @@ class AutoplayBadge extends StatelessWidget {
           border: Border.all(color: p.base, width: 2),
         ),
         child: Icon(
-          Icons.auto_awesome_rounded,
+          CupertinoIcons.sparkles,
           size: size * 0.52,
           color: p.primary,
         ),

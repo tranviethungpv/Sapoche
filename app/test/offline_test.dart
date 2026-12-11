@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sapoche/data/backend.dart';
 import 'package:sapoche/data/models.dart';
@@ -147,7 +147,7 @@ void main() {
         ..playlistFolders[1] = 1,
     );
     // The tile of the Downloaded list has the same icon
-    final before = find.byIcon(Icons.download_done_rounded).evaluate().length;
+    final before = find.byIcon(CupertinoIcons.arrow_down_circle_fill).evaluate().length;
     await tester.tap(find.text('Trips'));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Download'));
@@ -155,10 +155,10 @@ void main() {
     expect(backend.calls, contains('folderOffline 1 true'));
     expect(backend.calls, contains('download aaaaaaaaaaa,bbbbbbbbbbb metered=false'));
     // The playlist in it is marked as kept
-    expect(find.byIcon(Icons.download_done_rounded), findsOneWidget);
+    expect(find.byIcon(CupertinoIcons.arrow_down_circle_fill), findsOneWidget);
     await tester.pageBack();
     await tester.pumpAndSettle();
-    expect(find.byIcon(Icons.download_done_rounded), findsNWidgets(before + 1), reason: 'the folder in the library');
+    expect(find.byIcon(CupertinoIcons.arrow_down_circle_fill), findsNWidgets(before + 1), reason: 'the folder in the library');
   });
 
   testWidgets('Delete all on the Downloaded page lets the kept playlists go', (tester) async {

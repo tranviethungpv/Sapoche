@@ -4,6 +4,7 @@ import '../../data/models.dart';
 import '../../data/room_controller.dart';
 import '../../theme/theme.dart';
 import 'artwork.dart';
+import 'spinner.dart';
 
 /// The picture of the current song. The native player draws it into a texture that this shows.
 /// While it is on screen the player is told so, and told again when it is not (another app on top,
@@ -96,7 +97,7 @@ class _VideoViewState extends State<VideoView> with WidgetsBindingObserver {
               const Center(
                 child: SizedBox.square(
                   dimension: 26,
-                  child: CircularProgressIndicator(strokeWidth: 2.5),
+                  child: Spinner(),
                 ),
               ),
             if (_texture != null && ready) Texture(textureId: _texture!),

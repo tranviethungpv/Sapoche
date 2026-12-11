@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -72,25 +73,25 @@ class TvRail extends StatelessWidget {
                   child: Column(
                     children: [
                       item(
-                        Icons.home_rounded,
+                        CupertinoIcons.house_fill,
                         S.tabHome,
                         index == 0,
                         () => onSelect(0),
                       ),
                       item(
-                        Icons.search_rounded,
+                        CupertinoIcons.search,
                         S.tabSearch,
                         index == 1,
                         () => onSelect(1),
                       ),
                       item(
-                        Icons.library_music_rounded,
+                        CupertinoIcons.music_albums_fill,
                         S.tabLibrary,
                         index == 2,
                         () => onSelect(2),
                       ),
                       item(
-                        Icons.graphic_eq_rounded,
+                        CupertinoIcons.waveform,
                         listen,
                         index == 3,
                         () => onSelect(3),
@@ -101,7 +102,7 @@ class TvRail extends StatelessWidget {
                           // Another device of the person plays: the rail says which, and the player steers it
                           final other = controllingAnother(context) ? connectOf(context)?.activeDevice : null;
                           return item(
-                            other == null ? Icons.music_note_rounded : deviceIcon(other.info?.kind ?? DeviceKind.phone),
+                            other == null ? CupertinoIcons.music_note : deviceIcon(other.info?.kind ?? DeviceKind.phone),
                             other?.info?.name ?? S.nowPlaying,
                             false,
                             sheet.open,
@@ -110,14 +111,14 @@ class TvRail extends StatelessWidget {
                       // A device of the person is in a room and this one is in none: one press goes in
                       if (connectOf(context)?.roomNearby case final near?)
                         item(
-                          Icons.groups_rounded,
+                          CupertinoIcons.person_3_fill,
                           S.joinRoomNamed(roomLabel(near.room)),
                           false,
                           () => unawaited(joinRoomOf(context, room, near.room)),
                         ),
                       const Spacer(),
                       item(
-                        Icons.settings_outlined,
+                        CupertinoIcons.gear,
                         S.settingsTitle,
                         false,
                         () => openSettings(context),

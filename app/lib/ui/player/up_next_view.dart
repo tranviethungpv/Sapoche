@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import '../widgets/glass.dart';
 import '../widgets/liquid/glass_snack_bar.dart';
 
@@ -24,6 +25,8 @@ import '../widgets/track_tile.dart';
 import 'player_message.dart';
 import 'track_section.dart';
 import '../widgets/motion.dart';
+import '../widgets/spinner.dart';
+import '../widgets/queue_handle.dart';
 
 /// What plays after this song: the queue, which can be put in another order or thinned out, then what would
 /// play once it runs out, as Apple Music's Up Next does with its Autoplay.
@@ -112,16 +115,16 @@ class UpNextView extends StatelessWidget {
         S.playNext,
         enabled: i > 0,
       ),
-      MenuLine('up', Icons.arrow_upward_rounded, S.moveUp, enabled: i > 0),
+      MenuLine('up', CupertinoIcons.arrow_up, S.moveUp, enabled: i > 0),
       MenuLine(
         'down',
-        Icons.arrow_downward_rounded,
+        CupertinoIcons.arrow_down,
         S.moveDown,
         enabled: i < count - 1,
       ),
       MenuLine(
         'remove',
-        Icons.delete_outline_rounded,
+        CupertinoIcons.delete,
         S.removeFromQueue,
         apart: true,
       ),
@@ -278,6 +281,7 @@ class UpNextView extends StatelessWidget {
                     child: TrackTile(
                       track: entry,
                       onTap: () => controller.jump(entry),
+                      trailing: QueueHandle(index: i),
                     ),
                   ),
                 ),
@@ -387,7 +391,7 @@ class _ShuffleButtonState extends State<ShuffleButton> {
         turns: _turns.toDouble(),
         duration: Motion.of(context, 420),
         curve: Curves.easeOutCubic,
-        child: Icon(Icons.shuffle_rounded, color: color),
+        child: Icon(CupertinoIcons.shuffle, color: color),
       ),
     );
   }
@@ -429,7 +433,7 @@ class RepeatButton extends StatelessWidget {
       color: color,
       on: on,
       icon: Icon(
-        mode == Repeat.one ? Icons.repeat_one_rounded : Icons.repeat_rounded,
+        mode == Repeat.one ? CupertinoIcons.repeat_1 : CupertinoIcons.repeat,
         color: color,
       ),
     );
@@ -607,7 +611,7 @@ class _SuggestionsState extends State<_Suggestions> {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          SectionHeading(S.autoplay, icon: Icons.auto_awesome_rounded),
+          SectionHeading(S.autoplay, icon: CupertinoIcons.sparkles),
           QueuedAutoplay(controller: c, entries: lined),
         ],
       );
@@ -620,7 +624,7 @@ class _SuggestionsState extends State<_Suggestions> {
         if (async.connectionState != ConnectionState.done) {
           body = const Padding(
             padding: EdgeInsets.all(24),
-            child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+            child: Center(child: Spinner()),
           );
         } else if (async.hasError) {
           body = SizedBox(

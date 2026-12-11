@@ -8,6 +8,7 @@ import '../theme/theme.dart';
 import 'scope.dart';
 import 'widgets/play_row.dart';
 import 'widgets/sticker_image.dart';
+import 'widgets/spinner.dart';
 
 /// The sticker store: the packs on the server, with the way to add one to this device or take it off.
 Future<void> showStickerStore(BuildContext context) =>
@@ -50,7 +51,7 @@ class _StickerStorePageState extends State<StickerStorePage> {
       body: ListenableBuilder(
         listenable: _store,
         builder: (context, _) {
-          if (_loading) return const Center(child: CircularProgressIndicator());
+          if (_loading) return const Center(child: Spinner());
           if (_store.packs.isEmpty) return _Closed(onRetry: () => _load(force: true));
           return Align(
             alignment: Alignment.topCenter,

@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 
 import '../data/room_controller.dart';
@@ -129,7 +130,7 @@ class _PhotoViewerState extends State<PhotoViewer> {
                           key: const ValueKey('viewer-close'),
                           tooltip: S.close,
                           onPressed: () => Navigator.of(context).maybePop(),
-                          icon: const Icon(Icons.close_rounded),
+                          icon: const Icon(CupertinoIcons.xmark),
                         ),
                         Expanded(
                           child: Text(
@@ -143,7 +144,7 @@ class _PhotoViewerState extends State<PhotoViewer> {
                           key: const ValueKey('viewer-save'),
                           tooltip: S.photoSave,
                           onPressed: () => savePhotos(context, widget.controller, [slots[_index]]),
-                          icon: const Icon(Icons.download_rounded),
+                          icon: const Icon(CupertinoIcons.arrow_down_circle),
                         ),
                       ],
                     ),

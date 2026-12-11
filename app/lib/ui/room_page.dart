@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'widgets/liquid/glass_surfaces.dart';
 import 'widgets/glass.dart';
 
@@ -32,6 +33,7 @@ import 'widgets/track_columns.dart' show ListWidth;
 import 'widgets/track_tile.dart';
 import 'widgets/transport.dart';
 import 'widgets/focus_nav.dart';
+import 'widgets/queue_handle.dart';
 
 /// What is playing and what is queued: the room's shared queue while in a room, and otherwise
 /// this device's own, with the way into a room at the top.
@@ -193,7 +195,7 @@ class _RoomPageState extends State<RoomPage> {
                 },
                 tooltip: S.shuffle,
                 icon: Icon(
-                  Icons.shuffle_rounded,
+                  CupertinoIcons.shuffle,
                   color: context.palette.primary,
                 ),
               ),
@@ -234,6 +236,7 @@ class _RoomPageState extends State<RoomPage> {
                       subtitle: _byline(entry),
                       badge: _badge(snapshot, entry),
                       onTap: () => controller.jump(entry),
+                      trailing: QueueHandle(index: i),
                     ),
                   ),
                 ),
@@ -243,7 +246,7 @@ class _RoomPageState extends State<RoomPage> {
         ),
       ],
       if (snapshot.autoUpNext.isNotEmpty) ...[
-        _SectionTitle(S.autoplay, icon: Icons.auto_awesome_rounded),
+        _SectionTitle(S.autoplay, icon: CupertinoIcons.sparkles),
         SliverToBoxAdapter(
           child: QueuedAutoplay(
             controller: controller,
@@ -396,7 +399,7 @@ class _RoomActionsPill extends StatelessWidget {
             style: flat,
             onPressed: () => showRoomSheet(context),
             tooltip: S.invite,
-            icon: Icon(Icons.ios_share_rounded, size: 21, color: p.text),
+            icon: Icon(CupertinoIcons.share, size: 21, color: p.text),
           ),
           ChatButton(
             controller: controller,
@@ -409,7 +412,7 @@ class _RoomActionsPill extends StatelessWidget {
             style: flat,
             onPressed: () => showRoomSheet(context, settings: true),
             tooltip: S.roomSettings,
-            icon: Icon(Icons.more_horiz_rounded, size: 21, color: p.text),
+            icon: Icon(CupertinoIcons.ellipsis, size: 21, color: p.text),
           ),
         ],
       ),
@@ -488,7 +491,7 @@ class _PeopleState extends State<_People> {
                         color: p.veil,
                         border: Border.all(color: p.outline),
                       ),
-                      child: Icon(Icons.add_rounded, color: p.primary),
+                      child: Icon(CupertinoIcons.add, color: p.primary),
                     ),
                     const SizedBox(height: 4),
                     Text(
@@ -825,7 +828,7 @@ class _EmptyRoom extends StatelessWidget {
                           const SizedBox(height: 14),
                           FilledButton.icon(
                             onPressed: controller.shareInvite,
-                            icon: const Icon(Icons.ios_share_rounded, size: 18),
+                            icon: const Icon(CupertinoIcons.share, size: 18),
                             label: Text(S.invite),
                           ),
                         ],
@@ -884,7 +887,7 @@ class _RoomButton extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Icon(
-                  Icons.groups_rounded,
+                  CupertinoIcons.person_3_fill,
                   size: 18,
                   color: p.onPrimaryContainer,
                 ),
@@ -920,7 +923,7 @@ class _GuestsAddOnlyBanner extends StatelessWidget {
           child: Row(
             children: [
               Icon(
-                Icons.lock_outline_rounded,
+                CupertinoIcons.lock,
                 size: 18,
                 color: p.onPrimaryContainer,
               ),
@@ -968,7 +971,7 @@ class _FinishedBanner extends StatelessWidget {
               IconButton(
                 onPressed: controller.shuffle,
                 tooltip: S.shuffle,
-                icon: Icon(Icons.shuffle_rounded, color: p.onPrimaryContainer),
+                icon: Icon(CupertinoIcons.shuffle, color: p.onPrimaryContainer),
               ),
               FilledButton(
                 onPressed: controller.togglePlay,
@@ -1002,7 +1005,7 @@ class _SoloBanner extends StatelessWidget {
           child: Row(
             children: [
               Icon(
-                Icons.headphones_rounded,
+                CupertinoIcons.headphones,
                 size: 18,
                 color: p.onPrimaryContainer,
               ),
@@ -1122,7 +1125,7 @@ class _EmptyQueue extends StatelessWidget {
               color: p.primaryContainer,
               shape: BoxShape.circle,
             ),
-            child: Icon(Icons.queue_music_rounded, size: 42, color: p.primary),
+            child: Icon(CupertinoIcons.list_bullet, size: 42, color: p.primary),
           ),
           const SizedBox(height: 22),
           Text(S.emptyQueueTitle, style: theme.titleLarge),
@@ -1135,7 +1138,7 @@ class _EmptyQueue extends StatelessWidget {
           const SizedBox(height: 24),
           FilledButton.icon(
             onPressed: onAddSongs,
-            icon: const Icon(Icons.add_rounded),
+            icon: const Icon(CupertinoIcons.add),
             label: Text(S.addSongs),
           ),
         ],

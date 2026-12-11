@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'glass.dart';
 import 'liquid/glass_surfaces.dart';
 import 'liquid/glass_snack_bar.dart';
@@ -80,7 +81,7 @@ class _Picker extends StatelessWidget {
                 child: SizedBox(
                   width: 46,
                   height: 46,
-                  child: Icon(Icons.add_rounded, color: p.primary),
+                  child: Icon(CupertinoIcons.add, color: p.primary),
                 ),
               ),
               title: Text(S.newPlaylist),

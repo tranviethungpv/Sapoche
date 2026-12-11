@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -446,7 +447,7 @@ void main() {
     final value = find.descendant(of: row, matching: find.text('Light'));
     final chevron = find.descendant(
       of: row,
-      matching: find.byIcon(Icons.chevron_right_rounded),
+      matching: find.byIcon(CupertinoIcons.chevron_right),
     );
     // The arrow is against the edge of the row (16 points of padding), the words next to it
     expect(

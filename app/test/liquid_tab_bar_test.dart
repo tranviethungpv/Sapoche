@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
@@ -11,10 +12,10 @@ import 'package:sapoche/ui/widgets/glass.dart';
 import 'package:sapoche/ui/widgets/liquid/liquid_tab_bar.dart';
 
 const _tabs = [
-  LiquidTab(id: 0, icon: Icons.home_rounded, label: 'Home'),
-  LiquidTab(id: 2, icon: Icons.library_music_rounded, label: 'Library'),
-  LiquidTab(id: 3, icon: Icons.graphic_eq_rounded, label: 'Listen'),
-  LiquidTab(id: 1, icon: Icons.search_rounded, label: 'Search'),
+  LiquidTab(id: 0, icon: CupertinoIcons.house_fill, label: 'Home'),
+  LiquidTab(id: 2, icon: CupertinoIcons.music_albums_fill, label: 'Library'),
+  LiquidTab(id: 3, icon: CupertinoIcons.waveform, label: 'Listen'),
+  LiquidTab(id: 1, icon: CupertinoIcons.search, label: 'Search'),
 ];
 
 /// The bar on a page of its own, which remembers what was chosen.
@@ -229,7 +230,7 @@ void main() {
       expect(home.hasFlag(SemanticsFlag.isSelected), isFalse);
       // The accent colour of the lens is painted, not another set of words for a reader
       expect(find.text('Library'), findsOneWidget);
-      expect(find.byIcon(Icons.library_music_rounded), findsOneWidget);
+      expect(find.byIcon(CupertinoIcons.music_albums_fill), findsOneWidget);
       handle.dispose();
     },
   );
@@ -254,7 +255,7 @@ void main() {
     final icon = tester.getRect(
       find.descendant(
         of: find.byType(LiquidTabBar),
-        matching: find.byIcon(Icons.home_rounded),
+        matching: find.byIcon(CupertinoIcons.house_fill),
       ),
     );
     final word = tester.getRect(find.text('Home'));

@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'widgets/play_row.dart' show roundButtonStyle;
 import 'widgets/glass.dart';
 import 'widgets/liquid/glass_surfaces.dart';
@@ -47,6 +48,7 @@ import 'widgets/staged_photos.dart';
 import 'widgets/sticker_image.dart';
 import 'widgets/transport.dart';
 import 'widgets/touch_box.dart';
+import 'widgets/spinner.dart';
 
 /// The room's chat, over whatever is shown: messages, the reactions, and a field to write in.
 Future<void> showChatSheet(BuildContext context) async {
@@ -112,7 +114,7 @@ class ChatButton extends StatelessWidget {
             child: Icon(
               filled
                   ? Icons.chat_bubble_rounded
-                  : Icons.chat_bubble_outline_rounded,
+                  : CupertinoIcons.chat_bubble,
               size: size,
               color: color ?? context.palette.primary,
             ),
@@ -729,7 +731,7 @@ class _ChatSheetState extends State<ChatSheet> with WidgetsBindingObserver {
                           Tooltip(
                             message: S.encryptionTitle,
                             child: Icon(
-                              Icons.lock_outline_rounded,
+                              CupertinoIcons.lock,
                               key: const ValueKey('chat-encrypted'),
                               size: 20,
                               color: p.primary,
@@ -1058,29 +1060,38 @@ class _ChatSheetState extends State<ChatSheet> with WidgetsBindingObserver {
                   TextFieldTapRegion(
                     child: ValueListenableBuilder(
                       valueListenable: _field,
-                      builder: (context, value, _) => IconButton(
-                        style: roundButtonStyle(context, size: 44).copyWith(
-                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        ),
-                        onPressed:
-                            value.text.trim().isEmpty &&
-                                _song == null &&
-                                _staged.isEmpty &&
-                                _stagedVideo == null
-                            ? null
-                            : _send,
-                        tooltip: S.chatSend,
-                        icon: Icon(
-                          Icons.send_rounded,
-                          color:
-                              value.text.trim().isEmpty &&
-                                  _song == null &&
-                                  _staged.isEmpty &&
-                                  _stagedVideo == null
-                              ? p.textTertiary
-                              : look?.accent ?? p.primary,
-                        ),
-                      ),
+                      builder: (context, value, _) {
+                        final ready =
+                            value.text.trim().isNotEmpty ||
+                            _song != null ||
+                            _staged.isNotEmpty ||
+                            _stagedVideo != null;
+                        // As iMessage sends: an arrow up on a disc of the accent once there is something to send
+                        return IconButton(
+                          style: ready
+                              ? IconButton.styleFrom(
+                                  fixedSize: const Size.square(44),
+                                  backgroundColor: look?.accent ?? p.primary,
+                                  shape: const CircleBorder(),
+                                  tapTargetSize:
+                                      MaterialTapTargetSize.shrinkWrap,
+                                )
+                              : roundButtonStyle(context, size: 44).copyWith(
+                                  tapTargetSize:
+                                      MaterialTapTargetSize.shrinkWrap,
+                                ),
+                          onPressed: ready ? _send : null,
+                          tooltip: S.chatSend,
+                          icon: Icon(
+                            CupertinoIcons.arrow_up,
+                            color: !ready
+                                ? p.textTertiary
+                                : look == null
+                                ? p.onPrimary
+                                : Colors.white,
+                          ),
+                        );
+                      },
                     ),
                   ),
                 ],
@@ -1195,7 +1206,7 @@ class _AttachButtons extends StatelessWidget {
                 key: const ValueKey('chat-attach-more'),
                 onPressed: onExpand,
                 tooltip: S.chatAttachMore,
-                icon: Icon(Icons.chevron_right_rounded, color: color),
+                icon: Icon(CupertinoIcons.add, color: color),
               )
             : Glass(
                 alone: true,
@@ -1216,10 +1227,7 @@ class _AttachButtons extends StatelessWidget {
                             child: SizedBox(
                               width: 20,
                               height: 20,
-                              child: CircularProgressIndicator(
-                                key: ValueKey('chat-photo-preparing'),
-                                strokeWidth: 2,
-                              ),
+                              child: Spinner(key: ValueKey('chat-photo-preparing')),
                             ),
                           ),
                         ),
@@ -1247,7 +1255,7 @@ class _AttachButtons extends StatelessWidget {
                       key: const ValueKey('chat-add-song'),
                       onPressed: onSong,
                       tooltip: S.chatAddSong,
-                      icon: Icon(Icons.music_note_rounded, color: color),
+                      icon: Icon(CupertinoIcons.music_note, color: color),
                     ),
                     IconButton(
                       style: IconButton.styleFrom(
@@ -1337,7 +1345,7 @@ class _NeedsKey extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.lock_outline_rounded, size: 40, color: p.textTertiary),
+            Icon(CupertinoIcons.lock, size: 40, color: p.textTertiary),
             const SizedBox(height: 12),
             Text(
               S.encryptionNeedsKey,
@@ -1417,7 +1425,7 @@ class _ReplyBanner extends StatelessWidget {
                 tooltip: S.chatCancelReply,
                 style: roundButtonStyle(context, size: 36),
                 icon: Icon(
-                  Icons.close_rounded,
+                  CupertinoIcons.xmark,
                   size: 18,
                   color: p.textSecondary,
                 ),
@@ -1483,7 +1491,7 @@ class _SongBanner extends StatelessWidget {
                 tooltip: S.chatSongDrop,
                 style: roundButtonStyle(context, size: 36),
                 icon: Icon(
-                  Icons.close_rounded,
+                  CupertinoIcons.xmark,
                   size: 20,
                   color: p.textTertiary,
                 ),
@@ -1516,7 +1524,7 @@ class _NoticeBanner extends StatelessWidget {
       ),
       child: Row(
         children: [
-          Icon(Icons.error_outline_rounded, size: 20, color: p.error),
+          Icon(CupertinoIcons.exclamationmark_circle, size: 20, color: p.error),
           const SizedBox(width: 10),
           Expanded(
             child: Text(text, style: Theme.of(context).textTheme.bodySmall),
@@ -1526,7 +1534,7 @@ class _NoticeBanner extends StatelessWidget {
             onPressed: onClose,
             tooltip: S.close,
             style: roundButtonStyle(context, size: 36),
-            icon: Icon(Icons.close_rounded, size: 20, color: p.textTertiary),
+            icon: Icon(CupertinoIcons.xmark, size: 20, color: p.textTertiary),
           ),
         ],
       ),
@@ -1591,11 +1599,11 @@ class _MuteButton extends StatelessWidget {
         else ...[
           PopupMenuItem(
             value: _Mute.hour,
-            child: MenuLabel(Icons.schedule_rounded, S.noticesMute1h),
+            child: MenuLabel(CupertinoIcons.clock, S.noticesMute1h),
           ),
           PopupMenuItem(
             value: _Mute.eightHours,
-            child: MenuLabel(Icons.bedtime_outlined, S.noticesMute8h),
+            child: MenuLabel(CupertinoIcons.moon, S.noticesMute8h),
           ),
           PopupMenuItem(
             value: _Mute.tomorrow,
@@ -1777,7 +1785,7 @@ class _NoticeOfferState extends State<_NoticeOffer> {
                     tooltip: S.noticesNotNow,
                     style: roundButtonStyle(context, size: 36),
                     icon: Icon(
-                      Icons.close_rounded,
+                      CupertinoIcons.xmark,
                       size: 18,
                       color: p.textTertiary,
                     ),
@@ -1900,7 +1908,7 @@ class _Messages extends StatelessWidget {
               child: SizedBox(
                 width: 20,
                 height: 20,
-                child: CircularProgressIndicator(strokeWidth: 2),
+                child: Spinner(),
               ),
             ),
           );
@@ -2042,8 +2050,10 @@ class _Bubble extends StatelessWidget {
       gradient: look != null && mine ? look.mine.scale(0.8) : null,
       borderRadius: BorderRadius.circular(18),
     );
+    // Under three quarters of the sheet, as iMessage keeps them: a sheet is at most 640 wide (Material 3), so on a wide
+    // screen the share is of that, not of the screen
     final maxWidth = BoxConstraints(
-      maxWidth: MediaQuery.sizeOf(context).width * 0.72,
+      maxWidth: min(MediaQuery.sizeOf(context).width, 640) * 0.72,
     );
     Widget glassBubble({
       EdgeInsetsGeometry? margin,
@@ -2174,7 +2184,7 @@ class _Bubble extends StatelessWidget {
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Icon(
-                            Icons.lock_outline_rounded,
+                            CupertinoIcons.lock,
                             size: 14,
                             color: ink,
                           ),
@@ -2460,7 +2470,7 @@ class _ToNewestButton extends StatelessWidget {
                   width: 40,
                   height: 40,
                   child: Icon(
-                    Icons.keyboard_arrow_down_rounded,
+                    CupertinoIcons.chevron_down,
                     color: p.text,
                     size: 28,
                   ),
@@ -2794,7 +2804,7 @@ class _MessageMenu extends StatelessWidget {
             if (extra is AlbumExtra)
               ListTile(
                 key: const ValueKey('message-save-all'),
-                leading: Icon(Icons.download_rounded, color: p.primary),
+                leading: Icon(CupertinoIcons.arrow_down_circle, color: p.primary),
                 title: Text(extra.isVideo ? S.videoSave : S.photoSaveAll),
                 onTap: () {
                   Navigator.of(context).pop();
@@ -2810,7 +2820,7 @@ class _MessageMenu extends StatelessWidget {
             else if (unsent != null)
               ListTile(
                 key: const ValueKey('message-cancel-send'),
-                leading: Icon(Icons.close_rounded, color: p.primary),
+                leading: Icon(CupertinoIcons.xmark, color: p.primary),
                 title: Text(S.chatCancelSend),
                 onTap: () {
                   Navigator.of(context).pop();

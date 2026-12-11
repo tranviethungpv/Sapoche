@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import '../widgets/glass.dart';
 import '../widgets/liquid/glass_chip.dart';
 import '../widgets/liquid/glass_surfaces.dart';
@@ -40,6 +41,7 @@ import 'recap_share_sheet.dart';
 import 'recap_story_page.dart';
 import 'recap_time_machine.dart';
 import 'recap_top_page.dart';
+import '../widgets/spinner.dart';
 
 /// Opens the Recap in the tab that is showing, with a way back. [period] and [range] say which time it starts on.
 Future<void> openRecap(BuildContext context, {RecapPeriod period = RecapPeriod.year, RecapRange? range}) {
@@ -166,9 +168,9 @@ class _RecapScreenState extends State<RecapScreen> {
                 builder: (context, _) {
                   final report = controller.report;
                   if (controller.failed) {
-                    return PlayerMessage(icon: Icons.error_outline_rounded, text: S.recapFailed, action: S.tryAgain, onAction: controller.load);
+                    return PlayerMessage(icon: CupertinoIcons.exclamationmark_circle, text: S.recapFailed, action: S.tryAgain, onAction: controller.load);
                   }
-                  if (report == null) return const Center(child: CircularProgressIndicator(strokeWidth: 2));
+                  if (report == null) return const Center(child: Spinner());
                   return _Body(controller: controller, report: report, onChoose: _choose);
                 },
               ),
@@ -206,9 +208,9 @@ class _Body extends StatelessWidget {
             if (!controller.recording) _Notice(icon: Icons.pause_circle_outline_rounded, text: S.recapOff),
             if (!empty && !Tv.on.value) const _KeepNotice(),
             if (report.devices > 1) _Notice(icon: Icons.devices_rounded, text: S.recapDevices(report.devices)),
-            if (report.exactSince != null) _Notice(icon: Icons.info_outline_rounded, text: S.recapEstimate(report.exactSince!)),
+            if (report.exactSince != null) _Notice(icon: CupertinoIcons.info_circle, text: S.recapEstimate(report.exactSince!)),
             if (report.exactSince == null && report.dataSince != null && !empty && controller.period != RecapPeriod.weeks4 && controller.period != RecapPeriod.month)
-              _Notice(icon: Icons.info_outline_rounded, text: S.recapSince(report.dataSince!)),
+              _Notice(icon: CupertinoIcons.info_circle, text: S.recapSince(report.dataSince!)),
             if (empty)
               Padding(
                 padding: const EdgeInsets.only(top: 36),
@@ -417,7 +419,7 @@ class _PartyBlock extends StatelessWidget {
                       key: const ValueKey('recap-party-open'),
                       style: OutlinedButton.styleFrom(foregroundColor: p.text, side: BorderSide(color: _line(p))),
                       onPressed: () => openRecapParty(context),
-                      icon: const Icon(Icons.groups_rounded),
+                      icon: const Icon(CupertinoIcons.person_3_fill),
                       label: Text(S.recapPartyOpen),
                     ),
                 ],
@@ -468,7 +470,7 @@ class _StoryCard extends StatelessWidget {
                   ],
                 ),
               ),
-              Icon(Icons.chevron_right_rounded, color: p.text),
+              Icon(CupertinoIcons.chevron_right, color: p.text),
             ],
           ),
         ),
@@ -498,7 +500,7 @@ class _ShareRow extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
           child: Row(
             children: [
-              Icon(Icons.ios_share_rounded, size: 24, color: p.primary),
+              Icon(CupertinoIcons.share, size: 24, color: p.primary),
               const SizedBox(width: 14),
               Expanded(
                 child: Column(
@@ -509,7 +511,7 @@ class _ShareRow extends StatelessWidget {
                   ],
                 ),
               ),
-              Icon(Icons.chevron_right_rounded, color: p.textSecondary),
+              Icon(CupertinoIcons.chevron_right, color: p.textSecondary),
             ],
           ),
         ),
@@ -590,7 +592,7 @@ class _ChooseSheet extends StatelessWidget {
             for (final year in years)
               SheetTile(
                 key: ValueKey('recap-year-$year'),
-                icon: current == year ? Icons.check_rounded : Icons.calendar_today_rounded,
+                icon: current == year ? CupertinoIcons.checkmark : Icons.calendar_today_rounded,
                 title: '$year',
                 onTap: () => Navigator.pop(context, year),
               ),
@@ -707,7 +709,7 @@ class _KeepNoticeState extends State<_KeepNotice> {
                       IconButton(
                         key: const ValueKey('recap-keep-hide'),
                         tooltip: S.recapKeepHide,
-                        icon: Icon(Icons.close_rounded, color: p.text),
+                        icon: Icon(CupertinoIcons.xmark, color: p.text),
                         onPressed: () {
                           AppLog.k('recap', 'keep-recap nudge dismissed');
                           model.settings.hideRecapKeep(DateTime.now());
@@ -1219,7 +1221,7 @@ class _TogetherBlock extends StatelessWidget {
         ),
         if (t.people.isNotEmpty) ...[
           heading(S.recapTogetherWho),
-          for (final person in t.people) _TogetherRow(icon: Icons.person_rounded, title: person.name.isEmpty ? S.recapTogetherSomeone : person.name, detail: S.recapTime(person.ms)),
+          for (final person in t.people) _TogetherRow(icon: CupertinoIcons.person_fill, title: person.name.isEmpty ? S.recapTogetherSomeone : person.name, detail: S.recapTime(person.ms)),
         ],
         if (t.places.isNotEmpty) ...[
           heading(S.recapTogetherRooms),
@@ -1429,10 +1431,7 @@ class _AgeWaitingCard extends StatelessWidget {
                   SizedBox(
                     width: 18,
                     height: 18,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: p.textSecondary,
-                    ),
+                    child: Spinner(color: p.textSecondary),
                   ),
                 ],
               ],
@@ -1454,8 +1453,8 @@ class _BadgeRow extends StatelessWidget {
     final p = context.palette;
     final theme = Theme.of(context).textTheme;
     final (icon, text) = switch (badge.kind) {
-      RecapBadgeKind.artistHours => (Icons.person_rounded, S.recapBadgeArtist(badge.subject ?? '', badge.level)),
-      RecapBadgeKind.songPlays => (Icons.repeat_rounded, S.recapBadgeSong(badge.subject ?? '', badge.level)),
+      RecapBadgeKind.artistHours => (CupertinoIcons.person_fill, S.recapBadgeArtist(badge.subject ?? '', badge.level)),
+      RecapBadgeKind.songPlays => (CupertinoIcons.repeat, S.recapBadgeSong(badge.subject ?? '', badge.level)),
       RecapBadgeKind.streak => (Icons.local_fire_department_rounded, S.recapBadgeStreak(badge.level)),
       RecapBadgeKind.monthMinutes => (Icons.calendar_month_rounded, S.recapBadgeMonth(badge.subject ?? '', badge.level)),
     };

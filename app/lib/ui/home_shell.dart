@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'widgets/liquid/glass_surfaces.dart';
 import 'widgets/liquid/glass_snack_bar.dart';
 import 'account_dialogs.dart';
@@ -1486,10 +1487,10 @@ class _Rail extends StatelessWidget {
 
   /// A getter, not a constant: the names follow the language.
   static List<(int, IconData, String)> _items(String listen) => [
-    (0, Icons.home_rounded, S.tabHome),
-    (1, Icons.search_rounded, S.tabSearch),
-    (2, Icons.library_music_rounded, S.tabLibrary),
-    (3, Icons.graphic_eq_rounded, listen),
+    (0, CupertinoIcons.house_fill, S.tabHome),
+    (1, CupertinoIcons.search, S.tabSearch),
+    (2, CupertinoIcons.music_albums_fill, S.tabLibrary),
+    (3, CupertinoIcons.waveform, listen),
   ];
 
   @override
@@ -1678,7 +1679,7 @@ class _Sidebar extends StatelessWidget {
                     children: [
                       const SizedBox(width: 12),
                       Icon(
-                        Icons.search_rounded,
+                        CupertinoIcons.search,
                         size: 20,
                         color: index == 1 ? p.primary : p.textSecondary,
                       ),
@@ -1707,32 +1708,27 @@ class _Sidebar extends StatelessWidget {
             ),
             const SizedBox(height: 10),
             _SideRow(
-              icon: Icons.home_rounded,
+              icon: CupertinoIcons.house_fill,
               label: S.tabHome,
               selected: index == 0 && !named,
               onTap: () => onSelect(0),
             ),
             _SideRow(
-              icon: Icons.library_music_rounded,
+              icon: CupertinoIcons.music_albums_fill,
               label: S.tabLibrary,
               selected: index == 2 && !named,
               onTap: () => onSelect(2),
             ),
             _SideRow(
-              icon: Icons.graphic_eq_rounded,
+              icon: CupertinoIcons.waveform,
               label: HomeShell.listenLabelOf(context),
               selected: index == 3 && !named,
               onTap: () => onSelect(3),
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(10, 20, 10, 6),
-              child: Text(
-                S.playlists.toUpperCase(),
-                style: theme.labelSmall?.copyWith(
-                  letterSpacing: 0.8,
-                  color: p.textSecondary,
-                ),
-              ),
+              // A heading in grey words as they are written, as in the sidebar of Music on a Mac or an iPad
+              child: Text(S.playlists, style: theme.labelMedium),
             ),
             Expanded(
               child: ListenableBuilder(
@@ -1741,33 +1737,21 @@ class _Sidebar extends StatelessWidget {
                   padding: EdgeInsets.zero,
                   children: [
                     _SideRow(
-                      leading: _SideTile(
-                        icon: Icons.favorite_rounded,
-                        color: p.primary,
-                        on: p.onPrimary,
-                      ),
+                      icon: CupertinoIcons.heart_fill,
                       label: S.likedSongs,
                       selected: spot == LibraryRequests.liked,
                       onTap: () => onLibrary(LibraryRequests.liked),
                     ),
                     if (!kIsWeb)
                       _SideRow(
-                        leading: _SideTile(
-                          icon: Icons.download_done_rounded,
-                          color: p.veilStrong,
-                          on: p.text,
-                        ),
+                        icon: CupertinoIcons.arrow_down_circle_fill,
                         label: S.downloadedSongs,
                         selected: spot == LibraryRequests.downloaded,
                         onTap: () => onLibrary(LibraryRequests.downloaded),
                       ),
                     if (library.localStatus.enabled)
                       _SideRow(
-                        leading: _SideTile(
-                          icon: Icons.smartphone_rounded,
-                          color: p.veilStrong,
-                          on: p.text,
-                        ),
+                        icon: CupertinoIcons.device_phone_portrait,
                         label: S.localMusic,
                         selected: spot == LibraryRequests.local,
                         onTap: () => onLibrary(LibraryRequests.local),
@@ -1790,7 +1774,7 @@ class _Sidebar extends StatelessWidget {
             ListenableBuilder(
               listenable: AppScope.of(context).update,
               builder: (context, _) => _SideRow(
-                icon: Icons.settings_outlined,
+                icon: CupertinoIcons.gear,
                 label: S.settingsTitle,
                 selected: inSettings,
                 dot: AppScope.of(context).update.info.hasUpdate,
@@ -1848,11 +1832,8 @@ class _SideRow extends StatelessWidget {
                     smallSize: 9,
                     backgroundColor: p.primary,
                     isLabelVisible: dot,
-                    child: Icon(
-                      icon,
-                      size: 22,
-                      color: selected ? p.primary : p.textSecondary,
-                    ),
+                    // Every glyph in the accent, as Apple's sidebars draw them; the lit row is told by its ground
+                    child: Icon(icon, size: 22, color: p.primary),
                   ),
               const SizedBox(width: 12),
               Expanded(
@@ -1873,26 +1854,6 @@ class _SideRow extends StatelessWidget {
       ),
     );
   }
-}
-
-/// The small square in front of the liked and the downloaded songs in the sidebar.
-class _SideTile extends StatelessWidget {
-  const _SideTile({required this.icon, required this.color, required this.on});
-
-  final IconData icon;
-  final Color color;
-  final Color on;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    width: 32,
-    height: 32,
-    decoration: BoxDecoration(
-      color: color,
-      borderRadius: BorderRadius.circular(7),
-    ),
-    child: Icon(icon, size: 18, color: on),
-  );
 }
 
 /// The mini player, the tabs and Search, in the manner of Apple Music, open or folded away. Open,
@@ -2064,7 +2025,7 @@ class _Bars extends StatelessWidget {
                                 onPressed: () => onSelect(1),
                                 tooltip: S.tabSearch,
                                 icon: Icon(
-                                  Icons.search_rounded,
+                                  CupertinoIcons.search,
                                   size: wide ? 22 : 26,
                                   color: index == 1 ? p.primary : p.text,
                                 ),
@@ -2110,9 +2071,9 @@ class _Tabs extends StatelessWidget {
   /// The tabs of the capsule (Search sits apart as a round button beside it). A getter, not a constant: the names
   /// follow the language.
   static List<LiquidTab> _items(String listen) => [
-    LiquidTab(id: 0, icon: Icons.home_rounded, label: S.tabHome),
-    LiquidTab(id: 2, icon: Icons.library_music_rounded, label: S.tabLibrary),
-    LiquidTab(id: 3, icon: Icons.graphic_eq_rounded, label: listen),
+    LiquidTab(id: 0, icon: CupertinoIcons.house_fill, label: S.tabHome),
+    LiquidTab(id: 2, icon: CupertinoIcons.music_albums_fill, label: S.tabLibrary),
+    LiquidTab(id: 3, icon: CupertinoIcons.waveform, label: listen),
   ];
 
   @override
@@ -2222,9 +2183,9 @@ class _ClassicTabs extends StatelessWidget {
   /// The tabs of the capsule, each with its place among the tabs; Search, the second, is the round button. A getter,
   /// not a constant: the names follow the language.
   static List<(int, IconData, String)> _items(String listen) => [
-    (0, Icons.home_rounded, S.tabHome),
-    (2, Icons.library_music_rounded, S.tabLibrary),
-    (3, Icons.graphic_eq_rounded, listen),
+    (0, CupertinoIcons.house_fill, S.tabHome),
+    (2, CupertinoIcons.music_albums_fill, S.tabLibrary),
+    (3, CupertinoIcons.waveform, listen),
   ];
 
   @override

@@ -20,6 +20,8 @@ import 'adaptive_test.dart' show pumpAt;
 import 'fake_backend.dart';
 import 'landscape_test.dart' show resize;
 import 'pump_app.dart';
+import 'package:sapoche/ui/widgets/track_menu.dart';
+import 'package:sapoche/ui/widgets/queue_handle.dart';
 
 /// `docs/plans/2026-11-12-ui-fixed-yardstick.md` group C (K8 to K12): the lists, the sidebar and the player in a wide window.
 double _contrast(Color a, Color b) {
@@ -140,7 +142,15 @@ void main() {
       await tester.tap(find.text(S.tabRoom).first);
       await tester.pumpAndSettle();
       final row = tester.getRect(find.byType(TrackTile).first);
-      final heart = tester.getRect(find.byIcon(Icons.favorite_border_rounded).first);
+      // What ends the row: the song's "…", or the grip of a row of the queue
+      final heart = tester.getRect(
+        find
+            .descendant(
+              of: find.byType(TrackTile).first,
+              matching: find.byWidgetPredicate((w) => w is TrackMenu || w is QueueHandle),
+            )
+            .first,
+      );
       // The Listen row is wide enough to align with the wide search rows.
       expect(heart.right - row.left, greaterThan(TrackColumns.maxContent(album: false) + 40));
       expect(heart.right - row.left, lessThanOrEqualTo(TrackColumns.maxContent(album: true) + 40));

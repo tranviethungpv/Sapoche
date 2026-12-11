@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'widgets/liquid/glass_surfaces.dart';
 
 import 'package:flutter/material.dart';
@@ -70,7 +71,7 @@ class _MembersSheet extends StatelessWidget {
                   width: double.infinity,
                   child: OutlinedButton.icon(
                     onPressed: controller.shareInvite,
-                    icon: const Icon(Icons.ios_share_rounded, size: 18),
+                    icon: const Icon(CupertinoIcons.share, size: 18),
                     label: Text(S.invite),
                   ),
                 ),

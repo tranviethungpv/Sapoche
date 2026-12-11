@@ -61,36 +61,21 @@ void main() {
     expect(find.byTooltip(S.play), findsOneWidget);
   });
 
-  testWidgets('beside a cover in a window on its side (a browser, a tablet) Play is round among the others, not stacked', (
+  testWidgets('beside a cover in a window on its side (a browser, a tablet) Play keeps its word, in one row with the others', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(1600, 900);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    // The column beside the cover of a playlist is 320 wide: upright, Play would take the whole of it above the rest
-    await tester.pumpWidget(_row(320, inline: true, withDownload: false));
-    expect(find.text(S.play), findsNothing);
-    final play = tester.getRect(find.byTooltip(S.play));
-    final shuffle = tester.getRect(find.byTooltip(S.shuffle));
-    expect(play.top, closeTo(shuffle.top, 1), reason: 'one row');
-    expect(play.width, play.height);
-    // Upright the same column keeps Play as the wide button above them
-    tester.view.physicalSize = const Size(900, 1600);
-    await tester.pumpWidget(_row(320, inline: true, withDownload: false));
-    expect(find.text(S.play), findsOneWidget);
-  });
-
-  testWidgets('an artist page, which has only Shuffle beside Play, has a round Play beside its cover too', (tester) async {
-    tester.view.physicalSize = const Size(1600, 900);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-    await tester.pumpWidget(_row(320, inline: true, withDownload: false, withMore: false));
-    expect(find.text(S.play), findsNothing);
-    final play = tester.getSize(find.byTooltip(S.play));
-    expect(play.width, play.height);
-    // Upright it is the wide button
-    tester.view.physicalSize = const Size(900, 1600);
-    await tester.pumpWidget(_row(320, inline: true, withDownload: false, withMore: false));
-    expect(find.text(S.play), findsOneWidget);
+    // The column beside the cover of a playlist is 320 wide: as on Music for a Mac or an iPad, Play is a pill there
+    for (final withMore in [true, false]) {
+      await tester.pumpWidget(_row(320, inline: true, withDownload: false, withMore: withMore));
+      expect(find.text(S.play), findsOneWidget, reason: 'more: $withMore');
+      final play = tester.getRect(find.ancestor(of: find.text(S.play), matching: find.byType(FilledButton)));
+      final shuffle = tester.getRect(find.byTooltip(S.shuffle));
+      expect(play.center.dy, closeTo(shuffle.center.dy, 1), reason: 'one row');
+      expect(play.width, greaterThan(play.height));
+      expect(tester.takeException(), isNull);
+    }
   });
 }

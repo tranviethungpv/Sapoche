@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sapoche/data/backend.dart';
@@ -630,7 +631,7 @@ void main() {
       await tester.tap(
         find.descendant(
           of: find.byType(Scaffold).last,
-          matching: find.byIcon(Icons.more_horiz_rounded),
+          matching: find.byIcon(CupertinoIcons.ellipsis),
         ),
       );
       await tester.pumpAndSettle();

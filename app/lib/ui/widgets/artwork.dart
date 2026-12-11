@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 
 import '../../theme/theme.dart';
@@ -88,7 +89,7 @@ class Artwork extends StatelessWidget {
         color: p.primaryContainer,
         child: Center(
           child: Icon(
-            Icons.music_note_rounded,
+            CupertinoIcons.music_note,
             color: p.primary.withValues(alpha: 0.6),
             size: size * 0.42,
           ),

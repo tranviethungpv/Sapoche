@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'dart:math';
 import 'dart:ui' show ImageFilter;
 
@@ -359,7 +360,7 @@ class _Actions extends StatelessWidget {
             _Round(
               key: const ValueKey('song-card-play'),
               label: S.chatSongPlayNow,
-              icon: Icons.play_arrow_rounded,
+              icon: CupertinoIcons.play_fill,
               filled: true,
               onTap: () {
                 HapticFeedback.selectionClick();
@@ -369,7 +370,7 @@ class _Actions extends StatelessWidget {
           _Round(
             key: const ValueKey('song-card-add'),
             label: queued ? S.chatSongQueued : S.addToQueue,
-            icon: queued ? Icons.playlist_add_check_rounded : Icons.playlist_add_rounded,
+            icon: queued ? Icons.playlist_add_check_rounded : CupertinoIcons.text_badge_plus,
             onTap: queued
                 ? null
                 : () {
@@ -481,7 +482,7 @@ class _Heart extends StatelessWidget {
         return _Round(
           key: const ValueKey('song-card-like'),
           label: liked ? S.unlike : S.like,
-          icon: liked ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+          icon: liked ? CupertinoIcons.heart_fill : CupertinoIcons.heart,
           onTap: () {
             HapticFeedback.selectionClick();
             library.toggleLike(track);

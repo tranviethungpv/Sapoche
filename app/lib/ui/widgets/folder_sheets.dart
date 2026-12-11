@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'glass.dart';
 import 'liquid/glass_surfaces.dart';
 import 'liquid/glass_snack_bar.dart';
@@ -95,7 +96,7 @@ Future<void> showMoveToFolder(
                   child: SizedBox(
                     width: 46,
                     height: 46,
-                    child: Icon(Icons.folder_rounded, color: p.text),
+                    child: Icon(CupertinoIcons.folder_fill, color: p.text),
                   ),
                 ),
                 title: Text(
@@ -104,7 +105,7 @@ Future<void> showMoveToFolder(
                   overflow: TextOverflow.ellipsis,
                 ),
                 trailing: folder.id == playlist.folderId
-                    ? Icon(Icons.check_rounded, color: p.primary)
+                    ? Icon(CupertinoIcons.checkmark, color: p.primary)
                     : null,
                 onTap: () => Navigator.pop(context, folder.id),
               ),

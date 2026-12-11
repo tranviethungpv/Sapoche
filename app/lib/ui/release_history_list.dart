@@ -9,6 +9,7 @@ import '../data/release_history.dart';
 import '../strings.dart';
 import '../theme/theme.dart';
 import 'widgets/release_notes_text.dart';
+import 'widgets/spinner.dart';
 
 /// The versions of the app, newest first, with what changed in each, a few at a time: the newest [_first], then
 /// [_more] older ones whenever the person asks. The one on this device and the newest are open. Above them, the
@@ -144,7 +145,7 @@ class _ReleaseHistoryListState extends State<ReleaseHistoryList> {
             child: Center(
               child: _failed
                   ? Text(S.releaseNotesNone, style: theme.bodyMedium)
-                  : const CircularProgressIndicator(),
+                  : const Spinner(),
             ),
           );
         }
@@ -184,7 +185,7 @@ class _ReleaseHistoryListState extends State<ReleaseHistoryList> {
                         padding: EdgeInsets.all(12),
                         child: SizedBox.square(
                           dimension: 24,
-                          child: CircularProgressIndicator(strokeWidth: 2),
+                          child: Spinner(),
                         ),
                       )
                     : TextButton(

@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 
 import '../data/room_controller.dart';
@@ -63,7 +64,7 @@ class AlbumPage extends StatelessWidget {
             key: const ValueKey('album-save-all'),
             tooltip: S.photoSaveAll,
             onPressed: () => savePhotos(context, controller, slots),
-            icon: const Icon(Icons.download_rounded),
+            icon: const Icon(CupertinoIcons.arrow_down_circle),
           ),
         ],
       ),

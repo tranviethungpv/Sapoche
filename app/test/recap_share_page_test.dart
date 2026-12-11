@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:sapoche/ui/widgets/liquid/glass_chip.dart';
 import 'package:sapoche/ui/widgets/liquid/glass_switch.dart';
 import 'dart:async';
@@ -333,7 +334,7 @@ void main() {
       final spy = await _open(tester, covers: false);
       expect(find.text(S.shareNoCovers), findsOneWidget);
       expect(find.descendant(of: _key('share-preview'), matching: find.byType(RawImage)), findsNothing);
-      expect(find.descendant(of: _key('share-preview'), matching: find.byIcon(Icons.music_note_rounded)), findsWidgets);
+      expect(find.descendant(of: _key('share-preview'), matching: find.byIcon(CupertinoIcons.music_note)), findsWidgets);
       final images = await _share(tester, spy);
       expect(_sizeOf(images.single.bytes), (1080, 1920));
     });

@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import '../widgets/liquid/glass_chip.dart';
 import '../widgets/liquid/glass_surfaces.dart';
 import '../widgets/liquid/glass_segmented.dart';
@@ -30,6 +31,7 @@ import '../widgets/cover_scope.dart';
 import '../widgets/motion.dart';
 import 'recap_share_cards.dart';
 import 'share_covers.dart';
+import '../widgets/spinner.dart';
 
 /// Opens the sheet that makes pictures of the Recap of [report] to share, on [kind] when it is given. From the Story, [card] is
 /// the card on show, which can be shared as it is.
@@ -458,7 +460,7 @@ class _RecapShareSheetState extends State<RecapShareSheet> {
                     FilledButton.icon(
                       key: const ValueKey('share-do'),
                       onPressed: _ready && !_working ? _share : null,
-                      icon: const Icon(Icons.ios_share_rounded),
+                      icon: const Icon(CupertinoIcons.share),
                       label: Text(S.shareAction),
                       style: FilledButton.styleFrom(
                         minimumSize: const Size(48, 48),
@@ -469,7 +471,7 @@ class _RecapShareSheetState extends State<RecapShareSheet> {
                       onPressed: _ready && !_working ? _save : null,
                       icon: Icon(
                         kIsWeb
-                            ? Icons.download_rounded
+                            ? CupertinoIcons.arrow_down_circle
                             : Icons.download_for_offline_rounded,
                       ),
                       label: Text(
@@ -543,7 +545,7 @@ class _RecapShareSheetState extends State<RecapShareSheet> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const CircularProgressIndicator(strokeWidth: 2),
+              const Spinner(),
               const SizedBox(height: 12),
               Text(S.shareMaking),
             ],

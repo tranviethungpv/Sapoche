@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show ScrollDirection;
 
@@ -11,6 +12,7 @@ import '../widgets/low_rate_timer.dart';
 import 'look.dart';
 import 'player_message.dart';
 import '../widgets/motion.dart';
+import '../widgets/spinner.dart';
 
 /// The words of the song. With times they run along with the music like in Apple Music: the line being sung is
 /// bright and stays where the eye is, and a touch on a line jumps the song there.
@@ -52,7 +54,7 @@ class _LyricsViewState extends State<LyricsView> {
       future: _lyrics,
       builder: (context, snapshot) {
         if (snapshot.connectionState != ConnectionState.done) {
-          return const Center(child: CircularProgressIndicator(strokeWidth: 2));
+          return const Center(child: Spinner());
         }
         if (snapshot.hasError) {
           return PlayerMessage(
@@ -64,7 +66,7 @@ class _LyricsViewState extends State<LyricsView> {
         }
         final lyrics = snapshot.data;
         if (lyrics == null) {
-          return PlayerMessage(icon: Icons.lyrics_outlined, text: S.noLyrics);
+          return PlayerMessage(icon: CupertinoIcons.quote_bubble, text: S.noLyrics);
         }
         return lyrics.synced
             ? _SyncedLyrics(controller: widget.controller, lyrics: lyrics)
@@ -212,7 +214,7 @@ class _SyncedLyricsState extends State<_SyncedLyrics> {
                     opacity: i == _active ? 1 : 0.55,
                     duration: Motion.of(context, 300),
                     child: lines[i].text.isEmpty
-                        ? Icon(Icons.more_horiz_rounded, color: p.text)
+                        ? Icon(CupertinoIcons.ellipsis, color: p.text)
                         : Text(lines[i].text, style: style),
                   ),
                 ),

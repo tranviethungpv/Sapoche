@@ -9,6 +9,7 @@ import 'widgets/ambient_backdrop.dart';
 import 'widgets/music_shelf.dart';
 import 'widgets/page_width.dart';
 import 'widgets/play_row.dart';
+import 'widgets/spinner.dart';
 
 /// Opens what YouTube Music has for a mood in the tab that is showing, with a way back.
 Future<void> openMood(BuildContext context, MoodChip chip) {
@@ -74,7 +75,7 @@ class _MoodScreenState extends State<MoodScreen> {
                   final shelves = async.data?.shelves;
                   if (shelves == null) {
                     return const Center(
-                      child: CircularProgressIndicator(strokeWidth: 2),
+                      child: Spinner(),
                     );
                   }
                   return ListView(

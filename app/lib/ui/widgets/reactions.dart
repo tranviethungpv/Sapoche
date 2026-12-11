@@ -180,10 +180,18 @@ class _EmojiGrid extends StatelessWidget {
             style: TextStyle(color: p.textSecondary),
           ),
         ),
+        // As the emoji keyboard of iOS: search above the grid, the kinds along the bottom, the chosen one marked by its
+        // colour alone, with no bar under it
+        viewOrderConfig: const ViewOrderConfig(
+          top: EmojiPickerItem.searchBar,
+          middle: EmojiPickerItem.emojiView,
+          bottom: EmojiPickerItem.categoryBar,
+        ),
         categoryViewConfig: CategoryViewConfig(
           initCategory: Category.SMILEYS,
           backgroundColor: Colors.transparent,
-          indicatorColor: p.primary,
+          indicatorColor: Colors.transparent,
+          dividerColor: Colors.transparent,
           iconColor: p.textTertiary,
           iconColorSelected: p.primary,
         ),

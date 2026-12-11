@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'dart:async';
 import 'dart:math';
 
@@ -401,10 +402,10 @@ void focusReach() {
     });
 
     for (final (name, icon) in [
-      ('Search', Icons.search_rounded),
-      ('Library', Icons.library_music_rounded),
-      ('Listen', Icons.graphic_eq_rounded),
-      ('Settings', Icons.settings_outlined),
+      ('Search', CupertinoIcons.search),
+      ('Library', CupertinoIcons.music_albums_fill),
+      ('Listen', CupertinoIcons.waveform),
+      ('Settings', CupertinoIcons.gear),
     ]) {
       testWidgets('on $name', (tester) async {
         await pumpTv(tester);

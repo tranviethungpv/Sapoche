@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/foundation.dart'
     show TargetPlatform, debugDefaultTargetPlatformOverride;
 import 'package:flutter/material.dart';
@@ -76,7 +77,7 @@ void main() {
         audioFormat: const AudioFormat(codec: 'Opus', kbps: 131, hz: 48000),
       );
       expect(find.text('Opus · 131 kbps · 48 kHz'), findsOneWidget);
-      expect(find.byIcon(Icons.graphic_eq_rounded), findsOneWidget);
+      expect(find.byIcon(CupertinoIcons.waveform), findsOneWidget);
 
       // Updating audioFormat updates the line live
       backend.emit(
@@ -102,7 +103,7 @@ void main() {
       );
       await tester.pump();
       await tester.pump();
-      expect(find.byIcon(Icons.graphic_eq_rounded), findsNothing);
+      expect(find.byIcon(CupertinoIcons.waveform), findsNothing);
     });
 
     testWidgets('Full cover hides audioFormat when playing video', (
@@ -123,7 +124,7 @@ void main() {
         video: true,
         audioFormat: const AudioFormat(codec: 'Opus', kbps: 131, hz: 48000),
       );
-      expect(find.byIcon(Icons.graphic_eq_rounded), findsNothing);
+      expect(find.byIcon(CupertinoIcons.waveform), findsNothing);
     });
 
     testWidgets('Settings shows about 128 kbps for Highest on iOS', (

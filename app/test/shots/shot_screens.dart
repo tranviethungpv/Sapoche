@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -821,7 +822,7 @@ final shotScreens = <ShotScreen>[
     await _state(t, b, const RoomSnapshot());
     await _tab(t, S.tabLibrary);
     await _tab(t, S.likedSongs);
-    await t.tap(find.byIcon(Icons.more_horiz_rounded).first);
+    await t.tap(find.byIcon(CupertinoIcons.ellipsis).first);
     await _settle(t);
   }),
   ShotScreen('collection-menu', prepare: fillLibrary, (t, b) async {
@@ -997,7 +998,7 @@ final shotScreens = <ShotScreen>[
   }),
   ShotScreen('pairing-code-tv', signedIn: false, tv: true, windows: shotTv, (t, b) async {
     await _state(t, b, const RoomSnapshot());
-    await t.tap(find.byIcon(Icons.settings_outlined).first);
+    await t.tap(find.byIcon(CupertinoIcons.gear).first);
     await _settle(t);
     await t.tap(find.byKey(const ValueKey('account-pair')));
     await t.pump();
@@ -1271,7 +1272,7 @@ List<ShotScreen> _tvScreens() => [
   }),
   ShotScreen('tv-library', tv: true, windows: shotTv, (t, b) async {
     await _state(t, b, busyRoom());
-    await t.tap(find.byIcon(Icons.library_music_rounded).first);
+    await t.tap(find.byIcon(CupertinoIcons.music_albums_fill).first);
     await _settle(t);
   }),
   for (final (style, suffix) in [

@@ -17,6 +17,7 @@ import 'package:sapoche/ui/widgets/track_tile.dart';
 
 import 'fake_backend.dart';
 import 'pump_app.dart';
+import 'package:sapoche/ui/widgets/spinner.dart';
 
 /// The year the page opens on, as the page reads it.
 final _year = DateTime.now().year;
@@ -158,7 +159,7 @@ void main() {
       expect(ageCard, findsOneWidget);
       expect(find.text('Not enough to tell yet'), findsOneWidget);
       expect(find.textContaining('known for 5% of your listening; 25% is needed'), findsOneWidget);
-      expect(find.byType(CircularProgressIndicator), findsNothing);
+      expect(find.byType(Spinner), findsNothing);
       expect(partial, findsNothing);
     });
 
@@ -184,7 +185,7 @@ void main() {
       expect(find.text('Looking up the years of your songs…'), findsOneWidget);
       expect(find.text('Working it out'), findsOneWidget);
       expect(find.text('Not enough to tell yet'), findsNothing, reason: 'it is not that there is not enough, it is that it is being worked out');
-      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(find.byType(Spinner), findsOneWidget);
       gate.complete();
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
@@ -192,7 +193,7 @@ void main() {
       expect(ageCard, findsNothing);
       expect(find.text('Age of your music'), findsOneWidget);
       expect(partial, findsNothing, reason: 'every song has its year now');
-      expect(find.byType(CircularProgressIndicator), findsNothing);
+      expect(find.byType(Spinner), findsNothing);
       expect(find.textContaining('2005 or earlier'), findsOneWidget);
     });
 
@@ -202,7 +203,7 @@ void main() {
       await toAge(tester);
       expect(ageCard, findsOneWidget);
       expect(find.textContaining('known for 0% of your listening'), findsOneWidget);
-      expect(find.byType(CircularProgressIndicator), findsNothing);
+      expect(find.byType(Spinner), findsNothing);
     });
 
     testWidgets('below 30 songs and 5 artists there is no card of it', (tester) async {

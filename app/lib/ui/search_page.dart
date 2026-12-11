@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'widgets/glass.dart';
 import 'widgets/liquid/glass_field.dart';
 import 'dart:async';
@@ -28,6 +29,7 @@ import 'widgets/track_menu.dart';
 import 'widgets/track_tile.dart';
 import 'widgets/motion.dart';
 import 'widgets/focus_nav.dart';
+import 'widgets/spinner.dart';
 
 /// Search YouTube Music (or paste a link) for anything: songs, videos, albums, artists, playlists, profiles and
 /// podcasts. While the person types, a few completions and what is found so far are listed under one another; once
@@ -448,7 +450,7 @@ class _SearchPageState extends State<SearchPage> {
         if (terms.isEmpty && songs.isEmpty) {
           return _Message(
             key: ValueKey('idle'),
-            icon: Icons.search_rounded,
+            icon: CupertinoIcons.search,
             title: S.searchEmptyTitle,
             body: S.searchEmptyBody,
           );
@@ -487,7 +489,7 @@ class _SearchPageState extends State<SearchPage> {
                       padding: const EdgeInsets.fromLTRB(20, 4, 8, 4),
                       child: Row(
                         children: [
-                          Icon(Icons.history_rounded, color: p.textTertiary),
+                          Icon(CupertinoIcons.clock, color: p.textTertiary),
                           const SizedBox(width: 14),
                           Expanded(
                             child: Text(
@@ -501,7 +503,7 @@ class _SearchPageState extends State<SearchPage> {
                             onPressed: () => model.searches.remove(term),
                             tooltip: S.remove,
                             icon: Icon(
-                              Icons.close_rounded,
+                              CupertinoIcons.xmark,
                               size: 18,
                               color: p.textTertiary,
                             ),
@@ -580,7 +582,7 @@ class _SearchPageState extends State<SearchPage> {
                     ),
                     hintText: S.searchHint,
                     prefixIcon: Icon(
-                      Icons.search_rounded,
+                      CupertinoIcons.search,
                       color: context.palette.textTertiary,
                     ),
                     suffixIcon: _field.text.isEmpty
@@ -754,7 +756,7 @@ class _SearchPageState extends State<SearchPage> {
                 child: Center(
                   child: SizedBox.square(
                     dimension: 22,
-                    child: CircularProgressIndicator(strokeWidth: 2),
+                    child: Spinner(),
                   ),
                 ),
               ),
@@ -782,7 +784,7 @@ class _CompletionRow extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 11),
         child: Row(
           children: [
-            Icon(Icons.search_rounded, size: 20, color: p.textTertiary),
+            Icon(CupertinoIcons.search, size: 20, color: p.textTertiary),
             const SizedBox(width: 14),
             Expanded(
               child: Text(
@@ -892,7 +894,7 @@ class _ResultRow extends StatelessWidget {
             // As wide as the menu of a song, so the end of every row is in the same place
             SizedBox(
               width: 48,
-              child: Icon(Icons.chevron_right_rounded, color: p.textTertiary),
+              child: Icon(CupertinoIcons.chevron_right, color: p.textTertiary),
             ),
           ],
         ),

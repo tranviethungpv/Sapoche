@@ -16,7 +16,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 2.1.1+151
+version: 2.2.0+152
 
 environment:
   sdk: ^3.13.4
@@ -58,6 +58,8 @@ dependencies:
   # The button Google draws on the web (`ui/google_web_button_web.dart`)
   google_sign_in_web: ^1.1.3
   liquid_glass_renderer: 1.0.0-dev.3
+  # Icons drawn after Apple's SF Symbols (the Flutter team's set), so that the glyphs look as Apple Music's do
+  cupertino_icons: ^1.0.8
   motor: ^1.1.0
 dev_dependencies:
   flutter_test:

@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'dart:math';
 import 'dart:ui' as ui;
 
@@ -726,7 +727,7 @@ class _QuizOption extends StatelessWidget {
                   ],
                 ),
               ),
-              if (right) const Padding(padding: EdgeInsets.only(left: 6), child: Icon(Icons.check_circle_rounded, size: 22, color: StoryInk.right)),
+              if (right) const Padding(padding: EdgeInsets.only(left: 6), child: Icon(CupertinoIcons.checkmark_circle_fill, size: 22, color: StoryInk.right)),
             ],
           ),
         ),

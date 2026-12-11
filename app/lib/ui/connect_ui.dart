@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'widgets/liquid/glass_surfaces.dart';
 import 'widgets/liquid/glass_snack_bar.dart';
 
@@ -120,9 +121,9 @@ Future<({bool cancelled, String? error})> enterRoomAsking(BuildContext context, 
 }
 
 IconData deviceIcon(DeviceKind kind, {bool outlined = false}) => switch (kind) {
-  DeviceKind.phone => outlined ? Icons.smartphone_outlined : Icons.smartphone_rounded,
+  DeviceKind.phone => outlined ? Icons.smartphone_outlined : CupertinoIcons.device_phone_portrait,
   DeviceKind.tablet => outlined ? Icons.tablet_android_outlined : Icons.tablet_android_rounded,
-  DeviceKind.tv => outlined ? Icons.tv_outlined : Icons.tv_rounded,
+  DeviceKind.tv => outlined ? Icons.tv_outlined : CupertinoIcons.tv,
   DeviceKind.computer => outlined ? Icons.laptop_outlined : Icons.laptop_rounded,
   DeviceKind.web => outlined ? Icons.language_outlined : Icons.language_rounded,
   DeviceKind.iphone => outlined ? Icons.phone_iphone_outlined : Icons.phone_iphone_rounded,
@@ -130,7 +131,7 @@ IconData deviceIcon(DeviceKind kind, {bool outlined = false}) => switch (kind) {
 };
 
 IconData _outputIcon(String kind, {bool outlined = false}) => switch (kind) {
-  'headphones' => outlined ? Icons.headphones_outlined : Icons.headphones_rounded,
+  'headphones' => outlined ? Icons.headphones_outlined : CupertinoIcons.headphones,
   'bluetooth' => outlined ? Icons.bluetooth_audio_outlined : Icons.bluetooth_audio_rounded,
   'airplay' => outlined ? Icons.airplay_outlined : Icons.airplay_rounded,
   'car' => outlined ? Icons.directions_car_outlined : Icons.directions_car_rounded,
@@ -550,7 +551,7 @@ class ConnectSheet extends StatelessWidget {
                         trailing: IconButton(
                           key: ValueKey('connect-forget-${d.id}'),
                           tooltip: S.forgetDevice,
-                          icon: const Icon(Icons.close_rounded),
+                          icon: const Icon(CupertinoIcons.xmark),
                           color: p.textSecondary,
                           onPressed: () => connect.forget(d.id),
                         ),
@@ -571,7 +572,7 @@ class ConnectSheet extends StatelessWidget {
                         );
                         if (name != null) await connect.rename(name);
                       },
-                      icon: const Icon(Icons.edit_outlined, size: 18),
+                      icon: const Icon(CupertinoIcons.pencil, size: 18),
                       label: Text(S.connectRename),
                     ),
                   ),

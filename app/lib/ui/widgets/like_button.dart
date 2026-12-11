@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -49,10 +50,10 @@ class LikeButton extends StatelessWidget {
                 ScaleTransition(scale: animation, child: child),
             child: Icon(
               star
-                  ? (liked ? Icons.star_rounded : Icons.star_border_rounded)
+                  ? (liked ? CupertinoIcons.star_fill : CupertinoIcons.star)
                   : (liked
-                        ? Icons.favorite_rounded
-                        : Icons.favorite_border_rounded),
+                        ? CupertinoIcons.heart_fill
+                        : CupertinoIcons.heart),
               key: ValueKey(liked),
               size: size,
               color: liked ? p.primary : p.textTertiary,

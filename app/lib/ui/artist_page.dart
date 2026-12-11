@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -24,6 +25,7 @@ import 'widgets/player_backdrop.dart';
 import 'widgets/motion.dart';
 import 'widgets/focus_nav.dart';
 import 'widgets/liquid/glass_snack_bar.dart';
+import 'widgets/spinner.dart';
 
 /// Opens the page of an artist in the tab that is showing, with a way back.
 Future<void> openArtist(BuildContext context, String artistId) {
@@ -93,7 +95,7 @@ class _ArtistScreenState extends State<ArtistScreen> {
                               onAction: () => setState(_load),
                             )
                           : const Center(
-                              child: CircularProgressIndicator(strokeWidth: 2),
+                              child: Spinner(),
                             ),
                     ),
             ),
@@ -323,7 +325,7 @@ class _ContentState extends State<_Content> {
                 shape: BoxShape.circle,
                 color: p.primaryContainer,
               ),
-              child: Icon(Icons.person_rounded, size: 54, color: p.primary),
+              child: Icon(CupertinoIcons.person_fill, size: 54, color: p.primary),
             ),
           ),
           bottom: headerBottom,
@@ -361,7 +363,7 @@ class _ContentState extends State<_Content> {
                     color: context.palette.primaryContainer,
                   ),
                   child: Icon(
-                    Icons.person_rounded,
+                    CupertinoIcons.person_fill,
                     color: context.palette.primary,
                   ),
                 ),
@@ -375,13 +377,13 @@ class _ContentState extends State<_Content> {
         icon: _working == PlayWorking.other
             ? const SizedBox.square(
                 dimension: 20,
-                child: CircularProgressIndicator(strokeWidth: 2),
+                child: Spinner(),
               )
             : null,
         onSelected: _menu,
         lines: [
           MenuLine('next', Icons.playlist_play_rounded, S.playNext),
-          MenuLine('queue', Icons.queue_music_rounded, S.addToQueue),
+          MenuLine('queue', CupertinoIcons.list_bullet, S.addToQueue),
         ],
       ),
     );
@@ -422,7 +424,7 @@ class _ContentState extends State<_Content> {
                   children: [
                     Text(S.seeAll),
                     const SizedBox(width: 2),
-                    const Icon(Icons.chevron_right_rounded, size: 18),
+                    const Icon(CupertinoIcons.chevron_right, size: 18),
                   ],
                 ),
               ),
@@ -617,12 +619,9 @@ class _LatestReleaseCardState extends State<_LatestReleaseCard> {
                 icon: _loading
                     ? SizedBox.square(
                         dimension: 18,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: p.onPrimary,
-                        ),
+                        child: Spinner(color: p.onPrimary),
                       )
-                    : const Icon(Icons.play_arrow_rounded, size: 24),
+                    : const Icon(CupertinoIcons.play_fill, size: 24),
               ),
             ],
           ),
@@ -670,7 +669,7 @@ class _Hero extends StatelessWidget {
                   ? ColoredBox(
                       color: p.primaryContainer,
                       child: Icon(
-                        Icons.person_rounded,
+                        CupertinoIcons.person_fill,
                         size: height * 0.3,
                         color: p.primary,
                       ),
@@ -750,7 +749,7 @@ class _Hero extends StatelessWidget {
               child: page.thumb == null
                   ? ColoredBox(
                       color: p.primaryContainer,
-                      child: Icon(Icons.person_rounded, size: size * 0.4, color: p.primary),
+                      child: Icon(CupertinoIcons.person_fill, size: size * 0.4, color: p.primary),
                     )
                   : Artwork(url: page.thumb, size: size, radius: 0, sharp: true),
             ),

@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sapoche/data/app_settings.dart';
@@ -177,7 +178,7 @@ void main() {
       final queueIcon = tester.widget<Icon>(
         find.descendant(
           of: find.byType(PlayerToolbar),
-          matching: find.byIcon(Icons.queue_music_outlined),
+          matching: find.byIcon(CupertinoIcons.list_bullet),
         ),
       );
       expect(queueIcon.size, 22);
@@ -320,7 +321,7 @@ void main() {
       expect((headerAlbumLeft - rowAlbumLeft).abs(), lessThanOrEqualTo(1.0));
 
       final headerLengthRight = tester
-          .getTopRight(find.byIcon(Icons.schedule_rounded))
+          .getTopRight(find.byIcon(CupertinoIcons.clock))
           .dx;
       final rowLengthRight = tester.getTopRight(find.text('3:35')).dx;
       expect(
@@ -413,11 +414,11 @@ void main() {
       await tester.pumpAndSettle();
 
       final expected = <IconData>[
-        Icons.favorite_border_rounded,
-        Icons.history_rounded,
+        CupertinoIcons.heart,
+        CupertinoIcons.clock,
         Icons.insights_outlined,
         Icons.emoji_events_outlined,
-        Icons.download_done_rounded,
+        CupertinoIcons.arrow_down_circle_fill,
         Icons.smartphone_outlined,
       ];
       for (final iconData in expected) {
@@ -441,6 +442,6 @@ void main() {
     expect(deviceIcon(DeviceKind.iphone, outlined: true), Icons.phone_iphone_outlined);
     expect(deviceIcon(DeviceKind.ipad, outlined: true), Icons.tablet_mac_outlined);
     // Non-outlined callers keep rounded icons
-    expect(deviceIcon(DeviceKind.phone), Icons.smartphone_rounded);
+    expect(deviceIcon(DeviceKind.phone), CupertinoIcons.device_phone_portrait);
   });
 }

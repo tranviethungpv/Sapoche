@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -9,11 +10,12 @@ import 'artwork.dart';
 import 'explicit_badge.dart';
 import 'focus_nav.dart';
 import '../scope.dart';
-import 'like_button.dart';
 import 'menu_lines.dart' show SongMenuHandle;
 import 'meta_line.dart';
+import 'track_menu.dart';
 import 'track_columns.dart';
 import '../collection_screen.dart' show openCollection;
+import 'spinner.dart';
 
 /// Lets the "…" menu in a row's trailing be opened by the row itself, from a right click, as a mouse (DeX, a computer)
 /// does. The row provides the handle and the menu takes it.
@@ -201,7 +203,7 @@ class _TrackTileState extends State<TrackTile> {
           canRequestFocus: false,
           onTap: onTap,
           onTapDown: (details) => _pressAt = details.globalPosition,
-          onLongPress: reorderable || trailing == null
+          onLongPress: reorderable
               ? null
               : () {
                   if (_menu.open == null) return;
@@ -248,21 +250,13 @@ class _TrackTileState extends State<TrackTile> {
                           child: length,
                         ),
                       ),
-                    if (trailing != null) ...[
-                      const SizedBox(width: 8),
-                      trailing,
-                    ] else
-                      LikeButton(track: track, size: 20),
-                  ] else if (trailing != null) ...[
                     const SizedBox(width: 8),
-                    trailing,
+                    trailing ?? TrackMenu(track: track),
                   ] else ...[
-                    LikeButton(track: track, size: 20),
-                    // A row with no length keeps the room for one, so its heart stands where the other rows' do
-                    ConstrainedBox(
-                      constraints: const BoxConstraints(minWidth: 36),
-                      child: length,
-                    ),
+                    const SizedBox(width: 8),
+                    // A row with nothing of its own on the right has the song's "…", as every list of Apple Music does;
+                    // liking it is the heart at the top of that menu
+                    trailing ?? TrackMenu(track: track),
                   ],
                 ],
               );
@@ -351,12 +345,12 @@ class _DownloadMark extends StatelessWidget {
     if (library.downloadBatch.value.active == videoId) {
       mark = SizedBox.square(
         dimension: 12,
-        child: CircularProgressIndicator(strokeWidth: 1.5, color: p.primary),
+        child: Spinner(color: p.primary),
       );
     } else {
       mark = switch (library.downloadState(videoId)) {
         DownloadState.done => Icon(
-          Icons.download_done_rounded,
+          CupertinoIcons.arrow_down_circle_fill,
           size: 15,
           color: p.primary,
         ),
@@ -366,7 +360,7 @@ class _DownloadMark extends StatelessWidget {
           color: p.textTertiary,
         ),
         DownloadState.failed || DownloadState.unavailable => Icon(
-          Icons.error_outline_rounded,
+          CupertinoIcons.exclamationmark_circle,
           size: 15,
           color: p.error,
         ),

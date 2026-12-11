@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'dart:async';
 import 'dart:convert';
 
@@ -615,10 +616,10 @@ void main() {
 
     testWidgets('photos alone are enough to send: the button wakes up without any words', (tester) async {
       final (backend, _) = await chatWith(tester, (_) async => picked(1));
-      expect(tester.widget<IconButton>(find.widgetWithIcon(IconButton, Icons.send_rounded)).onPressed, isNull);
+      expect(tester.widget<IconButton>(find.widgetWithIcon(IconButton, CupertinoIcons.arrow_up)).onPressed, isNull);
       await pick(tester);
       await stagedShown(tester);
-      expect(tester.widget<IconButton>(find.widgetWithIcon(IconButton, Icons.send_rounded)).onPressed, isNotNull);
+      expect(tester.widget<IconButton>(find.widgetWithIcon(IconButton, CupertinoIcons.arrow_up)).onPressed, isNotNull);
       await pressSend(tester);
       expect(backend.calls, contains('sendChat 📷 Photo'));
       await endWait(tester);

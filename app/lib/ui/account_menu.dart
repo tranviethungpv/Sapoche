@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'widgets/liquid/glass_surfaces.dart';
 
 import 'package:flutter/material.dart';
@@ -15,6 +16,7 @@ import 'widgets/avatars.dart';
 import 'widgets/focus_nav.dart';
 import 'widgets/motion.dart';
 import 'widgets/sheet_tile.dart';
+import 'widgets/spinner.dart';
 
 /// The person at a glance: their photo, or the first letter of their name; a plain outline of a person while the app is
 /// used as a guest, with no name and no photo to show. Round, [size] dp across.
@@ -283,7 +285,7 @@ class _AccountBody extends StatelessWidget {
             SheetTile(
               tall: true,
               key: const ValueKey('account-menu-profile'),
-              icon: Icons.edit_outlined,
+              icon: CupertinoIcons.pencil,
               title: S.accountNameAndPhoto,
               // Signed in: where the name and photo come from; a guest: the name the phone goes by
               help: signedIn
@@ -307,7 +309,7 @@ class _AccountBody extends StatelessWidget {
             SheetTile(
               tall: true,
               key: const ValueKey('account-menu-settings'),
-              icon: Icons.settings_outlined,
+              icon: CupertinoIcons.gear,
               title: S.settingsTitle,
               help: model.update.info.hasUpdate
                   ? S.updateAvailable(model.update.info.version ?? '')
@@ -319,7 +321,7 @@ class _AccountBody extends StatelessWidget {
               SheetTile(
               tall: true,
                 key: const ValueKey('account-menu-sign-out'),
-                icon: Icons.logout_rounded,
+                icon: CupertinoIcons.square_arrow_right,
                 title: S.accountSignOut,
                 onTap: () => pick(_Choice.signOut),
               ),
@@ -382,7 +384,7 @@ class SignInButton extends StatelessWidget {
             if (busy)
               const SizedBox.square(
                 dimension: 18,
-                child: CircularProgressIndicator(strokeWidth: 2),
+                child: Spinner(),
               )
             else
               const _GoogleG(),

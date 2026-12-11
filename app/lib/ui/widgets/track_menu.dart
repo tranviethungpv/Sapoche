@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 
@@ -56,7 +57,7 @@ class TrackMenu extends StatelessWidget {
           DownloadState.done => [
             MenuLine(
               'undownload',
-              Icons.download_done_rounded,
+              CupertinoIcons.arrow_down_circle_fill,
               S.removeDownload,
               short: S.removeDownload,
             ),
@@ -73,7 +74,7 @@ class TrackMenu extends StatelessWidget {
           _ => [
             MenuLine(
               'download',
-              Icons.download_rounded,
+              CupertinoIcons.arrow_down_circle,
               S.download,
               short: S.download,
             ),
@@ -81,19 +82,19 @@ class TrackMenu extends StatelessWidget {
         },
       MenuLine(
         'like',
-        liked ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+        liked ? CupertinoIcons.heart_fill : CupertinoIcons.heart,
         liked ? S.unlike : S.like,
         short: liked ? S.unlike : S.like,
       ),
       if (online)
         MenuLine(
           'share',
-          Icons.ios_share_rounded,
+          CupertinoIcons.share,
           S.shareSong,
           short: S.shareSong,
         ),
       // Group 1: Add to playlist
-      MenuLine('playlist', Icons.playlist_add_rounded, S.addToPlaylist),
+      MenuLine('playlist', CupertinoIcons.text_badge_plus, S.addToPlaylist),
       // Group 2: Queue actions (Play next, Add to queue)
       if (onPlayNext != null)
         MenuLine(
@@ -105,7 +106,7 @@ class TrackMenu extends StatelessWidget {
       if (onAdd != null)
         MenuLine(
           'end',
-          Icons.queue_music_rounded,
+          CupertinoIcons.list_bullet,
           S.addToQueue,
           apart: onPlayNext == null,
         ),
@@ -122,11 +123,11 @@ class TrackMenu extends StatelessWidget {
         MenuLine('artist', Icons.person_outline_rounded, S.goToArtist),
       // Only where the room has a chat to send it to
       if (canSendToChat(room, track))
-        MenuLine('chat', Icons.chat_bubble_outline_rounded, S.songSendToChat),
+        MenuLine('chat', CupertinoIcons.chat_bubble, S.songSendToChat),
       ...extra,
       MenuLine(
         'info',
-        Icons.info_outline_rounded,
+        CupertinoIcons.info_circle,
         S.songInfo,
         apart: !online && (hasQueueGroup || extra.isEmpty),
       ),

@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'widgets/liquid/glass_surfaces.dart';
 import 'widgets/liquid/glass_chip.dart';
 import 'widgets/liquid/glass_snack_bar.dart';
@@ -61,6 +62,7 @@ import 'widgets/text_dialog.dart';
 import 'widgets/motion.dart';
 import 'widgets/focus_nav.dart';
 import 'widgets/glass.dart';
+import 'widgets/spinner.dart';
 
 /// A page of the settings that can be opened straight away, from outside them.
 enum SettingsTopic { account, backup }
@@ -292,7 +294,7 @@ class _SettingsPageState extends State<SettingsPage> {
               _NavRow(
                 selected: _shows(_releaseNotes),
                 key: const ValueKey('settings-release-notes'),
-                icon: Icons.history_rounded,
+                icon: CupertinoIcons.clock,
                 label: S.releaseNotes,
                 onTap: () =>
                     _open(context, () => S.releaseNotes, _releaseNotes),
@@ -395,7 +397,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   subtitle: about,
                   trailing: chosen == style
                       ? Icon(
-                          Icons.check_rounded,
+                          CupertinoIcons.checkmark,
                           color: context.palette.primary,
                         )
                       : null,
@@ -459,7 +461,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   subtitle: about,
                   trailing: chosen == level
                       ? Icon(
-                          Icons.check_rounded,
+                          CupertinoIcons.checkmark,
                           color: context.palette.primary,
                         )
                       : null,
@@ -490,7 +492,7 @@ class _SettingsPageState extends State<SettingsPage> {
                     label: label,
                     trailing: model.settings.tvMode == mode
                         ? Icon(
-                            Icons.check_rounded,
+                            CupertinoIcons.checkmark,
                             color: context.palette.primary,
                           )
                         : null,
@@ -517,7 +519,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   label: code == null ? S.languageSystem : S.languageName(code),
                   trailing: model.settings.language == code
                       ? Icon(
-                          Icons.check_rounded,
+                          CupertinoIcons.checkmark,
                           color: context.palette.primary,
                         )
                       : null,
@@ -595,7 +597,7 @@ class _SettingsPageState extends State<SettingsPage> {
                       color: context.palette.primary,
                     ),
                     trailing: Icon(
-                      Icons.close_rounded,
+                      CupertinoIcons.xmark,
                       color: context.palette.textTertiary,
                     ),
                     onTap: () => model.library.unblock(item),
@@ -806,9 +808,9 @@ class _SettingsPageState extends State<SettingsPage> {
             leading: Icon(switch (mark.kind) {
               TasteMarks.quietArtist => Icons.person_off_outlined,
               TasteMarks.quietSong => Icons.visibility_off_outlined,
-              _ => Icons.star_outline_rounded,
+              _ => CupertinoIcons.star,
             }, color: p.primary),
-            trailing: Icon(Icons.close_rounded, color: p.textTertiary),
+            trailing: Icon(CupertinoIcons.xmark, color: p.textTertiary),
             onTap: () => library.setTasteMark(
               mark.kind,
               mark.key,
@@ -882,7 +884,7 @@ class _SettingsPageState extends State<SettingsPage> {
                     value: rate,
                     trailing: model.room.audioQuality == quality
                         ? Icon(
-                            Icons.check_rounded,
+                            CupertinoIcons.checkmark,
                             color: context.palette.primary,
                           )
                         : null,
@@ -1264,10 +1266,10 @@ class _ScrobbleGroupState extends State<_ScrobbleGroup>
               onPressed: () => Navigator.pop(context, false),
               child: Text(S.cancel),
             ),
-            TextButton(
+            DestructiveAction(child: TextButton(
               onPressed: () => Navigator.pop(context, true),
               child: Text(S.scrobbleDisconnect),
-            ),
+            )),
           ],
         ),
       );
@@ -1296,11 +1298,11 @@ class _ScrobbleGroupState extends State<_ScrobbleGroup>
     final p = context.palette;
     final busy = const SizedBox.square(
       dimension: 18,
-      child: CircularProgressIndicator(strokeWidth: 2),
+      child: Spinner(),
     );
     final icon = _connecting
         ? busy
-        : Icon(Icons.edit_outlined, size: 18, color: p.textSecondary);
+        : Icon(CupertinoIcons.pencil, size: 18, color: p.textSecondary);
     if (!_state.connected) {
       return _Group(
         title: _name,
@@ -1324,7 +1326,7 @@ class _ScrobbleGroupState extends State<_ScrobbleGroup>
               value: _state.user,
               leading: Icon(
                 _state.reconnect
-                    ? Icons.error_outline_rounded
+                    ? CupertinoIcons.exclamationmark_circle
                     : Icons.check_circle_outline_rounded,
                 color: _state.reconnect ? p.error : p.primary,
               ),
@@ -1368,7 +1370,7 @@ class _ScrobbleGroupState extends State<_ScrobbleGroup>
       key: const ValueKey('scrobble-get-token'),
       label: S.scrobbleGetToken,
       trailing: Icon(
-        Icons.open_in_new_rounded,
+        CupertinoIcons.arrow_up_right_square,
         size: 18,
         color: p.textSecondary,
       ),
@@ -1396,7 +1398,7 @@ class _ScrobbleGroupState extends State<_ScrobbleGroup>
             trailing: _connecting
                 ? busy
                 : Icon(
-                    Icons.open_in_new_rounded,
+                    CupertinoIcons.arrow_up_right_square,
                     size: 18,
                     color: p.textSecondary,
                   ),
@@ -1411,7 +1413,7 @@ class _ScrobbleGroupState extends State<_ScrobbleGroup>
             trailing: _connecting
                 ? busy
                 : Icon(
-                    Icons.check_rounded,
+                    CupertinoIcons.checkmark,
                     size: 18,
                     color: p.textSecondary,
                   ),
@@ -1458,7 +1460,7 @@ class _ServerGroup extends StatelessWidget {
               label: S.serverAddress,
               value: room.profile.server,
               trailing: Icon(
-                Icons.edit_outlined,
+                CupertinoIcons.pencil,
                 size: 18,
                 color: context.palette.textSecondary,
               ),
@@ -1469,7 +1471,7 @@ class _ServerGroup extends StatelessWidget {
             label: S.serverKey,
             value: room.profile.hasKey ? S.serverKeySet : S.serverKeyNotSet,
             trailing: Icon(
-              Icons.edit_outlined,
+              CupertinoIcons.pencil,
               size: 18,
               color: context.palette.textSecondary,
             ),
@@ -1526,7 +1528,7 @@ Future<void> _showServerCheck(BuildContext context, RoomController room) async {
                 ok == null
                     ? Icons.help_outline_rounded
                     : ok
-                    ? Icons.check_circle_rounded
+                    ? CupertinoIcons.checkmark_circle_fill
                     : Icons.cancel_rounded,
                 size: 20,
                 color: ok == null
@@ -1548,7 +1550,7 @@ Future<void> _showServerCheck(BuildContext context, RoomController room) async {
                   children: [
                     const SizedBox.square(
                       dimension: 20,
-                      child: CircularProgressIndicator(strokeWidth: 2),
+                      child: Spinner(),
                     ),
                     const SizedBox(width: 14),
                     Text(S.checkingConnection),
@@ -1671,9 +1673,7 @@ class _UpdateGroup extends StatelessWidget {
                               const SizedBox(
                                 width: 16,
                                 height: 16,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                ),
+                                child: Spinner(),
                               ),
                               const SizedBox(width: 12),
                             ],
@@ -1896,7 +1896,7 @@ class _RecapGroupState extends State<_RecapGroup> {
         content: Text(S.recapClearQuestion),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context, false), child: Text(S.cancel)),
-          TextButton(onPressed: () => Navigator.pop(context, true), child: Text(S.delete)),
+          DestructiveAction(child: TextButton(onPressed: () => Navigator.pop(context, true), child: Text(S.delete))),
         ],
       ),
     );
@@ -1924,7 +1924,7 @@ class _RecapGroupState extends State<_RecapGroup> {
             _Row(
               key: const ValueKey('recap-clear'),
               label: S.recapClear,
-              leading: Icon(Icons.delete_outline_rounded, color: context.palette.primary),
+              leading: Icon(CupertinoIcons.delete, color: context.palette.primary),
               onTap: _confirmClear,
             ),
           ],
@@ -2081,16 +2081,16 @@ class _AccountGroup extends StatelessWidget {
                 key: const ValueKey('account-profile'),
                 label: S.accountNameAndPhoto,
                 subtitle: model.accountProfile?.isAccounts ?? false ? S.accountFromGoogle : S.accountOnlyHere,
-                leading: Icon(Icons.edit_outlined, color: p.primary),
-                trailing: Icon(Icons.chevron_right_rounded, color: p.textTertiary),
+                leading: Icon(CupertinoIcons.pencil, color: p.primary),
+                trailing: Icon(CupertinoIcons.chevron_right, color: p.textTertiary),
                 onTap: () => editProfile(context),
               ),
               _Row(
                 key: const ValueKey('account-pair-other'),
                 label: S.accountPairOther,
                 subtitle: S.accountPairOtherShort,
-                leading: Icon(Icons.tv_rounded, color: p.primary),
-                trailing: Icon(Icons.chevron_right_rounded, color: p.textTertiary),
+                leading: Icon(CupertinoIcons.tv, color: p.primary),
+                trailing: Icon(CupertinoIcons.chevron_right, color: p.textTertiary),
                 onTap: () => showPairOtherDialog(context, account),
               ),
               // The choice of the few who want only themselves to read their music: not on the first page, and in plain words
@@ -2098,8 +2098,8 @@ class _AccountGroup extends StatelessWidget {
                 key: const ValueKey('account-privacy-extra'),
                 label: S.accountPrivacyExtra,
                 value: account.serverHoldsKey ? S.accountPrivateOff : S.accountPrivateOn,
-                leading: Icon(Icons.lock_outline_rounded, color: p.primary),
-                trailing: Icon(Icons.chevron_right_rounded, color: p.textTertiary),
+                leading: Icon(CupertinoIcons.lock, color: p.primary),
+                trailing: Icon(CupertinoIcons.chevron_right, color: p.textTertiary),
                 onTap: () => Navigator.of(context).push(
                   MaterialPageRoute<void>(
                     builder: (context) => _SubPage(
@@ -2117,7 +2117,7 @@ class _AccountGroup extends StatelessWidget {
               _Row(
                 key: const ValueKey('account-sign-out'),
                 label: S.accountSignOut,
-                leading: Icon(Icons.logout_rounded, color: p.primary),
+                leading: Icon(CupertinoIcons.square_arrow_right, color: p.primary),
                 onTap: () => confirmAccountAction(
                   context,
                   question: S.accountSignOutQuestion,
@@ -2154,7 +2154,7 @@ class _AccountGroup extends StatelessWidget {
                 key: const ValueKey('account-privacy'),
                 label: S.accountPrivacy,
                 leading: Icon(Icons.privacy_tip_outlined, color: p.primary),
-                trailing: Icon(Icons.open_in_new_rounded, size: 18, color: p.textTertiary),
+                trailing: Icon(CupertinoIcons.arrow_up_right_square, size: 18, color: p.textTertiary),
                 onTap: () {
                   final server = model.room.profile.server.trim().replaceAll(RegExp(r'/+$'), '');
                   if (server.isNotEmpty) launchUrl(Uri.parse('$server/privacy'), mode: LaunchMode.externalApplication);
@@ -2257,7 +2257,7 @@ class _AccountDevicesState extends State<_AccountDevices> {
                 trailing: IconButton(
                   key: ValueKey('account-forget-${d.id}'),
                   tooltip: S.forgetDevice,
-                  icon: const Icon(Icons.close_rounded),
+                  icon: const Icon(CupertinoIcons.xmark),
                   color: p.textSecondary,
                   onPressed: () {
                     AppLog.k('account', 'forget asked from the account page');
@@ -2293,7 +2293,7 @@ class _PrivacyChoice extends StatelessWidget {
             type: MaterialType.transparency,
             child: GlassSwitchTile(
               key: const ValueKey('account-private'),
-              secondary: Icon(Icons.lock_outline_rounded, color: p.primary),
+              secondary: Icon(CupertinoIcons.lock, color: p.primary),
               title: Text(S.accountPrivate),
               subtitle: Text(private ? S.accountPrivateOnSub : S.accountPrivateOffSub),
               value: private,
@@ -2393,8 +2393,8 @@ class _SyncGroup extends StatelessWidget {
                 key: const ValueKey('sync-status'),
                 label: _status(),
                 leading: sync.phase == SyncPhase.syncing
-                    ? const SizedBox.square(dimension: 24, child: Padding(padding: EdgeInsets.all(3), child: CircularProgressIndicator(strokeWidth: 2)))
-                    : Icon(problem ? Icons.error_outline_rounded : Icons.cloud_done_outlined, color: problem ? p.error : p.primary),
+                    ? const SizedBox.square(dimension: 24, child: Padding(padding: EdgeInsets.all(3), child: Spinner()))
+                    : Icon(problem ? CupertinoIcons.exclamationmark_circle : Icons.cloud_done_outlined, color: problem ? p.error : p.primary),
                 trailing: sync.phase == SyncPhase.refused ? null : Icon(Icons.sync_rounded, size: 18, color: p.textTertiary),
                 onTap: sync.phase == SyncPhase.syncing ? null : () => _tapStatus(context),
               ),
@@ -2418,7 +2418,7 @@ class _SyncGroup extends StatelessWidget {
               _Row(
                 key: const ValueKey('sync-restore'),
                 label: S.syncRestore,
-                leading: Icon(Icons.history_rounded, color: p.primary),
+                leading: Icon(CupertinoIcons.clock, color: p.primary),
                 onTap: () => showSyncVersions(context, sync),
               ),
               if (sync.firstCopy != null)
@@ -2635,7 +2635,7 @@ class _AccountCard extends StatelessWidget {
                               ],
                             ),
                           ),
-                          Icon(signedIn ? Icons.chevron_right_rounded : Icons.edit_outlined, size: signedIn ? 24 : 18, color: p.textTertiary),
+                          Icon(signedIn ? CupertinoIcons.chevron_right : CupertinoIcons.pencil, size: signedIn ? 24 : 18, color: p.textTertiary),
                         ],
                       ),
                       if (signedIn && account!.serverHoldsKey)
@@ -2756,7 +2756,7 @@ class _NavRow extends StatelessWidget {
         label: label,
         value: value,
         leading: Icon(icon, color: p.primary),
-        trailing: Icon(Icons.chevron_right_rounded, color: p.textTertiary),
+        trailing: Icon(CupertinoIcons.chevron_right, color: p.textTertiary),
         onTap: onTap,
       ),
     );
@@ -3156,7 +3156,7 @@ class _EqualizerPanel extends StatelessWidget {
                     color: context.palette.primary,
                   ),
                   trailing: Icon(
-                    Icons.open_in_new_rounded,
+                    CupertinoIcons.arrow_up_right_square,
                     color: context.palette.textTertiary,
                   ),
                   onTap: controller.openSystemEqualizer,
@@ -3472,9 +3472,9 @@ class _Swatch extends StatelessWidget {
                   : null,
             ),
             child: selected
-                ? const Icon(Icons.check_rounded, color: Colors.white, size: 20)
+                ? const Icon(CupertinoIcons.checkmark, color: Colors.white, size: 20)
                 : color == null
-                ? const Icon(Icons.add_rounded, color: Colors.white, size: 20)
+                ? const Icon(CupertinoIcons.add, color: Colors.white, size: 20)
                 : null,
           ),
         ),
@@ -3821,9 +3821,9 @@ class _GlassPreview extends StatelessWidget {
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                       children: [
-                        Icon(Icons.home_rounded, color: p.primary),
-                        Icon(Icons.library_music_rounded, color: p.text),
-                        Icon(Icons.search_rounded, color: p.text),
+                        Icon(CupertinoIcons.house_fill, color: p.primary),
+                        Icon(CupertinoIcons.music_albums_fill, color: p.text),
+                        Icon(CupertinoIcons.search, color: p.text),
                       ],
                     ),
                   ),

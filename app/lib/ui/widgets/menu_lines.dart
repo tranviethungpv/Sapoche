@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'liquid/glass_surfaces.dart';
 
 import 'dart:math' as math;
@@ -485,7 +486,7 @@ class _SongMenuButtonState extends State<SongMenuButton> {
 
   @override
   Widget build(BuildContext context) => IconButton(
-    icon: Icon(Icons.more_horiz_rounded, color: context.palette.textSecondary),
+    icon: Icon(CupertinoIcons.ellipsis, color: context.palette.textSecondary),
     tooltip: MaterialLocalizations.of(context).showMenuTooltip,
     onPressed: _open,
   );
@@ -699,7 +700,7 @@ class MoreMenuButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final dots = icon ?? Icon(Icons.more_horiz_rounded, color: iconColor);
+    final dots = icon ?? Icon(CupertinoIcons.ellipsis, color: iconColor);
     final label = tooltip ?? S.showMore;
     return Builder(
       builder: (button) => IconButton(

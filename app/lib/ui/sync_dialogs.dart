@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'widgets/liquid/glass_surfaces.dart';
 import 'widgets/liquid/glass_snack_bar.dart';
 
@@ -211,7 +212,7 @@ Future<void> showSyncVersions(BuildContext context, SyncController sync) async {
           for (final v in versions)
             ListTile(
               key: ValueKey('sync-version-${v.at}'),
-              leading: const Icon(Icons.history_rounded),
+              leading: const Icon(CupertinoIcons.clock),
               title: Text(_when(v.at)),
               onTap: () => Navigator.pop(context, v),
             ),
@@ -272,7 +273,7 @@ Future<bool?> askTurnOff(BuildContext context) => showDialog<bool>(
     actions: [
       TextButton(onPressed: () => Navigator.pop(context), child: Text(S.cancel)),
       TextButton(onPressed: () => Navigator.pop(context, false), child: Text(S.syncKeepCopy)),
-      TextButton(onPressed: () => Navigator.pop(context, true), child: Text(S.syncDeleteCopy)),
+      DestructiveAction(child: TextButton(onPressed: () => Navigator.pop(context, true), child: Text(S.syncDeleteCopy))),
     ],
   ),
 );

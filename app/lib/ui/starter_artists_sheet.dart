@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'widgets/liquid/glass_field.dart';
 import 'widgets/liquid/glass_surfaces.dart';
 import 'widgets/liquid/glass_snack_bar.dart';
@@ -15,6 +16,7 @@ import 'scope.dart';
 import 'widgets/artwork.dart';
 import 'widgets/motion.dart';
 import 'widgets/focus_nav.dart';
+import 'widgets/spinner.dart';
 
 /// "Pick a few artists you like": for a new person, whose taste is not known yet. Each artist picked puts their best
 /// known song among the starter songs of the taste, and the suggestions are made again from them.
@@ -191,7 +193,7 @@ class _StarterArtistsState extends State<_StarterArtists> {
                     decoration: InputDecoration(
                       hintText: S.pickArtistsSearch,
                       prefixIcon: Icon(
-                        Icons.search_rounded,
+                        CupertinoIcons.search,
                         color: p.textTertiary,
                       ),
                       isDense: true,
@@ -217,7 +219,7 @@ class _StarterArtistsState extends State<_StarterArtists> {
                     key: const ValueKey('starter-start'),
                     onPressed: _picked.isEmpty || _starting ? null : _start,
                     child: _starting
-                        ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                        ? const SizedBox(width: 18, height: 18, child: Spinner())
                         : Text(S.pickArtistsStart),
                   ),
                 ),
@@ -243,7 +245,7 @@ class _StarterArtistsState extends State<_StarterArtists> {
     );
     final artists = _field.text.trim().isEmpty ? _charts : _found;
     return switch (_phase) {
-      _Phase.loading => const Center(child: CircularProgressIndicator(strokeWidth: 2)),
+      _Phase.loading => const Center(child: Spinner()),
       _Phase.failed => message(S.pickArtistsFailed),
       _Phase.done when artists.isEmpty => message(S.pickArtistsNone),
       _ => GridView.builder(
@@ -295,7 +297,7 @@ class _ArtistTile extends StatelessWidget {
                       width: _size,
                       height: _size,
                       decoration: BoxDecoration(shape: BoxShape.circle, color: p.primary.withValues(alpha: 0.55)),
-                      child: const Icon(Icons.check_rounded, color: Colors.white, size: 36),
+                      child: const Icon(CupertinoIcons.checkmark, color: Colors.white, size: 36),
                     ),
                 ],
               ),

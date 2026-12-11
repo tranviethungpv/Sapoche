@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'dart:math';
 import 'dart:ui' as ui;
 
@@ -68,14 +69,14 @@ class AppleMusicPlayer extends StatelessWidget {
           CompactTransport(
             controller: controller,
             leading: PanelButton(
-              icon: Icons.lyrics_outlined,
+              icon: CupertinoIcons.quote_bubble,
               label: S.lyrics,
               target: NowPlayingPanel.lyrics,
               panel: panel,
               onPanel: onPanel,
             ),
             trailing: PanelButton(
-              icon: Icons.queue_music_rounded,
+              icon: CupertinoIcons.list_bullet,
               label: S.upNext,
               target: NowPlayingPanel.upNext,
               panel: panel,
@@ -647,7 +648,7 @@ class _Quality extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Icon(
-                    Icons.graphic_eq_rounded,
+                    CupertinoIcons.waveform,
                     size: 14,
                     color: p.textSecondary,
                   ),

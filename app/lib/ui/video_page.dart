@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'widgets/liquid/glass_snack_bar.dart';
 import 'widgets/liquid/glass_slider.dart';
 
@@ -15,6 +16,7 @@ import 'scope.dart';
 import 'widgets/album_image.dart';
 import 'widgets/grow_route.dart';
 import 'widgets/focus_nav.dart';
+import 'widgets/spinner.dart';
 
 /// Plays the video of an album message full screen, growing out of [from] when that is known.
 Future<void> showVideoPage(
@@ -142,7 +144,7 @@ class _VideoPageState extends State<VideoPage> {
                   key: const ValueKey('video-close'),
                   onPressed: () => Navigator.of(context).maybePop(),
                   tooltip: S.close,
-                  icon: const Icon(Icons.close_rounded),
+                  icon: const Icon(CupertinoIcons.xmark),
                 ),
               ),
             ),
@@ -163,10 +165,7 @@ class _VideoPageState extends State<VideoPage> {
                                       key: const ValueKey('video-failed'),
                                       style: const TextStyle(color: Colors.white),
                                     )
-                                  : const CircularProgressIndicator(
-                                      key: ValueKey('video-loading'),
-                                      color: Colors.white,
-                                    ),
+                                  : const Spinner(key: ValueKey('video-loading'), color: Colors.white),
                             ),
                           ],
                         ),
@@ -222,7 +221,7 @@ class _Controls extends StatelessWidget {
                   if (done) player.seekTo(Duration.zero);
                   value.isPlaying ? player.pause() : player.play();
                 },
-                icon: Icon(value.isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded, size: 30),
+                icon: Icon(value.isPlaying ? CupertinoIcons.pause_fill : CupertinoIcons.play_fill, size: 30),
               ),
               Text(formatDuration(at), style: const TextStyle(color: Colors.white)),
               Expanded(
@@ -240,7 +239,7 @@ class _Controls extends StatelessWidget {
                 key: const ValueKey('video-save'),
                 onPressed: onSave,
                 tooltip: S.videoSave,
-                icon: const Icon(Icons.download_rounded),
+                icon: const Icon(CupertinoIcons.arrow_down_circle),
               ),
             ],
           ),

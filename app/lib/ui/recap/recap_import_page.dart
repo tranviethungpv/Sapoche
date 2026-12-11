@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import '../widgets/liquid/glass_field.dart';
 import '../widgets/glass.dart';
 import '../widgets/liquid/glass_surfaces.dart';
@@ -15,6 +16,7 @@ import '../widgets/page_width.dart';
 import '../widgets/play_row.dart' show RoundBackButton;
 import 'recap_bars.dart';
 import 'recap_time_machine.dart';
+import '../widgets/spinner.dart';
 
 /// The chart of the years of the Recap, with the ones brought in from ListenBrainz in the years that Sapoche has nothing of. For the
 /// page of "All time"; nothing when there are fewer than two years.
@@ -87,7 +89,7 @@ class _RecapEarlierSectionState extends State<RecapEarlierSection> {
             ),
           _Tile(
             key: const ValueKey('recap-import-open'),
-            icon: Icons.history_rounded,
+            icon: CupertinoIcons.clock,
             title: history.isEmpty ? S.recapImportTile : S.recapImportTitle,
             subtitle: history.isEmpty ? S.recapImportTileHint : S.recapImportDone(history.plays, history.years.length),
             onTap: () => TabNavigation.push(context, MaterialPageRoute<void>(builder: (_) => RecapImportScreen(importer: widget.importer))),
@@ -139,7 +141,7 @@ class _Tile extends StatelessWidget {
                     ],
                   ),
                 ),
-                Icon(Icons.chevron_right_rounded, color: p.textTertiary),
+                Icon(CupertinoIcons.chevron_right, color: p.textTertiary),
               ],
             ),
           ),
@@ -172,7 +174,7 @@ class _YearRow extends StatelessWidget {
               children: [
                 SizedBox(width: 64, child: Text('${year.year}', style: theme.titleLarge)),
                 Expanded(child: Text(meta, maxLines: 2, overflow: TextOverflow.ellipsis, style: theme.bodyMedium?.copyWith(color: p.textSecondary))),
-                Icon(Icons.chevron_right_rounded, color: p.textTertiary),
+                Icon(CupertinoIcons.chevron_right, color: p.textTertiary),
               ],
             ),
           ),
@@ -209,7 +211,7 @@ class _RecapImportScreenState extends State<RecapImportScreen> {
         content: Text(S.recapImportDeleteQuestion),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context, false), child: Text(S.cancel)),
-          TextButton(onPressed: () => Navigator.pop(context, true), child: Text(S.delete)),
+          DestructiveAction(child: TextButton(onPressed: () => Navigator.pop(context, true), child: Text(S.delete))),
         ],
       ),
     );
@@ -267,7 +269,7 @@ class _RecapImportScreenState extends State<RecapImportScreen> {
                           ImportPhase.running => Row(
                             key: const ValueKey('recap-import-progress'),
                             children: [
-                              const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
+                              const SizedBox(width: 18, height: 18, child: Spinner()),
                               const SizedBox(width: 12),
                               Expanded(child: Text(S.recapImportReading(importer.fetched, importer.reachedYear), style: theme.bodyMedium)),
                             ],
@@ -294,7 +296,7 @@ class _RecapImportScreenState extends State<RecapImportScreen> {
                         TextButton.icon(
                           key: const ValueKey('recap-import-delete'),
                           onPressed: running ? null : _delete,
-                          icon: const Icon(Icons.delete_outline_rounded),
+                          icon: const Icon(CupertinoIcons.delete),
                           label: Text(S.recapImportDelete),
                         ),
                       ],

@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -444,7 +445,7 @@ class _Header extends StatelessWidget {
             key: const ValueKey('story-share'),
             tooltip: S.storyShare,
             color: StoryInk.text,
-            icon: const Icon(Icons.ios_share_rounded),
+            icon: const Icon(CupertinoIcons.share),
             onPressed: onShare,
           ),
         ListenableBuilder(
@@ -455,7 +456,7 @@ class _Header extends StatelessWidget {
                   key: const ValueKey('story-music'),
                   tooltip: music.enabled ? S.storyMusicOff : S.storyMusicOn,
                   color: StoryInk.text,
-                  icon: Icon(music.enabled ? Icons.volume_up_rounded : Icons.volume_off_rounded),
+                  icon: Icon(music.enabled ? CupertinoIcons.speaker_2_fill : Icons.volume_off_rounded),
                   onPressed: () => music.setEnabled(!music.enabled),
                 ),
         ),
@@ -464,14 +465,14 @@ class _Header extends StatelessWidget {
             key: const ValueKey('story-pause'),
             tooltip: paused ? S.storyResume : S.storyPause,
             color: StoryInk.text,
-            icon: Icon(paused ? Icons.play_arrow_rounded : Icons.pause_rounded),
+            icon: Icon(paused ? CupertinoIcons.play_fill : CupertinoIcons.pause_fill),
             onPressed: onPause,
           ),
         IconButton(
           key: const ValueKey('story-close'),
           tooltip: S.storyClose,
           color: StoryInk.text,
-          icon: const Icon(Icons.close_rounded),
+          icon: const Icon(CupertinoIcons.xmark),
           onPressed: onClose,
         ),
       ],
@@ -506,7 +507,7 @@ class _Controls extends StatelessWidget {
           tooltip: S.storyNext,
           color: StoryInk.text,
           iconSize: 32,
-          icon: const Icon(Icons.chevron_right_rounded),
+          icon: const Icon(CupertinoIcons.chevron_right),
           onPressed: story.isLast ? null : () => onGo(true),
         ),
       ],

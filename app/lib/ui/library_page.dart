@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'widgets/liquid/glass_field.dart';
 import 'widgets/liquid/glass_surfaces.dart';
 import 'widgets/liquid/glass_snack_bar.dart';
@@ -217,7 +218,7 @@ class _LibraryScreen extends StatelessWidget {
           emptyBody: S.noLikedBody,
           compactHead: true,
           cover: (side) => _IconTile(
-            Icons.favorite_rounded,
+            CupertinoIcons.heart_fill,
             size: side,
             radius: 16,
             iconSize: side * 0.4,
@@ -230,7 +231,7 @@ class _LibraryScreen extends StatelessWidget {
                 ),
           menu: [
             if (library.liked.isNotEmpty && !kIsWeb)
-              _MenuAction(Icons.download_rounded, S.downloadAll,
+              _MenuAction(CupertinoIcons.arrow_down_circle, S.downloadAll,
                 () => startDownload(context, library.liked),
               ),
           ],
@@ -245,7 +246,7 @@ class _LibraryScreen extends StatelessWidget {
           ],
           compactHead: true,
           cover: (side) => _IconTile(
-            Icons.download_done_rounded,
+            CupertinoIcons.arrow_down_circle_fill,
             size: side,
             radius: 16,
             iconSize: side * 0.4,
@@ -255,7 +256,7 @@ class _LibraryScreen extends StatelessWidget {
           filterBar: DownloadsHeader(library: library),
           menu: [
             if (library.downloads.isNotEmpty)
-              _MenuAction(Icons.delete_outline_rounded, S.deleteAll,
+              _MenuAction(CupertinoIcons.delete, S.deleteAll,
                 () => _confirmDeleteDownloads(context, library),
               ),
           ],
@@ -271,7 +272,7 @@ class _LibraryScreen extends StatelessWidget {
           ],
           compactHead: true,
           cover: (side) => _IconTile(
-            Icons.history_rounded,
+            CupertinoIcons.clock,
             size: side,
             radius: 16,
             iconSize: side * 0.4,
@@ -304,10 +305,10 @@ class _LibraryScreen extends StatelessWidget {
             onPressed: () => Navigator.pop(context, false),
             child: Text(S.cancel),
           ),
-          TextButton(
+          DestructiveAction(child: TextButton(
             onPressed: () => Navigator.pop(context, true),
             child: Text(S.delete),
-          ),
+          )),
         ],
       ),
     );
@@ -346,10 +347,10 @@ class _LibraryScreen extends StatelessWidget {
               onPressed: () => Navigator.pop(context, false),
               child: Text(S.cancel),
             ),
-            TextButton(
+            DestructiveAction(child: TextButton(
               onPressed: () => Navigator.pop(context, true),
               child: Text(S.clear),
-            ),
+            )),
           ],
         ),
       ),
@@ -390,13 +391,13 @@ class _Overview extends StatelessWidget {
           const LibraryLostNotice(),
           const SyncCard(),
           _LibraryNavRow(
-            icon: Icons.favorite_border_rounded,
+            icon: CupertinoIcons.heart,
             title: S.likedSongs,
             count: S.songCount(library.liked.length),
             onTap: () => onOpen(const _Liked()),
           ),
           _LibraryNavRow(
-            icon: Icons.history_rounded,
+            icon: CupertinoIcons.clock,
             title: S.recentlyPlayed,
             count: S.songCount(library.recent.length),
             onTap: () => onOpen(const _Recent()),
@@ -419,7 +420,7 @@ class _Overview extends StatelessWidget {
             ValueListenableBuilder(
               valueListenable: library.downloadList,
               builder: (context, downloads, _) => _LibraryNavRow(
-                icon: Icons.download_done_rounded,
+                icon: CupertinoIcons.arrow_down_circle_fill,
                 title: S.downloadedSongs,
                 count: S.songCount(
                   downloads.where((d) => d.state == DownloadState.done).length,
@@ -487,7 +488,7 @@ class _Overview extends StatelessWidget {
         useRootNavigator: true,
         popUpAnimationStyle: Motion.dialog(context),
         style: roundButtonStyle(context, size: 40),
-        icon: Icon(Icons.add_rounded, color: context.palette.text),
+        icon: Icon(CupertinoIcons.add, color: context.palette.text),
         tooltip: S.newPlaylist,
         onSelected: (value) => switch (value) {
           'new' => _create(context, library),
@@ -496,7 +497,7 @@ class _Overview extends StatelessWidget {
         },
         itemBuilder: (context) => glassMenu(
           popupLines([
-            MenuLine('new', Icons.playlist_add_rounded, S.newPlaylist),
+            MenuLine('new', CupertinoIcons.text_badge_plus, S.newPlaylist),
             MenuLine('folder', Icons.create_new_folder_outlined, S.newFolder),
             MenuLine('import', Icons.link_rounded, S.importFromLink),
           ]),
@@ -644,7 +645,7 @@ class _LibraryNavRow extends StatelessWidget {
                     ),
                     const SizedBox(width: 4),
                   ],
-                  Icon(Icons.chevron_right_rounded, color: p.textTertiary),
+                  Icon(CupertinoIcons.chevron_right, color: p.textTertiary),
                 ],
               ),
             ),
@@ -717,7 +718,7 @@ class _RecentlyAddedGrid extends StatelessWidget {
                   Padding(
                     padding: const EdgeInsets.only(right: 4),
                     child: Icon(
-                      Icons.download_done_rounded,
+                      CupertinoIcons.arrow_down_circle_fill,
                       size: 13,
                       color: p.primary,
                       semanticLabel: S.downloadedSongs,
@@ -881,7 +882,7 @@ class _CollectionRow extends StatelessWidget {
                         Padding(
                           padding: const EdgeInsets.only(right: 4),
                           child: Icon(
-                            Icons.download_done_rounded,
+                            CupertinoIcons.arrow_down_circle_fill,
                             size: 15,
                             color: p.primary,
                             semanticLabel: S.downloadedSongs,
@@ -899,7 +900,7 @@ class _CollectionRow extends StatelessWidget {
               ),
             ),
             trailing ??
-                Icon(Icons.chevron_right_rounded, color: p.textTertiary),
+                Icon(CupertinoIcons.chevron_right, color: p.textTertiary),
           ],
         ),
       ),
@@ -961,8 +962,8 @@ class _PlaylistPage extends StatelessWidget {
           _MenuAction(Icons.drive_file_move_outlined, S.moveToFolder,
             () => showMoveToFolder(context, playlist),
           ),
-        _MenuAction(Icons.edit_outlined, S.rename, () => _rename(context, playlist)),
-        _MenuAction(Icons.delete_outline_rounded, S.deletePlaylist, () => _delete(context, playlist)),
+        _MenuAction(CupertinoIcons.pencil, S.rename, () => _rename(context, playlist)),
+        _MenuAction(CupertinoIcons.delete, S.deletePlaylist, () => _delete(context, playlist)),
       ],
     );
   }
@@ -989,10 +990,10 @@ class _PlaylistPage extends StatelessWidget {
             onPressed: () => Navigator.pop(context, false),
             child: Text(S.cancel),
           ),
-          TextButton(
+          DestructiveAction(child: TextButton(
             onPressed: () => Navigator.pop(context, true),
             child: Text(S.delete),
-          ),
+          )),
         ],
       ),
     );
@@ -1052,8 +1053,8 @@ class _FolderPage extends StatelessWidget {
     final thumbs = _folderThumbs(playlists);
     final menu = [
       if (folder != null) ...[
-        _MenuAction(Icons.playlist_add_rounded, S.addPlaylists, () => showAddPlaylists(context, folder)),
-        _MenuAction(Icons.edit_outlined, S.rename, () => _rename(context, folder)),
+        _MenuAction(CupertinoIcons.text_badge_plus, S.addPlaylists, () => showAddPlaylists(context, folder)),
+        _MenuAction(CupertinoIcons.pencil, S.rename, () => _rename(context, folder)),
         _MenuAction(Icons.folder_delete_outlined, S.deleteFolder, () => _delete(context, folder)),
       ],
     ];
@@ -1124,7 +1125,7 @@ class _FolderPage extends StatelessWidget {
                           foregroundColor: p.base,
                           shape: const StadiumBorder(),
                         ),
-                        icon: const Icon(Icons.add_rounded),
+                        icon: const Icon(CupertinoIcons.add),
                         label: Text(S.addPlaylists),
                       ),
                     ),
@@ -1350,10 +1351,10 @@ class _FolderPage extends StatelessWidget {
             onPressed: () => Navigator.pop(context, false),
             child: Text(S.cancel),
           ),
-          TextButton(
+          DestructiveAction(child: TextButton(
             onPressed: () => Navigator.pop(context, true),
             child: Text(S.delete),
-          ),
+          )),
         ],
       ),
     );
@@ -1473,7 +1474,7 @@ class _LocalPageState extends State<_LocalPage> with WidgetsBindingObserver {
           ],
           compactHead: true,
           cover: (side) => _IconTile(
-            Icons.smartphone_rounded,
+            CupertinoIcons.device_phone_portrait,
             size: side,
             radius: 16,
             iconSize: side * 0.4,
@@ -1552,7 +1553,7 @@ class _LocalFilter extends StatelessWidget {
               textInputAction: TextInputAction.search,
               decoration: InputDecoration(
                 hintText: S.localFilter,
-                prefixIcon: const Icon(Icons.search_rounded),
+                prefixIcon: const Icon(CupertinoIcons.search),
                 isDense: true,
               ),
             )),
@@ -1595,7 +1596,7 @@ class _LocalEmpty extends StatelessWidget {
       child: Column(
         children: [
           Icon(
-            Icons.smartphone_rounded,
+            CupertinoIcons.device_phone_portrait,
             size: 44,
             color: p.primary.withValues(alpha: 0.55),
           ),
@@ -2099,7 +2100,7 @@ class _TrackList extends StatelessWidget {
       child: Column(
         children: [
           Icon(
-            Icons.queue_music_rounded,
+            CupertinoIcons.list_bullet,
             size: 44,
             color: p.primary.withValues(alpha: 0.55),
           ),
@@ -2117,7 +2118,7 @@ class _TrackList extends StatelessWidget {
           const SizedBox(height: 18),
           FilledButton.tonalIcon(
             onPressed: TabNavigation.search,
-            icon: const Icon(Icons.search_rounded, size: 18),
+            icon: const Icon(CupertinoIcons.search, size: 18),
             label: Text(S.findSongs),
           ),
         ],

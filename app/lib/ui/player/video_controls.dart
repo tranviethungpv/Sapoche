@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import '../widgets/liquid/glass_chip.dart';
 import '../widgets/liquid/glass_surfaces.dart';
 
@@ -16,6 +17,7 @@ import '../widgets/like_button.dart';
 import '../widgets/motion.dart';
 import '../widgets/playback_bar.dart';
 import '../widgets/video_view.dart';
+import '../widgets/spinner.dart';
 
 /// The heights the picture can be fetched at on this device, the tallest last: 1440p and 2160p only when the device
 /// plays them (`videoHeightMax`). A browser's frame does not go below 480.
@@ -284,7 +286,7 @@ class VideoControlsState extends State<VideoControls> {
                   _c.enterPictureInPicture,
                 ),
               _icon(
-                Icons.settings_rounded,
+                CupertinoIcons.gear_solid,
                 S.videoSettings,
                 () => showVideoSettings(context, _c),
               ),
@@ -337,7 +339,7 @@ class VideoControlsState extends State<VideoControls> {
                 Row(
                   children: [
                     _icon(
-                      Icons.keyboard_arrow_down_rounded,
+                      CupertinoIcons.chevron_down,
                       S.exitFullScreen,
                       () => Navigator.of(context).maybePop(),
                       size: 32,
@@ -375,7 +377,7 @@ class VideoControlsState extends State<VideoControls> {
                         _c.enterPictureInPicture,
                       ),
                     _icon(
-                      Icons.settings_rounded,
+                      CupertinoIcons.gear_solid,
                       S.videoSettings,
                       () => showVideoSettings(context, _c),
                     ),
@@ -429,7 +431,7 @@ class VideoControlsState extends State<VideoControls> {
       children: [
         if (skips) ...[
           _icon(
-            Icons.skip_previous_rounded,
+            CupertinoIcons.backward_end_fill,
             S.previousSong,
             _c.prev,
             size: side,
@@ -443,10 +445,7 @@ class VideoControlsState extends State<VideoControls> {
           child: _c.isStarting
               ? Padding(
                   padding: EdgeInsets.all(big * 0.2),
-                  child: const CircularProgressIndicator(
-                    strokeWidth: 3,
-                    color: Colors.white,
-                  ),
+                  child: const Spinner(color: Colors.white),
                 )
               : IconButton(
                   onPressed: () => _touched(_c.togglePlay),
@@ -455,8 +454,8 @@ class VideoControlsState extends State<VideoControls> {
                   color: Colors.white,
                   icon: Icon(
                     _c.isPlaying
-                        ? Icons.pause_rounded
-                        : Icons.play_arrow_rounded,
+                        ? CupertinoIcons.pause_fill
+                        : CupertinoIcons.play_fill,
                   ),
                 ),
         ),
@@ -469,7 +468,7 @@ class VideoControlsState extends State<VideoControls> {
         ),
         if (skips) ...[
           SizedBox(width: side * 0.4),
-          _icon(Icons.skip_next_rounded, S.nextSong, _c.next, size: side),
+          _icon(CupertinoIcons.forward_end_fill, S.nextSong, _c.next, size: side),
         ],
       ],
     ),
@@ -530,8 +529,8 @@ class _SkipNote extends StatelessWidget {
                         children: [
                           Icon(
                             side < 0
-                                ? Icons.fast_rewind_rounded
-                                : Icons.fast_forward_rounded,
+                                ? CupertinoIcons.backward_fill
+                                : CupertinoIcons.forward_fill,
                             color: Colors.white,
                             size: 30,
                           ),
@@ -793,7 +792,7 @@ class _QualityChips extends StatelessWidget {
             avatar: h > 1080 && snapshot.videoLimit == 'metered'
                 ? Icon(Icons.wifi_rounded, size: 18, color: p.textSecondary)
                 : now == h && now != chosen
-                ? Icon(Icons.play_arrow_rounded, size: 18, semanticLabel: S.videoPlayingNow)
+                ? Icon(CupertinoIcons.play_fill, size: 18, semanticLabel: S.videoPlayingNow)
                 : null,
             selected: chosen == h,
             onSelected: (_) => onPick(h),

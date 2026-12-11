@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sapoche/data/app_settings.dart';
@@ -155,7 +156,7 @@ void main() {
       bool ticked(EffectsLevel level) => find
           .descendant(
             of: find.byKey(ValueKey('effects-${level.name}')),
-            matching: find.byIcon(Icons.check_rounded),
+            matching: find.byIcon(CupertinoIcons.checkmark),
           )
           .evaluate()
           .isNotEmpty;

@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'widgets/liquid/glass_surfaces.dart';
 
 import 'package:flutter/material.dart';
@@ -87,7 +88,7 @@ class _SongInfo extends StatelessWidget {
                       ),
                       if (onTap != null)
                         Icon(
-                          Icons.chevron_right_rounded,
+                          CupertinoIcons.chevron_right,
                           color: p.textTertiary,
                         ),
                     ],

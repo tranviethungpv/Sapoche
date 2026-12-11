@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'widgets/liquid/glass_snack_bar.dart';
 
 import 'dart:math' as math;
@@ -30,6 +31,7 @@ import 'widgets/track_menu.dart';
 import 'widgets/track_tile.dart';
 import 'widgets/motion.dart';
 import 'widgets/focus_nav.dart';
+import 'widgets/spinner.dart';
 
 /// Opens an album or a playlist in the tab that is showing, with a way back. [title] and [thumb] are what the
 /// person was looking at, shown until the page itself arrives.
@@ -144,7 +146,7 @@ class _Waiting extends StatelessWidget {
             ),
           ),
         const Expanded(
-          child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+          child: Center(child: Spinner()),
         ),
       ],
     );
@@ -396,17 +398,17 @@ class _ContentState extends State<_Content> {
             icon: _working == PlayWorking.other
                 ? const SizedBox.square(
                     dimension: 20,
-                    child: CircularProgressIndicator(strokeWidth: 2),
+                    child: Spinner(),
                   )
                 : null,
             onSelected: _menu,
             lines: [
               MenuLine('next', Icons.playlist_play_rounded, S.playNext),
-              MenuLine('queue', Icons.queue_music_rounded, S.addToQueue),
+              MenuLine('queue', CupertinoIcons.list_bullet, S.addToQueue),
               MenuLine('save', Icons.library_add_outlined, S.saveAsPlaylist),
               // A browser downloads nothing
               if (!kIsWeb)
-                MenuLine('download', Icons.download_rounded, S.downloadAll),
+                MenuLine('download', CupertinoIcons.arrow_down_circle, S.downloadAll),
             ],
           ),
         );
@@ -482,7 +484,7 @@ class _ContentState extends State<_Content> {
                   child: Center(
                     child: SizedBox.square(
                       dimension: 22,
-                      child: CircularProgressIndicator(strokeWidth: 2),
+                      child: Spinner(),
                     ),
                   ),
                 ),

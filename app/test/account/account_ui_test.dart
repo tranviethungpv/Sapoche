@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:sapoche/ui/widgets/liquid/glass_switch.dart';
 import 'dart:typed_data';
 
@@ -263,7 +264,7 @@ void main() {
     testWidgets('a TV has no Google window: its card offers the code, not the button', (tester) async {
       await open(tester, prefs: {'tv_mode': 'on'}, tv: true);
       expect(find.byKey(const ValueKey('account-button')), findsNothing, reason: 'the rail of a TV has Settings of its own');
-      await tester.tap(find.byIcon(Icons.settings_outlined).first);
+      await tester.tap(find.byIcon(CupertinoIcons.gear).first);
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('account-pair')), findsOneWidget);
       expect(find.byKey(const ValueKey('account-sign-in')), findsNothing);

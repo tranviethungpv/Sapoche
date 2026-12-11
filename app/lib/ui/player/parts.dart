@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import '../widgets/glass.dart';
 import '../widgets/liquid/glass_snack_bar.dart';
 
@@ -121,7 +122,7 @@ class PlayerCloseButton extends StatelessWidget {
   Widget build(BuildContext context) => IconButton(
     onPressed: PlayerSheetScope.of(context).close,
     tooltip: S.close,
-    icon: const Icon(Icons.keyboard_arrow_down_rounded, size: 32),
+    icon: const Icon(CupertinoIcons.chevron_down, size: 32),
     color: context.palette.textSecondary,
   );
 }
@@ -569,13 +570,13 @@ class PlayerMoreButton extends StatelessWidget {
         : snapshot.nameOf(current.addedBy);
     final extra = [
       if (compact)
-        MenuLine('comments', Icons.comment_outlined, S.youtubeComments),
+        MenuLine('comments', CupertinoIcons.chat_bubble, S.youtubeComments),
       if (compact && showsConnectButton(context))
         MenuLine('output', connectLook(context, controller).icon, connectLook(context, controller).tooltip),
       if (compact)
         MenuLine(
           'sleep',
-          controller.sleep.on ? Icons.bedtime_rounded : Icons.bedtime_outlined,
+          controller.sleep.on ? CupertinoIcons.moon_fill : CupertinoIcons.moon,
           sleepMenuLabel(context, controller),
         ),
     ];
@@ -656,7 +657,7 @@ class PlayerToolbar extends StatelessWidget {
               if (connectShown) ConnectButton(controller: controller, width: slot),
               SleepButton(controller: controller, width: slot, pill: false),
               button(
-                Icons.comment_outlined,
+                CupertinoIcons.chat_bubble,
                 S.youtubeComments,
                 NowPlayingPanel.comments,
               ),
@@ -665,14 +666,14 @@ class PlayerToolbar extends StatelessWidget {
                 IconButton(
                   onPressed: () => showAddToPlaylist(context, [current]),
                   tooltip: S.addToPlaylist,
-                  icon: Icon(Icons.playlist_add_rounded, size: 28 * scale),
+                  icon: Icon(CupertinoIcons.text_badge_plus, size: 28 * scale),
                   style: IconButton.styleFrom(
                     foregroundColor: _toolTint(p),
                     fixedSize: Size(slot, 44 * scale),
                   ),
                 ),
               button(
-                Icons.queue_music_rounded,
+                CupertinoIcons.list_bullet,
                 S.upNext,
                 NowPlayingPanel.upNext,
               ),
@@ -682,7 +683,7 @@ class PlayerToolbar extends StatelessWidget {
         if (plain) {
           // Bare thin-stroke icons across the foot of the Full cover player, matching Apple Music iOS 27 while keeping all five controls
           final items = [
-            button(Icons.lyrics_outlined, S.lyrics, NowPlayingPanel.lyrics),
+            button(CupertinoIcons.quote_bubble, S.lyrics, NowPlayingPanel.lyrics),
             if (connectShown)
               ConnectButton(
                 controller: controller,
@@ -699,12 +700,12 @@ class PlayerToolbar extends StatelessWidget {
               pill: false,
             ),
             button(
-              Icons.comment_outlined,
+              CupertinoIcons.chat_bubble,
               S.youtubeComments,
               NowPlayingPanel.comments,
             ),
             button(
-              Icons.queue_music_outlined,
+              CupertinoIcons.list_bullet,
               S.upNext,
               NowPlayingPanel.upNext,
             ),
@@ -717,11 +718,11 @@ class PlayerToolbar extends StatelessWidget {
         return Row(
           mainAxisAlignment: MainAxisAlignment.spaceEvenly,
           children: [
-            button(Icons.lyrics_outlined, S.lyrics, NowPlayingPanel.lyrics),
-            button(Icons.queue_music_rounded, S.upNext, NowPlayingPanel.upNext),
+            button(CupertinoIcons.quote_bubble, S.lyrics, NowPlayingPanel.lyrics),
+            button(CupertinoIcons.list_bullet, S.upNext, NowPlayingPanel.upNext),
             // Not the bubble of the room's chat, which is a different thing
             button(
-              Icons.comment_outlined,
+              CupertinoIcons.chat_bubble,
               S.youtubeComments,
               NowPlayingPanel.comments,
             ),
@@ -993,7 +994,7 @@ class SleepButton extends StatelessWidget {
       return Flexible(
         child: TextButton.icon(
           onPressed: () => showSleepSheet(context, controller),
-          icon: const Icon(Icons.bedtime_outlined, size: 20),
+          icon: const Icon(CupertinoIcons.moon, size: 20),
           label: Text(
             sleepLabel(context, sleep),
             maxLines: 1,
@@ -1010,7 +1011,7 @@ class SleepButton extends StatelessWidget {
     return IconButton(
       onPressed: () => showSleepSheet(context, controller),
       tooltip: sleep.on ? sleepLabel(context, sleep) : S.sleepTimer,
-      icon: Icon(Icons.bedtime_outlined, size: iconSize),
+      icon: Icon(CupertinoIcons.moon, size: iconSize),
       style: IconButton.styleFrom(
         foregroundColor: sleep.on ? p.onPrimary : _toolTint(p),
         backgroundColor: sleep.on ? p.primary : Colors.transparent,
@@ -1142,7 +1143,7 @@ class ModePill extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               segment(
-                Icons.music_note_rounded,
+                CupertinoIcons.music_note,
                 S.modeAudio,
                 !video,
                 () => _chooseMode(context, false),
@@ -1186,7 +1187,7 @@ class ModeToggle extends StatelessWidget {
       onPressed: () => _chooseMode(context, !video),
       tooltip: video ? S.modeAudio : S.modeVideo,
       icon: Icon(
-        video ? Icons.music_note_rounded : Icons.ondemand_video_rounded,
+        video ? CupertinoIcons.music_note : Icons.ondemand_video_rounded,
         size: 24,
         shadows: onPicture
             ? const [

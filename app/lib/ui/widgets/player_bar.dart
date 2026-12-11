@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 
 import '../../data/room_controller.dart';
@@ -200,7 +201,7 @@ class PlayerBarBody extends StatelessWidget {
                           onPressed: () => sheet.openOn(PlayerPanel.lyrics),
                           tooltip: S.lyrics,
                           icon: Icon(
-                            Icons.lyrics_outlined,
+                            CupertinoIcons.quote_bubble,
                             color: p.textSecondary,
                           ),
                         ),
@@ -208,7 +209,7 @@ class PlayerBarBody extends StatelessWidget {
                           onPressed: () => sheet.openOn(PlayerPanel.upNext),
                           tooltip: S.upNext,
                           icon: Icon(
-                            Icons.queue_music_rounded,
+                            CupertinoIcons.list_bullet,
                             color: p.textSecondary,
                           ),
                         ),

@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'widgets/glass.dart';
 import 'widgets/liquid/glass_surfaces.dart';
 
@@ -147,7 +148,7 @@ class _Body extends StatelessWidget {
           alignment: WrapAlignment.center,
           children: [
             if (member.owner) _Chip(S.owner, Icons.workspace_premium_rounded),
-            if (isYou) _Chip(S.you, Icons.person_rounded),
+            if (isYou) _Chip(S.you, CupertinoIcons.person_fill),
             _Chip(status, null, dot: color),
           ],
         ),
@@ -185,7 +186,7 @@ class _Body extends StatelessWidget {
                 Navigator.pop(context);
                 showProfileSheet(context);
               },
-              icon: const Icon(Icons.edit_outlined, size: 18),
+              icon: const Icon(CupertinoIcons.pencil, size: 18),
               label: Text(S.profileEdit),
             ),
           )
