@@ -391,6 +391,7 @@ class _RoomActionsPill extends StatelessWidget {
       alone: true,
       live: true,
       squish: true,
+      deferTransition: true,
       borderRadius: BorderRadius.circular(24),
       child: Row(
         mainAxisSize: MainAxisSize.min,

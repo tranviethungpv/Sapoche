@@ -65,9 +65,10 @@ class Glass extends StatelessWidget {
   /// Optional lens override when [clear] is true (e.g. a switch droplet that shrinks the track strongly inside the face).
   final LiquidGlassSettings? clearSettings;
 
-  /// Defers live GPU matte allocation while the enclosing [ModalRoute] is still sliding in, so page push transitions
-  /// stay at 120 Hz with zero first-frame hitch. Such glass is the glass pinned at the top of a page (Back, ⋯): all of
-  /// one page's share one reading of it ([_backdropOf]) instead of reading the whole screen back once each, every frame.
+  /// Glass pinned at the top of a page (Back, ⋯, the Library's capsule): drawn flat while its page moves (slides in or
+  /// out, or another page slides over it), so that while pages slide only the bars of the shell read the screen back,
+  /// and live once the page is still. All of one page's share one reading of it ([_backdropOf]) instead of reading the
+  /// whole screen back once each, every frame.
   final bool deferTransition;
 
   /// The reading of a page that its pinned glass shares, one per route: never shared with another page, which may be
@@ -275,8 +276,8 @@ class GlassLayer extends StatelessWidget {
 
   final Widget child;
 
-  /// Defers mounting [LiquidGlassLayer] while the enclosing [ModalRoute] is still sliding in, avoiding first-frame
-  /// Vulkan GPU matte allocation hitches during page pushes.
+  /// No [LiquidGlassLayer] while the page of the enclosing [ModalRoute] moves (slides in or out, or another page slides
+  /// over it): its glass is drawn flat until the page is still, as [Glass.deferTransition] is.
   final bool deferTransition;
 
   /// Share one backdrop readback with sibling [GlassLayer]s inside a [BackdropGroup] so small distant glass islands
@@ -332,8 +333,12 @@ class GlassLayer extends StatelessWidget {
   }
 }
 
-/// Reports whether the nearest [ModalRoute] is actively pushing in (`forward` and `< 1.0`), rebuilding only once when
-/// the transition completes so GPU glass layers can mount after the slide finishes with zero first-frame stutter.
+/// Reports whether the page of the nearest [ModalRoute] is moving: sliding in until it first stands, sliding out, or
+/// with another page over it or sliding over it or away. Glass on a moving page is drawn flat, so that while pages slide
+/// only the bars of the shell read the screen back, and a page's own glass mounts once the page is still, when a slow
+/// first frame is not seen. A finger dragging a page or a sheet that already stood (its animation goes forward again
+/// under the finger) keeps the glass live, so it does not flash flat. Rebuilds only when that changes, never on every
+/// tick of a slide.
 class _RouteTransitionGate extends StatefulWidget {
   const _RouteTransitionGate({required this.builder});
 
@@ -344,37 +349,35 @@ class _RouteTransitionGate extends StatefulWidget {
 }
 
 class _RouteTransitionGateState extends State<_RouteTransitionGate> {
+  ModalRoute<Object?>? _route;
   Animation<double>? _anim;
+  Animation<double>? _over;
   bool _entered = false;
   bool _transitioning = false;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final next = ModalRoute.of(context)?.animation;
-    if (!identical(next, _anim)) {
+    final route = _route = ModalRoute.of(context);
+    if (!identical(route?.animation, _anim) || !identical(route?.secondaryAnimation, _over)) {
       _anim?.removeStatusListener(_onStatus);
-      _anim = next;
-      if (!_entered) {
-        _anim?.addStatusListener(_onStatus);
-      }
+      _over?.removeStatusListener(_onStatus);
+      _anim = route?.animation?..addStatusListener(_onStatus);
+      _over = route?.secondaryAnimation?..addStatusListener(_onStatus);
     }
-    if (_anim == null || _anim!.value >= 1.0 || _anim!.status == AnimationStatus.completed) {
-      _entered = true;
-      _anim?.removeStatusListener(_onStatus);
-    }
-    _transitioning = !_entered && _isForwarding(_anim);
+    _transitioning = _moving;
   }
 
-  static bool _isForwarding(Animation<double>? a) =>
-      a != null && a.status == AnimationStatus.forward && a.value < 1.0;
+  bool get _moving {
+    final anim = _anim;
+    // A page built offstage (measured for a hero before it slides in) has a finished animation that says nothing
+    if (anim == null || (anim.isCompleted && !(_route?.offstage ?? false))) _entered = true;
+    final self = anim != null && (anim.status == AnimationStatus.reverse || !_entered);
+    return self || (_over != null && !_over!.isDismissed);
+  }
 
-  void _onStatus(AnimationStatus status) {
-    if (status == AnimationStatus.completed) {
-      _entered = true;
-      _anim?.removeStatusListener(_onStatus);
-    }
-    final now = !_entered && _isForwarding(_anim);
+  void _onStatus(AnimationStatus _) {
+    final now = _moving;
     if (now != _transitioning && mounted) {
       setState(() => _transitioning = now);
     }
@@ -383,6 +386,7 @@ class _RouteTransitionGateState extends State<_RouteTransitionGate> {
   @override
   void dispose() {
     _anim?.removeStatusListener(_onStatus);
+    _over?.removeStatusListener(_onStatus);
     super.dispose();
   }
 

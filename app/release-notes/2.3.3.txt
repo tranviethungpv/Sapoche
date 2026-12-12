@@ -1,0 +1,2 @@
+Smoother page changes
+- Pages open and close more smoothly, including Appearance and your song lists.

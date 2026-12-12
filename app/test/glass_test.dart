@@ -200,6 +200,44 @@ void main() {
       expect(second.first, isNot(same(first.first)));
     });
 
+    testWidgets('pinned at the top of a page is flat while that page or one over it slides, and live once still', (
+      tester,
+    ) async {
+      GlassConfig.refracts = true;
+      Widget page(String label) => Scaffold(
+        body: Glass(
+          alone: true,
+          live: true,
+          deferTransition: true,
+          borderRadius: BorderRadius.circular(24),
+          child: Text(label),
+        ),
+      );
+      Finder liveOn(String label) =>
+          find.ancestor(of: find.text(label), matching: find.byType(LiquidGlass));
+      final navigator = GlobalKey<NavigatorState>();
+      await tester.pumpWidget(MaterialApp(navigatorKey: navigator, theme: buildTheme(Palette.light), home: page('under')));
+      expect(liveOn('under'), findsOneWidget);
+
+      // Another page slides over it: neither page's glass reads the screen while they move
+      navigator.currentState!.push(MaterialPageRoute<void>(builder: (_) => page('over')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(liveOn('under'), findsNothing);
+      expect(liveOn('over'), findsNothing);
+      await tester.pumpAndSettle();
+      expect(liveOn('over'), findsOneWidget);
+
+      // It slides away again: flat on the way, and the page under it is live once it has gone
+      navigator.currentState!.pop();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(liveOn('over'), findsNothing);
+      expect(liveOn('under'), findsNothing);
+      await tester.pumpAndSettle();
+      expect(liveOn('under'), findsOneWidget);
+    });
+
     testWidgets('with no layer above it is blurred glass of its own', (
       tester,
     ) async {

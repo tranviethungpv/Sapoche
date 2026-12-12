@@ -1,3 +1,4 @@
+import 'package:sapoche/ui/widgets/glass.dart';
 import 'package:sapoche/ui/widgets/liquid/glass_slider.dart';
 import 'package:sapoche/ui/widgets/liquid/glass_switch.dart';
 import 'package:flutter/material.dart';
@@ -77,6 +78,16 @@ void main() {
       expect(prefs.getDouble('glass_tint'), GlassConfig.tint.value);
     },
   );
+
+  testWidgets('its preview is the glass of the app, flat while the page slides as the pinned glass of a page is', (
+    tester,
+  ) async {
+    await open(tester);
+    final layer = tester.widget<GlassLayer>(
+      find.descendant(of: find.byKey(const ValueKey('glass-preview')), matching: find.byType(GlassLayer)),
+    );
+    expect(layer.deferTransition, isTrue);
+  });
 
   testWidgets('holds on Default near the middle', (tester) async {
     final bar = await open(tester);

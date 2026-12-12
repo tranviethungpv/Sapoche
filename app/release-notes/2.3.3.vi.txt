@@ -1,0 +1,2 @@
+Chuyển trang mượt hơn
+- Mở và đóng trang mượt hơn, kể cả trang Giao diện và các danh sách bài của bạn.

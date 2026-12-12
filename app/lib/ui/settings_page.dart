@@ -3779,7 +3779,9 @@ class _GlassTintState extends State<_GlassTint> {
 }
 
 /// A capsule of tabs in glass over colours, drawn with the very glass of the app, so that what the slider does is seen
-/// as it is moved.
+/// as it is moved. Flat while the page slides in or out, as the pinned glass of a page is: live glass reads the whole
+/// screen back on every frame. (It cannot be drawn once into a picture instead: the glass is made on the GPU as the
+/// screen is put together, and a picture taken of it loses the capsule.)
 class _GlassPreview extends StatelessWidget {
   const _GlassPreview();
 
@@ -3787,6 +3789,7 @@ class _GlassPreview extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     return ExcludeSemantics(
+      key: const ValueKey('glass-preview'),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(16),
         child: SizedBox(
@@ -3815,6 +3818,7 @@ class _GlassPreview extends StatelessWidget {
                 child: CustomPaint(painter: _PreviewDots(p.text)),
               ),
               GlassLayer(
+                deferTransition: true,
                 child: Glass(
                   alone: true,
                   borderRadius: BorderRadius.circular(28),
