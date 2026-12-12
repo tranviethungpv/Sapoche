@@ -3,9 +3,12 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:sapoche/data/app_log.dart';
 import 'package:sapoche/data/home_model.dart';
 import 'package:sapoche/data/models.dart';
 import 'package:sapoche/data/music_models.dart';
+import 'package:sapoche/strings.dart';
+import 'package:sapoche/ui/widgets/playlist_cover.dart';
 
 import 'fake_backend.dart';
 import 'home_page_test.dart' show openHome, song;
@@ -314,11 +317,14 @@ void main() {
       final mixSize = tester.getSize(find.byKey(const ValueKey('mix-1')));
       expect(mixSize.width, closeTo((screenWidth * 0.70).clamp(220.0, 290.0), 8));
       expect(mixSize.height, greaterThan(mixSize.width));
-      expect(find.textContaining(' and more'), findsOneWidget);
+      // Named after the artists they are made of, not numbered; the rest of the artists or the songs below
+      expect(find.text('Mix 1'), findsNothing);
       expect(
-        find.textContaining(RegExp('^(Drake and Eminem|Eminem and Drake)\$')),
+        find.textContaining(RegExp(r'^(Drake & Eminem|Eminem & Drake)$')),
         findsOneWidget,
       );
+      expect(find.textContaining(RegExp(r'^With ')), findsOneWidget);
+      expect(find.text(S.pickTaste.toUpperCase()), findsNWidgets(2));
       // The mixes of the artists are a row of radios further down, not the same thing twice
       expect(find.text('Mixed for you'), findsNothing);
       await tester.tap(find.byKey(const ValueKey('mix-2')));
@@ -326,6 +332,38 @@ void main() {
       final added = backend.calls.firstWhere((c) => c.startsWith('playList'));
       expect(added, contains('drake'));
       expect(added, isNot(contains('adele')));
+    });
+
+    testWidgets('show the covers of their songs, and their drawn colour when the songs have none', (
+      tester,
+    ) async {
+      Track pictured(Track t) => Track(
+        videoId: t.videoId,
+        title: t.title,
+        artist: t.artist,
+        durMs: t.durMs,
+        thumb: 'https://i.ytimg.com/vi/${t.videoId}/hqdefault.jpg',
+      );
+      await openHome(
+        tester,
+        prepare: (b) {
+          _twoTastes(b);
+          b.listenResults = [
+            for (final e in b.listenResults)
+              HistoryEntry(track: pictured(e.track), at: e.at, plays: e.plays),
+          ];
+          b.recentSongs = [
+            for (final e in b.recentSongs)
+              HistoryEntry(track: pictured(e.track), at: e.at, plays: e.plays),
+          ];
+        },
+      );
+      final card = find.byKey(const ValueKey('mix-1'));
+      expect(find.descendant(of: card, matching: find.byType(PlaylistCover)), findsOneWidget);
+      // The words stand on the band of colour under the covers, never on a cover
+      final title = tester.getRect(find.descendant(of: card, matching: find.textContaining(' & ')));
+      final covers = tester.getRect(find.descendant(of: card, matching: find.byType(PlaylistCover)));
+      expect(title.top, greaterThanOrEqualTo(covers.bottom));
     });
 
     testWidgets('go on the queue in a room instead of taking its place', (
@@ -347,7 +385,7 @@ void main() {
     });
   });
 
-  group('the chips made from the person\'s own music', () {
+  group('the lists made from the person\'s own music', () {
     MusicHome moods() => const MusicHome(
       chips: [MoodChip(label: 'Relax', params: 'p-relax')],
     );
@@ -362,7 +400,7 @@ void main() {
       ];
     }
 
-    testWidgets('are not one for each mix, which have their cards just below', (
+    testWidgets('are cards in the row of the mixes, not chips', (
       tester,
     ) async {
       await openHome(
@@ -374,17 +412,16 @@ void main() {
         },
       );
       expect(find.text('Made for you'), findsWidgets);
-      expect(find.byKey(const ValueKey('chip-mix-1')), findsNothing);
-      expect(find.byKey(const ValueKey('chip-mix-2')), findsNothing);
-      // Made for you sits above the chips and quick access tiles (Apple Music iOS 27 order)
-      final mixTop = tester.getTopLeft(find.byKey(const ValueKey('mix-1'))).dy;
-      final chipTop = tester
-          .getTopLeft(find.byKey(const ValueKey('chip-forgotten')))
-          .dy;
-      expect(mixTop, lessThan(chipTop));
+      expect(find.byKey(const ValueKey('chip-forgotten')), findsNothing);
+      final mix = tester.getRect(find.byKey(const ValueKey('mix-1')));
+      final own = tester.getRect(find.byKey(const ValueKey('pick-forgotten')));
+      expect(own.top, mix.top);
+      expect(own.size, mix.size);
+      // Right after the first mix, not after them all: no two cards of one kind side by side
+      expect(own.left, mix.right + 14);
     });
 
-    testWidgets('come before the moods', (tester) async {
+    testWidgets('come above the moods', (tester) async {
       await openHome(
         tester,
         prepare: (b) {
@@ -393,11 +430,11 @@ void main() {
         },
       );
       final own = tester
-          .getTopLeft(find.byKey(const ValueKey('chip-forgotten')))
-          .dx;
+          .getTopLeft(find.byKey(const ValueKey('pick-forgotten')))
+          .dy;
       final mood = tester
           .getTopLeft(find.byKey(const ValueKey('mood-p-relax')))
-          .dx;
+          .dy;
       expect(own, lessThan(mood));
     });
 
@@ -411,15 +448,22 @@ void main() {
           b.musicFailWith = StateError('offline');
         },
       );
-      expect(find.byKey(const ValueKey('chip-forgotten')), findsOneWidget);
+      expect(find.byKey(const ValueKey('pick-forgotten')), findsOneWidget);
     });
 
     testWidgets('a touch plays the list and is counted for next time', (
       tester,
     ) async {
       final backend = await openHome(tester, prepare: ownSongs);
-      await tester.tap(find.byKey(const ValueKey('chip-new')));
+      AppLog.attach(backend.note);
+      addTearDown(() => AppLog.attach((_, {tag = '', level}) async {}));
+      await tester.ensureVisible(find.byKey(const ValueKey('pick-new')));
       await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('pick-new')));
+      await tester.pump();
+      // The diary says what kind of list played and how long it was, not what is in it
+      final line = backend.notes.singleWhere((n) => n.contains('home pick played'));
+      expect(line, 'suggest: home pick played: kind=new songs=3');
       final added = backend.calls.firstWhere((c) => c.startsWith('playList'));
       expect(added, contains('new0aaaaaaaa'));
       final prefs = await SharedPreferences.getInstance();
@@ -433,7 +477,7 @@ void main() {
       tester,
     ) async {
       final backend = await openHome(tester, prepare: ownSongs, inRoom: true);
-      await tester.tap(find.byKey(const ValueKey('chip-forgotten')));
+      await tester.tap(find.byKey(const ValueKey('pick-forgotten')));
       await tester.pump();
       expect(backend.calls, isNot(contains('clear')));
       expect(backend.calls.where((c) => c.startsWith('addMany')), isNotEmpty);
@@ -441,7 +485,7 @@ void main() {
     });
 
     testWidgets(
-      'the favourites not heard for long and the new songs are chips too',
+      'the favourites not heard for long and the new songs are cards',
       (tester) async {
         await openHome(
           tester,
@@ -461,7 +505,7 @@ void main() {
       },
     );
 
-    testWidgets('a list of fewer than three songs is not a chip', (
+    testWidgets('a list of fewer than three songs is not a card', (
       tester,
     ) async {
       await openHome(
@@ -485,9 +529,9 @@ void main() {
       });
       await openHome(tester, prepare: ownSongs, prefs: {'shelf_stats': counts});
       expect(
-        tester.getTopLeft(find.byKey(const ValueKey('chip-new'))).dx,
+        tester.getTopLeft(find.byKey(const ValueKey('pick-new'))).dx,
         lessThan(
-          tester.getTopLeft(find.byKey(const ValueKey('chip-forgotten'))).dx,
+          tester.getTopLeft(find.byKey(const ValueKey('pick-forgotten'))).dx,
         ),
       );
     });

@@ -1,0 +1,4 @@
+Made for you, with your covers
+- Cards on Home show the covers of their songs and are named after your artists, with your own lists beside them.
+- Edit which rows your Library shows, and search your Library right from Search.
+- Pink accents, lighter arrows and moods to browse in Search.

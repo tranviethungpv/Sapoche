@@ -5,15 +5,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sapoche/data/backend.dart';
-import 'package:sapoche/data/home_model.dart';
 import 'package:sapoche/data/models.dart';
 import 'package:sapoche/data/music_models.dart';
 import 'package:sapoche/strings.dart';
-import 'package:sapoche/ui/cover_glow.dart';
 import 'package:sapoche/ui/widgets/glass.dart' show GlassFade;
 import 'package:sapoche/ui/widgets/mini_player.dart';
 import 'package:sapoche/ui/widgets/avatars.dart';
-import 'package:sapoche/ui/widgets/mix_cover.dart';
+import 'package:sapoche/theme/palette.dart';
+import 'package:sapoche/theme/theme.dart';
+import 'package:sapoche/ui/widgets/mix_art.dart';
 import 'package:sapoche/ui/widgets/motion.dart';
 import 'package:sapoche/ui/widgets/qr_code_view.dart';
 
@@ -474,7 +474,7 @@ void main() {
       expect(size.width, greaterThan(tester.view.physicalSize.width / 2 / 2));
       expect(size.height, lessThan(110));
       expect(
-        find.descendant(of: mix, matching: find.byType(MixCover)),
+        find.descendant(of: mix, matching: find.byType(MixArt)),
         findsOneWidget,
       );
       expect(tester.getSize(find.byKey(const ValueKey('mix-play'))).height, 40);
@@ -484,7 +484,7 @@ void main() {
     });
 
     testWidgets(
-      'a rule parts the chips that play from the moods that open a list',
+      "a list of the person's own beside one mix makes a row of cards, the moods stay chips",
       (tester) async {
         await openHome(
           tester,
@@ -496,12 +496,14 @@ void main() {
             ];
           },
         );
+        final mix = tester.getRect(find.byKey(const ValueKey('mix-1')));
         final own = tester.getRect(
-          find.byKey(const ValueKey('chip-forgotten')),
+          find.byKey(const ValueKey('pick-forgotten')),
         );
-        final mood = tester.getRect(find.byKey(const ValueKey('mood-p-relax')));
-        // More than the 8 that parts chips of one kind: there is a rule between them
-        expect(mood.left - own.right, greaterThan(16));
+        expect(own.size, mix.size);
+        expect(mix.height, greaterThan(mix.width));
+        expect(find.byKey(const ValueKey('mix-play')), findsNothing);
+        expect(find.byKey(const ValueKey('mood-p-relax')), findsOneWidget);
       },
     );
 
@@ -557,62 +559,30 @@ void main() {
     });
   });
 
-  group('the mix cover', () {
-    testWidgets(
-      'has its words and a colour of its own with no picture to draw',
-      (tester) async {
-        final mix1 = DailyMix(
-          number: 1,
-          artists: const ['Adele', 'Beck', 'Cher'],
-          tracks: const [],
-        );
-        final mix2 = DailyMix(
-          number: 2,
-          artists: const ['Drake'],
-          tracks: const [],
-        );
-        await tester.pumpWidget(
-          MaterialApp(
-            home: Row(
-              children: [
-                MixCover(mix: mix1, size: 140),
-                MixCover(mix: mix2, size: 140),
-              ],
-            ),
+  group('the picture of a card made for the person', () {
+    testWidgets('is drawn, with no picture of a song and no number', (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData(extensions: const [SapocheTheme(Palette.light)]),
+          home: const SizedBox.square(
+            dimension: 140,
+            child: MixArt(seed: 1, glyph: Icons.music_note),
           ),
-        );
-        expect(find.text('Mix 1'), findsOneWidget);
-        expect(find.text('Mix 2'), findsOneWidget);
-        expect(find.text('Adele · Beck · Cher'), findsOneWidget);
-        expect(
-          CoverGlow.toneFor(1),
-          isNot(CoverGlow.toneFor(2)),
-          reason: 'each mix has its own colour',
-        );
-      },
-    );
-
-    testWidgets('is drawn from its number, not from the pictures of its songs', (tester) async {
-      final mix = DailyMix(
-        number: 1,
-        artists: const ['Adele'],
-        tracks: [
-          for (var i = 0; i < 3; i++)
-            Track(
-              videoId: 'vid${i}aaaaaaaa',
-              title: 'Song $i',
-              artist: 'Adele',
-              durMs: 200000,
-              thumb: 'https://i.ytimg.com/vi/vid${i}aaaaaaaa/hq720.jpg',
-            ),
-        ],
+        ),
       );
-      await tester.pumpWidget(MaterialApp(home: MixCover(mix: mix, size: 140)));
       expect(find.byType(Image), findsNothing);
-      expect(find.text('Mix 1'), findsOneWidget);
+      expect(find.text('1'), findsNothing);
+      // The sign of the kind of list is painted, not words or an icon the machine would read
+      expect(find.byType(Text), findsNothing);
+      expect(find.byType(Icon), findsNothing);
+      expect(
+        MixArt.colorsFor(1, const Color(0xFFC4456B)),
+        isNot(MixArt.colorsFor(2, const Color(0xFFC4456B))),
+        reason: 'cards side by side have colours of their own',
+      );
     });
 
-    test('whatever the colour it is made from, white words read on it at 4.5:1', () {
+    test('whatever the accent, white words read on every colour of it at 4.5:1', () {
       double luminance(Color c) {
         double f(double v) => v <= 0.03928
             ? v / 12.92
@@ -620,26 +590,23 @@ void main() {
         return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b);
       }
 
-      for (final c in const [
-        Color(0xFFFFFFFF),
-        Color(0xFFFFD600),
-        Color(0xFF00C8E6),
-        Color(0xFFE61E3C),
-        Color(0xFF808080),
-        Color(0xFF000000),
-      ]) {
-        final tone = CoverGlow.deepen(c);
-        expect(
-          1.05 / (luminance(tone) + 0.05),
-          greaterThanOrEqualTo(4.5),
-          reason: '$c',
-        );
-      }
       for (var n = 1; n <= 12; n++) {
-        expect(
-          1.05 / (luminance(CoverGlow.toneFor(n)) + 0.05),
-          greaterThanOrEqualTo(4.5),
-        );
+        // Every patch of a card, whatever accent the person chose (the pinks of Light and Dark, and the worst ones)
+        for (final accent in const [
+          Color(0xFFC4456B),
+          Color(0xFFF291AC),
+          Color(0xFFFFD600),
+          Color(0xFF00E676),
+          Color(0xFF808080),
+        ]) {
+          for (final c in MixArt.colorsFor(n, accent)) {
+            expect(
+              1.05 / (luminance(c) + 0.05),
+              greaterThanOrEqualTo(4.5),
+              reason: 'card $n, accent $accent, $c',
+            );
+          }
+        }
       }
     });
   });

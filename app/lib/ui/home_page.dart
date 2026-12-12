@@ -209,10 +209,13 @@ class _HomePageState extends State<HomePage> {
                       const _Welcome(),
                       const _ListenWithFriends(),
                     ],
-                    MadeForYou(mixes: home.dailyMixes),
+                    MadeForYou(
+                      mixes: _mixPicks(home),
+                      own: _ownPicks(home),
+                    ),
                     if (heroes > 0)
                       _Heroes(mixes: home.mixes.take(heroes).toList()),
-                    KeptAlive(child: HomeChips(personal: _personalChips(home))),
+                    const KeptAlive(child: HomeChips()),
                     QuickAccess(tiles: _quickTiles(context, library, home)),
                     for (final id in _order) ?shelves[id],
                   ],
@@ -225,26 +228,80 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  /// The person's own chips: the mix for this time of day, the favourites not heard for a long while and something new.
-  /// A list of fewer than three songs is not worth a chip. The mixes made for them are not here: they are the cards of
-  /// "Made for you" just below, and the same two names twice in a row read as a mistake.
-  List<PersonalChip> _personalChips(HomeShelves home) {
-    final chips = [
-      PersonalChip(
-        id: 'context',
-        label: S.chipContext(home.contextBucket),
+  /// The mixes of the person's tastes as cards of "Made for you", named after the artists they are made of: the
+  /// number they had told nothing (Mix 1, Mix 2...).
+  List<TopPick> _mixPicks(HomeShelves home) => [
+    for (final mix in home.dailyMixes)
+      TopPick(
+        id: 'mix-${mix.number}',
+        kind: 'taste',
+        kicker: S.pickTaste,
+        title: S.tasteMix(mix.artists),
+        subtitle: mix.artists.length > 2
+            ? S.mixWith(mix.artists.sublist(2))
+            : S.songCount(mix.tracks.length),
+        glyph: CupertinoIcons.music_note_2,
+        tracks: mix.tracks,
+      ),
+  ];
+
+  /// The person's own lists beside the mixes: the mix for this time of day, the favourites not heard for a long while
+  /// and something new. A list of fewer than three songs is not worth a card.
+  List<TopPick> _ownPicks(HomeShelves home) {
+    TopPick pick(
+      String id, {
+      required String kicker,
+      required String title,
+      required IconData glyph,
+      required List<Track> tracks,
+    }) {
+      final artists = <String>{
+        for (final t in tracks)
+          if (t.artist.isNotEmpty) t.artist,
+      }.toList();
+      return TopPick(
+        id: 'pick-$id',
+        kind: id,
+        kicker: kicker,
+        title: title,
+        subtitle: S.mixArtists(artists),
+        glyph: glyph,
+        tracks: tracks,
+        stat: 'me:$id',
+      );
+    }
+
+    final picks = [
+      pick(
+        'context',
+        kicker: S.pickNow,
+        title: S.chipContext(home.contextBucket),
+        glyph: switch (home.contextBucket) {
+          'morning' => CupertinoIcons.sunrise_fill,
+          'afternoon' => CupertinoIcons.sun_max_fill,
+          'evening' => CupertinoIcons.sunset_fill,
+          _ => CupertinoIcons.moon_stars_fill,
+        },
         tracks: home.context,
       ),
-      PersonalChip(
-        id: 'forgotten',
-        label: S.chipForgotten,
+      pick(
+        'forgotten',
+        kicker: S.pickLiked,
+        title: S.chipForgotten,
+        glyph: CupertinoIcons.clock,
         tracks: home.forgotten,
       ),
-      PersonalChip(id: 'new', label: S.chipNew, tracks: home.discover),
+      pick(
+        'new',
+        kicker: S.pickNew,
+        title: S.chipNew,
+        glyph: CupertinoIcons.sparkles,
+        tracks: home.discover,
+      ),
     ];
     return [
-      for (final chip in chips)
-        if (chip.tracks.length >= 3) chip,
+      for (final p in picks)
+        if (p.tracks.length >= 3) p,
     ];
   }
 

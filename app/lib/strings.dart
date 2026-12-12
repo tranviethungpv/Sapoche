@@ -2662,6 +2662,20 @@ abstract final class S {
   };
   static String get chipForgotten => _t('Long unheard', 'Lâu rồi chưa nghe');
   static String get chipNew => _t('Something new', 'Thử cái mới');
+
+  /// A mix of a taste, named after the artists it is made of: the first, and the second when there is one.
+  static String tasteMix(List<String> artists) =>
+      artists.length < 2 ? artists.join() : '${artists[0]} & ${artists[1]}';
+
+  /// Under the name of a mix of a taste: the other artists in it.
+  static String mixWith(List<String> artists) =>
+      _t('With ${mixArtists(artists)}', 'Cùng ${mixArtists(artists)}');
+
+  /// Why a card of "Made for you" is there, above its title.
+  static String get pickTaste => _t('Your taste', 'Theo gu của bạn');
+  static String get pickNow => _t('For right now', 'Hợp lúc này');
+  static String get pickLiked => _t('From your liked songs', 'Từ bài bạn đã thích');
+  static String get pickNew => _t('New to you', 'Bạn chưa nghe');
   static String get artistRadio =>
       _t('Radio from your artists', 'Radio từ nghệ sĩ của bạn');
   static String get latestFromArtists =>

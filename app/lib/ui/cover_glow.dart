@@ -94,25 +94,6 @@ class CoverGlow {
   static final _pending = <String, Future<ui.Image?>>{};
   static const _kept = 12;
 
-  /// [color] kept to a lightness at which white words have at least 4.5:1 on it: its hue and most of its colour, a good
-  /// deal darker.
-  static Color deepen(Color color) {
-    final hsl = HSLColor.fromColor(color);
-    return hsl
-        .withSaturation(hsl.saturation.clamp(0.35, 0.75))
-        .withLightness(hsl.lightness.clamp(0.18, 0.30))
-        .toColor();
-  }
-
-  /// The hues of the mixes, one after the other: warm, cool, green, violet, pink, amber. Spread by hand: a hue for every
-  /// 67 degrees gave an olive for the first mix, which is the one everybody sees.
-  static const _mixHues = [14.0, 212.0, 152.0, 274.0, 338.0, 36.0];
-
-  /// A colour for a cover drawn from nothing but its number: a different hue for each [seed] (they come round after six),
-  /// deep, so that white words read on it.
-  static Color toneFor(int seed) =>
-      deepen(HSLColor.fromAHSL(1, _mixHues[(seed - 1) % _mixHues.length], 0.6, 0.3).toColor());
-
   /// The one flat colour the full player of the style of cards stands on: the colour of the top of the very picture the
   /// classic player and the full cover are drawn on ([of]), so that the three styles are of one colour for a cover,
   /// light or dark as the theme is ([vivid]: the richer light ground the full cover has). Null when the cover cannot be read.

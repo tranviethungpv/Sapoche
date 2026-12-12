@@ -566,3 +566,39 @@ List<ChatMessage> recapChat({bool mine = true}) {
       ),
   ];
 }
+
+/// Somebody who comes back to two tastes (three artists in the morning, two at night), with liked songs not heard for
+/// long and new songs to try: the cards of "Made for you" on Home.
+void fillTastes(FakeBackend b, {bool covers = true}) {
+  Track one(String id, String title, String artist) => Track(
+    videoId: id,
+    title: title,
+    artist: artist,
+    durMs: 200000,
+    thumb: covers ? 'https://i.ytimg.com/vi/$id/hqdefault.jpg' : null,
+  );
+  final now = DateTime.now();
+  final listens = <HistoryEntry>[];
+  for (var d = 1; d <= 8; d++) {
+    final day = DateTime(now.year, now.month, now.day).subtract(Duration(days: 2 * d));
+    for (final (i, a) in ['Sơn Tùng M-TP', 'HIEUTHUHAI', 'MONO'].indexed) {
+      listens.add(HistoryEntry(track: one('t1$i${d % 4}aaaaaaa', 'Song ${d % 4}', a), at: day.add(Duration(hours: 8, minutes: 4 * i))));
+    }
+    for (final (i, a) in ['Adele', 'Lana Del Rey'].indexed) {
+      listens.add(HistoryEntry(track: one('t2$i${d % 4}aaaaaaa', 'Song ${d % 4}', a), at: day.add(Duration(hours: 22, minutes: 4 * i))));
+    }
+  }
+  b.listenResults = listens;
+  final byId = <String, HistoryEntry>{};
+  for (final e in listens) {
+    final kept = byId[e.track.videoId];
+    byId[e.track.videoId] = HistoryEntry(
+      track: e.track,
+      at: kept == null || e.at.isAfter(kept.at) ? e.at : kept.at,
+      plays: (kept?.plays ?? 0) + 1,
+    );
+  }
+  b.recentSongs = byId.values.toList()..sort((a, b) => b.at.compareTo(a.at));
+  b.likedSongs = [for (var i = 0; i < 4; i++) one('fav${i}aaaaaaaa', 'Old $i', i.isEven ? 'Đen' : 'Vũ.')];
+  b.discoverSongs = [for (var i = 0; i < 4; i++) one('new${i}aaaaaaaa', 'New $i', i.isEven ? 'Hoàng Dũng' : 'Tlinh')];
+}

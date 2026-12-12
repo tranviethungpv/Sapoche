@@ -4,6 +4,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../data/app_log.dart';
 import '../data/home_model.dart';
 import '../data/models.dart';
 import '../data/music_models.dart';
@@ -11,13 +12,13 @@ import '../data/new_releases.dart';
 import '../strings.dart';
 import '../theme/theme.dart';
 import 'collection_screen.dart';
-import 'cover_glow.dart';
 import 'mood_page.dart';
 import 'player/track_section.dart';
 import 'scope.dart';
-import 'widgets/mix_cover.dart';
+import 'widgets/mix_art.dart';
 import 'widgets/music_shelf.dart';
 import 'widgets/play_actions.dart';
+import 'widgets/playlist_cover.dart';
 import 'widgets/song_card.dart';
 import 'widgets/touch_box.dart';
 import 'widgets/focus_nav.dart';
@@ -28,33 +29,15 @@ typedef ShelfFrame = Widget Function(Widget shelf);
 
 Widget _plain(Widget shelf) => shelf;
 
-/// One of the person's own chips: a list of songs made from their music, which a touch plays.
-class PersonalChip {
-  const PersonalChip({
-    required this.id,
-    required this.label,
-    required this.tracks,
-  });
-
-  final String id;
-  final String label;
-  final List<Track> tracks;
-}
-
-/// The chips at the top of the page, in a row that scrolls sideways.
-///
-/// First the person's own: their mixes, the mix for this time of day, the favourites they have not heard for a long
-/// while, something new. They are made on the phone from what the person plays, and a touch starts them. Then the moods
-/// YouTube Music offers (Relax, Workout, Focus...), whose touch opens the playlists that suit the mood.
+/// The moods YouTube Music offers (Relax, Workout, Focus...), as chips at the top of the page in a row that scrolls
+/// sideways; a touch opens the playlists that suit the mood.
 ///
 /// The moods are the same for everybody, and YouTube's playlists of a mood hold hardly any of the songs a person plays
-/// (measured: a handful of 300 to 1300), so a mood cannot be made theirs; the own chips are what is. Both kinds are
-/// shown in the order the person touches them at this time of day (see `ShelfStats`), the own ones first. The moods
-/// are left out while they are asked for, or when they cannot be had.
+/// (measured: a handful of 300 to 1300), so a mood cannot be made theirs: what is made from the person's own music are
+/// the cards of "Made for you" ([MadeForYou]). The moods are shown in the order the person touches them at this time
+/// of day (see `ShelfStats`), and left out while they are asked for, or when they cannot be had.
 class HomeChips extends StatefulWidget {
-  const HomeChips({super.key, this.personal = const []});
-
-  final List<PersonalChip> personal;
+  const HomeChips({super.key});
 
   @override
   State<HomeChips> createState() => _HomeChipsState();
@@ -64,11 +47,6 @@ class _HomeChipsState extends State<HomeChips> {
   Future<List<MoodChip>>? _moods;
   late String _part;
 
-  /// The own chips as they were last put in order: the order is drawn when the set of chips changes, not each time the
-  /// page is drawn, so that it does not shuffle under the person's finger.
-  String? _key;
-  List<String> _order = const [];
-
   String _moodId(MoodChip chip) => 'mood:${chip.params}';
 
   @override
@@ -77,7 +55,7 @@ class _HomeChipsState extends State<HomeChips> {
     if (_moods != null) return;
     final model = AppScope.of(context);
     _part = dayPartOf(DateTime.now());
-    // Drawn once too, when the moods arrive
+    // Put in order once, when the moods arrive, so that they do not shuffle under the person's finger
     _moods = model.music
         .home()
         .then((home) {
@@ -95,120 +73,57 @@ class _HomeChipsState extends State<HomeChips> {
         .catchError((_) => const <MoodChip>[]);
   }
 
-  List<PersonalChip> _personal() {
-    final stats = AppScope.of(context).settings.shelves;
-    final byId = {for (final c in widget.personal) 'me:${c.id}': c};
-    final key = byId.keys.join(',');
-    if (key != _key) {
-      _key = key;
-      if (byId.isNotEmpty) stats.shown(_part, byId.keys);
-      _order = stats.order(byId.keys.toList(), _part);
-    }
-    return [for (final id in _order) byId[id]!];
-  }
-
   @override
   Widget build(BuildContext context) {
-    final p = context.palette;
     final stats = AppScope.of(context).settings.shelves;
-    final personal = _personal();
     return FutureBuilder<List<MoodChip>>(
       future: _moods,
       builder: (context, async) {
         final moods = async.data ?? const <MoodChip>[];
-        final count = personal.length + moods.length;
-        if (count == 0) return const SizedBox.shrink();
-        Widget pill({
-          required Key key,
-          required String label,
-          required VoidCallback onTap,
-          bool own = false,
-        }) =>
-        // The chip is drawn 36 high; a touch answers in the 48 round it
-        FocusTap(
-          behavior: HitTestBehavior.opaque,
-          semantic: false,
-          onTap: onTap,
-          child: SizedBox(
-            height: touchSize,
-            child: Center(
-              child: Glass(
-                alone: true,
-                borderRadius: BorderRadius.circular(18),
-                child: InkWell(
-                  key: key,
-                  customBorder: const StadiumBorder(),
-                  onTap: onTap,
-                  child: Padding(
-                    padding: EdgeInsets.fromLTRB(own ? 10 : 16, 8, 16, 8),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        // The own chips play at a touch: the arrow says so
-                        if (own) ...[
-                          Icon(
-                            CupertinoIcons.play_fill,
-                            size: 20,
-                            color: p.onPrimaryContainer,
-                          ),
-                          const SizedBox(width: 2),
-                        ],
-                        Text(
-                          label,
-                          style: Theme.of(context).textTheme.labelLarge
-                              ?.copyWith(
-                                color: own ? p.onPrimaryContainer : null,
-                              ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        );
+        if (moods.isEmpty) return const SizedBox.shrink();
         return SizedBox(
           height: 56,
           child: ListView.separated(
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.fromLTRB(20, 4, 20, 4),
-            itemCount: count,
-            separatorBuilder: (_, i) =>
-                // A rule between what is made from the person's music (plays at a touch) and the moods (open a list)
-                i == personal.length - 1 && moods.isNotEmpty
-                ? Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                    child: Center(
-                      child: Container(
-                        width: 1,
-                        height: 22,
-                        color: p.text.withValues(alpha: 0.15),
+            itemCount: moods.length,
+            separatorBuilder: (_, _) => const SizedBox(width: 8),
+            itemBuilder: (context, i) {
+              final mood = moods[i];
+              void open() {
+                stats.touched(_part, _moodId(mood));
+                openMood(context, mood);
+              }
+
+              // The chip is drawn 36 high; a touch answers in the 48 round it
+              return FocusTap(
+                behavior: HitTestBehavior.opaque,
+                semantic: false,
+                onTap: open,
+                child: SizedBox(
+                  height: touchSize,
+                  child: Center(
+                    child: Glass(
+                      alone: true,
+                      borderRadius: BorderRadius.circular(18),
+                      child: InkWell(
+                        key: ValueKey('mood-${mood.params}'),
+                        customBorder: const StadiumBorder(),
+                        onTap: open,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 8,
+                          ),
+                          child: Text(
+                            mood.label,
+                            style: Theme.of(context).textTheme.labelLarge,
+                          ),
+                        ),
                       ),
                     ),
-                  )
-                : const SizedBox(width: 8),
-            itemBuilder: (context, i) {
-              if (i < personal.length) {
-                final chip = personal[i];
-                return pill(
-                  key: ValueKey('chip-${chip.id}'),
-                  label: chip.label,
-                  own: true,
-                  onTap: () {
-                    stats.touched(_part, 'me:${chip.id}');
-                    playMix(context, chip.tracks, label: chip.label);
-                  },
-                );
-              }
-              final mood = moods[i - personal.length];
-              return pill(
-                key: ValueKey('mood-${mood.params}'),
-                label: mood.label,
-                onTap: () {
-                  stats.touched(_part, _moodId(mood));
-                  openMood(context, mood);
-                },
+                  ),
+                ),
               );
             },
           ),
@@ -325,24 +240,122 @@ class QuickIconCover extends StatelessWidget {
   }
 }
 
-/// The mixes made for the person, one for each kind of music they come back to: large vertical "Top Picks" cards
-/// (Apple Music iOS 27 style) with text printed over the mix art and a small kicker above, or a single slim row when
-/// there is only one mix.
-class MadeForYou extends StatelessWidget {
-  const MadeForYou({super.key, required this.mixes});
+/// A card of "Made for you": a list of songs made on the phone from the person's own music, and why it is there.
+class TopPick {
+  const TopPick({
+    required this.id,
+    required this.kind,
+    required this.kicker,
+    required this.title,
+    required this.subtitle,
+    required this.glyph,
+    required this.tracks,
+    this.stat,
+  });
 
-  final List<DailyMix> mixes;
+  /// The key of its card: `mix-<n>` for a mix of a taste, `pick-<id>` for the others.
+  final String id;
+
+  /// What it is made from, for the diary: taste, context, forgotten or new.
+  final String kind;
+
+  /// Above the title, small: why the card is there.
+  final String kicker;
+  final String title;
+  final String subtitle;
+
+  /// The sign of the kind of list, drawn large and faint on the card ([MixArt]).
+  final IconData glyph;
+  final List<Track> tracks;
+
+  /// Its name in `ShelfStats`, for the cards put in the order the person touches them; null for the mixes, which keep
+  /// theirs (the taste played most first).
+  final String? stat;
+
+  /// Up to four different covers of its songs, for its picture; none when its songs have no picture.
+  List<String> get covers => {
+    for (final t in tracks)
+      if (t.thumb case final thumb? when thumb.isNotEmpty) thumb,
+  }.take(4).toList();
+}
+
+/// The picture of a card: the covers of its songs, four together or one alone, the way a playlist's is; where its
+/// songs have no picture, its colour ([MixArt]) with the sign of its kind.
+Widget _pickPicture(TopPick pick, {required int seed, required double size, double radius = 0}) {
+  final covers = pick.covers;
+  if (covers.isEmpty) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(radius),
+      child: SizedBox.square(
+        dimension: size,
+        child: MixArt(seed: seed, glyph: pick.glyph),
+      ),
+    );
+  }
+  // One cover alone fills the picture: the largest the video has, not its small one blown up
+  return PlaylistCover(thumbs: covers, size: size, radius: radius, sharp: covers.length < 4);
+}
+
+/// The cards made for the person (Apple Music iOS 27 "Top Picks"): large portrait cards in a row that scrolls
+/// sideways, each with a kicker that says why it is there. The mixes of their tastes, with the lists of this time of
+/// day, of the favourites not heard for long and of something new between them, so that no two cards of one kind
+/// stand side by side; those three come in the order the person touches them at this time of day. A single card is
+/// one slim row instead.
+class MadeForYou extends StatefulWidget {
+  const MadeForYou({super.key, required this.mixes, this.own = const []});
+
+  final List<TopPick> mixes;
+  final List<TopPick> own;
+
+  @override
+  State<MadeForYou> createState() => _MadeForYouState();
+}
+
+class _MadeForYouState extends State<MadeForYou> {
+  late final String _part = dayPartOf(DateTime.now());
+
+  /// The own cards as they were last put in order: the order is drawn when the set of cards changes, not each time
+  /// the page is drawn, so that it does not shuffle under the person's finger.
+  String? _key;
+  List<String> _order = const [];
+
+  List<TopPick> _ownInOrder() {
+    final stats = AppScope.of(context).settings.shelves;
+    final byId = {for (final pick in widget.own) pick.stat!: pick};
+    final key = byId.keys.join(',');
+    if (key != _key) {
+      _key = key;
+      if (byId.isNotEmpty) stats.shown(_part, byId.keys);
+      _order = stats.order(byId.keys.toList(), _part);
+    }
+    return [for (final id in _order) byId[id]!];
+  }
+
+  void _play(TopPick pick) {
+    if (pick.stat != null) {
+      AppScope.of(context).settings.shelves.touched(_part, pick.stat!);
+    }
+    AppLog.k('suggest', 'home pick played: kind=${pick.kind} songs=${pick.tracks.length}');
+    playMix(context, pick.tracks, label: pick.title);
+  }
 
   @override
   Widget build(BuildContext context) {
-    if (mixes.isEmpty) return const SizedBox.shrink();
-    // One mix on its own would leave most of the row empty: it takes the whole row, with the way to play it
-    if (mixes.length == 1) {
+    final own = _ownInOrder();
+    final picks = [
+      for (var i = 0; i < math.max(widget.mixes.length, own.length); i++) ...[
+        if (i < widget.mixes.length) widget.mixes[i],
+        if (i < own.length) own[i],
+      ],
+    ];
+    if (picks.isEmpty) return const SizedBox.shrink();
+    // One card on its own would leave most of the row empty: it takes the whole row, with the way to play it
+    if (picks.length == 1) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           SectionHeading(S.madeForYou),
-          _WideMix(mix: mixes.first),
+          _WidePick(pick: picks.first, onPlay: () => _play(picks.first)),
         ],
       );
     }
@@ -356,19 +369,22 @@ class MadeForYou extends StatelessWidget {
             final cardWidth = narrow
                 ? (box.maxWidth * 0.70).clamp(220.0, 290.0)
                 : 256.0;
-            final textRoom = MediaQuery.textScalerOf(context).scale(128) + 120;
-            final cardHeight = math.max(cardWidth * 1.22, textRoom);
+            // The picture square, the band of words under it as tall as two lines of title need at the person's size
+            final band = MediaQuery.textScalerOf(context).scale(80) + 38;
+            final cardHeight = cardWidth + band;
             return SizedBox(
               height: cardHeight,
               child: ListView.separated(
                 scrollDirection: Axis.horizontal,
                 padding: const EdgeInsets.symmetric(horizontal: 20),
-                itemCount: mixes.length,
+                itemCount: picks.length,
                 separatorBuilder: (_, _) => const SizedBox(width: 14),
-                itemBuilder: (context, i) => _TopPickMixCard(
-                  mix: mixes[i],
+                itemBuilder: (context, i) => _TopPickCard(
+                  pick: picks[i],
+                  seed: i + 1,
                   width: cardWidth,
-                  height: cardHeight,
+                  band: band,
+                  onPlay: () => _play(picks[i]),
                 ),
               ),
             );
@@ -379,12 +395,13 @@ class MadeForYou extends StatelessWidget {
   }
 }
 
-/// The only mix, as one slim row: its cover, who is in it, and a small round button to play it. Not a card of a shelf with
-/// the rest of the row empty, and not a large one either.
-class _WideMix extends StatelessWidget {
-  const _WideMix({required this.mix});
+/// The only card, as one slim row: its picture, its title and why it is there, and a small round button to play it.
+/// Not a card of a shelf with the rest of the row empty, and not a large one either.
+class _WidePick extends StatelessWidget {
+  const _WidePick({required this.pick, required this.onPlay});
 
-  final DailyMix mix;
+  final TopPick pick;
+  final VoidCallback onPlay;
 
   @override
   Widget build(BuildContext context) {
@@ -396,30 +413,30 @@ class _WideMix extends StatelessWidget {
         alone: true,
         borderRadius: BorderRadius.circular(SapocheTheme.cardRadius),
         child: InkWell(
-          key: ValueKey('mix-${mix.number}'),
+          key: ValueKey(pick.id),
           borderRadius: BorderRadius.circular(SapocheTheme.cardRadius),
-          onTap: () =>
-              playMix(context, mix.tracks, label: S.dailyMix(mix.number)),
+          onTap: onPlay,
           child: Padding(
             padding: const EdgeInsets.all(10),
             child: Row(
               children: [
-                MixCover(mix: mix, size: 76),
+                _pickPicture(pick, seed: 1, size: 76, radius: 11),
                 const SizedBox(width: 14),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      // The cover says which mix it is; beside it, who is in it
                       Text(
-                        S.mixArtists(mix.artists),
+                        pick.title,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: theme.titleSmall,
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        S.madeForYou,
+                        pick.kicker,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: theme.bodySmall?.copyWith(
                           color: p.textSecondary,
                         ),
@@ -457,126 +474,108 @@ class _WideMix extends StatelessWidget {
   }
 }
 
-/// Large portrait "Top Picks" card for a daily mix (Apple Music iOS 27): ~70% screen width on phones, custom-drawn
-/// colour gradient with faint rings and number, small kicker above the bold title, artists printed over a bottom scrim.
-class _TopPickMixCard extends StatelessWidget {
-  const _TopPickMixCard({
-    required this.mix,
+/// Large portrait "Top Picks" card (Apple Music iOS 27): ~70% of the screen wide on phones, the covers of its songs
+/// as a square picture on top and a band of colour ([MixArt]) under it with the kicker, the bold title and a line.
+/// The words never stand on a cover, so no cover has to be veiled for them (`docs/systems/ui.md`, K22).
+class _TopPickCard extends StatelessWidget {
+  const _TopPickCard({
+    required this.pick,
+    required this.seed,
     required this.width,
-    required this.height,
+    required this.band,
+    required this.onPlay,
   });
 
-  final DailyMix mix;
+  final TopPick pick;
+  final int seed;
   final double width;
-  final double height;
+  final double band;
+  final VoidCallback onPlay;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context).textTheme;
-    final tone = CoverGlow.toneFor(mix.number);
-    final light = HSLColor.fromColor(tone).withLightness(0.44).toColor();
     return FocusScale(
       child: ClipRRect(
         borderRadius: BorderRadius.circular(18),
         child: Material(
           color: Colors.transparent,
           child: InkWell(
-            key: ValueKey('mix-${mix.number}'),
-            onTap: () =>
-                playMix(context, mix.tracks, label: S.dailyMix(mix.number)),
+            key: ValueKey(pick.id),
+            onTap: onPlay,
             child: SizedBox(
               width: width,
-              height: height,
-              child: Stack(
-                fit: StackFit.expand,
+              child: Column(
                 children: [
-                  DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topRight,
-                        end: Alignment.bottomLeft,
-                        colors: [light, tone],
-                        stops: const [0, 0.85],
-                      ),
-                    ),
-                  ),
-                  CustomPaint(painter: _TopPickRings(width)),
-                  Positioned(
-                    right: width * 0.06,
-                    top: -width * 0.08,
-                    child: Text(
-                      '${mix.number}',
-                      textScaler: TextScaler.noScaling,
-                      style: TextStyle(
-                        fontWeight: FontWeight.w900,
-                        fontSize: width * 0.86,
-                        height: 1,
-                        color: Colors.white.withValues(alpha: 0.16),
-                      ),
-                    ),
-                  ),
-                  // Bottom scrim guarantees crisp 4.5:1 white text contrast on every mix tone
-                  const DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        stops: [0.42, 1.0],
-                        colors: [Color(0x00000000), Color(0x88000000)],
-                      ),
-                    ),
-                  ),
-                  Positioned(
-                    right: 14,
-                    top: 14,
-                    child: DecoratedBox(
-                      decoration: const BoxDecoration(
-                        color: Colors.white,
-                        shape: BoxShape.circle,
-                      ),
-                      child: const Padding(
-                        padding: EdgeInsets.all(7),
-                        child: Icon(
-                          CupertinoIcons.play_fill,
-                          size: 22,
-                          color: Color(0xFF22161A),
-                        ),
-                      ),
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.all(18),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.end,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          S.madeForYou,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.labelSmall?.copyWith(
-                            color: Colors.white.withValues(alpha: 0.86),
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          S.dailyMix(mix.number),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.headlineMedium?.copyWith(
+                  Stack(
+                    children: [
+                      _pickPicture(pick, seed: seed, size: width),
+                      Positioned(
+                        right: 12,
+                        top: 12,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
                             color: Colors.white,
-                            fontWeight: FontWeight.w800,
-                            height: 1.05,
+                            shape: BoxShape.circle,
+                            boxShadow: context.shadowsOf(const [
+                              BoxShadow(color: Color(0x33000000), blurRadius: 8),
+                            ]),
+                          ),
+                          child: const Padding(
+                            padding: EdgeInsets.all(7),
+                            child: Icon(
+                              CupertinoIcons.play_fill,
+                              size: 22,
+                              color: Color(0xFF22161A),
+                            ),
                           ),
                         ),
-                        const SizedBox(height: 6),
-                        Text(
-                          S.mixArtists(mix.artists),
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.bodySmall?.copyWith(
-                            color: Colors.white.withValues(alpha: 0.92),
+                      ),
+                    ],
+                  ),
+                  SizedBox(
+                    height: band,
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        MixArt(seed: seed),
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                pick.kicker.toUpperCase(),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.labelSmall?.copyWith(
+                                  color: Colors.white.withValues(alpha: 0.86),
+                                  fontWeight: FontWeight.w600,
+                                  letterSpacing: 0.4,
+                                ),
+                              ),
+                              const SizedBox(height: 3),
+                              Text(
+                                pick.title,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.titleLarge?.copyWith(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.w800,
+                                  height: 1.08,
+                                ),
+                              ),
+                              const SizedBox(height: 3),
+                              Text(
+                                pick.subtitle,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.bodySmall?.copyWith(
+                                  color: Colors.white.withValues(alpha: 0.92),
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                       ],
@@ -590,26 +589,6 @@ class _TopPickMixCard extends StatelessWidget {
       ),
     );
   }
-}
-
-class _TopPickRings extends CustomPainter {
-  const _TopPickRings(this.size);
-
-  final double size;
-
-  @override
-  void paint(Canvas canvas, Size _) {
-    final paint = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = size * 0.01
-      ..color = Colors.white.withValues(alpha: 0.12);
-    for (final f in const [0.35, 0.55, 0.78]) {
-      canvas.drawCircle(Offset(size * 0.78, size * 0.28), size * f, paint);
-    }
-  }
-
-  @override
-  bool shouldRepaint(_TopPickRings old) => old.size != size;
 }
 
 /// The newest album or single of the artists the person plays most, found on their pages. Nothing is drawn until some
