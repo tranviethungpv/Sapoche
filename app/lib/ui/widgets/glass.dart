@@ -66,8 +66,18 @@ class Glass extends StatelessWidget {
   final LiquidGlassSettings? clearSettings;
 
   /// Defers live GPU matte allocation while the enclosing [ModalRoute] is still sliding in, so page push transitions
-  /// stay at 120 Hz with zero first-frame hitch.
+  /// stay at 120 Hz with zero first-frame hitch. Such glass is the glass pinned at the top of a page (Back, ⋯): all of
+  /// one page's share one reading of it ([_backdropOf]) instead of reading the whole screen back once each, every frame.
   final bool deferTransition;
+
+  /// The reading of a page that its pinned glass shares, one per route: never shared with another page, which may be
+  /// drawn between them while one slides over the other.
+  static final _routeBackdrops = Expando<BackdropKey>('pinned glass');
+
+  static BackdropKey? _backdropOf(BuildContext context) {
+    final route = ModalRoute.of(context);
+    return route == null ? null : _routeBackdrops[route] ??= BackdropKey();
+  }
 
   /// Strong refractive clear lens settings shared by dragging thumbs and lenses (tab bar, segmented, slider).
   static const lensSettings = LiquidGlassSettings(
@@ -161,6 +171,7 @@ class Glass extends StatelessWidget {
                 settings: clear
                     ? (clearSettings ?? lensSettings)
                     : GlassLayer.settingsOf(brightness),
+                backdropKey: deferTransition && !clear ? _backdropOf(context) : null,
                 appearance: clear
                     ? const LiquidGlassAppearance.ios27Clear()
                     : LiquidGlassAppearance.ios27Regular(brightness: brightness),
@@ -259,6 +270,7 @@ class GlassLayer extends StatelessWidget {
     required this.child,
     this.deferTransition = false,
     this.useBackdropGroup = false,
+    this.backdropKey,
   });
 
   final Widget child;
@@ -270,6 +282,12 @@ class GlassLayer extends StatelessWidget {
   /// Share one backdrop readback with sibling [GlassLayer]s inside a [BackdropGroup] so small distant glass islands
   /// (e.g. a sheet's header pill and bottom composer) do not allocate one giant full-screen matte texture.
   final bool useBackdropGroup;
+
+  /// Shared by layers that sit side by side over the same page with nothing drawn between them (a rail and the mini
+  /// player beside it): the page is read back once for all of them instead of once each. On Impeller every reading is
+  /// of the whole screen, every frame something under the glass moves. Not for glass inside a page: what the page
+  /// draws after it would be missing from the layers that come later.
+  final BackdropKey? backdropKey;
 
   /// What the layer draws with: iOS 27's regular glass at the person's slider (quantized to 2% steps to avoid
   /// reallocating native shader filters on sub-pixel slider jitter).
@@ -295,6 +313,7 @@ class GlassLayer extends StatelessWidget {
               brightness: brightness,
             ),
             useBackdropGroup: useBackdropGroup,
+            backdropKey: backdropKey,
             // Not a "fake" layer where the device cannot refract: the layer works that out and says so itself
             fake: !GlassConfig.refracts,
             child: GlassLayerScope(layered: true, child: child),

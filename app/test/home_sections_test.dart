@@ -8,6 +8,8 @@ import 'package:sapoche/data/home_model.dart';
 import 'package:sapoche/data/models.dart';
 import 'package:sapoche/data/music_models.dart';
 import 'package:sapoche/strings.dart';
+import 'package:sapoche/ui/home_sections.dart';
+import 'package:sapoche/ui/widgets/artwork.dart';
 import 'package:sapoche/ui/widgets/playlist_cover.dart';
 
 import 'fake_backend.dart';
@@ -334,7 +336,7 @@ void main() {
       expect(added, isNot(contains('adele')));
     });
 
-    testWidgets('show the covers of their songs, and their drawn colour when the songs have none', (
+    testWidgets('show one cover of their songs, and their drawn colour when the songs have none', (
       tester,
     ) async {
       Track pictured(Track t) => Track(
@@ -360,10 +362,31 @@ void main() {
       );
       final card = find.byKey(const ValueKey('mix-1'));
       expect(find.descendant(of: card, matching: find.byType(PlaylistCover)), findsOneWidget);
+      // One picture, as Apple Music's cards have, not a grid of the covers of four songs
+      expect(find.descendant(of: card, matching: find.byType(Artwork)), findsOneWidget);
       // The words stand on the band of colour under the covers, never on a cover
       final title = tester.getRect(find.descendant(of: card, matching: find.textContaining(' & ')));
       final covers = tester.getRect(find.descendant(of: card, matching: find.byType(PlaylistCover)));
       expect(title.top, greaterThanOrEqualTo(covers.bottom));
+    });
+
+    test('of one row show different covers where their songs allow', () {
+      TopPick pick(String id, List<String> thumbs) => TopPick(
+        id: id,
+        kind: 'taste',
+        kicker: '',
+        title: id,
+        subtitle: '',
+        glyph: Icons.music_note,
+        tracks: [for (final (i, t) in thumbs.indexed) Track(videoId: '$id$i', title: '', artist: '', durMs: 0, thumb: t)],
+      );
+      final covers = pickCovers([
+        pick('a', ['x', 'y']),
+        pick('b', ['x', 'z']),
+        pick('c', ['x']),
+        pick('d', []),
+      ]);
+      expect(covers, ['x', 'z', 'x', null]);
     });
 
     testWidgets('go on the queue in a room instead of taking its place', (

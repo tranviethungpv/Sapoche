@@ -15,7 +15,9 @@ import 'collection_screen.dart';
 import 'mood_page.dart';
 import 'player/track_section.dart';
 import 'scope.dart';
+import 'widgets/cover_tone.dart';
 import 'widgets/mix_art.dart';
+import 'widgets/motion.dart';
 import 'widgets/music_shelf.dart';
 import 'widgets/play_actions.dart';
 import 'widgets/playlist_cover.dart';
@@ -272,18 +274,23 @@ class TopPick {
   /// theirs (the taste played most first).
   final String? stat;
 
-  /// Up to four different covers of its songs, for its picture; none when its songs have no picture.
+  /// Up to four different covers of its songs, the first of them its picture; none when its songs have no picture.
   List<String> get covers => {
     for (final t in tracks)
       if (t.thumb case final thumb? when thumb.isNotEmpty) thumb,
   }.take(4).toList();
 }
 
-/// The picture of a card: the covers of its songs, four together or one alone, the way a playlist's is; where its
-/// songs have no picture, its colour ([MixArt]) with the sign of its kind.
-Widget _pickPicture(TopPick pick, {required int seed, required double size, double radius = 0}) {
-  final covers = pick.covers;
-  if (covers.isEmpty) {
+/// The picture of a card: one cover of its songs ([cover]), as Apple Music's cards have one picture, not a grid of four;
+/// where its songs have no picture, its colour ([MixArt]) with the sign of its kind.
+Widget _pickPicture(
+  TopPick pick, {
+  required String? cover,
+  required int seed,
+  required double size,
+  double radius = 0,
+}) {
+  if (cover == null) {
     return ClipRRect(
       borderRadius: BorderRadius.circular(radius),
       child: SizedBox.square(
@@ -292,8 +299,22 @@ Widget _pickPicture(TopPick pick, {required int seed, required double size, doub
       ),
     );
   }
-  // One cover alone fills the picture: the largest the video has, not its small one blown up
-  return PlaylistCover(thumbs: covers, size: size, radius: radius, sharp: covers.length < 4);
+  // The largest picture the video has, not its small one blown up
+  return PlaylistCover(thumbs: [cover], size: size, radius: radius, sharp: true);
+}
+
+/// The cover each card of a row shows: the first of its songs' that no card before it shows, so that two cards that
+/// start with the same song do not look the same side by side; its first when all of them are taken.
+@visibleForTesting
+List<String?> pickCovers(List<TopPick> picks) {
+  final shown = <String>{};
+  return [
+    for (final pick in picks)
+      switch (pick.covers) {
+        [] => null,
+        final covers => covers.firstWhere(shown.add, orElse: () => covers.first),
+      },
+  ];
 }
 
 /// The cards made for the person (Apple Music iOS 27 "Top Picks"): large portrait cards in a row that scrolls
@@ -355,7 +376,7 @@ class _MadeForYouState extends State<MadeForYou> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           SectionHeading(S.madeForYou),
-          _WidePick(pick: picks.first, onPlay: () => _play(picks.first)),
+          _WidePick(pick: picks.first, cover: pickCovers(picks).first, onPlay: () => _play(picks.first)),
         ],
       );
     }
@@ -372,6 +393,7 @@ class _MadeForYouState extends State<MadeForYou> {
             // The picture square, the band of words under it as tall as two lines of title need at the person's size
             final band = MediaQuery.textScalerOf(context).scale(80) + 38;
             final cardHeight = cardWidth + band;
+            final covers = pickCovers(picks);
             return SizedBox(
               height: cardHeight,
               child: ListView.separated(
@@ -381,6 +403,7 @@ class _MadeForYouState extends State<MadeForYou> {
                 separatorBuilder: (_, _) => const SizedBox(width: 14),
                 itemBuilder: (context, i) => _TopPickCard(
                   pick: picks[i],
+                  cover: covers[i],
                   seed: i + 1,
                   width: cardWidth,
                   band: band,
@@ -398,9 +421,10 @@ class _MadeForYouState extends State<MadeForYou> {
 /// The only card, as one slim row: its picture, its title and why it is there, and a small round button to play it.
 /// Not a card of a shelf with the rest of the row empty, and not a large one either.
 class _WidePick extends StatelessWidget {
-  const _WidePick({required this.pick, required this.onPlay});
+  const _WidePick({required this.pick, required this.cover, required this.onPlay});
 
   final TopPick pick;
+  final String? cover;
   final VoidCallback onPlay;
 
   @override
@@ -420,7 +444,7 @@ class _WidePick extends StatelessWidget {
             padding: const EdgeInsets.all(10),
             child: Row(
               children: [
-                _pickPicture(pick, seed: 1, size: 76, radius: 11),
+                _pickPicture(pick, cover: cover, seed: 1, size: 76, radius: 11),
                 const SizedBox(width: 14),
                 Expanded(
                   child: Column(
@@ -474,12 +498,15 @@ class _WidePick extends StatelessWidget {
   }
 }
 
-/// Large portrait "Top Picks" card (Apple Music iOS 27): ~70% of the screen wide on phones, the covers of its songs
-/// as a square picture on top and a band of colour ([MixArt]) under it with the kicker, the bold title and a line.
-/// The words never stand on a cover, so no cover has to be veiled for them (`docs/systems/ui.md`, K22).
-class _TopPickCard extends StatelessWidget {
+/// Large portrait "Top Picks" card (Apple Music iOS 27): ~70% of the screen wide on phones, one cover of its songs as
+/// a square picture on top and a band under it with the kicker, the bold title and a line. The band is the colour the
+/// cover ends in ([CoverTone]), and the cover's lower part runs into it, so the card reads as one picture. The words
+/// never stand on the cover itself, so no cover has to be veiled for them (`docs/systems/ui.md`, K22). A card whose
+/// songs have no picture is its drawn colour ([MixArt]) all through.
+class _TopPickCard extends StatefulWidget {
   const _TopPickCard({
     required this.pick,
+    required this.cover,
     required this.seed,
     required this.width,
     required this.band,
@@ -487,14 +514,61 @@ class _TopPickCard extends StatelessWidget {
   });
 
   final TopPick pick;
+
+  /// The cover it shows, one of its songs' ([pickCovers]); null when none has a picture.
+  final String? cover;
   final int seed;
   final double width;
   final double band;
   final VoidCallback onPlay;
 
   @override
+  State<_TopPickCard> createState() => _TopPickCardState();
+}
+
+class _TopPickCardState extends State<_TopPickCard> {
+  /// The ground of a band whose cover has not been read yet: a deep grey, as Apple Music shows before the art.
+  static const _waiting = Color(0xFF3A3A3C);
+
+  String? _cover;
+  Color? _tone;
+  bool _toneKnown = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _readTone();
+  }
+
+  @override
+  void didUpdateWidget(_TopPickCard old) {
+    super.didUpdateWidget(old);
+    _readTone();
+  }
+
+  void _readTone() {
+    final cover = widget.cover;
+    if (cover == _cover) return;
+    _cover = cover;
+    _toneKnown = cover != null && CoverTone.isKnown(cover);
+    _tone = cover == null ? null : CoverTone.known(cover);
+    if (cover == null || _toneKnown) return;
+    CoverTone.of(cover).then((tone) {
+      if (!mounted || cover != _cover) return;
+      setState(() {
+        _tone = tone;
+        _toneKnown = true;
+      });
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context).textTheme;
+    final pick = widget.pick;
+    // The drawn colour when there is no cover, or its pixels could not be read
+    final drawn = _cover == null || (_toneKnown && _tone == null);
+    final ground = _tone ?? _waiting;
     return FocusScale(
       child: ClipRRect(
         borderRadius: BorderRadius.circular(18),
@@ -502,86 +576,111 @@ class _TopPickCard extends StatelessWidget {
           color: Colors.transparent,
           child: InkWell(
             key: ValueKey(pick.id),
-            onTap: onPlay,
+            onTap: widget.onPlay,
             child: SizedBox(
-              width: width,
-              child: Column(
-                children: [
-                  Stack(
+              width: widget.width,
+              child: TweenAnimationBuilder<Color?>(
+                tween: ColorTween(end: ground),
+                duration: Motion.of(context, 300),
+                // Under the picture too: where the picture's edge falls inside a pixel, the band's colour fills it,
+                // not the page's
+                builder: (context, tone, _) => ColoredBox(
+                  color: drawn ? Colors.transparent : tone!,
+                  child: Column(
                     children: [
-                      _pickPicture(pick, seed: seed, size: width),
-                      Positioned(
-                        right: 12,
-                        top: 12,
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            shape: BoxShape.circle,
-                            boxShadow: context.shadowsOf(const [
-                              BoxShadow(color: Color(0x33000000), blurRadius: 8),
-                            ]),
-                          ),
-                          child: const Padding(
-                            padding: EdgeInsets.all(7),
-                            child: Icon(
-                              CupertinoIcons.play_fill,
-                              size: 22,
-                              color: Color(0xFF22161A),
+                      Stack(
+                        children: [
+                          _pickPicture(pick, cover: _cover, seed: widget.seed, size: widget.width),
+                          // The lower part of the cover runs into the band: no edge between the picture and the words
+                          if (!drawn)
+                            Positioned.fill(
+                              child: IgnorePointer(
+                                child: DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    gradient: LinearGradient(
+                                      begin: Alignment.topCenter,
+                                      end: Alignment.bottomCenter,
+                                      stops: const [0.5, 1],
+                                      colors: [tone!.withValues(alpha: 0), tone],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          Positioned(
+                            right: 12,
+                            top: 12,
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                color: Colors.white,
+                                shape: BoxShape.circle,
+                                boxShadow: context.shadowsOf(const [
+                                  BoxShadow(color: Color(0x33000000), blurRadius: 8),
+                                ]),
+                              ),
+                              child: const Padding(
+                                padding: EdgeInsets.all(7),
+                                child: Icon(
+                                  CupertinoIcons.play_fill,
+                                  size: 22,
+                                  color: Color(0xFF22161A),
+                                ),
+                              ),
                             ),
                           ),
+                        ],
+                      ),
+                      SizedBox(
+                        height: widget.band,
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            if (drawn) MixArt(seed: widget.seed) else ColoredBox(color: tone!),
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    pick.kicker.toUpperCase(),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: theme.labelSmall?.copyWith(
+                                      color: Colors.white.withValues(alpha: 0.86),
+                                      fontWeight: FontWeight.w600,
+                                      letterSpacing: 0.4,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 3),
+                                  Text(
+                                    pick.title,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: theme.titleLarge?.copyWith(
+                                      color: Colors.white,
+                                      fontWeight: FontWeight.w800,
+                                      height: 1.08,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 3),
+                                  Text(
+                                    pick.subtitle,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: theme.bodySmall?.copyWith(
+                                      color: Colors.white.withValues(alpha: 0.92),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ],
                   ),
-                  SizedBox(
-                    height: band,
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        MixArt(seed: seed),
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                pick.kicker.toUpperCase(),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: theme.labelSmall?.copyWith(
-                                  color: Colors.white.withValues(alpha: 0.86),
-                                  fontWeight: FontWeight.w600,
-                                  letterSpacing: 0.4,
-                                ),
-                              ),
-                              const SizedBox(height: 3),
-                              Text(
-                                pick.title,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: theme.titleLarge?.copyWith(
-                                  color: Colors.white,
-                                  fontWeight: FontWeight.w800,
-                                  height: 1.08,
-                                ),
-                              ),
-                              const SizedBox(height: 3),
-                              Text(
-                                pick.subtitle,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: theme.bodySmall?.copyWith(
-                                  color: Colors.white.withValues(alpha: 0.92),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
+                ),
               ),
             ),
           ),

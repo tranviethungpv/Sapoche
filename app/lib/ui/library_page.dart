@@ -384,32 +384,35 @@ class _Overview extends StatelessWidget {
     final account = HomeShell.layoutOf(context) == ShellLayout.bars;
     // New playlist and Edit side by side in one capsule, and the account beside it, as the navigation bar of the
     // Library of Apple Music iOS 27 has them: they stay at the top while the page scrolls under them, so the capsule
-    // is live glass (a pinned top button, docs/systems/ui.md); the large title scrolls away with the page
-    final actions = Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        _HeaderActions(
-          children: [
-            _addButton(context, library),
-            IconButton(
-              key: const ValueKey('library-edit'),
-              onPressed: () => _editRows(context, library),
-              tooltip: S.editLibrary,
-              icon: Icon(CupertinoIcons.text_badge_checkmark, color: p.text),
+    // is live glass (a pinned top button, docs/systems/ui.md); the large title scrolls away with the page. One layer
+    // for the two: each piece of glass with a layer of its own reads the whole screen back again every frame
+    final actions = GlassLayer(
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _HeaderActions(
+            children: [
+              _addButton(context, library),
+              IconButton(
+                key: const ValueKey('library-edit'),
+                onPressed: () => _editRows(context, library),
+                tooltip: S.editLibrary,
+                icon: Icon(CupertinoIcons.text_badge_checkmark, color: p.text),
+              ),
+            ],
+          ),
+          // On glass too: an avatar with no picture is a ring, through which the rows passing under it would show
+          if (account) ...[
+            const SizedBox(width: 4),
+            Glass(
+              alone: true,
+              live: true,
+              borderRadius: BorderRadius.circular(24),
+              child: const AccountButton(),
             ),
           ],
-        ),
-        // On glass too: an avatar with no picture is a ring, through which the rows passing under it would show
-        if (account) ...[
-          const SizedBox(width: 4),
-          Glass(
-            alone: true,
-            live: true,
-            borderRadius: BorderRadius.circular(24),
-            child: const AccountButton(),
-          ),
         ],
-      ],
+      ),
     );
     return ScrollEdge(
       child: Stack(

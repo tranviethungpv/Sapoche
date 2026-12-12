@@ -2571,7 +2571,9 @@ class _SettingsList extends StatelessWidget {
               left: 16,
               top: top,
               child: BackButton(
-                style: roundButtonStyle(context, size: 48, live: true),
+                // Flat while the page slides in, as the Back of every other page: glass then reads the whole screen
+                // each frame of the slide
+                style: roundButtonStyle(context, size: 48, live: true, deferTransition: true),
               ),
             ),
         ],

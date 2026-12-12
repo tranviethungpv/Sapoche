@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid_glass_renderer/liquid_glass_renderer.dart';
 import 'package:sapoche/data/backend.dart';
+import 'package:sapoche/data/glass_config.dart';
 import 'package:sapoche/theme/palette.dart';
 import 'package:sapoche/ui/widgets/glass.dart';
 import 'package:sapoche/ui/widgets/transport.dart';
@@ -45,5 +47,30 @@ void main() {
         expect(Glass.tintOf(p).a, lessThan(1.0));
       }
     });
+
+    // Each reading of the page is of the whole screen, every frame: a tablet stuttered with one for the rail or the
+    // sidebar, another for the player under the pages and a third for the search field on the sidebar's glass
+    for (final (name, size, layers) in [('rail', Size(820, 1180), 2), ('sidebar', Size(1280, 800), 1)]) {
+      testWidgets('of the $name and of the player read the page once between them, with no glass on their glass', (
+        tester,
+      ) async {
+        GlassConfig.refracts = true;
+        addTearDown(() => GlassConfig.refracts = false);
+        final (backend, _) = await pumpApp(tester);
+        tester.view
+          ..devicePixelRatio = 1
+          ..physicalSize = size;
+        backend.emit(StateEvent(sampleRoom()));
+        await tester.pumpAndSettle();
+        final shell = find.byWidgetPredicate((w) => w is GlassLayer && w.backdropKey != null);
+        expect(shell, findsNWidgets(layers));
+        final keys = {for (final l in tester.widgetList<GlassLayer>(shell)) l.backdropKey};
+        expect(keys, hasLength(1));
+        for (final layer in shell.evaluate()) {
+          final readings = find.descendant(of: find.byWidget(layer.widget), matching: find.byType(LiquidGlassLayer));
+          expect(readings, findsOneWidget, reason: 'one reading for all the glass of the $name');
+        }
+      });
+    }
   });
 }

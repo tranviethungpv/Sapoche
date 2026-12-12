@@ -1,0 +1,3 @@
+Made for you, one cover per card
+- Each card in Made for you shows one cover, and its title sits on the cover's own colour.
+- Smoother pages and scrolling on tablets and phones.

@@ -1328,6 +1328,11 @@ class _Side extends StatelessWidget {
   /// Space under the mini player and the rail of a tablet held upright, over the system's bar.
   static const railBottom = 16.0;
 
+  /// The one reading of the pages that the glass of the rail (or the sidebar) and of the mini player (or the player
+  /// bar) share: nothing is drawn between them, and two readings of a tablet's whole screen every frame is what made
+  /// it stutter (`docs/systems/ui.md`).
+  static final _backdrop = BackdropKey();
+
   @override
   Widget build(BuildContext context) {
     final padding = MediaQuery.viewPaddingOf(context);
@@ -1388,6 +1393,7 @@ class _Side extends StatelessWidget {
                 bottom: bottom,
                 width: railWidth,
                 child: GlassLayer(
+                  backdropKey: _backdrop,
                   child: zones.zone(
                     FocusZone.nav,
                     tv
@@ -1407,6 +1413,7 @@ class _Side extends StatelessWidget {
                 bottom: bottom,
                 width: _Sidebar.width,
                 child: GlassLayer(
+                  backdropKey: _backdrop,
                   child: zones.zone(
                     FocusZone.nav,
                     _Sidebar(
@@ -1443,6 +1450,7 @@ class _Side extends StatelessWidget {
                 width: rail ? mini : null,
                 bottom: bottom,
                 child: GlassLayer(
+                  backdropKey: _backdrop,
                   child: zones.zone(
                     FocusZone.player,
                     rail
@@ -1665,43 +1673,48 @@ class _Sidebar extends StatelessWidget {
                 ],
               ),
             ),
-            // Looks like a field, and opens Search with the cursor in its own
-            Glass(
-              alone: true,
-              tint: index == 1 ? p.primary.withValues(alpha: 0.18) : null,
-              borderRadius: BorderRadius.circular(24),
-              child: InkWell(
-                customBorder: const StadiumBorder(),
-                onTap: onSearch,
-                child: SizedBox(
-                  height: 48,
-                  child: Row(
-                    children: [
-                      const SizedBox(width: 12),
-                      Icon(
-                        CupertinoIcons.search,
-                        size: 20,
-                        color: index == 1 ? p.primary : p.textSecondary,
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          S.tabSearch,
-                          style: theme.bodyMedium?.copyWith(
-                            color: index == 1 ? p.link : p.textSecondary,
+            // Looks like a field, and opens Search with the cursor in its own. A flat field on the glass of the sidebar,
+            // not glass on glass: under the layer it would be a second piece of glass with a reading of its own of the
+            // whole screen, every frame
+            GlassLayerScope(
+              layered: false,
+              child: Glass(
+                alone: true,
+                tint: index == 1 ? p.primary.withValues(alpha: 0.18) : null,
+                borderRadius: BorderRadius.circular(24),
+                child: InkWell(
+                  customBorder: const StadiumBorder(),
+                  onTap: onSearch,
+                  child: SizedBox(
+                    height: 48,
+                    child: Row(
+                      children: [
+                        const SizedBox(width: 12),
+                        Icon(
+                          CupertinoIcons.search,
+                          size: 20,
+                          color: index == 1 ? p.primary : p.textSecondary,
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            S.tabSearch,
+                            style: theme.bodyMedium?.copyWith(
+                              color: index == 1 ? p.link : p.textSecondary,
+                            ),
                           ),
                         ),
-                      ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 6),
-                        decoration: BoxDecoration(
-                          border: Border.all(color: p.outline),
-                          borderRadius: BorderRadius.circular(6),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 6),
+                          decoration: BoxDecoration(
+                            border: Border.all(color: p.outline),
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Text('/', style: theme.labelSmall),
                         ),
-                        child: Text('/', style: theme.labelSmall),
-                      ),
-                      const SizedBox(width: 12),
-                    ],
+                        const SizedBox(width: 12),
+                      ],
+                    ),
                   ),
                 ),
               ),

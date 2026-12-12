@@ -171,6 +171,35 @@ void main() {
       },
     );
 
+    testWidgets('pinned at the top of a page shares one reading of that page, and never with another page', (
+      tester,
+    ) async {
+      GlassConfig.refracts = true;
+      Widget pinned(String label) => Glass(
+        alone: true,
+        live: true,
+        deferTransition: true,
+        borderRadius: BorderRadius.circular(24),
+        child: Text(label),
+      );
+      Widget page() => Scaffold(body: Row(children: [pinned('back'), pinned('more')]));
+      final navigator = GlobalKey<NavigatorState>();
+      await tester.pumpWidget(MaterialApp(navigatorKey: navigator, theme: buildTheme(Palette.light), home: page()));
+      List<BackdropKey?> keys() =>
+          [for (final l in tester.widgetList<LiquidGlassLayer>(find.byType(LiquidGlassLayer))) l.backdropKey];
+      final first = keys();
+      expect(first, hasLength(2));
+      expect(first.first, isNotNull);
+      expect(first.last, same(first.first));
+
+      navigator.currentState!.push(MaterialPageRoute<void>(builder: (_) => page()));
+      await tester.pumpAndSettle();
+      final second = keys();
+      expect(second, hasLength(2));
+      expect(second.last, same(second.first));
+      expect(second.first, isNot(same(first.first)));
+    });
+
     testWidgets('with no layer above it is blurred glass of its own', (
       tester,
     ) async {
