@@ -413,6 +413,22 @@ final shotScreens = <ShotScreen>[
     await _state(t, b, const RoomSnapshot());
     await _tab(t, S.tabLibrary);
   }),
+  // Scrolled: New playlist and Edit stay at the top as live glass, the playlists pass under them
+  ShotScreen('library-scrolled', prepare: (b) {
+    fillLibrary(b);
+    for (var i = 1; i <= 10; i++) {
+      b.playlistNames[i] = 'Playlist $i';
+      b.playlistSongs[i] = [tracks[i % tracks.length]];
+    }
+  }, (t, b) async {
+    await _withCovers(t, () async {
+      await _state(t, b, const RoomSnapshot());
+      await _tab(t, S.tabLibrary);
+      final page = find.ancestor(of: find.byKey(const ValueKey('recap-row')), matching: find.byType(ListView));
+      await t.drag(page, const Offset(0, -150));
+      await _settle(t);
+    });
+  }),
   // Edit: which rows show at the top of the Library, and in what order
   ShotScreen('library-edit', prepare: fillLibrary, (t, b) async {
     await _state(t, b, const RoomSnapshot());

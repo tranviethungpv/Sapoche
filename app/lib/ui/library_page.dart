@@ -379,86 +379,112 @@ class _Overview extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context).textTheme;
     final p = context.palette;
-    return ScrollEdge(
-      child: ListView(
-        padding: EdgeInsets.only(
-          top: ScrollEdge.topOf(context),
-          bottom: HomeShell.bottomInsetOf(context),
-        ),
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 18, 16, 12),
-            child: Row(
-              children: [
-                Expanded(child: Text(S.tabLibrary, style: theme.headlineLarge)),
-                // New playlist and Edit side by side in one capsule, as the Library of Apple Music iOS 27 has them
-                _HeaderActions(
-                  children: [
-                    _addButton(context, library),
-                    IconButton(
-                      key: const ValueKey('library-edit'),
-                      onPressed: () => _editRows(context, library),
-                      tooltip: S.editLibrary,
-                      icon: Icon(
-                        CupertinoIcons.text_badge_checkmark,
-                        color: p.text,
-                      ),
-                    ),
-                  ],
-                ),
-                // Beside a rail or a sidebar the account is in it
-                if (HomeShell.layoutOf(context) == ShellLayout.bars) ...[
-                  const SizedBox(width: 4),
-                  const AccountButton(),
-                ],
-              ],
-            ),
-          ),
-          const LibraryLostNotice(),
-          const SyncCard(),
-          // Redrawn when the rows are edited, which the library does not tell
-          ListenableBuilder(
-            listenable: AppScope.of(context).settings,
-            builder: (context, _) =>
-                Column(children: _navRows(context, library)),
-          ),
-          if (library.folders.isNotEmpty || library.loosePlaylists.isNotEmpty)
-            _RecentlyAddedGrid(
-              library: library,
-              folders: library.folders,
-              playlists: library.loosePlaylists,
-              onOpen: onOpen,
-            )
-          else ...[
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 22, 16, 4),
-              child: Row(
-                children: [
-                  Expanded(child: Text(S.playlists, style: theme.titleLarge)),
-                ],
-              ),
-            ),
-            // Nothing under the heading would read as a page that did not load
-            Padding(
-              padding: const EdgeInsets.fromLTRB(36, 24, 36, 0),
-              child: Column(
-                children: [
-                  Text(S.noPlaylistsTitle, style: theme.titleMedium),
-                  const SizedBox(height: 6),
-                  Text(
-                    S.noPlaylistsBody,
-                    textAlign: TextAlign.center,
-                    style: theme.bodyMedium?.copyWith(color: p.textSecondary),
-                  ),
-                  const SizedBox(height: 14),
-                  FilledButton(
-                    onPressed: () => _create(context, library),
-                    child: Text(S.newPlaylist),
-                  ),
-                ],
-              ),
+    final top = ScrollEdge.topOf(context);
+    // Beside a rail or a sidebar the account is in it
+    final account = HomeShell.layoutOf(context) == ShellLayout.bars;
+    // New playlist and Edit side by side in one capsule, and the account beside it, as the navigation bar of the
+    // Library of Apple Music iOS 27 has them: they stay at the top while the page scrolls under them, so the capsule
+    // is live glass (a pinned top button, docs/systems/ui.md); the large title scrolls away with the page
+    final actions = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _HeaderActions(
+          children: [
+            _addButton(context, library),
+            IconButton(
+              key: const ValueKey('library-edit'),
+              onPressed: () => _editRows(context, library),
+              tooltip: S.editLibrary,
+              icon: Icon(CupertinoIcons.text_badge_checkmark, color: p.text),
             ),
           ],
+        ),
+        // On glass too: an avatar with no picture is a ring, through which the rows passing under it would show
+        if (account) ...[
+          const SizedBox(width: 4),
+          Glass(
+            alone: true,
+            live: true,
+            borderRadius: BorderRadius.circular(24),
+            child: const AccountButton(),
+          ),
+        ],
+      ],
+    );
+    return ScrollEdge(
+      child: Stack(
+        children: [
+          ListView(
+            padding: EdgeInsets.only(
+              top: top,
+              bottom: HomeShell.bottomInsetOf(context),
+            ),
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 18, 16, 12),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(S.tabLibrary, style: theme.headlineLarge),
+                    ),
+                    // The room of the buttons pinned over this row, so that a long title stops before them
+                    SizedBox(width: account ? 148 : 96, height: 48),
+                  ],
+                ),
+              ),
+              const LibraryLostNotice(),
+              const SyncCard(),
+              // Redrawn when the rows are edited, which the library does not tell
+              ListenableBuilder(
+                listenable: AppScope.of(context).settings,
+                builder: (context, _) =>
+                    Column(children: _navRows(context, library)),
+              ),
+              if (library.folders.isNotEmpty ||
+                  library.loosePlaylists.isNotEmpty)
+                _RecentlyAddedGrid(
+                  library: library,
+                  folders: library.folders,
+                  playlists: library.loosePlaylists,
+                  onOpen: onOpen,
+                )
+              else ...[
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 22, 16, 4),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(S.playlists, style: theme.titleLarge),
+                      ),
+                    ],
+                  ),
+                ),
+                // Nothing under the heading would read as a page that did not load
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(36, 24, 36, 0),
+                  child: Column(
+                    children: [
+                      Text(S.noPlaylistsTitle, style: theme.titleMedium),
+                      const SizedBox(height: 6),
+                      Text(
+                        S.noPlaylistsBody,
+                        textAlign: TextAlign.center,
+                        style: theme.bodyMedium?.copyWith(
+                          color: p.textSecondary,
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      FilledButton(
+                        onPressed: () => _create(context, library),
+                        child: Text(S.newPlaylist),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ],
+          ),
+          Positioned(top: top + 18, right: 16, child: actions),
         ],
       ),
     );
@@ -652,8 +678,9 @@ class _Overview extends StatelessWidget {
   _ => (CupertinoIcons.device_phone_portrait, S.localMusic),
 };
 
-/// Buttons side by side in one capsule beside the Library's title (New playlist, Edit), as Apple Music iOS 27 groups
-/// them. It scrolls with the page, so it is a flat surface, not glass that reads what is under it.
+/// Buttons side by side in one capsule at the top of the Library (New playlist, Edit), as Apple Music iOS 27 groups
+/// them in its navigation bar. It stays where it is while the page scrolls under it, so it is live glass that bends
+/// what passes under it, as the other pinned top buttons are.
 class _HeaderActions extends StatelessWidget {
   const _HeaderActions({required this.children});
 
@@ -662,6 +689,7 @@ class _HeaderActions extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Glass(
     alone: true,
+    live: true,
     borderRadius: BorderRadius.circular(24),
     child: Row(mainAxisSize: MainAxisSize.min, children: children),
   );

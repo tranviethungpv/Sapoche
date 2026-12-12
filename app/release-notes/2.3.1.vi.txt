@@ -1,0 +1,2 @@
+Nút Thư viện trên nền kính
+- Nút Playlist mới, Sửa và tài khoản nằm cố định trên nền kính ở đầu Thư viện khi bạn cuộn.

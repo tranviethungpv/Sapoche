@@ -9,6 +9,7 @@ import 'package:sapoche/data/music_models.dart';
 import 'package:sapoche/data/tv_mode.dart';
 import 'package:sapoche/strings.dart';
 import 'package:sapoche/ui/mood_page.dart';
+import 'package:sapoche/ui/widgets/glass.dart';
 
 import 'fake_backend.dart';
 import 'landscape_test.dart' show resize;
@@ -47,6 +48,38 @@ void main() {
   });
 
   group('Edit Library', () {
+    testWidgets('New playlist and Edit stay at the top as live glass while the page scrolls under them', (tester) async {
+      final (backend, _) = await pumpApp(
+        tester,
+        listen: false,
+        prepare: (b) {
+          for (var i = 1; i <= 12; i++) {
+            b.playlistNames[i] = 'List $i';
+            b.playlistSongs[i] = [_song('pl${i.toString().padLeft(2, '0')}aaaaaaa', 'Song $i', 'Artist')];
+          }
+        },
+      );
+      await _ready(tester, backend);
+      await _openLibrary(tester);
+      final capsule = find.ancestor(
+        of: find.byKey(const ValueKey('library-edit')),
+        matching: find.byWidgetPredicate((w) => w is Glass && w.alone && w.live),
+      );
+      expect(capsule, findsOneWidget);
+      final page = find.ancestor(of: find.byKey(const ValueKey('recap-row')), matching: find.byType(ListView));
+      final title = find.descendant(of: page, matching: find.text(S.tabLibrary));
+      final pinned = tester.getRect(capsule);
+      final titleTop = tester.getTopLeft(title).dy;
+      // At rest the large title stops before the buttons
+      expect(tester.getRect(title).right, lessThanOrEqualTo(pinned.left));
+
+      await tester.drag(page, const Offset(0, -200));
+      await tester.pumpAndSettle();
+      // The title scrolls away (out of the list altogether, or well up)
+      expect(title.evaluate().isEmpty || tester.getTopLeft(title).dy < titleTop - 100, isTrue);
+      expect(tester.getRect(capsule), pinned, reason: 'the buttons stay where they are');
+    });
+
     testWidgets('a row hidden there leaves the Library, and the change is written in the diary', (tester) async {
       final (backend, _) = await pumpApp(tester, listen: false);
       await _ready(tester, backend);

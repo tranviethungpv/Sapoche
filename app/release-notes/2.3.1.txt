@@ -1,0 +1,2 @@
+Library buttons on glass
+- New playlist, Edit and your account stay at the top of Library on glass while you scroll.
