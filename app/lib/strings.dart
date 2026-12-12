@@ -236,6 +236,29 @@ abstract final class S {
   static String get searchTop => _t('Top results', 'Hàng đầu');
   static String get topResult => _t('Top result', 'Kết quả hàng đầu');
   static String get searchYouTube => 'YouTube';
+  static String get searchScopeMusic => 'YouTube Music';
+  static String get searchScopeHint =>
+      _t('Where to search', 'Tìm ở đâu');
+  static String get searchLibraryHint =>
+      _t('Your songs and playlists', 'Bài hát và danh sách phát của bạn');
+  static String get searchLibraryEmpty => _t(
+    'Nothing in your library has these words.',
+    'Không có gì trong thư viện khớp với chữ này.',
+  );
+  static String get searchLibraryEmptyAction =>
+      _t('Search YouTube Music', 'Tìm trên YouTube Music');
+  static String get cancelSearch => _t('Cancel search', 'Huỷ tìm kiếm');
+  static String get browseMoods => _t('Browse by mood', 'Theo tâm trạng');
+  static String get editLibrary => _t('Edit Library', 'Sửa Thư viện');
+  static String get editLibraryHint => _t(
+    'Choose what shows at the top of your Library, and drag to change the order.',
+    'Chọn mục hiện ở đầu Thư viện, kéo để đổi thứ tự.',
+  );
+  static String get editLibraryHintKeys => _t(
+    'Choose what shows at the top of your Library, and move them up or down.',
+    'Chọn mục hiện ở đầu Thư viện, đưa lên hoặc xuống để đổi thứ tự.',
+  );
+  static String get done => _t('Done', 'Xong');
 
   /// The name of a filter of a search as YouTube Music gives it (in English); one it is not known by is left as it is.
   static String searchChip(String label) => switch (label) {
@@ -2585,6 +2608,7 @@ abstract final class S {
     'Single' => _t('Single', 'Đĩa đơn'),
     'EP' => 'EP',
     'Playlist' => _t('Playlist', 'Danh sách phát'),
+    'Folder' => _t('Folder', 'Thư mục'),
     _ => kind,
   };
 

@@ -151,18 +151,24 @@ class PlayRow extends StatelessWidget {
           ? _spinner
           : const Icon(CupertinoIcons.shuffle),
     );
+    // Play is Sapoche's pink, the one filled thing of the row (the accent where Apple Music puts its own); the turning
+    // ticks on it take the colour of its words, as the pink ones would not show on it
+    final playSpinner = SizedBox.square(
+      dimension: 20,
+      child: Spinner(color: p.onPrimary),
+    );
     FilledButton playButton({required bool narrow}) => FilledButton.icon(
       onPressed: onPlay,
       style: FilledButton.styleFrom(
-        backgroundColor: p.text,
-        foregroundColor: p.base,
+        backgroundColor: p.primary,
+        foregroundColor: p.onPrimary,
         minimumSize: const Size(64, _round),
         shape: const StadiumBorder(),
         // Beside a cover with four buttons, the narrower Play keeps them in the column at large text
         padding: narrow ? EdgeInsets.symmetric(horizontal: download == null ? 32 : 20) : null,
       ),
       icon: working == PlayWorking.play
-          ? _spinner
+          ? playSpinner
           : const Icon(CupertinoIcons.play_fill),
       // Play may be given less than its words (the narrow column beside a cover, large text between Shuffle and the place
       // kept on its right): they shrink rather than overflow
@@ -206,12 +212,12 @@ class PlayRow extends StatelessWidget {
                 tooltip: S.play,
                 style: IconButton.styleFrom(
                   fixedSize: Size.square(playSize),
-                  backgroundColor: p.text,
-                  foregroundColor: p.base,
+                  backgroundColor: p.primary,
+                  foregroundColor: p.onPrimary,
                   shape: const CircleBorder(),
                 ),
                 icon: working == PlayWorking.play
-                    ? _spinner
+                    ? playSpinner
                     : Icon(CupertinoIcons.play_fill, size: playIconSize),
               )
             else if (!inline)

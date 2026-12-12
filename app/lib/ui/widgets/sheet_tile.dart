@@ -1,9 +1,9 @@
-import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'liquid/glass_switch.dart';
 
 import 'package:flutter/material.dart';
 
 import '../../theme/theme.dart';
+import 'row_chevron.dart';
 
 /// One row of a sheet (the room's settings, the menu of a song), the same make for each: an icon, what it is, a line on what it does, and at the end
 /// its switch, a chevron, or a [trailing] widget of its own. With [onChanged] the whole row is the switch.
@@ -70,7 +70,7 @@ class SheetTile extends StatelessWidget {
                 style: theme.bodyMedium?.copyWith(color: p.textSecondary),
               )
             : chevron
-            ? Icon(CupertinoIcons.chevron_right, color: p.textTertiary)
+            ? const RowChevron()
             : null);
     final row = Padding(
       padding: const EdgeInsets.symmetric(vertical: 10),

@@ -397,7 +397,7 @@ void main() {
   );
 
   testWidgets(
-    'Library navigation rows use Proposal A outlined 22 dp icons',
+    'Library navigation rows use Proposal A outlined 22 dp icons, in the pink accent',
     (tester) async {
       final (backend, _) = await pumpApp(tester, listen: false);
       backend.localState = const LocalStatus(
@@ -418,9 +418,11 @@ void main() {
         CupertinoIcons.clock,
         Icons.insights_outlined,
         Icons.emoji_events_outlined,
-        CupertinoIcons.arrow_down_circle_fill,
-        Icons.smartphone_outlined,
+        CupertinoIcons.arrow_down_circle,
+        CupertinoIcons.device_phone_portrait,
       ];
+      // Where Apple Music's rows are black, Sapoche's are its pink (owner, 2026-12-12)
+      final pink = tester.element(find.byType(LibraryPage)).palette.primary;
       for (final iconData in expected) {
         final icon = tester.widget<Icon>(
           find.descendant(
@@ -429,6 +431,7 @@ void main() {
           ),
         );
         expect(icon.size, 22, reason: 'expected 22 dp for $iconData');
+        expect(icon.color, pink, reason: 'expected the accent for $iconData');
       }
     },
   );

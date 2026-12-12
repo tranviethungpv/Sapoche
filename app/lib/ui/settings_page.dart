@@ -63,6 +63,7 @@ import 'widgets/motion.dart';
 import 'widgets/focus_nav.dart';
 import 'widgets/glass.dart';
 import 'widgets/spinner.dart';
+import 'widgets/row_chevron.dart';
 
 /// A page of the settings that can be opened straight away, from outside them.
 enum SettingsTopic { account, backup }
@@ -2082,7 +2083,7 @@ class _AccountGroup extends StatelessWidget {
                 label: S.accountNameAndPhoto,
                 subtitle: model.accountProfile?.isAccounts ?? false ? S.accountFromGoogle : S.accountOnlyHere,
                 leading: Icon(CupertinoIcons.pencil, color: p.primary),
-                trailing: Icon(CupertinoIcons.chevron_right, color: p.textTertiary),
+                trailing: const RowChevron(),
                 onTap: () => editProfile(context),
               ),
               _Row(
@@ -2090,7 +2091,7 @@ class _AccountGroup extends StatelessWidget {
                 label: S.accountPairOther,
                 subtitle: S.accountPairOtherShort,
                 leading: Icon(CupertinoIcons.tv, color: p.primary),
-                trailing: Icon(CupertinoIcons.chevron_right, color: p.textTertiary),
+                trailing: const RowChevron(),
                 onTap: () => showPairOtherDialog(context, account),
               ),
               // The choice of the few who want only themselves to read their music: not on the first page, and in plain words
@@ -2099,7 +2100,7 @@ class _AccountGroup extends StatelessWidget {
                 label: S.accountPrivacyExtra,
                 value: account.serverHoldsKey ? S.accountPrivateOff : S.accountPrivateOn,
                 leading: Icon(CupertinoIcons.lock, color: p.primary),
-                trailing: Icon(CupertinoIcons.chevron_right, color: p.textTertiary),
+                trailing: const RowChevron(),
                 onTap: () => Navigator.of(context).push(
                   MaterialPageRoute<void>(
                     builder: (context) => _SubPage(
@@ -2635,7 +2636,7 @@ class _AccountCard extends StatelessWidget {
                               ],
                             ),
                           ),
-                          Icon(signedIn ? CupertinoIcons.chevron_right : CupertinoIcons.pencil, size: signedIn ? 24 : 18, color: p.textTertiary),
+                          if (signedIn) const RowChevron() else Icon(CupertinoIcons.pencil, size: 18, color: p.textTertiary),
                         ],
                       ),
                       if (signedIn && account!.serverHoldsKey)
@@ -2756,7 +2757,7 @@ class _NavRow extends StatelessWidget {
         label: label,
         value: value,
         leading: Icon(icon, color: p.primary),
-        trailing: Icon(CupertinoIcons.chevron_right, color: p.textTertiary),
+        trailing: const RowChevron(),
         onTap: onTap,
       ),
     );

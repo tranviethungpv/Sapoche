@@ -9,6 +9,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../data/app_log.dart';
+import '../data/app_settings.dart';
 import '../data/library_controller.dart';
 import '../format.dart';
 import '../data/models.dart';
@@ -44,6 +46,8 @@ import 'widgets/track_menu.dart';
 import 'widgets/track_tile.dart';
 import 'widgets/motion.dart';
 import 'widgets/focus_nav.dart';
+import 'widgets/glass.dart';
+import 'widgets/row_chevron.dart';
 
 /// What a person keeps: liked songs, what they heard lately, and their playlists. Opening one puts its page
 /// over the tab, as the page of an album is, with a way back.
@@ -198,6 +202,10 @@ void openLibrarySpot(BuildContext context, int spot) =>
       LibraryRequests.local => const _Local(),
       final id => _Playlist(id),
     });
+
+/// Opens a folder of playlists of the library over the tab that is showing, from outside the library (Search).
+void openLibraryFolder(BuildContext context, int id) =>
+    _openScreen(context, _Folder(id));
 
 /// The page of one list of the library.
 class _LibraryScreen extends StatelessWidget {
@@ -383,69 +391,43 @@ class _Overview extends StatelessWidget {
             child: Row(
               children: [
                 Expanded(child: Text(S.tabLibrary, style: theme.headlineLarge)),
+                // New playlist and Edit side by side in one capsule, as the Library of Apple Music iOS 27 has them
+                _HeaderActions(
+                  children: [
+                    _addButton(context, library),
+                    IconButton(
+                      key: const ValueKey('library-edit'),
+                      onPressed: () => _editRows(context, library),
+                      tooltip: S.editLibrary,
+                      icon: Icon(
+                        CupertinoIcons.text_badge_checkmark,
+                        color: p.text,
+                      ),
+                    ),
+                  ],
+                ),
                 // Beside a rail or a sidebar the account is in it
-                if (HomeShell.layoutOf(context) == ShellLayout.bars) const AccountButton(),
+                if (HomeShell.layoutOf(context) == ShellLayout.bars) ...[
+                  const SizedBox(width: 4),
+                  const AccountButton(),
+                ],
               ],
             ),
           ),
           const LibraryLostNotice(),
           const SyncCard(),
-          _LibraryNavRow(
-            icon: CupertinoIcons.heart,
-            title: S.likedSongs,
-            count: S.songCount(library.liked.length),
-            onTap: () => onOpen(const _Liked()),
+          // Redrawn when the rows are edited, which the library does not tell
+          ListenableBuilder(
+            listenable: AppScope.of(context).settings,
+            builder: (context, _) =>
+                Column(children: _navRows(context, library)),
           ),
-          _LibraryNavRow(
-            icon: CupertinoIcons.clock,
-            title: S.recentlyPlayed,
-            count: S.songCount(library.recent.length),
-            onTap: () => onOpen(const _Recent()),
-          ),
-          _LibraryNavRow(
-            key: const ValueKey('recap-row'),
-            icon: Icons.insights_outlined,
-            title: S.recapTitle,
-            onTap: () => openRecap(context),
-          ),
-          _LibraryNavRow(
-            key: const ValueKey('recap-top-row'),
-            icon: Icons.emoji_events_outlined,
-            title: S.recapTopTitle(DateTime.now().year),
-            onTap: () => openRecapTop(context),
-          ),
-          // A browser downloads nothing, so the list would never have a song
-          if (!kIsWeb)
-            // The count is told by the list of downloads, which does not tell the library
-            ValueListenableBuilder(
-              valueListenable: library.downloadList,
-              builder: (context, downloads, _) => _LibraryNavRow(
-                icon: CupertinoIcons.arrow_down_circle_fill,
-                title: S.downloadedSongs,
-                count: S.songCount(
-                  downloads.where((d) => d.state == DownloadState.done).length,
-                ),
-                divider: library.localStatus.enabled,
-                onTap: () => onOpen(const _Downloaded()),
-              ),
-            ),
-          if (library.localStatus.enabled)
-            _LibraryNavRow(
-              icon: Icons.smartphone_outlined,
-              title: S.localMusic,
-              count: library.localStatus.access == LocalAccess.granted
-                  ? S.songCount(library.localStatus.count)
-                  : null,
-              divider: false,
-              onTap: () => onOpen(const _Local()),
-            ),
           if (library.folders.isNotEmpty || library.loosePlaylists.isNotEmpty)
             _RecentlyAddedGrid(
               library: library,
               folders: library.folders,
               playlists: library.loosePlaylists,
               onOpen: onOpen,
-              addButton: _addButton(context, library),
             )
           else ...[
             Padding(
@@ -453,7 +435,6 @@ class _Overview extends StatelessWidget {
               child: Row(
                 children: [
                   Expanded(child: Text(S.playlists, style: theme.titleLarge)),
-                  _addButton(context, library),
                 ],
               ),
             ),
@@ -483,12 +464,111 @@ class _Overview extends StatelessWidget {
     );
   }
 
+  /// The rows at the top this device can offer, in the order of a new install: a browser keeps no downloads, and the
+  /// music on the phone is there once it was switched on.
+  static List<String> _rowIds(LibraryController library) => [
+    'liked',
+    'recent',
+    'recap',
+    'top',
+    if (!kIsWeb) 'downloaded',
+    if (library.localStatus.enabled) 'local',
+  ];
+
+  List<Widget> _navRows(BuildContext context, LibraryController library) {
+    final settings = AppScope.of(context).settings;
+    final shown = [
+      for (final row in settings.libraryRows(_rowIds(library)))
+        if (row.shown) row.id,
+    ];
+    return [
+      for (final (i, id) in shown.indexed)
+        _navRow(library, id, divider: i < shown.length - 1),
+    ];
+  }
+
+  Widget _navRow(
+    LibraryController library,
+    String id, {
+    required bool divider,
+  }) {
+    final (icon, title) = libraryRowLook(id);
+    return switch (id) {
+      'liked' => _LibraryNavRow(
+        icon: icon,
+        title: title,
+        count: S.songCount(library.liked.length),
+        divider: divider,
+        onTap: () => onOpen(const _Liked()),
+      ),
+      'recent' => _LibraryNavRow(
+        icon: icon,
+        title: title,
+        count: S.songCount(library.recent.length),
+        divider: divider,
+        onTap: () => onOpen(const _Recent()),
+      ),
+      'recap' => Builder(
+        builder: (context) => _LibraryNavRow(
+          key: const ValueKey('recap-row'),
+          icon: icon,
+          title: title,
+          divider: divider,
+          onTap: () => openRecap(context),
+        ),
+      ),
+      'top' => Builder(
+        builder: (context) => _LibraryNavRow(
+          key: const ValueKey('recap-top-row'),
+          icon: icon,
+          title: title,
+          divider: divider,
+          onTap: () => openRecapTop(context),
+        ),
+      ),
+      // The count is told by the list of downloads, which does not tell the library
+      'downloaded' => ValueListenableBuilder(
+        valueListenable: library.downloadList,
+        builder: (context, downloads, _) => _LibraryNavRow(
+          icon: icon,
+          title: title,
+          count: S.songCount(
+            downloads.where((d) => d.state == DownloadState.done).length,
+          ),
+          divider: divider,
+          onTap: () => onOpen(const _Downloaded()),
+        ),
+      ),
+      _ => _LibraryNavRow(
+        icon: icon,
+        title: title,
+        count: library.localStatus.access == LocalAccess.granted
+            ? S.songCount(library.localStatus.count)
+            : null,
+        divider: divider,
+        onTap: () => onOpen(const _Local()),
+      ),
+    };
+  }
+
+  Future<void> _editRows(BuildContext context, LibraryController library) =>
+      showGlassSheet<void>(
+        useRootNavigator: true,
+        context: context,
+        isScrollControlled: true,
+        sheetAnimationStyle: Motion.sheet(context),
+        builder: (_) => _EditRowsSheet(
+          settings: AppScope.of(context).settings,
+          ids: _rowIds(library),
+        ),
+      );
+
   Widget _addButton(BuildContext context, LibraryController library) =>
       PopupMenuButton<String>(
+        key: const ValueKey('library-add'),
         useRootNavigator: true,
         popUpAnimationStyle: Motion.dialog(context),
-        style: roundButtonStyle(context, size: 40),
-        icon: Icon(CupertinoIcons.add, color: context.palette.text),
+        icon: Icon(CupertinoIcons.text_badge_plus, color: context.palette.text),
         tooltip: S.newPlaylist,
         onSelected: (value) => switch (value) {
           'new' => _create(context, library),
@@ -562,8 +642,203 @@ class _Overview extends StatelessWidget {
   }
 }
 
-/// A single-line monochrome library row (Apple Music iOS 27.2): icon in the text colour with no box behind it,
-/// title on the left, optional count on the right in secondary text, and a trailing chevron.
+/// The icon and the name of a row at the top of the Library, by its id (see `_Overview._rowIds`).
+(IconData, String) libraryRowLook(String id) => switch (id) {
+  'liked' => (CupertinoIcons.heart, S.likedSongs),
+  'recent' => (CupertinoIcons.clock, S.recentlyPlayed),
+  'recap' => (Icons.insights_outlined, S.recapTitle),
+  'top' => (Icons.emoji_events_outlined, S.recapTopTitle(DateTime.now().year)),
+  'downloaded' => (CupertinoIcons.arrow_down_circle, S.downloadedSongs),
+  _ => (CupertinoIcons.device_phone_portrait, S.localMusic),
+};
+
+/// Buttons side by side in one capsule beside the Library's title (New playlist, Edit), as Apple Music iOS 27 groups
+/// them. It scrolls with the page, so it is a flat surface, not glass that reads what is under it.
+class _HeaderActions extends StatelessWidget {
+  const _HeaderActions({required this.children});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => Glass(
+    alone: true,
+    borderRadius: BorderRadius.circular(24),
+    child: Row(mainAxisSize: MainAxisSize.min, children: children),
+  );
+}
+
+/// Edit for the rows at the top of the Library: a tick shows or hides one, the handle drags it to its place. Where
+/// nothing can drag (a TV's remote) each row has Move up and Move down instead. What is changed is kept at once.
+class _EditRowsSheet extends StatefulWidget {
+  const _EditRowsSheet({required this.settings, required this.ids});
+
+  final AppSettings settings;
+  final List<String> ids;
+
+  @override
+  State<_EditRowsSheet> createState() => _EditRowsSheetState();
+}
+
+class _EditRowsSheetState extends State<_EditRowsSheet> {
+  late List<({String id, bool shown})> _rows = widget.settings.libraryRows(
+    widget.ids,
+  );
+  /// The rows as they were when the sheet opened, to tell in the diary whether anything changed.
+  late final String _before;
+
+  @override
+  void initState() {
+    super.initState();
+    _before = _describe(_rows);
+  }
+
+  static String _describe(List<({String id, bool shown})> rows) =>
+      [for (final r in rows) r.shown ? r.id : '-${r.id}'].join(',');
+
+  void _keep(List<({String id, bool shown})> rows) {
+    setState(() => _rows = rows);
+    widget.settings.keepLibraryRows(rows);
+  }
+
+  void _move(int from, int to) {
+    final rows = [..._rows];
+    final row = rows.removeAt(from);
+    rows.insert(to, row);
+    _keep(rows);
+  }
+
+  @override
+  void dispose() {
+    final after = _describe(_rows);
+    // Which rows and in what order: names of the app's own rows, nothing of the person's
+    if (after != _before) AppLog.k('library', 'rows edited: $after');
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final theme = Theme.of(context).textTheme;
+    final keys = HomeShell.isTv(context);
+    Widget row(int i) {
+      final r = _rows[i];
+      final (icon, title) = libraryRowLook(r.id);
+      return Material(
+        key: ValueKey('edit-row-${r.id}'),
+        type: MaterialType.transparency,
+        child: Row(
+          children: [
+            Expanded(
+              child: Semantics(
+                checked: r.shown,
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(12),
+                  onTap: () => _keep([
+                    for (final (j, other) in _rows.indexed)
+                      j == i ? (id: other.id, shown: !other.shown) : other,
+                  ]),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 52),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      child: Row(
+                        children: [
+                          Icon(
+                            r.shown
+                                ? CupertinoIcons.checkmark_circle_fill
+                                : CupertinoIcons.circle,
+                            color: r.shown ? p.primary : p.textTertiary,
+                          ),
+                          const SizedBox(width: 14),
+                          Icon(icon, size: 22, color: p.primary),
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: Text(
+                              title,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.bodyLarge,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            if (keys) ...[
+              IconButton(
+                onPressed: i == 0 ? null : () => _move(i, i - 1),
+                tooltip: S.moveUp,
+                icon: const Icon(CupertinoIcons.arrow_up),
+              ),
+              IconButton(
+                onPressed: i == _rows.length - 1 ? null : () => _move(i, i + 1),
+                tooltip: S.moveDown,
+                icon: const Icon(CupertinoIcons.arrow_down),
+              ),
+            ] else
+              ReorderableDragStartListener(
+                index: i,
+                child: SizedBox.square(
+                  dimension: 48,
+                  child: Icon(
+                    CupertinoIcons.line_horizontal_3,
+                    color: p.textTertiary,
+                    semanticLabel: S.moveUp,
+                  ),
+                ),
+              ),
+          ],
+        ),
+      );
+    }
+
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 4, 12, 12),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(S.editLibrary, style: theme.headlineSmall),
+                ),
+                TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: Text(S.done),
+                ),
+              ],
+            ),
+            Padding(
+              padding: const EdgeInsets.only(right: 8, bottom: 8),
+              child: Text(
+                keys ? S.editLibraryHintKeys : S.editLibraryHint,
+                style: theme.bodyMedium?.copyWith(color: p.textSecondary),
+              ),
+            ),
+            Flexible(
+              child: ReorderableListView.builder(
+                shrinkWrap: true,
+                buildDefaultDragHandles: false,
+                itemCount: _rows.length,
+                onReorderItem: _move,
+                itemBuilder: (context, i) => row(i),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A single-line library row in the layout of Apple Music iOS 27.2 (no box behind the icon, title on the left, optional
+/// count on the right in secondary text, a trailing chevron), with the icon in Sapoche's pink where Apple's is black:
+/// the same accent as the glyphs of the sidebar and of Settings.
 class _LibraryNavRow extends StatelessWidget {
   const _LibraryNavRow({
     super.key,
@@ -599,7 +874,7 @@ class _LibraryNavRow extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
               child: Row(
                 children: [
-                  Icon(icon, size: 22, color: p.text),
+                  Icon(icon, size: 22, color: p.primary),
                   const SizedBox(width: 14),
                   Expanded(
                     child: stackCount
@@ -645,7 +920,7 @@ class _LibraryNavRow extends StatelessWidget {
                     ),
                     const SizedBox(width: 4),
                   ],
-                  Icon(CupertinoIcons.chevron_right, color: p.textTertiary),
+                  const RowChevron(),
                 ],
               ),
             ),
@@ -672,14 +947,12 @@ class _RecentlyAddedGrid extends StatelessWidget {
     required this.folders,
     required this.playlists,
     required this.onOpen,
-    required this.addButton,
   });
 
   final LibraryController library;
   final List<PlaylistFolder> folders;
   final List<SavedPlaylist> playlists;
   final ValueChanged<_Open> onOpen;
-  final Widget addButton;
 
   static const _gap = 14.0;
 
@@ -747,7 +1020,6 @@ class _RecentlyAddedGrid extends StatelessWidget {
           child: Row(
             children: [
               Expanded(child: Text(S.recentlyAdded, style: theme.titleLarge)),
-              addButton,
             ],
           ),
         ),
@@ -899,8 +1171,7 @@ class _CollectionRow extends StatelessWidget {
                 ],
               ),
             ),
-            trailing ??
-                Icon(CupertinoIcons.chevron_right, color: p.textTertiary),
+            trailing ?? const RowChevron(),
           ],
         ),
       ),
@@ -1121,8 +1392,6 @@ class _FolderPage extends StatelessWidget {
                       child: FilledButton.icon(
                         onPressed: () => showAddPlaylists(context, folder),
                         style: FilledButton.styleFrom(
-                          backgroundColor: p.text,
-                          foregroundColor: p.base,
                           shape: const StadiumBorder(),
                         ),
                         icon: const Icon(CupertinoIcons.add),

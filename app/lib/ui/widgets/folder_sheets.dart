@@ -194,7 +194,6 @@ class _AddPlaylistsState extends State<_AddPlaylists> {
 
   @override
   Widget build(BuildContext context) {
-    final p = context.palette;
     final library = AppScope.of(context).library;
     String subtitle(SavedPlaylist playlist) {
       final folder = library.folders
@@ -251,8 +250,6 @@ class _AddPlaylistsState extends State<_AddPlaylists> {
                       ? null
                       : () => Navigator.pop(context, _chosen),
                   style: FilledButton.styleFrom(
-                    backgroundColor: p.text,
-                    foregroundColor: p.base,
                     shape: const StadiumBorder(),
                   ),
                   child: Text(S.save),

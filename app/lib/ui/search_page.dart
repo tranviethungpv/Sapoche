@@ -6,16 +6,21 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../data/app_log.dart';
+import '../data/library_search.dart';
 import '../data/models.dart';
 import '../data/music_models.dart';
 import '../data/room_controller.dart';
 import '../data/song_key.dart';
 import '../format.dart';
 import '../strings.dart';
+import '../theme/palette.dart';
 import '../theme/theme.dart';
 import 'artist_page.dart';
 import 'collection_screen.dart';
 import 'home_shell.dart';
+import 'library_page.dart' show openLibraryFolder, openLibrarySpot;
+import 'mood_page.dart';
 import 'player/track_section.dart';
 import 'scope.dart';
 import 'widgets/artwork.dart';
@@ -30,6 +35,9 @@ import 'widgets/track_tile.dart';
 import 'widgets/motion.dart';
 import 'widgets/focus_nav.dart';
 import 'widgets/spinner.dart';
+import 'widgets/row_chevron.dart';
+import 'widgets/play_row.dart' show roundButtonStyle;
+import 'widgets/liquid/glass_segmented.dart';
 
 /// Search YouTube Music (or paste a link) for anything: songs, videos, albums, artists, playlists, profiles and
 /// podcasts. While the person types, a few completions and what is found so far are listed under one another; once
@@ -116,6 +124,19 @@ class _SearchPageState extends State<SearchPage> {
   /// The words of the search on screen, remembered once the person does something with its results.
   String? _lastQuery;
 
+  /// Where the words are looked for: YouTube Music, or the person's own library (on the device, at once).
+  bool _library = false;
+
+  /// The field has the cursor. With it, or with words in it, the page is searching, as in Apple Music iOS 27: the Large
+  /// Title steps aside, a cross beside the field leaves the search, and the places to search are offered.
+  bool _focused = false;
+
+  /// The moods YouTube Music offers, as tiles to browse while nothing is typed; asked for once, none until they come.
+  List<MoodChip> _moods = const [];
+  bool _moodsAsked = false;
+
+  bool get _active => _focused || _field.text.isNotEmpty;
+
   RoomController get _room => AppScope.roomOf(context);
 
   @override
@@ -128,6 +149,20 @@ class _SearchPageState extends State<SearchPage> {
   }
 
   void _report() => widget.back?.value = _field.text.isNotEmpty;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_moodsAsked) return;
+    _moodsAsked = true;
+    AppScope.of(context).music.home().then(
+      (home) {
+        if (mounted) setState(() => _moods = home.chips);
+      },
+      onError: (Object error) =>
+          AppLog.w('search', 'moods could not be had: ${AppLog.describe(error)}'),
+    );
+  }
 
   void _focusTop() {
     void toTop(ScrollController c) {
@@ -144,11 +179,23 @@ class _SearchPageState extends State<SearchPage> {
     widget.focusNode?.requestFocus();
   }
 
-  /// Back, or the cross in the field: the words, the results and the keyboard go, and the page is as it first was.
+  /// Back, or the cross beside the field: the words, the results and the keyboard go, and the page is as it first was.
   void _clear() {
     _field.clear();
     _onChanged('');
+    if (_library) setState(() => _library = false);
     FocusScope.of(context).unfocus();
+  }
+
+  /// Looks in YouTube Music, or in the library ([library]).
+  void _scope(bool library) {
+    if (library == _library) return;
+    HapticFeedback.selectionClick();
+    AppLog.k('search', 'scope ${library ? 'library' : 'music'}');
+    setState(() => _library = library);
+    final text = _field.text.trim();
+    // The words typed while the library was searched have not been asked of YouTube Music yet
+    if (!library && text.isNotEmpty) _onChanged(text);
   }
 
   @override
@@ -174,6 +221,11 @@ class _SearchPageState extends State<SearchPage> {
   void _onChanged(String text) {
     _debounce?.cancel();
     _suggestTimer?.cancel();
+    // The library is searched as the words are drawn (`_libraryResults`): nothing to ask for
+    if (_library && text.trim().isNotEmpty) {
+      setState(() {});
+      return;
+    }
     if (text.trim().isEmpty) {
       _generation++;
       _suggestGeneration++;
@@ -220,6 +272,10 @@ class _SearchPageState extends State<SearchPage> {
   void _submit(String raw) {
     final text = raw.trim();
     if (text.isEmpty) return;
+    if (_library) {
+      FocusScope.of(context).unfocus();
+      return;
+    }
     _debounce?.cancel();
     _suggestTimer?.cancel();
     _suggestGeneration++;
@@ -437,7 +493,7 @@ class _SearchPageState extends State<SearchPage> {
     }
   }
 
-  /// Nothing typed: what was searched for lately and songs to try, or a hint when there is neither.
+  /// Nothing typed: what was searched for lately, the moods to browse and songs to try, or a hint when there is none.
   Widget _idle(BuildContext context) {
     final model = AppScope.of(context);
     final p = context.palette;
@@ -447,7 +503,8 @@ class _SearchPageState extends State<SearchPage> {
       builder: (context, _) {
         final terms = model.searches.terms;
         final songs = model.library.forYou;
-        if (terms.isEmpty && songs.isEmpty) {
+        final moods = _moods;
+        if (terms.isEmpty && songs.isEmpty && moods.isEmpty) {
           return _Message(
             key: ValueKey('idle'),
             icon: CupertinoIcons.search,
@@ -513,6 +570,7 @@ class _SearchPageState extends State<SearchPage> {
                     ),
                   ),
               ],
+              if (moods.isNotEmpty) _MoodGrid(moods: moods),
               if (songs.isNotEmpty) ...[
                 Padding(
                   padding: const EdgeInsets.fromLTRB(20, 18, 20, 6),
@@ -540,18 +598,41 @@ class _SearchPageState extends State<SearchPage> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context).textTheme;
+    final active = _active;
     return SafeArea(
       bottom: false,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 18, 20, 12),
-            child: Text(S.tabSearch, style: theme.headlineLarge),
+          // While searching the Large Title steps aside and the field goes up to the top (Apple Music iOS 27)
+          MotionSize(
+            milliseconds: Motion.medium,
+            alignment: Alignment.topLeft,
+            child: active
+                ? const SizedBox(width: double.infinity, height: 10)
+                : Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 18, 20, 12),
+                    child: Text(S.tabSearch, style: theme.headlineLarge),
+                  ),
           ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: ListenableBuilder(
+            child: Row(
+              children: [
+                Expanded(
+                  // Told when the cursor goes into the field or leaves it; the field itself is the gate's
+                  child: Focus(
+                    canRequestFocus: false,
+                    skipTraversal: true,
+                    // Focus can move while a frame is laid out (a page pushed over the tab): the page answers in the
+                    // next one
+                    onFocusChange: (on) => WidgetsBinding.instance
+                        .addPostFrameCallback((_) {
+                          if (mounted && _focused != on) {
+                            setState(() => _focused = on);
+                          }
+                        }),
+                    child: ListenableBuilder(
               listenable: _field,
               builder: (context, _) => TvFieldGate(
                 focusNode: widget.focusNode,
@@ -580,7 +661,7 @@ class _SearchPageState extends State<SearchPage> {
                         width: 1.5,
                       ),
                     ),
-                    hintText: S.searchHint,
+                    hintText: _library ? S.searchLibraryHint : S.searchHint,
                     prefixIcon: Icon(
                       CupertinoIcons.search,
                       color: context.palette.textTertiary,
@@ -609,14 +690,48 @@ class _SearchPageState extends State<SearchPage> {
                 )),
               ),
             ),
+                  ),
+                ),
+                // Leaves the search: the words, the keyboard and the library scope go (the cross in the field only
+                // clears the words)
+                if (active) ...[
+                  const SizedBox(width: 8),
+                  IconButton(
+                    key: const ValueKey('search-cancel'),
+                    onPressed: _clear,
+                    tooltip: S.cancelSearch,
+                    style: roundButtonStyle(context, size: 48, live: true),
+                    icon: const Icon(CupertinoIcons.xmark, size: 18),
+                  ),
+                ],
+              ],
+            ),
           ),
+          if (active)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+              child: GlassSegmented<bool>(
+                key: const ValueKey('search-scope'),
+                segments: [
+                  ButtonSegment(value: false, label: Text(S.searchScopeMusic)),
+                  ButtonSegment(value: true, label: Text(S.tabLibrary)),
+                ],
+                selected: {_library},
+                onSelectionChanged: (chosen) => _scope(chosen.first),
+              ),
+            ),
           // The filters are only offered once search was pressed
-          if (_submitted && _phase != _Phase.idle) _filters(context),
+          if (!_library && _submitted && _phase != _Phase.idle)
+            _filters(context),
           ListenableBuilder(
             listenable: _room,
             builder: (context, _) => LinkBanner(link: _room.snapshot.link),
           ),
-          Expanded(child: _content(context)),
+          Expanded(
+            child: _library && _field.text.trim().isNotEmpty
+                ? _libraryResults(context)
+                : _content(context),
+          ),
         ],
       ),
     );
@@ -667,6 +782,94 @@ class _SearchPageState extends State<SearchPage> {
     // A pasted link is meant to be gone to
     _onChanged(text);
     _submit(text);
+  }
+
+  /// What of the library has the words: its playlists and folders, then its songs. Found on the device as the words
+  /// are typed (`searchLibrary`), so there is no loading and no filter.
+  Widget _libraryResults(BuildContext context) {
+    final model = AppScope.of(context);
+    return ListenableBuilder(
+      listenable: model.library,
+      builder: (context, _) {
+        final found = searchLibrary(model.library, _field.text);
+        if (found.isEmpty) {
+          return _Message(
+            key: const ValueKey('library-none'),
+            icon: CupertinoIcons.music_note_list,
+            title: S.noResults,
+            body: S.searchLibraryEmpty,
+            action: FilledButton.tonal(
+              onPressed: () => _scope(false),
+              child: Text(S.searchLibraryEmptyAction),
+            ),
+          );
+        }
+        void opened(String kind) =>
+            AppLog.k('search', 'library result opened: $kind');
+        return TrackColumnsScope(
+          tracks: found.songs,
+          contentMax: TrackColumns.maxContent(album: true),
+          child: ListView(
+            key: const ValueKey('library-results'),
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+            padding: EdgeInsets.only(
+              top: 4,
+              bottom: HomeShell.bottomInsetOf(context),
+            ),
+            children: [
+              if (found.playlists.isNotEmpty || found.folders.isNotEmpty) ...[
+                SectionHeading(S.playlists),
+                for (final folder in found.folders)
+                  _ResultRow(
+                    item: SearchItem(
+                      kind: 'playlist',
+                      id: 'folder-${folder.id}',
+                      title: folder.name,
+                      label: 'Folder',
+                    ),
+                    onTap: (_) {
+                      opened('folder');
+                      openLibraryFolder(context, folder.id);
+                    },
+                  ),
+                for (final playlist in found.playlists)
+                  _ResultRow(
+                    item: SearchItem(
+                      kind: 'playlist',
+                      id: 'playlist-${playlist.id}',
+                      title: playlist.name,
+                      subtitle: S.songCount(playlist.count),
+                      thumb: playlist.thumbs.firstOrNull,
+                    ),
+                    onTap: (_) {
+                      opened('playlist');
+                      openLibrarySpot(context, playlist.id);
+                    },
+                  ),
+              ],
+              if (found.songs.isNotEmpty) ...[
+                SectionHeading(S.searchChip('Songs')),
+                const TrackColumnsHeader(),
+                for (final track in found.songs)
+                  TrackTile(
+                    track: track,
+                    onTap: () {
+                      opened('song');
+                      playNow(context, track);
+                    },
+                    trailing: TrackMenu(
+                      track: track,
+                      onAdd: () => queueTrack(context, track),
+                      onPlayNext: () =>
+                          queueTrack(context, track, playNext: true),
+                    ),
+                  ),
+              ],
+            ],
+          ),
+        );
+      },
+    );
   }
 
   /// The completions, then what was found: one list that scrolls.
@@ -894,7 +1097,7 @@ class _ResultRow extends StatelessWidget {
             // As wide as the menu of a song, so the end of every row is in the same place
             SizedBox(
               width: 48,
-              child: Icon(CupertinoIcons.chevron_right, color: p.textTertiary),
+              child: const RowChevron(),
             ),
           ],
         ),
@@ -953,7 +1156,8 @@ class _Message extends StatelessWidget {
   }
 }
 
-/// A pill that narrows what a search looks for: a fixed height, with the words in the middle of it.
+/// A pill that narrows what a search looks for: a fixed height, with the words in the middle of it. As in the scope
+/// row of Apple Music iOS 27, only the chosen one is a filled pill (the accent); the others are their words alone.
 class _FilterChip extends StatelessWidget {
   const _FilterChip({
     required this.label,
@@ -968,26 +1172,153 @@ class _FilterChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
+    final pill = InkWell(
+      borderRadius: BorderRadius.circular(17),
+      onTap: onTap,
+      child: Container(
+        height: 34,
+        alignment: Alignment.center,
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        child: Text(
+          label,
+          // The font's own spacing above and below the letters is uneven: one height for the line, centred
+          strutStyle: const StrutStyle(forceStrutHeight: true, height: 1),
+          style: Theme.of(context).textTheme.labelMedium
+              ?.copyWith(fontSize: 13, color: selected ? p.onPrimary : p.text),
+        ),
+      ),
+    );
+    if (!selected) return Material(type: MaterialType.transparency, child: pill);
     return Glass(
       alone: true,
-      tint: selected ? p.primary : null,
+      tint: p.primary,
       borderRadius: BorderRadius.circular(17),
+      child: pill,
+    );
+  }
+}
+
+/// The moods YouTube Music offers (Relax, Workout, Focus...), as the tiles Apple Music's Search browses by, in shades of
+/// the app's accent rather than in colours of their own; a touch opens what suits the mood.
+class _MoodGrid extends StatelessWidget {
+  const _MoodGrid({required this.moods});
+
+  final List<MoodChip> moods;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context).textTheme;
+    final p = context.palette;
+    return Column(
+      key: const ValueKey('search-moods'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 18, 20, 10),
+          child: Text(S.browseMoods, style: theme.titleLarge),
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: LayoutBuilder(
+            builder: (context, box) {
+              const gap = 10.0;
+              final columns = box.maxWidth >= 900
+                  ? 4
+                  : box.maxWidth >= 600
+                  ? 3
+                  : 2;
+              final width = (box.maxWidth - gap * (columns - 1)) / columns;
+              return Wrap(
+                spacing: gap,
+                runSpacing: gap,
+                children: [
+                  for (final (i, mood) in moods.indexed)
+                    SizedBox(
+                      width: width,
+                      child: _MoodTile(
+                        label: mood.label,
+                        tone: moodTone(p, i),
+                        onTap: () {
+                          AppLog.k('search', 'mood opened from the grid');
+                          openMood(context, mood);
+                        },
+                      ),
+                    ),
+                ],
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _MoodTile extends StatelessWidget {
+  const _MoodTile({
+    required this.label,
+    required this.tone,
+    required this.onTap,
+  });
+
+  final String label;
+  final Color tone;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final deep = HSLColor.fromColor(tone);
+    return Material(
+      color: tone,
+      borderRadius: BorderRadius.circular(12),
+      clipBehavior: Clip.antiAlias,
       child: InkWell(
-        borderRadius: BorderRadius.circular(17),
         onTap: onTap,
         child: Container(
-          height: 34,
-          alignment: Alignment.center,
-          padding: const EdgeInsets.symmetric(horizontal: 14),
+          constraints: const BoxConstraints(minHeight: 76),
+          alignment: Alignment.bottomLeft,
+          padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+          // A little deeper towards the corner the words are in
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topRight,
+              end: Alignment.bottomLeft,
+              colors: [
+                tone,
+                deep
+                    .withLightness((deep.lightness - 0.06).clamp(0.0, 1.0))
+                    .toColor(),
+              ],
+            ),
+          ),
           child: Text(
             label,
-            // The font's own spacing above and below the letters is uneven: one height for the line, centred
-            strutStyle: const StrutStyle(forceStrutHeight: true, height: 1),
-            style: Theme.of(context).textTheme.labelMedium
-                ?.copyWith(fontSize: 13, color: selected ? p.onPrimary : p.text),
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(context).textTheme.titleMedium
+                ?.copyWith(color: Colors.white, fontWeight: FontWeight.w700),
           ),
         ),
       ),
     );
   }
+}
+
+/// The colour of the [index]th mood tile: the hue of the accent (pink, or the one picked) turned a little either way,
+/// as deep as white words need to keep 4.5:1 on it, in both themes.
+Color moodTone(Palette p, int index) {
+  const turns = [0.0, -18.0, 14.0, -32.0, 26.0, -8.0];
+  const lights = [0.40, 0.34, 0.38, 0.32, 0.36, 0.42];
+  final hue = HSLColor.fromColor(p.primary).hue;
+  var tone = HSLColor.fromAHSL(
+    1,
+    (hue + turns[index % turns.length]) % 360,
+    0.55,
+    lights[index % lights.length],
+  );
+  double onWhite(Color c) => 1.05 / (c.computeLuminance() + 0.05);
+  while (onWhite(tone.toColor()) < 4.5 && tone.lightness > 0.1) {
+    tone = tone.withLightness(tone.lightness - 0.03);
+  }
+  return tone.toColor();
 }

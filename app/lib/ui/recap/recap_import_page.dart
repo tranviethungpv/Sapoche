@@ -17,6 +17,7 @@ import '../widgets/play_row.dart' show RoundBackButton;
 import 'recap_bars.dart';
 import 'recap_time_machine.dart';
 import '../widgets/spinner.dart';
+import '../widgets/row_chevron.dart';
 
 /// The chart of the years of the Recap, with the ones brought in from ListenBrainz in the years that Sapoche has nothing of. For the
 /// page of "All time"; nothing when there are fewer than two years.
@@ -141,7 +142,7 @@ class _Tile extends StatelessWidget {
                     ],
                   ),
                 ),
-                Icon(CupertinoIcons.chevron_right, color: p.textTertiary),
+                const RowChevron(),
               ],
             ),
           ),
@@ -174,7 +175,7 @@ class _YearRow extends StatelessWidget {
               children: [
                 SizedBox(width: 64, child: Text('${year.year}', style: theme.titleLarge)),
                 Expanded(child: Text(meta, maxLines: 2, overflow: TextOverflow.ellipsis, style: theme.bodyMedium?.copyWith(color: p.textSecondary))),
-                Icon(CupertinoIcons.chevron_right, color: p.textTertiary),
+                const RowChevron(),
               ],
             ),
           ),

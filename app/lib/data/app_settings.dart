@@ -172,6 +172,32 @@ class AppSettings extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// The rows at the top of the Library as the person arranged them (Edit, as in Apple Music): every id of [all] once,
+  /// in their order, with whether it is shown. Ids they have not seen yet (a row added in a later version) come last,
+  /// shown; ids no longer offered are dropped.
+  List<({String id, bool shown})> libraryRows(List<String> all) {
+    final kept = _prefs.getStringList(_libraryRowsKey) ?? const [];
+    final rows = <({String id, bool shown})>[];
+    for (final entry in kept) {
+      final hidden = entry.startsWith('-');
+      final id = hidden ? entry.substring(1) : entry;
+      if (all.contains(id) && rows.every((r) => r.id != id)) {
+        rows.add((id: id, shown: !hidden));
+      }
+    }
+    for (final id in all) {
+      if (rows.every((r) => r.id != id)) rows.add((id: id, shown: true));
+    }
+    return rows;
+  }
+
+  void keepLibraryRows(List<({String id, bool shown})> rows) {
+    _prefs.setStringList(_libraryRowsKey, [
+      for (final r in rows) r.shown ? r.id : '-${r.id}',
+    ]);
+    notifyListeners();
+  }
+
   /// The language the person picked, one of `S.languages`; null follows the phone's language.
   String? get language => _language;
 
@@ -277,6 +303,7 @@ class AppSettings extends ChangeNotifier {
   static const _accentKey = 'accent';
   static const _playerStyleKey = 'player_style';
   static const _tvModeKey = 'tv_mode';
+  static const _libraryRowsKey = 'library_rows';
   static const _updateSheetKey = 'update_sheet_';
   static const _recapCardKey = 'recap_card_';
   static const _recapKeepKey = 'recap_keep_hidden_at';

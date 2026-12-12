@@ -300,6 +300,13 @@ final shotScreens = <ShotScreen>[
     await _state(t, b, const RoomSnapshot());
     await _tab(t, S.tabLibrary);
   }),
+  // Edit: which rows show at the top of the Library, and in what order
+  ShotScreen('library-edit', prepare: fillLibrary, (t, b) async {
+    await _state(t, b, const RoomSnapshot());
+    await _tab(t, S.tabLibrary);
+    await t.tap(find.byKey(const ValueKey('library-edit')));
+    await _settle(t);
+  }),
   ShotScreen('library-empty', (t, b) async {
     await _state(t, b, const RoomSnapshot());
     await _tab(t, S.tabLibrary);
@@ -748,7 +755,7 @@ final shotScreens = <ShotScreen>[
     },
   ),
   // Nothing typed: the songs of "For you"
-  ShotScreen('search-idle', prepare: (b) => b.forYouSongs = [...tracks], (t, b) async {
+  ShotScreen('search-idle', prepare: (b) => b..forYouSongs = [...tracks]..homeResult = homeData, (t, b) async {
     await _state(t, b, const RoomSnapshot());
     // What was searched for lately runs the width of the page; the songs under it are as wide
     for (final term in ['khong phai dang vua dau', 'j97', 'hoa co lau h2k', 'the fat rat']) {
@@ -756,6 +763,19 @@ final shotScreens = <ShotScreen>[
     }
     final button = find.byTooltip(S.tabSearch);
     await t.tap(button.evaluate().isNotEmpty ? button : find.text(S.tabSearch).first);
+    await _settle(t);
+  }),
+  // The library searched on the phone: the field is up where the title was, with the cross and the two places
+  ShotScreen('search-library', prepare: fillLibrary, (t, b) async {
+    await _state(t, b, const RoomSnapshot());
+    final button = find.byTooltip(S.tabSearch);
+    await t.tap(button.evaluate().isNotEmpty ? button : find.text(S.tabSearch).first);
+    await _settle(t);
+    await t.tap(find.byType(TextField).first);
+    await _settle(t);
+    await t.tap(find.descendant(of: find.byKey(const ValueKey('search-scope')), matching: find.text(S.tabLibrary)));
+    await _settle(t);
+    await t.enterText(find.byType(TextField).first, 'son tung');
     await _settle(t);
   }),
   ShotScreen('search-none', prepare: (b) => b.searchPageResult = const SearchResults(), (t, b) async {

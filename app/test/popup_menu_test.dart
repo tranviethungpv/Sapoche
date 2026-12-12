@@ -107,7 +107,7 @@ void main() {
       await _likedWithPlayer(tester, songs: 1);
       await tester.pageBack();
       await tester.pumpAndSettle();
-      await tester.tap(find.byIcon(CupertinoIcons.add).first);
+      await tester.tap(find.byKey(const ValueKey('library-add')));
       await tester.pumpAndSettle();
       expect(find.text(S.newFolder), findsOneWidget);
       tester.view.physicalSize = const Size(420, 800);
