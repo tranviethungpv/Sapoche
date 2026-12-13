@@ -1,4 +1,6 @@
 import 'dart:convert';
+import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -11,6 +13,7 @@ import 'package:sapoche/strings.dart';
 import 'package:sapoche/ui/home_sections.dart';
 import 'package:sapoche/theme/palette.dart';
 import 'package:sapoche/theme/theme.dart';
+import 'package:sapoche/ui/widgets/cover_hue.dart';
 import 'package:sapoche/ui/widgets/pick_art.dart';
 import 'package:sapoche/ui/widgets/playlist_cover.dart';
 
@@ -169,15 +172,62 @@ void main() {
       }
       // The covers of the songs are in all but the mix of a taste
       expect(find.byType(PlaylistCover), findsWidgets);
-      // Given a cover, each draws it as its ground in its own two colours
+      // Given a cover, each draws it as its ground, printed in the colour read from it
+      const cover = 'https://i.ytimg.com/vi/x/hqdefault.jpg';
+      CoverHue.remember(cover, const Color(0xFFC62828));
+      addTearDown(CoverHue.reset);
       for (final kind in ['taste', 'context', 'forgotten', 'new']) {
         await tester.pumpWidget(
           MaterialApp(
             theme: ThemeData(extensions: const [SapocheTheme(Palette.dark)]),
-            home: PickArt(pick: pick(kind, part: 'night'), cover: 'https://i.ytimg.com/vi/x/hqdefault.jpg', size: 200),
+            home: PickArt(pick: pick(kind, part: 'night'), cover: cover, size: 200),
           ),
         );
-        expect(find.byType(Duotone), findsOneWidget, reason: kind);
+        final duotone = tester.widget<Duotone>(find.byType(Duotone));
+        if (kind != 'forgotten') expect(duotone.dark, CoverHue.inks(const Color(0xFFC62828)).$1, reason: kind);
+      }
+    });
+
+    testWidgets('a cover whose colour cannot be read is printed in the colour of its card, and none while it is read', (
+      tester,
+    ) async {
+      addTearDown(CoverHue.reset);
+      Widget card(String cover) => MaterialApp(
+        home: CoverHueBuilder(
+          url: cover,
+          fallback: const Color(0xFF1565C0),
+          builder: (context, hue) => Text(hue == null ? 'reading' : '${hue.toARGB32()}'),
+        ),
+      );
+      CoverHue.remember('grey', null);
+      await tester.pumpWidget(card('grey'));
+      expect(find.text('${const Color(0xFF1565C0).toARGB32()}'), findsOneWidget);
+      // Not yet read: nothing is printed until its colour is there, so the drawn ground shows alone
+      await tester.pumpWidget(card('https://i.ytimg.com/vi/unread/hqdefault.jpg'));
+      expect(find.text('reading'), findsOneWidget);
+    });
+
+    test('the colour of a cover is the one it is mostly of, and a grey cover has none', () async {
+      Uint8List picture(List<(int, int)> parts) => Uint8List.fromList([
+        for (final (argb, n) in parts)
+          for (var i = 0; i < n; i++) ...[argb >> 16 & 0xFF, argb >> 8 & 0xFF, argb & 0xFF, 0xFF],
+      ]);
+      final red = await CoverHue.pick(picture([(0xC62828, 700), (0x808080, 300), (0x1565C0, 60)]));
+      expect(red, isNotNull);
+      expect(HSLColor.fromColor(red!).hue, anyOf(lessThan(20), greaterThan(340)));
+      expect(await CoverHue.pick(picture([(0x808080, 500), (0x101010, 300), (0xF0F0F0, 200)])), isNull);
+    });
+
+    test('a cover is printed in one hue at two depths, the deep one dark enough for white words', () {
+      for (final hue in const [Color(0xFFC62828), Color(0xFF1565C0), Color(0xFFF9A825), Color(0xFF2E7D32)]) {
+        final (dark, light) = CoverHue.inks(hue);
+        final want = HSLColor.fromColor(hue).hue;
+        for (final ink in [dark, light]) {
+          final got = HSLColor.fromColor(ink).hue;
+          expect(math.min((got - want).abs(), 360 - (got - want).abs()), lessThan(25), reason: '$hue $ink');
+        }
+        expect(1.05 / (dark.computeLuminance() + 0.05), greaterThan(7), reason: '$hue');
+        expect(light.computeLuminance(), greaterThan(dark.computeLuminance() + 0.3), reason: '$hue');
       }
     });
 
@@ -190,6 +240,12 @@ void main() {
 
       expect(apply([0, 0, 0]).map((v) => v.round()), [0x10, 0x20, 0x30]);
       expect(apply([255, 255, 255]).map((v) => v.round()), [0xC0, 0xA0, 0x80]);
+      // Some of its own colour kept: a pure red keeps that much of its red
+      final kept = Duotone.filterMatrix(dark, light, keep: 0.35);
+      final red = [for (var r = 0; r < 3; r++) kept[r * 5] * 255 + kept[r * 5 + 4]];
+      final inked = apply([255, 0, 0]);
+      expect(red[0], closeTo(inked[0] * 0.65 + 255 * 0.35, 0.01));
+      expect(red[1], closeTo(inked[1] * 0.65, 0.01));
     });
 
     test('of one row show different covers where their songs allow', () {

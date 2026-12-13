@@ -16,7 +16,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 2.3.5+158
+version: 2.3.6+159
 
 environment:
   sdk: ^3.13.4
@@ -61,6 +61,8 @@ dependencies:
   # Icons drawn after Apple's SF Symbols (the Flutter team's set), so that the glyphs look as Apple Music's do
   cupertino_icons: ^1.0.8
   motor: ^1.1.0
+  # Picks the colour of a cover the way Android picks a wallpaper's (`ui/widgets/cover_hue.dart`); comes with Flutter
+  material_color_utilities: any
 dev_dependencies:
   flutter_test:
     sdk: flutter

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../strings.dart';
 import '../../theme/theme.dart';
 import 'artwork.dart';
+import 'cover_hue.dart';
 import 'mix_art.dart';
 import 'playlist_cover.dart';
 
@@ -34,7 +35,8 @@ class TypeArt extends StatelessWidget {
   final int number;
   final List<String> names;
 
-  /// A cover of its songs, drawn in the two colours of the mix ([Duotone]) under the names; none, and the colour alone.
+  /// A cover of its songs, printed in its own colour ([CoverHue], [Duotone]) under the names; none, and the colour of
+  /// the mix alone.
   final String? cover;
 
   @override
@@ -48,7 +50,13 @@ class TypeArt extends StatelessWidget {
         fit: StackFit.expand,
         children: [
           MixArt(seed: seed),
-          if (cover case final cover?) ..._tinted(context, cover),
+          if (cover case final cover?)
+            CoverHueBuilder(
+              url: cover,
+              fallback: MixArt.colorsFor(seed, context.palette.primary)[1],
+              builder: (context, hue) =>
+                  hue == null ? const SizedBox.shrink() : Stack(fit: StackFit.expand, children: _tinted(cover, hue)),
+            ),
           Padding(
             padding: EdgeInsets.fromLTRB(pad, pad, pad, 0),
             child: Column(
@@ -87,22 +95,21 @@ class TypeArt extends StatelessWidget {
     );
   }
 
-  /// The cover in the deep ground of the mix and a bright tone of its accent, the ground coming over its upper part
-  /// and its foot, where the words are.
-  List<Widget> _tinted(BuildContext context, String cover) {
-    final colors = MixArt.colorsFor(seed, context.palette.primary);
-    final ground = colors.first;
-    final bright = HSLColor.fromColor(colors[1]).withLightness(0.6).toColor();
+  /// The cover printed in its own [hue], its deep ink coming over its upper part and its foot, where the words are.
+  List<Widget> _tinted(String cover, Color hue) {
+    final (ground, bright) = CoverHue.inks(hue);
     return [
-      Duotone(url: cover, dark: ground, light: bright),
+      Duotone(url: cover, dark: ground, light: bright, keep: Duotone.kept),
       DecoratedBox(
         decoration: BoxDecoration(
           gradient: LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
-            stops: const [0, 0.5, 0.78, 1],
+            // Deep over all three names, which reach down to near the middle, however light the cover is there
+            stops: const [0, 0.42, 0.66, 0.8, 1],
             colors: [
               ground.withValues(alpha: 0.92),
+              ground.withValues(alpha: 0.72),
               ground.withValues(alpha: 0),
               ground.withValues(alpha: 0),
               ground.withValues(alpha: 0.75),
@@ -114,30 +121,35 @@ class TypeArt extends StatelessWidget {
   }
 }
 
-/// A cover filling its box, cut to its shape and drawn in two colours only: its shadows in [dark], its lights in
-/// [light], the way a print in two inks looks. It stays a picture of the song, and every part of it is no lighter than
-/// [light].
+/// A cover filling its box, cut to its shape and drawn in two inks: its shadows in [dark], its lights in [light], the
+/// way a print in two inks looks, with [keep] of its own colours left in. It stays a picture of the song.
 class Duotone extends StatelessWidget {
-  const Duotone({super.key, required this.url, required this.dark, required this.light});
+  const Duotone({super.key, required this.url, required this.dark, required this.light, this.keep = 0});
 
   final String url;
   final Color dark;
   final Color light;
 
-  static ColorFilter filter(Color dark, Color light) => ColorFilter.matrix(filterMatrix(dark, light));
+  /// How much of the cover's own colours stays, 0 to 1.
+  final double keep;
 
-  /// A channel goes from [dark]'s to [light]'s as the brightness of the pixel goes from black to white; the matrix
-  /// works on 0..255, the colours' channels are 0..1.
+  /// What the cards keep of a cover's colours, so that faces and skies still look like themselves.
+  static const kept = 0.35;
+
+  static ColorFilter filter(Color dark, Color light, {double keep = 0}) =>
+      ColorFilter.matrix(filterMatrix(dark, light, keep: keep));
+
+  /// A channel goes from [dark]'s to [light]'s as the brightness of the pixel goes from black to white, mixed with
+  /// [keep] of the pixel as it is; the matrix works on 0..255, the colours' channels are 0..1.
   @visibleForTesting
-  static List<double> filterMatrix(Color dark, Color light) {
-    List<double> row(double from, double to) => [
-      (to - from) * 0.2126,
-      (to - from) * 0.7152,
-      (to - from) * 0.0722,
+  static List<double> filterMatrix(Color dark, Color light, {double keep = 0}) {
+    final ink = 1 - keep;
+    List<double> row(int channel, double from, double to) => [
+      for (var c = 0; c < 3; c++) (to - from) * const [0.2126, 0.7152, 0.0722][c] * ink + (c == channel ? keep : 0),
       0,
-      from * 255,
+      from * 255 * ink,
     ];
-    return [...row(dark.r, light.r), ...row(dark.g, light.g), ...row(dark.b, light.b), 0, 0, 0, 1, 0];
+    return [...row(0, dark.r, light.r), ...row(1, dark.g, light.g), ...row(2, dark.b, light.b), 0, 0, 0, 1, 0];
   }
 
   @override
@@ -151,7 +163,7 @@ class Duotone extends StatelessWidget {
           minHeight: side,
           maxHeight: side,
           child: ColorFiltered(
-            colorFilter: filter(dark, light),
+            colorFilter: filter(dark, light, keep: keep),
             child: Artwork(url: barlessThumbnail(url), size: side, radius: 0, sharp: true, blank: true),
           ),
         ),
@@ -170,7 +182,7 @@ class SkyArt extends StatelessWidget {
   final String part;
   final List<String> covers;
 
-  /// Seen through the sky, in its colours ([Duotone]).
+  /// Seen through the sky, printed in its own colour ([CoverHue], [Duotone]), the sky turned a little towards it.
   final String? cover;
 
   /// From the top down. The upper half, where the words are, is deep enough for white words on every sky.
@@ -195,17 +207,28 @@ class SkyArt extends StatelessWidget {
         children: [
           _sky(colors),
           // The cover seen through a thinner sky: the sky is whole where the words are, thin in its middle
-          if (cover case final cover?) ...[
+          if (cover case final cover?)
             Positioned.fill(
-              child: Duotone(url: cover, dark: colors[0], light: colors[2]),
+              child: CoverHueBuilder(
+                url: cover,
+                fallback: colors[2],
+                builder: (context, hue) {
+                  if (hue == null) return const SizedBox.shrink();
+                  final (dark, light) = CoverHue.inks(hue);
+                  return Stack(
+                    children: [
+                      Positioned.fill(
+                        child: Duotone(url: cover, dark: dark, light: light, keep: Duotone.kept),
+                      ),
+                      _sky([
+                        for (final (i, alpha) in const [0.95, 0.5, 0.35, 0.85].indexed)
+                          CoverHue.harmonize(colors[i], hue).withValues(alpha: alpha),
+                      ]),
+                    ],
+                  );
+                },
+              ),
             ),
-            _sky([
-              colors[0].withValues(alpha: 0.95),
-              colors[1].withValues(alpha: 0.5),
-              colors[2].withValues(alpha: 0.35),
-              colors[3].withValues(alpha: 0.85),
-            ]),
-          ],
           Positioned(
             right: pad,
             top: pad,
@@ -415,7 +438,7 @@ class StarsArt extends StatelessWidget {
   final String title;
   final List<String> covers;
 
-  /// The night they are in, in its blues ([Duotone]).
+  /// The night they are in, printed in its own colour ([CoverHue], [Duotone]) under the blue of the night.
   final String? cover;
 
   /// Where the stars are, as fractions of the side: centre and diameter.
@@ -437,24 +460,39 @@ class StarsArt extends StatelessWidget {
         ),
         child: Stack(
           children: [
-            if (cover case final cover?) ...[
+            if (cover case final cover?)
               Positioned.fill(
-                child: Duotone(url: cover, dark: const Color(0xFF070B16), light: const Color(0xFF4A6FB0)),
-              ),
-              // The night comes back over its edges and its foot, where the words are
-              const Positioned.fill(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      stops: [0, 0.55, 1],
-                      colors: [Color(0x33070B16), Color(0x66070B16), Color(0xF2070B16)],
-                    ),
-                  ),
+                child: CoverHueBuilder(
+                  url: cover,
+                  fallback: const Color(0xFF4A6FB0),
+                  builder: (context, hue) {
+                    if (hue == null) return const SizedBox.shrink();
+                    final (dark, light) = CoverHue.inks(hue);
+                    final night = CoverHue.harmonize(const Color(0xFF070B16), hue);
+                    return Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        Duotone(url: cover, dark: dark, light: light, keep: Duotone.kept),
+                        // The night comes back over its edges and its foot, where the words are
+                        DecoratedBox(
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              stops: const [0, 0.55, 1],
+                              colors: [
+                                night.withValues(alpha: 0.2),
+                                night.withValues(alpha: 0.4),
+                                night.withValues(alpha: 0.95),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    );
+                  },
                 ),
               ),
-            ],
             Positioned.fill(child: CustomPaint(painter: _Lines(_stars))),
             for (final (i, (x, y, d)) in _stars.indexed)
               Positioned(left: (x - d / 2) * size, top: (y * pickTall - d / 2) * size, child: _star(i, d * size)),
