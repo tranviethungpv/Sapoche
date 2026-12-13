@@ -14,9 +14,8 @@ import '../theme/theme.dart';
 import 'collection_screen.dart';
 import 'player/track_section.dart';
 import 'scope.dart';
-import 'widgets/cover_tone.dart';
 import 'widgets/mix_art.dart';
-import 'widgets/motion.dart';
+import 'widgets/pick_art.dart';
 import 'widgets/music_shelf.dart';
 import 'widgets/play_actions.dart';
 import 'widgets/playlist_cover.dart';
@@ -40,6 +39,9 @@ class TopPick {
     required this.glyph,
     required this.tracks,
     this.stat,
+    this.number = 0,
+    this.names = const [],
+    this.part = '',
   });
 
   /// The key of its card: `mix-<n>` for a mix of a taste, `pick-<id>` for the others.
@@ -60,6 +62,13 @@ class TopPick {
   /// Its name in `ShelfStats`, for the cards put in the order the person touches them; null for the mixes, which keep
   /// theirs (the taste played most first).
   final String? stat;
+
+  /// A mix of a taste: its number and its artists, set large on its picture ([TypeArt]).
+  final int number;
+  final List<String> names;
+
+  /// The mix of this time of day: which time (morning, afternoon, evening or night), for its sky ([SkyArt]).
+  final String part;
 
   /// Up to four different covers of its songs, the first of them its picture; none when its songs have no picture.
   List<String> get covers => {
@@ -178,12 +187,11 @@ class _MadeForYouState extends State<MadeForYou> {
             final cardWidth = narrow
                 ? (box.maxWidth * 0.56).clamp(176.0, 232.0)
                 : 205.0;
-            // The picture square, the band of words under it as tall as two lines of title need at the person's size
-            final band = MediaQuery.textScalerOf(context).scale(80) + 38;
-            final cardHeight = cardWidth + band;
+            // The kicker over the picture, the tall picture, the name and a line under it, at the person's size
+            final words = MediaQuery.textScalerOf(context).scale(49) + 18;
             final covers = pickCovers(picks);
             return SizedBox(
-              height: cardHeight,
+              height: cardWidth * pickTall + words,
               child: ListView.separated(
                 scrollDirection: Axis.horizontal,
                 padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -192,9 +200,7 @@ class _MadeForYouState extends State<MadeForYou> {
                 itemBuilder: (context, i) => _TopPickCard(
                   pick: picks[i],
                   cover: covers[i],
-                  seed: i + 1,
                   width: cardWidth,
-                  band: band,
                   onPlay: () => _play(picks[i]),
                 ),
               ),
@@ -286,196 +292,124 @@ class _WidePick extends StatelessWidget {
   }
 }
 
-/// Portrait "Top Picks" card (Apple Music iOS 27, four fifths of its size): ~56% of the screen wide on phones, one cover of its songs as
-/// a square picture on top and a band under it with the kicker, the bold title and a line. The band is the colour the
-/// cover ends in ([CoverTone]), and the cover's lower part runs into it, so the card reads as one picture. The words
-/// never stand on the cover itself, so no cover has to be veiled for them (`docs/systems/ui.md`, K22). A card whose
-/// songs have no picture is its drawn colour ([MixArt]) all through.
-class _TopPickCard extends StatefulWidget {
-  const _TopPickCard({
-    required this.pick,
-    required this.cover,
-    required this.seed,
-    required this.width,
-    required this.band,
-    required this.onPlay,
-  });
+/// A card of "Made for you" (Apple Music iOS 27 Top Picks, four fifths of its size): why it is there in small capitals
+/// above, a tall picture (4:5) that has the look of its kind ([PickArt]), its name and a line under it, as Apple Music
+/// sets the name of a mix under its picture. ~56% of the screen wide on phones.
+class _TopPickCard extends StatelessWidget {
+  const _TopPickCard({required this.pick, required this.cover, required this.width, required this.onPlay});
 
   final TopPick pick;
 
-  /// The cover it shows, one of its songs' ([pickCovers]); null when none has a picture.
+  /// The cover its picture is made from ([pickCovers]): one no card before it in the row shows.
   final String? cover;
-  final int seed;
   final double width;
-  final double band;
   final VoidCallback onPlay;
-
-  @override
-  State<_TopPickCard> createState() => _TopPickCardState();
-}
-
-class _TopPickCardState extends State<_TopPickCard> {
-  /// The ground of a band whose cover has not been read yet: a deep grey, as Apple Music shows before the art.
-  static const _waiting = Color(0xFF3A3A3C);
-
-  String? _cover;
-  Color? _tone;
-  bool _toneKnown = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _readTone();
-  }
-
-  @override
-  void didUpdateWidget(_TopPickCard old) {
-    super.didUpdateWidget(old);
-    _readTone();
-  }
-
-  void _readTone() {
-    final cover = widget.cover;
-    if (cover == _cover) return;
-    _cover = cover;
-    _toneKnown = cover != null && CoverTone.isKnown(cover);
-    _tone = cover == null ? null : CoverTone.known(cover);
-    if (cover == null || _toneKnown) return;
-    CoverTone.of(cover).then((tone) {
-      if (!mounted || cover != _cover) return;
-      setState(() {
-        _tone = tone;
-        _toneKnown = true;
-      });
-    });
-  }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context).textTheme;
-    final pick = widget.pick;
-    // The drawn colour when there is no cover, or its pixels could not be read
-    final drawn = _cover == null || (_toneKnown && _tone == null);
-    final ground = _tone ?? _waiting;
+    final p = context.palette;
     return FocusScale(
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(18),
-        child: Material(
-          color: Colors.transparent,
-          child: InkWell(
-            key: ValueKey(pick.id),
-            onTap: widget.onPlay,
-            child: SizedBox(
-              width: widget.width,
-              child: TweenAnimationBuilder<Color?>(
-                tween: ColorTween(end: ground),
-                duration: Motion.of(context, 300),
-                // Under the picture too: where the picture's edge falls inside a pixel, the band's colour fills it,
-                // not the page's
-                builder: (context, tone, _) => ColoredBox(
-                  color: drawn ? Colors.transparent : tone!,
-                  child: Column(
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          key: ValueKey(pick.id),
+          onTap: onPlay,
+          borderRadius: BorderRadius.circular(18),
+          child: SizedBox(
+            width: width,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  pick.kicker.toUpperCase(),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.labelSmall?.copyWith(color: p.textSecondary, letterSpacing: 0.4),
+                ),
+                const SizedBox(height: 6),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(18),
+                  child: Stack(
                     children: [
-                      Stack(
-                        children: [
-                          _pickPicture(pick, cover: _cover, seed: widget.seed, size: widget.width),
-                          // The lower part of the cover runs into the band: no edge between the picture and the words
-                          if (!drawn)
-                            Positioned.fill(
-                              child: IgnorePointer(
-                                child: DecoratedBox(
-                                  decoration: BoxDecoration(
-                                    gradient: LinearGradient(
-                                      begin: Alignment.topCenter,
-                                      end: Alignment.bottomCenter,
-                                      stops: const [0.5, 1],
-                                      colors: [tone!.withValues(alpha: 0), tone],
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          Positioned(
-                            right: 12,
-                            top: 12,
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                color: Colors.white,
-                                shape: BoxShape.circle,
-                                boxShadow: context.shadowsOf(const [
-                                  BoxShadow(color: Color(0x33000000), blurRadius: 8),
-                                ]),
-                              ),
-                              child: const Padding(
-                                padding: EdgeInsets.all(7),
-                                child: Icon(
-                                  CupertinoIcons.play_fill,
-                                  size: 22,
-                                  color: Color(0xFF22161A),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      SizedBox(
-                        height: widget.band,
-                        child: Stack(
-                          fit: StackFit.expand,
-                          children: [
-                            if (drawn) MixArt(seed: widget.seed) else ColoredBox(color: tone!),
-                            Padding(
-                              padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-                              child: Column(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    pick.kicker.toUpperCase(),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: theme.labelSmall?.copyWith(
-                                      color: Colors.white.withValues(alpha: 0.86),
-                                      fontWeight: FontWeight.w600,
-                                      letterSpacing: 0.4,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 3),
-                                  Text(
-                                    pick.title,
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: theme.titleLarge?.copyWith(
-                                      color: Colors.white,
-                                      fontWeight: FontWeight.w800,
-                                      height: 1.08,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 3),
-                                  Text(
-                                    pick.subtitle,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: theme.bodySmall?.copyWith(
-                                      color: Colors.white.withValues(alpha: 0.92),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
+                      PickArt(pick: pick, cover: cover, size: width),
+                      Positioned(
+                        right: 10,
+                        bottom: 10,
+                        child: _PlayDot(dark: pick.kind == 'forgotten'),
                       ),
                     ],
                   ),
                 ),
-              ),
+                const SizedBox(height: 8),
+                Text(
+                  pick.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.titleSmall,
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  pick.subtitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.bodySmall,
+                ),
+              ],
             ),
           ),
         ),
       ),
     );
   }
+}
+
+/// The picture of a card of "Made for you", in the look of its kind: the name of a mix of a taste set on its colour,
+/// the sky of the time of day, old record sleeves for the favourites not heard for long, stars for something new.
+class PickArt extends StatelessWidget {
+  const PickArt({super.key, required this.pick, required this.size, this.cover});
+
+  final TopPick pick;
+  final double size;
+
+  /// The cover the picture is made from, in the colours of its kind; none, and the drawn picture alone.
+  final String? cover;
+
+  // Only a picture: the name of the card, under it, is what a screen reader says
+  @override
+  Widget build(BuildContext context) => ExcludeSemantics(child: _look());
+
+  Widget _look() => switch (pick.kind) {
+    'context' => SkyArt(size: size, part: pick.part, covers: pick.covers, cover: cover),
+    'forgotten' => RecordsArt(size: size, title: pick.title, covers: pick.covers, cover: cover),
+    'new' => StarsArt(size: size, title: pick.title, covers: pick.covers, cover: cover),
+    // Each mix keeps its colour from day to day, whatever its place in the row
+    _ => TypeArt(size: size, seed: pick.number * 2 - 1, number: pick.number, names: pick.names, cover: cover),
+  };
+}
+
+/// The round button to play a card, at the corner of its picture: white, or ink on the paper of the old records.
+class _PlayDot extends StatelessWidget {
+  const _PlayDot({required this.dark});
+
+  final bool dark;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(
+      color: dark ? RecordsArt.ink : Colors.white.withValues(alpha: 0.94),
+      shape: BoxShape.circle,
+      boxShadow: context.shadowsOf(const [BoxShadow(color: Color(0x33000000), blurRadius: 8)]),
+    ),
+    child: Padding(
+      padding: const EdgeInsets.all(7),
+      child: Icon(
+        CupertinoIcons.play_fill,
+        size: 20,
+        color: dark ? RecordsArt.paper : const Color(0xFF22161A),
+      ),
+    ),
+  );
 }
 
 /// The newest album or single of the artists the person plays most, found on their pages. Nothing is drawn until some

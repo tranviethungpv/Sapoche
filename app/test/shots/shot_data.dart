@@ -601,4 +601,9 @@ void fillTastes(FakeBackend b, {bool covers = true}) {
   b.recentSongs = byId.values.toList()..sort((a, b) => b.at.compareTo(a.at));
   b.likedSongs = [for (var i = 0; i < 4; i++) one('fav${i}aaaaaaaa', 'Old $i', i.isEven ? 'Đen' : 'Vũ.')];
   b.discoverSongs = [for (var i = 0; i < 4; i++) one('new${i}aaaaaaaa', 'New $i', i.isEven ? 'Hoàng Dũng' : 'Tlinh')];
+  // The mix of the time of day, in the evening unless SHOTS_DAY_PART names another (morning, afternoon, night)
+  b.contextMixResult = ContextMix(
+    bucket: Platform.environment['SHOTS_DAY_PART'] ?? 'evening',
+    tracks: [for (var i = 0; i < 6; i++) one('ctx${i}aaaaaaaa', 'Evening $i', i.isEven ? 'Ngọt' : 'Vũ.')],
+  );
 }

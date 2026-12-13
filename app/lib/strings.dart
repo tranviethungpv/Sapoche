@@ -2676,6 +2676,23 @@ abstract final class S {
   static String get pickNow => _t('For right now', 'Hợp lúc này');
   static String get pickLiked => _t('From your liked songs', 'Từ bài bạn đã thích');
   static String get pickNew => _t('New to you', 'Bạn chưa nghe');
+
+  /// On the sky drawn for the mix of this time of day: the time, small, and a few words, large.
+  static String skyMark(String part) => switch (part) {
+    'morning' => _t('THIS MORNING', 'SÁNG NAY'),
+    'afternoon' => _t('THIS AFTERNOON', 'CHIỀU NAY'),
+    'evening' => _t('THIS EVENING', 'TỐI NAY'),
+    _ => _t('TONIGHT', 'ĐÊM NAY'),
+  };
+  static String skyWords(String part) => switch (part) {
+    'morning' => _t('A fresh\nstart', 'Khởi đầu\nngày mới'),
+    'afternoon' => _t('Keep\ngoing', 'Tiếp sức\nbuổi chiều'),
+    'evening' => _t('Wind\ndown', 'Nhẹ nhàng\nbuổi tối'),
+    _ => _t('Late\nhours', 'Lặng lẽ\nđêm khuya'),
+  };
+
+  /// Small, above the name on the stars drawn for something new.
+  static String get discoverMark => _t('DISCOVER', 'KHÁM PHÁ');
   static String get artistRadio =>
       _t('Radio from your artists', 'Radio từ nghệ sĩ của bạn');
   static String get latestFromArtists =>

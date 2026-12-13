@@ -9,7 +9,9 @@ import 'package:sapoche/data/models.dart';
 import 'package:sapoche/data/music_models.dart';
 import 'package:sapoche/strings.dart';
 import 'package:sapoche/ui/home_sections.dart';
-import 'package:sapoche/ui/widgets/artwork.dart';
+import 'package:sapoche/theme/palette.dart';
+import 'package:sapoche/theme/theme.dart';
+import 'package:sapoche/ui/widgets/pick_art.dart';
 import 'package:sapoche/ui/widgets/playlist_cover.dart';
 
 import 'fake_backend.dart';
@@ -121,38 +123,73 @@ void main() {
       expect(added, isNot(contains('adele')));
     });
 
-    testWidgets('show one cover of their songs, and their drawn colour when the songs have none', (
+    testWidgets('carry their artists\' names on their own colour, with the name of the card under the picture', (
       tester,
     ) async {
-      Track pictured(Track t) => Track(
-        videoId: t.videoId,
-        title: t.title,
-        artist: t.artist,
-        durMs: t.durMs,
-        thumb: 'https://i.ytimg.com/vi/${t.videoId}/hqdefault.jpg',
-      );
-      await openHome(
-        tester,
-        prepare: (b) {
-          _twoTastes(b);
-          b.listenResults = [
-            for (final e in b.listenResults)
-              HistoryEntry(track: pictured(e.track), at: e.at, plays: e.plays),
-          ];
-          b.recentSongs = [
-            for (final e in b.recentSongs)
-              HistoryEntry(track: pictured(e.track), at: e.at, plays: e.plays),
-          ];
-        },
-      );
+      await openHome(tester, prepare: _twoTastes);
       final card = find.byKey(const ValueKey('mix-1'));
-      expect(find.descendant(of: card, matching: find.byType(PlaylistCover)), findsOneWidget);
-      // One picture, as Apple Music's cards have, not a grid of the covers of four songs
-      expect(find.descendant(of: card, matching: find.byType(Artwork)), findsOneWidget);
-      // The words stand on the band of colour under the covers, never on a cover
+      expect(find.descendant(of: card, matching: find.byType(TypeArt)), findsOneWidget);
+      // The names are part of the picture, drawn on the mix's colour, not a cover with words over it
+      expect(find.descendant(of: card, matching: find.byType(PlaylistCover)), findsNothing);
       final title = tester.getRect(find.descendant(of: card, matching: find.textContaining(' & ')));
-      final covers = tester.getRect(find.descendant(of: card, matching: find.byType(PlaylistCover)));
-      expect(title.top, greaterThanOrEqualTo(covers.bottom));
+      final picture = tester.getRect(find.descendant(of: card, matching: find.byType(TypeArt)));
+      expect(title.top, greaterThanOrEqualTo(picture.bottom));
+    });
+
+    testWidgets('of each kind have a picture of their own: the sky of the hour, old records, stars', (tester) async {
+      Track pictured(String id) =>
+          Track(videoId: id, title: id, artist: 'A', durMs: 1, thumb: 'https://i.ytimg.com/vi/$id/hqdefault.jpg');
+      TopPick pick(String kind, {String part = ''}) => TopPick(
+        id: kind,
+        kind: kind,
+        kicker: '',
+        title: kind,
+        subtitle: '',
+        glyph: Icons.music_note,
+        tracks: [for (var i = 0; i < 4; i++) pictured('$kind${i}aaaaaaa')],
+        number: 2,
+        names: const ['Adele', 'Drake'],
+        part: part,
+      );
+      for (final (kind, look) in [
+        ('taste', TypeArt),
+        ('context', SkyArt),
+        ('forgotten', RecordsArt),
+        ('new', StarsArt),
+      ]) {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: ThemeData(extensions: const [SapocheTheme(Palette.dark)]),
+            home: PickArt(pick: pick(kind, part: 'evening'), size: 200),
+          ),
+        );
+        expect(find.byType(look), findsOneWidget, reason: kind);
+        // The picture says nothing to a screen reader: the name under it does
+        expect(find.bySemanticsLabel(kind), findsNothing, reason: kind);
+      }
+      // The covers of the songs are in all but the mix of a taste
+      expect(find.byType(PlaylistCover), findsWidgets);
+      // Given a cover, each draws it as its ground in its own two colours
+      for (final kind in ['taste', 'context', 'forgotten', 'new']) {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: ThemeData(extensions: const [SapocheTheme(Palette.dark)]),
+            home: PickArt(pick: pick(kind, part: 'night'), cover: 'https://i.ytimg.com/vi/x/hqdefault.jpg', size: 200),
+          ),
+        );
+        expect(find.byType(Duotone), findsOneWidget, reason: kind);
+      }
+    });
+
+    test('a two-colour cover is its dark colour in black and its light colour in white', () {
+      const dark = Color(0xFF102030), light = Color(0xFFC0A080);
+      List<double> apply(List<double> rgb) {
+        final f = Duotone.filterMatrix(dark, light);
+        return [for (var r = 0; r < 3; r++) f[r * 5] * rgb[0] + f[r * 5 + 1] * rgb[1] + f[r * 5 + 2] * rgb[2] + f[r * 5 + 4]];
+      }
+
+      expect(apply([0, 0, 0]).map((v) => v.round()), [0x10, 0x20, 0x30]);
+      expect(apply([255, 255, 255]).map((v) => v.round()), [0xC0, 0xA0, 0x80]);
     });
 
     test('of one row show different covers where their songs allow', () {
@@ -291,8 +328,8 @@ void main() {
             ];
           },
         );
-        expect(find.text('Long unheard'), findsOneWidget);
-        expect(find.text('Something new'), findsOneWidget);
+        expect(find.byKey(const ValueKey('pick-forgotten')), findsOneWidget);
+        expect(find.byKey(const ValueKey('pick-new')), findsOneWidget);
       },
     );
 

@@ -57,6 +57,7 @@ class Artwork extends StatelessWidget {
     this.sharp = false,
     this.wide = false,
     this.crossfade = false,
+    this.blank = false,
   });
 
   final String? url;
@@ -79,23 +80,29 @@ class Artwork extends StatelessWidget {
   /// changes, not for the hundreds in a list.
   final bool crossfade;
 
+  /// Nothing while loading or when there is no picture, not the pink tile with its note, and no hairline round it: for
+  /// a cover that is the ground of a picture drawn over its own colour, which then shows instead.
+  final bool blank;
+
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
     // Told to fill, not just asked to: in a cross-fade the switcher's stack loosens what its children are given, and a
     // placeholder that is only asked would shrink to the note, with square corners, in the middle of the cover's place
-    final placeholder = SizedBox.expand(
-      child: ColoredBox(
-        color: p.primaryContainer,
-        child: Center(
-          child: Icon(
-            CupertinoIcons.music_note,
-            color: p.primary.withValues(alpha: 0.6),
-            size: size * 0.42,
-          ),
-        ),
-      ),
-    );
+    final placeholder = blank
+        ? const SizedBox.expand()
+        : SizedBox.expand(
+            child: ColoredBox(
+              color: p.primaryContainer,
+              child: Center(
+                child: Icon(
+                  CupertinoIcons.music_note,
+                  color: p.primary.withValues(alpha: 0.6),
+                  size: size * 0.42,
+                ),
+              ),
+            ),
+          );
     final light = Theme.of(context).brightness == Brightness.light;
     return ClipRRect(
       borderRadius: BorderRadius.circular(radius),
@@ -105,7 +112,7 @@ class Artwork extends StatelessWidget {
         position: DecorationPosition.foreground,
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(radius),
-          border: light
+          border: light && !blank
               ? Border.all(color: Colors.black.withValues(alpha: 0.10))
               : null,
         ),

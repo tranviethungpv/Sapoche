@@ -238,6 +238,8 @@ class _HomePageState extends State<HomePage> {
             : S.songCount(mix.tracks.length),
         glyph: CupertinoIcons.music_note_2,
         tracks: mix.tracks,
+        number: mix.number,
+        names: mix.artists,
       ),
   ];
 
@@ -250,6 +252,7 @@ class _HomePageState extends State<HomePage> {
       required String title,
       required IconData glyph,
       required List<Track> tracks,
+      String part = '',
     }) {
       final artists = <String>{
         for (final t in tracks)
@@ -264,6 +267,7 @@ class _HomePageState extends State<HomePage> {
         glyph: glyph,
         tracks: tracks,
         stat: 'me:$id',
+        part: part,
       );
     }
 
@@ -279,6 +283,7 @@ class _HomePageState extends State<HomePage> {
           _ => CupertinoIcons.moon_stars_fill,
         },
         tracks: home.context,
+        part: home.contextBucket,
       ),
       pick(
         'forgotten',
