@@ -1,0 +1,3 @@
+Trang chủ gọn hơn
+- Trang chủ gọn mắt hơn: thẻ Dành riêng cho bạn nhỏ lại, bỏ hàng chip tâm trạng và các ô ở đầu trang.
+- Nút ở đầu trang có hiệu ứng kính ngay khi trang mở.

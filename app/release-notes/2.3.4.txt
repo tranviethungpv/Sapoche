@@ -1,0 +1,3 @@
+A tidier Home
+- Home is calmer: smaller Made for you cards, and no more mood chips or tiles at the top.
+- Buttons at the top of a page are glass the moment it opens.
