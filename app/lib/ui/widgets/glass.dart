@@ -32,6 +32,7 @@ class Glass extends StatelessWidget {
     this.squish = false,
     this.clear = false,
     this.deferTransition = false,
+    this.pinned = false,
     this.tint,
     this.clearSettings,
   });
@@ -65,11 +66,15 @@ class Glass extends StatelessWidget {
   /// Optional lens override when [clear] is true (e.g. a switch droplet that shrinks the track strongly inside the face).
   final LiquidGlassSettings? clearSettings;
 
-  /// Glass pinned at the top of a page (Back, ⋯, the Library's capsule): drawn flat while its page moves (slides in or
-  /// out, or another page slides over it), so that while pages slide only the bars of the shell read the screen back,
-  /// and live once the page is still. All of one page's share one reading of it ([_backdropOf]) instead of reading the
-  /// whole screen back once each, every frame.
+  /// Glass of a menu over a page: drawn flat while its route moves (opens, closes, or another page slides over it), and
+  /// live once it is still. Shares one reading of the screen with the other glass of its route, as [pinned] glass does.
   final bool deferTransition;
+
+  /// Glass pinned on a page (Back, ⋯, the Library's capsule): all of one page's share one reading of it ([_backdropOf])
+  /// instead of reading the whole screen back once each, every frame. Live from the first frame of a slide, as the
+  /// owner chose (2026-12-13): drawn flat while the page moved, it turned to glass only once the page stood, which showed
+  /// as a wait every time a page opened or closed.
+  final bool pinned;
 
   /// The reading of a page that its pinned glass shares, one per route: never shared with another page, which may be
   /// drawn between them while one slides over the other.
@@ -131,7 +136,7 @@ class Glass extends StatelessWidget {
     final layered = GlassLayerScope.of(context);
     // Touches ripple on the glass (and above any tint veil), not under it
     final inner = Material(type: MaterialType.transparency, child: child);
-    final content = tint == null
+    final tinted = tint == null
         ? inner
         : DecoratedBox(
             decoration: BoxDecoration(color: tint),
@@ -140,7 +145,8 @@ class Glass extends StatelessWidget {
           );
     // A content surface does not depend on the tint slider: skip rebuilding it on every pixel of it
     final listenable = (alone && !live) ? GlassConfig.modeChanges : GlassConfig.changes;
-    Widget buildBody(BuildContext context, {required bool transitioning}) {
+    Widget buildBody(BuildContext context, {required bool transitioning, Key? keep}) {
+      final content = keep == null ? tinted : KeyedSubtree(key: keep, child: tinted);
       return ListenableBuilder(
         listenable: listenable,
         builder: (context, _) {
@@ -172,7 +178,7 @@ class Glass extends StatelessWidget {
                 settings: clear
                     ? (clearSettings ?? lensSettings)
                     : GlassLayer.settingsOf(brightness),
-                backdropKey: deferTransition && !clear ? _backdropOf(context) : null,
+                backdropKey: (pinned || deferTransition) && !clear ? _backdropOf(context) : null,
                 appearance: clear
                     ? const LiquidGlassAppearance.ios27Clear()
                     : LiquidGlassAppearance.ios27Regular(brightness: brightness),
@@ -215,8 +221,8 @@ class Glass extends StatelessWidget {
 
     if (deferTransition && alone && live) {
       return _RouteTransitionGate(
-        builder: (context, transitioning) =>
-            buildBody(context, transitioning: transitioning),
+        builder: (context, transitioning, keep) =>
+            buildBody(context, transitioning: transitioning, keep: keep),
       );
     }
     return buildBody(context, transitioning: false);
@@ -269,16 +275,11 @@ class GlassLayer extends StatelessWidget {
   const GlassLayer({
     super.key,
     required this.child,
-    this.deferTransition = false,
     this.useBackdropGroup = false,
     this.backdropKey,
   });
 
   final Widget child;
-
-  /// No [LiquidGlassLayer] while the page of the enclosing [ModalRoute] moves (slides in or out, or another page slides
-  /// over it): its glass is drawn flat until the page is still, as [Glass.deferTransition] is.
-  final bool deferTransition;
 
   /// Share one backdrop readback with sibling [GlassLayer]s inside a [BackdropGroup] so small distant glass islands
   /// (e.g. a sheet's header pill and bottom composer) do not allocate one giant full-screen matte texture.
@@ -301,54 +302,45 @@ class GlassLayer extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final brightness = context.palette.brightness;
-    Widget buildLayer(BuildContext context, {required bool transitioning}) {
-      return ListenableBuilder(
-        listenable: GlassConfig.changes,
-        builder: (context, _) {
-          if (GlassConfig.mode == GlassMode.solid || transitioning) {
-            return GlassLayerScope(layered: false, child: child);
-          }
-          return LiquidGlassLayer(
-            settings: settingsOf(brightness),
-            defaultAppearance: LiquidGlassAppearance.ios27Regular(
-              brightness: brightness,
-            ),
-            useBackdropGroup: useBackdropGroup,
-            backdropKey: backdropKey,
-            // Not a "fake" layer where the device cannot refract: the layer works that out and says so itself
-            fake: !GlassConfig.refracts,
-            child: GlassLayerScope(layered: true, child: child),
-          );
-        },
-      );
-    }
-
-    if (deferTransition) {
-      return _RouteTransitionGate(
-        builder: (context, transitioning) =>
-            buildLayer(context, transitioning: transitioning),
-      );
-    }
-    return buildLayer(context, transitioning: false);
+    return ListenableBuilder(
+      listenable: GlassConfig.changes,
+      builder: (context, _) {
+        if (GlassConfig.mode == GlassMode.solid) {
+          return GlassLayerScope(layered: false, child: child);
+        }
+        return LiquidGlassLayer(
+          settings: settingsOf(brightness),
+          defaultAppearance: LiquidGlassAppearance.ios27Regular(
+            brightness: brightness,
+          ),
+          useBackdropGroup: useBackdropGroup,
+          backdropKey: backdropKey,
+          // Not a "fake" layer where the device cannot refract: the layer works that out and says so itself
+          fake: !GlassConfig.refracts,
+          child: GlassLayerScope(layered: true, child: child),
+        );
+      },
+    );
   }
 }
 
-/// Reports whether the page of the nearest [ModalRoute] is moving: sliding in until it first stands, sliding out, or
-/// with another page over it or sliding over it or away. Glass on a moving page is drawn flat, so that while pages slide
-/// only the bars of the shell read the screen back, and a page's own glass mounts once the page is still, when a slow
-/// first frame is not seen. A finger dragging a page or a sheet that already stood (its animation goes forward again
+/// Reports whether the nearest [ModalRoute] (a menu's) is moving: sliding in until it first stands, sliding out, or
+/// with another page over it or sliding over it or away. The glass of a moving menu is drawn flat, and mounts once the
+/// menu is still, when a slow first frame is not seen. A finger dragging a page or a sheet that already stood (its animation goes forward again
 /// under the finger) keeps the glass live, so it does not flash flat. Rebuilds only when that changes, never on every
-/// tick of a slide.
+/// tick of a slide. What the glass holds goes under [_RouteTransitionGateState._keep], so that it moves between the flat
+/// and the live glass instead of being built anew, and keeps its state (a field being typed in, a timer of a sheet).
 class _RouteTransitionGate extends StatefulWidget {
   const _RouteTransitionGate({required this.builder});
 
-  final Widget Function(BuildContext context, bool transitioning) builder;
+  final Widget Function(BuildContext context, bool transitioning, Key keep) builder;
 
   @override
   State<_RouteTransitionGate> createState() => _RouteTransitionGateState();
 }
 
 class _RouteTransitionGateState extends State<_RouteTransitionGate> {
+  final _keep = GlobalKey();
   ModalRoute<Object?>? _route;
   Animation<double>? _anim;
   Animation<double>? _over;
@@ -391,7 +383,7 @@ class _RouteTransitionGateState extends State<_RouteTransitionGate> {
   }
 
   @override
-  Widget build(BuildContext context) => widget.builder(context, _transitioning);
+  Widget build(BuildContext context) => widget.builder(context, _transitioning, _keep);
 }
 
 /// Tells a [Glass] below whether a [GlassLayer] stands above it.

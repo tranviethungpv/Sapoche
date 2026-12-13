@@ -178,7 +178,7 @@ void main() {
       Widget pinned(String label) => Glass(
         alone: true,
         live: true,
-        deferTransition: true,
+        pinned: true,
         borderRadius: BorderRadius.circular(24),
         child: Text(label),
       );
@@ -200,7 +200,7 @@ void main() {
       expect(second.first, isNot(same(first.first)));
     });
 
-    testWidgets('pinned at the top of a page is flat while that page or one over it slides, and live once still', (
+    testWidgets('pinned on a page is glass from the first frame of a slide, on the page that moves and the one under it', (
       tester,
     ) async {
       GlassConfig.refracts = true;
@@ -208,7 +208,7 @@ void main() {
         body: Glass(
           alone: true,
           live: true,
-          deferTransition: true,
+          pinned: true,
           borderRadius: BorderRadius.circular(24),
           child: Text(label),
         ),
@@ -219,21 +219,21 @@ void main() {
       await tester.pumpWidget(MaterialApp(navigatorKey: navigator, theme: buildTheme(Palette.light), home: page('under')));
       expect(liveOn('under'), findsOneWidget);
 
-      // Another page slides over it: neither page's glass reads the screen while they move
+      // Another page slides over it: no wait for the glass of either, flat until the page stands
       navigator.currentState!.push(MaterialPageRoute<void>(builder: (_) => page('over')));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
-      expect(liveOn('under'), findsNothing);
-      expect(liveOn('over'), findsNothing);
+      expect(liveOn('under'), findsOneWidget);
+      expect(liveOn('over'), findsOneWidget);
       await tester.pumpAndSettle();
       expect(liveOn('over'), findsOneWidget);
 
-      // It slides away again: flat on the way, and the page under it is live once it has gone
+      // It slides away again
       navigator.currentState!.pop();
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
-      expect(liveOn('over'), findsNothing);
-      expect(liveOn('under'), findsNothing);
+      expect(liveOn('over'), findsOneWidget);
+      expect(liveOn('under'), findsOneWidget);
       await tester.pumpAndSettle();
       expect(liveOn('under'), findsOneWidget);
     });
@@ -428,10 +428,11 @@ void main() {
     );
   });
 
-  group('GlassLayer deferTransition', () {
+  group('the glass of a menu (deferTransition)', () {
     testWidgets(
-      'defers while a sheet opens, then keeps the layer alive while dragged down',
+      'defers while a sheet opens, then keeps the glass alive while dragged down',
       (tester) async {
+        GlassConfig.refracts = true;
         await tester.pumpWidget(
           MaterialApp(
             theme: buildTheme(Palette.light),
@@ -442,14 +443,13 @@ void main() {
                     context: context,
                     builder: (_) => const SizedBox(
                       height: 300,
-                      child: GlassLayer(
-                        deferTransition: true,
-                        child: Center(
-                          child: Glass(
-                            alone: true,
-                            borderRadius: BorderRadius.all(Radius.circular(16)),
-                            child: Text('sheet-glass'),
-                          ),
+                      child: Center(
+                        child: Glass(
+                          alone: true,
+                          live: true,
+                          deferTransition: true,
+                          borderRadius: BorderRadius.all(Radius.circular(16)),
+                          child: Text('sheet-glass'),
                         ),
                       ),
                     ),
@@ -466,12 +466,12 @@ void main() {
         await tester.pump(const Duration(milliseconds: 50));
         expect(find.byType(LiquidGlassLayer), findsNothing);
 
-        // Settled open: LiquidGlassLayer is mounted
+        // Settled open: the glass has its layer
         await tester.pumpAndSettle();
         expect(find.byType(LiquidGlassLayer), findsOneWidget);
 
         // Drag the sheet part-way down (keeps route animation < 1.0 in forward direction):
-        // the glass layer must stay mounted instead of flashing solid.
+        // the glass must stay mounted instead of flashing flat.
         final gesture = await tester.startGesture(
           tester.getCenter(find.text('sheet-glass')),
         );
@@ -482,5 +482,56 @@ void main() {
         await tester.pumpAndSettle();
       },
     );
+
+    testWidgets('glass keeps what it holds when it turns from flat to live, built once', (tester) async {
+      GlassConfig.refracts = true;
+      _Born.count = 0;
+      final navigator = GlobalKey<NavigatorState>();
+      await tester.pumpWidget(
+        MaterialApp(navigatorKey: navigator, theme: buildTheme(Palette.light), home: const Scaffold(body: Text('home'))),
+      );
+      navigator.currentState!.push(
+        MaterialPageRoute<void>(
+          builder: (_) => Scaffold(
+            body: Glass(
+              alone: true,
+              live: true,
+              deferTransition: true,
+              borderRadius: BorderRadius.circular(24),
+              child: const _Born(Text('pinned')),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.ancestor(of: find.text('pinned'), matching: find.byType(LiquidGlass)), findsNothing);
+      await tester.pumpAndSettle();
+      expect(find.ancestor(of: find.text('pinned'), matching: find.byType(LiquidGlass)), findsOneWidget);
+      // Moved from the flat glass to the live one, not built anew: a field being typed in keeps its words
+      expect(_Born.count, 1);
+    });
   });
+}
+
+/// Counts how many times it is built from scratch.
+class _Born extends StatefulWidget {
+  const _Born(this.child);
+
+  final Widget child;
+  static int count = 0;
+
+  @override
+  State<_Born> createState() => _BornState();
+}
+
+class _BornState extends State<_Born> {
+  @override
+  void initState() {
+    super.initState();
+    _Born.count++;
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }

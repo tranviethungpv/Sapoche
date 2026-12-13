@@ -246,7 +246,7 @@ void main() {
       );
       expect(glass.live, isTrue);
       expect(glass.squish, isTrue);
-      expect(glass.deferTransition, isTrue);
+      expect(glass.pinned, isTrue);
 
       // Wide split (1280x800): More stays in AppBar at top-right, first song sits completely below it
       await resize(tester, 1280, 800);
@@ -287,7 +287,7 @@ void main() {
   });
 
   group('A6 & A7: Log error jump and Chat sheet', () {
-    testWidgets('A6: log error jump pill is live refractive glass with squish and deferTransition', (tester) async {
+    testWidgets('A6: log error jump pill is live refractive glass with squish, pinned', (tester) async {
       final (backend, _) = await pumpApp(tester, listen: false);
       backend.logLines = shotLog();
       backend.logInfoLines = const ['app: 2.1.1+151', 'platform: Android 14'];
@@ -305,7 +305,7 @@ void main() {
       );
       expect(jumpGlass.live, isTrue);
       expect(jumpGlass.squish, isTrue);
-      expect(jumpGlass.deferTransition, isTrue);
+      expect(jumpGlass.pinned, isTrue);
     });
 
     testWidgets('A7: chat tray is solid (no GlassSheet) and pads messages for floating glass composer', (tester) async {

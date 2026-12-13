@@ -700,7 +700,7 @@ class _SearchPageState extends State<SearchPage> {
                     key: const ValueKey('search-cancel'),
                     onPressed: _clear,
                     tooltip: S.cancelSearch,
-                    style: roundButtonStyle(context, size: 48, live: true, deferTransition: true),
+                    style: roundButtonStyle(context, size: 48, live: true, pinned: true),
                     icon: const Icon(CupertinoIcons.xmark, size: 18),
                   ),
                 ],

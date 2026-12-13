@@ -2571,9 +2571,7 @@ class _SettingsList extends StatelessWidget {
               left: 16,
               top: top,
               child: BackButton(
-                // Flat while the page slides in, as the Back of every other page: glass then reads the whole screen
-                // each frame of the slide
-                style: roundButtonStyle(context, size: 48, live: true, deferTransition: true),
+                style: roundButtonStyle(context, size: 48, live: true, pinned: true),
               ),
             ),
         ],
@@ -3779,9 +3777,8 @@ class _GlassTintState extends State<_GlassTint> {
 }
 
 /// A capsule of tabs in glass over colours, drawn with the very glass of the app, so that what the slider does is seen
-/// as it is moved. Flat while the page slides in or out, as the pinned glass of a page is: live glass reads the whole
-/// screen back on every frame. (It cannot be drawn once into a picture instead: the glass is made on the GPU as the
-/// screen is put together, and a picture taken of it loses the capsule.)
+/// as it is moved. (It cannot be drawn once into a picture: the glass is made on the GPU as the screen is put together,
+/// and a picture taken of it loses the capsule.)
 class _GlassPreview extends StatelessWidget {
   const _GlassPreview();
 
@@ -3818,7 +3815,6 @@ class _GlassPreview extends StatelessWidget {
                 child: CustomPaint(painter: _PreviewDots(p.text)),
               ),
               GlassLayer(
-                deferTransition: true,
                 child: Glass(
                   alone: true,
                   borderRadius: BorderRadius.circular(28),

@@ -19,7 +19,7 @@ ButtonStyle roundButtonStyle(
   BuildContext context, {
   double size = 46,
   bool live = false,
-  bool deferTransition = false,
+  bool pinned = false,
 }) {
   final p = context.palette;
   return IconButton.styleFrom(
@@ -33,7 +33,7 @@ ButtonStyle roundButtonStyle(
     backgroundBuilder: (context, states, child) => Glass(
       alone: true,
       live: live,
-      deferTransition: deferTransition,
+      pinned: pinned,
       lifted: states.contains(WidgetState.pressed),
       squish: live,
       borderRadius: BorderRadius.circular(size / 2),
@@ -75,7 +75,7 @@ class RoundBackButton extends StatelessWidget {
       child: IconButton(
         onPressed: () => Navigator.maybePop(context),
         tooltip: MaterialLocalizations.of(context).backButtonTooltip,
-        style: roundButtonStyle(context, size: 48, live: true, deferTransition: true),
+        style: roundButtonStyle(context, size: 48, live: true, pinned: true),
         icon: const Icon(CupertinoIcons.chevron_back, size: 18),
       ),
     ),

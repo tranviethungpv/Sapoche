@@ -385,10 +385,8 @@ class _Overview extends StatelessWidget {
     // New playlist and Edit side by side in one capsule, and the account beside it, as the navigation bar of the
     // Library of Apple Music iOS 27 has them: they stay at the top while the page scrolls under them, so the capsule
     // is live glass (a pinned top button, docs/systems/ui.md); the large title scrolls away with the page. One layer
-    // for the two: each piece of glass with a layer of its own reads the whole screen back again every frame. Flat while
-    // the page moves, as all pinned glass is
+    // for the two: each piece of glass with a layer of its own reads the whole screen back again every frame
     final actions = GlassLayer(
-      deferTransition: true,
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -409,7 +407,7 @@ class _Overview extends StatelessWidget {
             Glass(
               alone: true,
               live: true,
-              deferTransition: true,
+              pinned: true,
               borderRadius: BorderRadius.circular(24),
               child: const AccountButton(),
             ),
@@ -696,7 +694,7 @@ class _HeaderActions extends StatelessWidget {
   Widget build(BuildContext context) => Glass(
     alone: true,
     live: true,
-    deferTransition: true,
+    pinned: true,
     borderRadius: BorderRadius.circular(24),
     child: Row(mainAxisSize: MainAxisSize.min, children: children),
   );
@@ -1328,7 +1326,7 @@ class _MoreButton extends StatelessWidget {
     return MoreMenuButton(
       iconColor: round || topBar ? null : p.textTertiary,
       style: topBar
-          ? roundButtonStyle(context, size: 48, live: true, deferTransition: true)
+          ? roundButtonStyle(context, size: 48, live: true, pinned: true)
           : round
           ? roundButtonStyle(context)
           : null,

@@ -1200,7 +1200,7 @@ class _ErrorJump extends StatelessWidget {
       alone: true,
       live: true,
       squish: true,
-      deferTransition: true,
+      pinned: true,
       borderRadius: BorderRadius.circular(28),
       child: Row(
         mainAxisSize: MainAxisSize.min,

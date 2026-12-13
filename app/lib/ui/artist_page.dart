@@ -344,7 +344,7 @@ class _ContentState extends State<_Content> {
           context,
           size: 48,
           live: true,
-          deferTransition: true,
+          pinned: true,
         ),
         head: SheetHead(
           leading: _page.thumb != null

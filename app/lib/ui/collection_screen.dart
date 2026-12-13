@@ -388,7 +388,7 @@ class _ContentState extends State<_Content> {
               context,
               size: 48,
               live: true,
-              deferTransition: true,
+              pinned: true,
             ),
             head: SheetHead(
               leading: Artwork(url: _page.thumb, size: 48, radius: 10),
