@@ -76,233 +76,18 @@ void _twoTastes(FakeBackend b) {
 }
 
 void main() {
-  group('moods', () {
-    MusicHome home() => const MusicHome(
-      chips: [
-        MoodChip(label: 'Relax', params: 'p-relax'),
-        MoodChip(label: 'Workout', params: 'p-work'),
-      ],
-    );
-
-    testWidgets('are pills on top of the page', (tester) async {
-      await openHome(tester, prepare: (b) => b.homeResult = home());
-      expect(find.text('Relax'), findsOneWidget);
-      expect(find.text('Workout'), findsOneWidget);
-    });
-
-    testWidgets('are not there without a network', (tester) async {
-      await openHome(tester, prepare: (b) => b.musicFailWith = StateError('x'));
-      expect(find.text('Relax'), findsNothing);
-    });
-
-    testWidgets('a touch opens the playlists that suit the mood', (
+  testWidgets('the top of the page has no mood chips and no tiles, which the owner found took the page over', (
+    tester,
+  ) async {
+    await openHome(
       tester,
-    ) async {
-      final backend = await openHome(
-        tester,
-        prepare: (b) {
-          b.homeResult = home();
-          b.moodResults['p-relax'] = MusicHome(
-            shelves: [
-              MusicShelf(
-                title: 'Chilled',
-                playlists: [Release(id: 'PLchill', title: 'Slow Evening')],
-              ),
-            ],
-          );
-        },
-      );
-      await tester.tap(find.byKey(const ValueKey('mood-p-relax')));
-      await tester.pumpAndSettle();
-      expect(backend.calls, contains('musicHome p-relax'));
-      expect(find.text('Chilled'), findsOneWidget);
-      expect(find.text('Slow Evening'), findsOneWidget);
-      // Back to the page it came from
-      await tester.pageBack();
-      await tester.pumpAndSettle();
-      expect(find.text('Relax'), findsOneWidget);
-    });
-
-    testWidgets(
-      'are in the order of what the person opens at this time of day',
-      (tester) async {
-        final counts = jsonEncode({
-          for (final part in ['morning', 'afternoon', 'evening', 'night'])
-            part: {
-              'mood:p-work': [40, 35],
-              'mood:p-relax': [40, 0],
-            },
-        });
-        await openHome(
-          tester,
-          prepare: (b) => b.homeResult = home(),
-          prefs: {'shelf_stats': counts},
-        );
-        expect(
-          tester.getTopLeft(find.text('Workout')).dx,
-          lessThan(tester.getTopLeft(find.text('Relax')).dx),
-        );
+      prepare: (b) {
+        b.homeResult = const MusicHome(chips: [MoodChip(label: 'Relax', params: 'p-relax')]);
+        b.likedSongs = [song('likedaaaaaa', 'Liked One', 'Adele')];
       },
     );
-
-    testWidgets('a mood that is opened is counted for next time', (
-      tester,
-    ) async {
-      await openHome(tester, prepare: (b) => b.homeResult = home());
-      await tester.tap(find.byKey(const ValueKey('mood-p-work')));
-      await tester.pumpAndSettle();
-      final prefs = await SharedPreferences.getInstance();
-      final stored = jsonDecode(prefs.getString('shelf_stats')!) as Map;
-      final part = stored[dayPartOf(DateTime.now())] as Map;
-      expect(part['mood:p-work'], [1, 1]);
-      expect(part['mood:p-relax'], [1, 0]);
-    });
-
-    testWidgets('a mood that cannot be loaded says so and tries again', (
-      tester,
-    ) async {
-      final backend = await openHome(
-        tester,
-        prepare: (b) => b.homeResult = home(),
-      );
-      backend.musicFailWith = StateError('offline');
-      await tester.tap(find.byKey(const ValueKey('mood-p-work')));
-      await tester.pumpAndSettle();
-      expect(find.text('This mood could not be loaded.'), findsOneWidget);
-      backend.musicFailWith = null;
-      backend.moodResults['p-work'] = const MusicHome(
-        shelves: [
-          MusicShelf(
-            title: 'Gym',
-            playlists: [Release(id: 'PLgym', title: 'Heavy Lifting')],
-          ),
-        ],
-      );
-      await tester.tap(find.text('Try again'));
-      await tester.pumpAndSettle();
-      expect(find.text('Heavy Lifting'), findsOneWidget);
-    });
-  });
-
-  group('the tiles at the top are the person\'s own things', () {
-    Track liked() => song('likedaaaaaa', 'Liked One', 'Adele');
-
-    List<HistoryEntry> heard() => [
-      HistoryEntry(
-        track: song('annaaaaaaaa', 'Hello', 'Adele'),
-        at: DateTime.now(),
-        plays: 5,
-      ),
-      HistoryEntry(
-        track: song('beckaaaaaaa', 'Loser', 'Beck'),
-        at: DateTime.now(),
-        plays: 3,
-      ),
-    ];
-
-    testWidgets('are the liked songs, a playlist and the artists played', (
-      tester,
-    ) async {
-      await openHome(
-        tester,
-        prepare: (b) {
-          b.recentSongs = heard();
-          b.likedSongs = [liked()];
-          b.playlistNames[1] = 'Road Trip';
-          b.playlistSongs[1] = [song('rt1aaaaaaaa', 'On The Road', 'Kerouac')];
-        },
-      );
-      expect(find.byKey(const ValueKey('quick-liked')), findsOneWidget);
-      expect(find.byKey(const ValueKey('quick-playlist-1')), findsOneWidget);
-      expect(find.text('Road Trip'), findsOneWidget);
-      // The artists fill what is left
-      expect(
-        find.byKey(const ValueKey('quick-artist-annaaaaaaaa')),
-        findsOneWidget,
-      );
-      // Nothing was downloaded
-      expect(find.byKey(const ValueKey('quick-downloaded')), findsNothing);
-    });
-
-    testWidgets('are six at most', (tester) async {
-      await openHome(
-        tester,
-        prepare: (b) {
-          b.likedSongs = [liked()];
-          b.downloadList.add(
-            DownloadEntry(
-              track: song('dl1aaaaaaaa', 'Saved', 'Cher'),
-              state: DownloadState.done,
-            ),
-          );
-          b.recentSongs = [
-            for (var i = 0; i < 9; i++)
-              HistoryEntry(
-                track: song('song${i}aaaaaaa', 'Song $i', 'Artist $i'),
-                at: DateTime.now().subtract(Duration(minutes: i)),
-                plays: 9 - i,
-              ),
-          ];
-        },
-      );
-      expect(find.byKey(const ValueKey('quick-liked')), findsOneWidget);
-      expect(find.byKey(const ValueKey('quick-downloaded')), findsOneWidget);
-      expect(
-        find.byWidgetPredicate(
-          (w) =>
-              w.key is ValueKey &&
-              '${(w.key as ValueKey).value}'.startsWith('quick-'),
-        ),
-        findsNWidgets(6),
-      );
-    });
-
-    testWidgets(
-      'are not there for somebody with nothing yet, or with one thing',
-      (tester) async {
-        await openHome(tester, prepare: (b) => b.likedSongs = [liked()]);
-        expect(find.byKey(const ValueKey('quick-liked')), findsNothing);
-      },
-    );
-
-    testWidgets('the liked songs open the liked songs', (tester) async {
-      await openHome(
-        tester,
-        prepare: (b) {
-          b.recentSongs = heard();
-          b.likedSongs = [liked()];
-        },
-      );
-      await tester.tap(find.byKey(const ValueKey('quick-liked')));
-      await tester.pumpAndSettle();
-      expect(find.text('Liked One'), findsOneWidget);
-      await tester.pageBack();
-      await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('quick-liked')), findsOneWidget);
-    });
-
-    testWidgets('a playlist opens, and an artist starts a mix of theirs', (
-      tester,
-    ) async {
-      final backend = await openHome(
-        tester,
-        prepare: (b) {
-          b.recentSongs = heard();
-          b.likedSongs = [liked()];
-          b.playlistNames[1] = 'Road Trip';
-          b.playlistSongs[1] = [song('rt1aaaaaaaa', 'On The Road', 'Kerouac')];
-        },
-      );
-      await tester.tap(find.byKey(const ValueKey('quick-playlist-1')));
-      await tester.pumpAndSettle();
-      expect(find.text('On The Road'), findsOneWidget);
-      await tester.pageBack();
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('quick-artist-annaaaaaaaa')));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 100));
-      expect(backend.calls, contains('musicNext annaaaaaaaa'));
-    });
+    expect(find.byKey(const ValueKey('mood-p-relax')), findsNothing);
+    expect(find.byKey(const ValueKey('quick-liked')), findsNothing);
   });
 
   group('the mixes made for the person', () {
@@ -313,11 +98,11 @@ void main() {
       expect(find.text('Made for you'), findsWidgets);
       expect(find.byKey(const ValueKey('mix-1')), findsOneWidget);
       expect(find.byKey(const ValueKey('mix-2')), findsOneWidget);
-      // Large portrait card (~70% screen width on phones, capped at 290)
+      // Portrait card, four fifths of Apple Music's (~56% of the screen wide on phones, at most 232)
       final screenWidth =
           tester.view.physicalSize.width / tester.view.devicePixelRatio;
       final mixSize = tester.getSize(find.byKey(const ValueKey('mix-1')));
-      expect(mixSize.width, closeTo((screenWidth * 0.70).clamp(220.0, 290.0), 8));
+      expect(mixSize.width, closeTo((screenWidth * 0.56).clamp(176.0, 232.0), 8));
       expect(mixSize.height, greaterThan(mixSize.width));
       // Named after the artists they are made of, not numbered; the rest of the artists or the songs below
       expect(find.text('Mix 1'), findsNothing);
@@ -442,23 +227,6 @@ void main() {
       expect(own.size, mix.size);
       // Right after the first mix, not after them all: no two cards of one kind side by side
       expect(own.left, mix.right + 14);
-    });
-
-    testWidgets('come above the moods', (tester) async {
-      await openHome(
-        tester,
-        prepare: (b) {
-          ownSongs(b);
-          b.homeResult = moods();
-        },
-      );
-      final own = tester
-          .getTopLeft(find.byKey(const ValueKey('pick-forgotten')))
-          .dy;
-      final mood = tester
-          .getTopLeft(find.byKey(const ValueKey('mood-p-relax')))
-          .dy;
-      expect(own, lessThan(mood));
     });
 
     testWidgets('are there when YouTube Music cannot be reached', (

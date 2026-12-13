@@ -503,7 +503,6 @@ void main() {
         expect(own.size, mix.size);
         expect(mix.height, greaterThan(mix.width));
         expect(find.byKey(const ValueKey('mix-play')), findsNothing);
-        expect(find.byKey(const ValueKey('mood-p-relax')), findsOneWidget);
       },
     );
 

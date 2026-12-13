@@ -12,7 +12,6 @@ import '../data/new_releases.dart';
 import '../strings.dart';
 import '../theme/theme.dart';
 import 'collection_screen.dart';
-import 'mood_page.dart';
 import 'player/track_section.dart';
 import 'scope.dart';
 import 'widgets/cover_tone.dart';
@@ -22,7 +21,6 @@ import 'widgets/music_shelf.dart';
 import 'widgets/play_actions.dart';
 import 'widgets/playlist_cover.dart';
 import 'widgets/song_card.dart';
-import 'widgets/touch_box.dart';
 import 'widgets/focus_nav.dart';
 
 /// Wraps what a row of the home page shows once it has something to show: the page uses it to count the rows that were
@@ -30,217 +28,6 @@ import 'widgets/focus_nav.dart';
 typedef ShelfFrame = Widget Function(Widget shelf);
 
 Widget _plain(Widget shelf) => shelf;
-
-/// The moods YouTube Music offers (Relax, Workout, Focus...), as chips at the top of the page in a row that scrolls
-/// sideways; a touch opens the playlists that suit the mood.
-///
-/// The moods are the same for everybody, and YouTube's playlists of a mood hold hardly any of the songs a person plays
-/// (measured: a handful of 300 to 1300), so a mood cannot be made theirs: what is made from the person's own music are
-/// the cards of "Made for you" ([MadeForYou]). The moods are shown in the order the person touches them at this time
-/// of day (see `ShelfStats`), and left out while they are asked for, or when they cannot be had.
-class HomeChips extends StatefulWidget {
-  const HomeChips({super.key});
-
-  @override
-  State<HomeChips> createState() => _HomeChipsState();
-}
-
-class _HomeChipsState extends State<HomeChips> {
-  Future<List<MoodChip>>? _moods;
-  late String _part;
-
-  String _moodId(MoodChip chip) => 'mood:${chip.params}';
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (_moods != null) return;
-    final model = AppScope.of(context);
-    _part = dayPartOf(DateTime.now());
-    // Put in order once, when the moods arrive, so that they do not shuffle under the person's finger
-    _moods = model.music
-        .home()
-        .then((home) {
-          final byId = {for (final chip in home.chips) _moodId(chip): chip};
-          if (byId.isEmpty) return const <MoodChip>[];
-          model.settings.shelves.shown(_part, byId.keys);
-          return [
-            for (final id in model.settings.shelves.order(
-              byId.keys.toList(),
-              _part,
-            ))
-              byId[id]!,
-          ];
-        })
-        .catchError((_) => const <MoodChip>[]);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final stats = AppScope.of(context).settings.shelves;
-    return FutureBuilder<List<MoodChip>>(
-      future: _moods,
-      builder: (context, async) {
-        final moods = async.data ?? const <MoodChip>[];
-        if (moods.isEmpty) return const SizedBox.shrink();
-        return SizedBox(
-          height: 56,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.fromLTRB(20, 4, 20, 4),
-            itemCount: moods.length,
-            separatorBuilder: (_, _) => const SizedBox(width: 8),
-            itemBuilder: (context, i) {
-              final mood = moods[i];
-              void open() {
-                stats.touched(_part, _moodId(mood));
-                openMood(context, mood);
-              }
-
-              // The chip is drawn 36 high; a touch answers in the 48 round it
-              return FocusTap(
-                behavior: HitTestBehavior.opaque,
-                semantic: false,
-                onTap: open,
-                child: SizedBox(
-                  height: touchSize,
-                  child: Center(
-                    child: Glass(
-                      alone: true,
-                      borderRadius: BorderRadius.circular(18),
-                      child: InkWell(
-                        key: ValueKey('mood-${mood.params}'),
-                        customBorder: const StadiumBorder(),
-                        onTap: open,
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 16,
-                            vertical: 8,
-                          ),
-                          child: Text(
-                            mood.label,
-                            style: Theme.of(context).textTheme.labelLarge,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              );
-            },
-          ),
-        );
-      },
-    );
-  }
-}
-
-/// One of the tiles at the top of the page: a way into something of the person's.
-class QuickTile {
-  const QuickTile({
-    required this.id,
-    required this.title,
-    required this.cover,
-    required this.onTap,
-  });
-
-  final String id;
-  final String title;
-
-  /// The picture of the tile, square, [side] points a side.
-  final Widget Function(double side) cover;
-  final VoidCallback onTap;
-}
-
-/// The person's own things as small tiles in two columns (three on a wide page), the way Spotify opens: the songs
-/// they liked, what they downloaded, their playlists and the artists they play most. One touch and it is open or
-/// playing.
-class QuickAccess extends StatelessWidget {
-  const QuickAccess({super.key, required this.tiles});
-
-  final List<QuickTile> tiles;
-
-  static const _gap = 10.0;
-  static const _height = 56.0;
-
-  @override
-  Widget build(BuildContext context) {
-    // A single tile on its own looks like a mistake
-    if (tiles.length < 2) return const SizedBox.shrink();
-    final theme = Theme.of(context).textTheme;
-    // Taller when the text is very large, so that a name of two lines still fits; the usual sizes keep 56
-    final height = math.max(_height, MediaQuery.textScalerOf(context).scale(40) + 4);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 10, 20, 4),
-      child: LayoutBuilder(
-        builder: (context, box) {
-          final columns = box.maxWidth >= 760 ? 3 : 2;
-          final width = (box.maxWidth - _gap * (columns - 1)) / columns;
-          return Wrap(
-            spacing: _gap,
-            runSpacing: _gap,
-            children: [
-              for (final tile in tiles)
-                SizedBox(
-                  width: width,
-                  height: height,
-                  child: Glass(
-                    alone: true,
-                    borderRadius: BorderRadius.circular(16),
-                    child: InkWell(
-                      key: ValueKey('quick-${tile.id}'),
-                      onTap: tile.onTap,
-                      child: Row(
-                        children: [
-                          // The cover keeps its size, so that the name has the room
-                          tile.cover(_height),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Text(
-                              _keepHyphens(tile.title),
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: theme.titleSmall,
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-            ],
-          );
-        },
-      ),
-    );
-  }
-}
-
-/// A tile cover that is a plain icon on the colour of the app: the liked songs and the downloads have no picture.
-class QuickIconCover extends StatelessWidget {
-  const QuickIconCover(this.icon, {super.key, required this.side});
-
-  final IconData icon;
-  final double side;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.palette;
-    return Container(
-      width: side,
-      height: side,
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [p.primary, p.primary.withValues(alpha: 0.55)],
-        ),
-      ),
-      child: Icon(icon, color: p.onPrimary, size: side * 0.42),
-    );
-  }
-}
 
 /// A card of "Made for you": a list of songs made on the phone from the person's own music, and why it is there.
 class TopPick {
@@ -387,9 +174,10 @@ class _MadeForYouState extends State<MadeForYou> {
         LayoutBuilder(
           builder: (context, box) {
             final narrow = box.maxWidth < 600;
+            // Four fifths of the size of Apple Music's: theirs filled too much of the page (owner, 2026-12-13)
             final cardWidth = narrow
-                ? (box.maxWidth * 0.70).clamp(220.0, 290.0)
-                : 256.0;
+                ? (box.maxWidth * 0.56).clamp(176.0, 232.0)
+                : 205.0;
             // The picture square, the band of words under it as tall as two lines of title need at the person's size
             final band = MediaQuery.textScalerOf(context).scale(80) + 38;
             final cardHeight = cardWidth + band;
@@ -498,7 +286,7 @@ class _WidePick extends StatelessWidget {
   }
 }
 
-/// Large portrait "Top Picks" card (Apple Music iOS 27): ~70% of the screen wide on phones, one cover of its songs as
+/// Portrait "Top Picks" card (Apple Music iOS 27, four fifths of its size): ~56% of the screen wide on phones, one cover of its songs as
 /// a square picture on top and a band under it with the kicker, the bold title and a line. The band is the colour the
 /// cover ends in ([CoverTone]), and the cover's lower part runs into it, so the card reads as one picture. The words
 /// never stand on the cover itself, so no cover has to be veiled for them (`docs/systems/ui.md`, K22). A card whose
@@ -800,7 +588,3 @@ class ChartsShelves extends StatelessWidget {
     },
   );
 }
-
-/// [text] with its hyphens kept from ending a line: "Sơn Tùng M-TP" would otherwise break as "M-" and "TP". A word joiner
-/// after each stops the break and has no width.
-String _keepHyphens(String text) => text.replaceAll('-', '-\u2060');

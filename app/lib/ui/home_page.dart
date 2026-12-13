@@ -8,7 +8,6 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 
 import '../data/home_model.dart';
-import '../data/library_controller.dart';
 import '../data/shelf_stats.dart';
 import '../data/models.dart';
 import '../data/music_controller.dart';
@@ -37,7 +36,6 @@ import 'widgets/kept_alive.dart';
 import 'widgets/meta_line.dart';
 import 'widgets/on_screen.dart';
 import 'widgets/play_actions.dart';
-import 'widgets/playlist_cover.dart';
 import 'widgets/scroll_edge.dart';
 import 'widgets/song_card.dart';
 import 'widgets/touch_box.dart';
@@ -215,8 +213,6 @@ class _HomePageState extends State<HomePage> {
                     ),
                     if (heroes > 0)
                       _Heroes(mixes: home.mixes.take(heroes).toList()),
-                    const KeptAlive(child: HomeChips()),
-                    QuickAccess(tiles: _quickTiles(context, library, home)),
                     for (final id in _order) ?shelves[id],
                   ],
                 ),
@@ -303,64 +299,6 @@ class _HomePageState extends State<HomePage> {
       for (final p in picks)
         if (p.tracks.length >= 3) p,
     ];
-  }
-
-  /// The tiles at the top, six at most: what the person keeps (the songs they liked, what they downloaded, their
-  /// latest playlists), then the artists they play most to fill the rest.
-  List<QuickTile> _quickTiles(
-    BuildContext context,
-    LibraryController library,
-    HomeShelves home,
-  ) {
-    const most = 6;
-    final tiles = <QuickTile>[
-      if (library.liked.isNotEmpty)
-        QuickTile(
-          id: 'liked',
-          title: S.likedSongs,
-          cover: (side) => QuickIconCover(CupertinoIcons.heart_fill, side: side),
-          onTap: () => openLibrarySpot(context, LibraryRequests.liked),
-        ),
-      if (library.hasDownloaded)
-        QuickTile(
-          id: 'downloaded',
-          title: S.downloadedSongs,
-          cover: (side) =>
-              QuickIconCover(CupertinoIcons.arrow_down_circle_fill, side: side),
-          onTap: () => openLibrarySpot(context, LibraryRequests.downloaded),
-        ),
-      // Only when there is music on the phone to open
-      if (library.localStatus.enabled && library.localStatus.count > 0)
-        QuickTile(
-          id: 'local',
-          title: S.localMusic,
-          cover: (side) =>
-              QuickIconCover(CupertinoIcons.device_phone_portrait, side: side),
-          onTap: () => openLibrarySpot(context, LibraryRequests.local),
-        ),
-      for (final list in library.playlists.where((l) => l.count > 0).take(2))
-        QuickTile(
-          id: 'playlist-${list.id}',
-          title: list.name,
-          cover: (side) =>
-              PlaylistCover(thumbs: list.thumbs, size: side, radius: 0),
-          onTap: () => openLibrarySpot(context, list.id),
-        ),
-    ];
-    for (final mix in home.mixes) {
-      if (tiles.length >= most) break;
-      tiles.add(
-        QuickTile(
-          id: 'artist-${mix.seed.videoId}',
-          title: mix.artist,
-          // The cover of a song, cropped square and without the black bars a video's picture has
-          cover: (side) =>
-              PlaylistCover(thumbs: [?mix.seed.thumb], size: side, radius: 0),
-          onTap: () => startMix(context, mix.seed),
-        ),
-      );
-    }
-    return tiles.take(most).toList();
   }
 
   /// A row that is drawn the moment it has something to show, and so counted when it is.
