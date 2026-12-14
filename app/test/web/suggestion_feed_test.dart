@@ -129,7 +129,7 @@ void main() {
     expect(asked, ['c', 'a2']);
     expect(more.map((t) => t.videoId), ['c1', 'h1', 'c2']);
     expect(lines.first, 'autoplay carries on from the chosen song and the last song heard');
-    expect(lines.last, 'picked 3 of 3 from 2 radios: 0 loved and heard this week, 3 by new artists, 0 other versions left out');
+    expect(lines.last, 'picked 3 of 3 from 2 radios: 0 loved and heard this week, 3 by new artists, 0 other versions left out, 0 left more than heard');
     asked.clear();
     lines.clear();
     await logged.carryOn('c', ['a4', 'a3', 'a2'], {'c'}, 5);
@@ -200,5 +200,20 @@ void main() {
     library.recordSkip(song('b', 'Beta'));
     final afterSkip = feed.profile();
     expect(afterSkip.songs['b']!, lessThan(afterLike.songs['b']!));
+  });
+
+  test('picked log reports how many songs were left more than heard', () async {
+    final lines = <String>[];
+    final logged = SuggestionFeed(
+      store: library,
+      now: () => clock,
+      log: lines.add,
+      radio: (id) async => radios[id] ?? const [],
+    );
+    library.recordSkip(song('bad', 'Bad'));
+    radios['s'] = [ref('bad', 'Bad'), ref('ok', 'Ok')];
+    final picked = await logged.after('s', {}, 5);
+    expect(picked.map((t) => t.videoId), ['ok']);
+    expect(lines.last, contains('1 left more than heard'));
   });
 }

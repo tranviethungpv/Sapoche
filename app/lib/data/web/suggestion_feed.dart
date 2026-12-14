@@ -250,10 +250,12 @@ class SuggestionFeed {
     }
     // YouTube's order, put in the order that suits this person
     final picked = Suggestions.rank(pool, taste, familiar).take(count).toList();
+    final rejected = pool.where((t) => taste.rejects(t.videoId)).length;
     _log(
       'picked ${picked.length} of ${pool.length} from ${lists.length} radios: '
       '${picked.where((t) => familiar.contains(t.videoId)).length} loved and heard this week, '
-      '${picked.where((t) => !taste.knows(t.artist)).length} by new artists, $versions other versions left out',
+      '${picked.where((t) => !taste.knows(t.artist)).length} by new artists, $versions other versions left out, '
+      '$rejected left more than heard',
     );
     return picked;
   }

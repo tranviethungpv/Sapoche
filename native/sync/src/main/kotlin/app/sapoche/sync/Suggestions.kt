@@ -156,7 +156,7 @@ object Suggestions {
         val strongest = taste.strongestArtist
         fun affinity(track: TrackRef) = if (strongest <= 0) 0.0 else (taste.artistScore(track.artist) / strongest).coerceIn(0.0, 1.0)
         val ordered = list.withIndex()
-            .filter { taste.songScore(it.value.videoId) >= 0 }
+            .filter { !taste.rejects(it.value.videoId) }
             .sortedWith(compareByDescending<IndexedValue<TrackRef>> { 1.0 / (1 + it.index / POSITION_SPAN) + AFFINITY_WEIGHT * affinity(it.value) }.thenBy { it.index })
             .map { it.value }
         val taken = HashSet<String>()

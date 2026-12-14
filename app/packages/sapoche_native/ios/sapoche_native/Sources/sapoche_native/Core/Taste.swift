@@ -36,6 +36,8 @@ struct Taste {
     static let likeHalfLifeMs: Int64 = 90 * 24 * 60 * 60 * 1000
     static let known = 0.5
     static let disliked = -2.0
+    /// A song below this score is left out of suggestions; a single old skip decays past it.
+    static let dropBelow = -0.3
     static let minSeed = 0.5
     static let contextWindowMs: Int64 = 60 * 24 * 60 * 60 * 1000
     static let minContext = 5
@@ -172,6 +174,11 @@ struct Taste {
         (artists[Taste.artistKey(artist)] ?? 0) <= Self.disliked
     }
 
+    /// The song was left enough lately that it should not be offered.
+    func rejects(_ videoId: String) -> Bool {
+        songScore(videoId) < Self.dropBelow
+    }
+
     /// The songs suggestions are built from, up to [count]: the best loved, one per artist where there are enough
     /// artists, so the mix is not all one voice. A song of an artist that is disliked or blocked is never one. The better
     /// half are always the best loved; the rest take turns, a few more each day, among the next best loved, so the
@@ -230,7 +237,7 @@ struct Taste {
         for id in order {
             if picked.count >= count { break }
             guard let track = seen[id] else { continue }
-            if LocalMusic.isLocal(id) || !block.allows(track) || isQuiet(track.artist) || (songs[id] ?? 0) <= 0 || !taken.insert(Taste.artistKey(track.artist)).inserted { continue }
+            if LocalMusic.isLocal(id) || !block.allows(track) || isQuiet(track.artist) || rejects(id) || !taken.insert(Taste.artistKey(track.artist)).inserted { continue }
             picked.append(track)
         }
         return picked

@@ -175,6 +175,9 @@ class Taste {
   /// The artist's songs were left lately more than they were heard.
   bool dislikes(String artist) => (_artists[artistKey(artist)] ?? 0.0) <= disliked;
 
+  /// The song was left enough lately that it should not be offered.
+  bool rejects(String videoId) => songScore(videoId) < dropBelow;
+
   /// The songs suggestions are built from, up to [count]: the best loved, one per artist where there are enough artists,
   /// so the mix is not all one voice. A song of an artist that is disliked or blocked is never one. The better half are
   /// always the best loved; the rest take turns, a few more each day, among the next best loved, so the suggestions do
@@ -245,7 +248,7 @@ class Taste {
       if (id.startsWith(Track.localPrefix) ||
           !block.allows(track) ||
           isQuiet(track.artist) ||
-          (_songs[id] ?? 0.0) <= 0.0 ||
+          rejects(id) ||
           !artistsTaken.add(artistKey(track.artist))) {
         continue;
       }
@@ -261,6 +264,8 @@ class Taste {
   static const _likeHalfLifeMs = 90 * 24 * 60 * 60 * 1000;
   static const known = 0.5;
   static const disliked = -2.0;
+  /// A song below this score is left out of suggestions; a single old skip decays past it.
+  static const dropBelow = -0.3;
   static const minSeed = 0.5;
   static const _contextWindowMs = 60 * 24 * 60 * 60 * 1000;
   static const minContext = 5;
@@ -448,7 +453,7 @@ abstract final class Suggestions {
     double affinity(TrackRef t) => strongest <= 0 ? 0.0 : (taste.artistScore(t.artist) / strongest).clamp(0.0, 1.0);
     final ordered = [
       for (final (i, t) in list.indexed)
-        if (taste.songScore(t.videoId) >= 0) (index: i, track: t, score: 1 / (1 + i / _positionSpan) + _affinityWeight * affinity(t)),
+        if (!taste.rejects(t.videoId)) (index: i, track: t, score: 1 / (1 + i / _positionSpan) + _affinityWeight * affinity(t)),
     ]..sort((a, b) {
         final byScore = b.score.compareTo(a.score);
         return byScore != 0 ? byScore : a.index.compareTo(b.index);

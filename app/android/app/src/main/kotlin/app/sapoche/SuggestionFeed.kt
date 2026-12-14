@@ -267,7 +267,8 @@ class SuggestionFeed(
         }
         // YouTube's order, put in the order that suits this person
         val picked = Suggestions.rank(pool, taste, familiar).take(count)
-        log("picked ${picked.size} of ${pool.size} from ${lists.size} radios: ${picked.count { it.videoId in familiar }} loved and heard this week, ${picked.count { !taste.knows(it.artist) }} by new artists, $versions other versions left out")
+        val rejected = pool.count { taste.rejects(it.videoId) }
+        log("picked ${picked.size} of ${pool.size} from ${lists.size} radios: ${picked.count { it.videoId in familiar }} loved and heard this week, ${picked.count { !taste.knows(it.artist) }} by new artists, $versions other versions left out, $rejected left more than heard")
         picked
     }
 

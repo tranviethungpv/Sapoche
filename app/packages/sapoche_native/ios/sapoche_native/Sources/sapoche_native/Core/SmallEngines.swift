@@ -249,7 +249,7 @@ enum Suggestions {
     static func rank(_ list: [TrackRef], taste: Taste, familiar: Set<String> = []) -> [TrackRef] {
         let strongest = taste.strongestArtist
         func affinity(_ track: TrackRef) -> Double { strongest <= 0 ? 0 : min(max(taste.artistScore(track.artist) / strongest, 0), 1) }
-        var ordered = Array(list.enumerated()).filter { taste.songScore($0.element.videoId) >= 0 }.map { entry in
+        var ordered = Array(list.enumerated()).filter { !taste.rejects($0.element.videoId) }.map { entry in
             (index: entry.offset, track: entry.element, score: 1 / (1 + Double(entry.offset) / positionSpan) + affinityWeight * affinity(entry.element))
         }
         ordered.sort { $0.score != $1.score ? $0.score > $1.score : $0.index < $1.index }

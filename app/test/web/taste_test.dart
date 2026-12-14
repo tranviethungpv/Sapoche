@@ -271,6 +271,23 @@ void main() {
       expect(Taste.dayOf(after, hanoi), Taste.dayOf(before, hanoi) + 1);
       expect(Taste.dayOf(after, 0), Taste.dayOf(before, 0));
     });
+
+    test('a single old skip or skip plus listen does not reject a song forever', () {
+      final taste = Taste(
+        heard: [Stamped(song('rec', 'A'), now - day)],
+        liked: const [],
+        skipped: [
+          Stamped(song('old', 'B'), now - 60 * day),
+          Stamped(song('rec', 'A'), now - day),
+          Stamped(song('bad', 'C'), now - day),
+        ],
+        now: now,
+      );
+      expect(taste.rejects('old'), isFalse);
+      expect(taste.rejects('rec'), isFalse);
+      expect(taste.rejects('bad'), isTrue);
+      expect(ids(Suggestions.rank([song('old', 'B'), song('rec', 'A'), song('bad', 'C')], taste)), ['old', 'rec']);
+    });
   });
 
   group('suggestions', () {

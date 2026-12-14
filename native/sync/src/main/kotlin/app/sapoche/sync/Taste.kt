@@ -99,6 +99,9 @@ class Taste(
     /** The artist's songs were left lately more than they were heard. */
     fun dislikes(artist: String) = (artists[artistKey(artist)] ?: 0.0) <= DISLIKED
 
+    /** The song was left enough lately that it should not be offered. */
+    fun rejects(videoId: String) = songScore(videoId) < DROP_BELOW
+
     /**
      * The songs suggestions are built from, up to [count]: the best loved, one per artist where there are enough
      * artists, so the mix is not all one voice. A song of an artist that is disliked or blocked is never one. The
@@ -157,7 +160,7 @@ class Taste(
         for (id in plays.keys.sortedWith(compareByDescending<String> { plays[it] }.thenBy { it })) {
             val track = seen.getValue(id)
             if (picked.size >= count) break
-            if (LocalMusic.isLocal(id) || !block.allows(track) || isQuiet(track.artist) || (songs[id] ?: 0.0) <= 0.0 || !artistsTaken.add(artistKey(track.artist))) continue
+            if (LocalMusic.isLocal(id) || !block.allows(track) || isQuiet(track.artist) || rejects(id) || !artistsTaken.add(artistKey(track.artist))) continue
             picked += track
         }
         return picked
@@ -171,6 +174,8 @@ class Taste(
         const val LIKE_HALF_LIFE_MS = 90L * 24 * 60 * 60 * 1000
         const val KNOWN = 0.5
         const val DISLIKED = -2.0
+        /** A song below this score is left out of suggestions; a single old skip decays past it. */
+        const val DROP_BELOW = -0.3
         const val MIN_SEED = 0.5
         const val CONTEXT_WINDOW_MS = 60L * 24 * 60 * 60 * 1000
         const val MIN_CONTEXT = 5

@@ -311,6 +311,18 @@ void main() {
     expect(home.quickPicks.map((s) => s.videoId), ['a', 'c']);
   });
 
+  test('home allows a slightly negative song score above songDropBelow and drops below it', () {
+    final home = buildHome(
+      taste: const TasteProfile(songs: {'mild': -0.2, 'bad': -0.5}),
+      recent: const [],
+      liked: const [],
+      forYou: [t('mild', 'X'), t('bad', 'Y')],
+      seedLists: const [],
+      now: now,
+    );
+    expect(home.quickPicks.map((s) => s.videoId), ['mild']);
+  });
+
   group('quick picks ranked by the lists that vote for them', () {
     SeedList list(String seed, List<Track> tracks) =>
         SeedList(seed: seed, tracks: tracks);

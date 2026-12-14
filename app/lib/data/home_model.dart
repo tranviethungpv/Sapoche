@@ -108,6 +108,9 @@ String dayPartOf(DateTime time) => switch (time.hour) {
 
 const _forgottenAfter = Duration(days: 30);
 
+/// A song below this score is left out of home rows (matches `Taste.DROP_BELOW` / `Taste.dropBelow`).
+const songDropBelow = -0.3;
+
 /// Picks the rows of the home page from the person's history, likes and the suggestions kept for them. How much each
 /// song and each artist is loved is not worked out here: [taste] is what the native side says (the same score that
 /// the suggestions use), so a song the person keeps skipping is in no row.
@@ -141,7 +144,7 @@ HomeShelves buildHome({
       !blockedSongs.contains(t.videoId) &&
       !blockedArtists.contains(mainArtist(t.artist)) &&
       !quietArtists.contains(mainArtist(t.artist)) &&
-      (taste.songs[t.videoId] ?? 0) >= 0;
+      (taste.songs[t.videoId] ?? 0) >= songDropBelow;
 
   // How much each song, and each artist, is loved: the songs that count are the ones the person has met
   final scores = <Track, double>{};

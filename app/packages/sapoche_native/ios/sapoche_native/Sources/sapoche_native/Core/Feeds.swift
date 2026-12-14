@@ -249,7 +249,8 @@ actor SuggestionFeed {
         }
         // YouTube's order, put in the order that suits this person
         let picked = Array(Suggestions.rank(pool, taste: taste, familiar: familiar).prefix(count))
-        log("picked \(picked.count) of \(pool.count) from \(lists.count) radios: \(picked.filter { familiar.contains($0.videoId) }.count) loved and heard this week, \(picked.filter { !taste.knows($0.artist) }.count) by new artists, \(versions) other versions left out")
+        let rejected = pool.filter { taste.rejects($0.videoId) }.count
+        log("picked \(picked.count) of \(pool.count) from \(lists.count) radios: \(picked.filter { familiar.contains($0.videoId) }.count) loved and heard this week, \(picked.filter { !taste.knows($0.artist) }.count) by new artists, \(versions) other versions left out, \(rejected) left more than heard")
         return picked
     }
 

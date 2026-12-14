@@ -226,4 +226,24 @@ final class TasteTests: XCTestCase {
         XCTAssertEqual(Taste.dayOf(before, offsetMs: hanoi) + 1, Taste.dayOf(after, offsetMs: hanoi))
         XCTAssertEqual(Taste.dayOf(before, offsetMs: 0), Taste.dayOf(after, offsetMs: 0))
     }
+
+    func testRejectsAllowsOldSkipAndSkipPlusListen() {
+        let old = TrackRef(videoId: "old", title: "Old", artist: "B", thumb: nil, durMs: 200_000)
+        let rec = TrackRef(videoId: "rec", title: "Rec", artist: "A", thumb: nil, durMs: 200_000)
+        let bad = TrackRef(videoId: "bad", title: "Bad", artist: "C", thumb: nil, durMs: 200_000)
+        let taste = Taste(
+            heard: [Stamped(track: rec, at: now - day)],
+            liked: [],
+            skipped: [
+                Stamped(track: old, at: now - 60 * day),
+                Stamped(track: rec, at: now - day),
+                Stamped(track: bad, at: now - day),
+            ],
+            now: now
+        )
+        XCTAssertFalse(taste.rejects("old"))
+        XCTAssertFalse(taste.rejects("rec"))
+        XCTAssertTrue(taste.rejects("bad"))
+        XCTAssertEqual(Suggestions.rank([old, rec, bad], taste: taste).map(\.videoId), ["old", "rec"])
+    }
 }

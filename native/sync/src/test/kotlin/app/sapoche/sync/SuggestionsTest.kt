@@ -244,4 +244,22 @@ class SuggestionsTest {
         // Loved songs alone are better than nothing
         assertEquals(listOf("f1", "f2"), ids(Suggestions.rank(list.take(2), taste, familiar)))
     }
+
+    @Test
+    fun `rank keeps a song with one old skip or a skip plus listen, and drops a freshly skipped song`() {
+        val now = 1_000L * 24 * 60 * 60 * 1000
+        val day = 24L * 60 * 60 * 1000
+        val taste = Taste(
+            heard = listOf(Stamped(by("rec", "A"), now - day)),
+            liked = emptyList(),
+            skipped = listOf(
+                Stamped(by("old", "B"), now - 60 * day),
+                Stamped(by("rec", "A"), now - day),
+                Stamped(by("bad", "C"), now - day),
+            ),
+            now = now,
+        )
+        val ranked = ids(Suggestions.rank(listOf(by("old", "B"), by("rec", "A"), by("bad", "C")), taste))
+        assertEquals(listOf("old", "rec"), ranked)
+    }
 }

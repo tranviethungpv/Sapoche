@@ -273,4 +273,26 @@ class TasteTest {
         assertEquals(Taste.dayOf(before, hanoi) + 1, Taste.dayOf(after, hanoi))
         assertEquals(Taste.dayOf(before, 0), Taste.dayOf(after, 0))
     }
+
+    @Test
+    fun `a single old skip or a skip followed by a listen does not reject a song forever`() {
+        val oldSkip = taste(skipped = listOf(Stamped(song("old"), now - 60 * day)))
+        assertFalse(oldSkip.rejects("old"), "an old skip decays past DROP_BELOW")
+        val recovered = taste(
+            heard = listOf(Stamped(song("rec"), now - day)),
+            skipped = listOf(Stamped(song("rec"), now - day)),
+        )
+        assertTrue(recovered.songScore("rec") < 0 && !recovered.rejects("rec"), "+1 - 1.2 = -0.2 is above DROP_BELOW")
+        val freshSkip = taste(skipped = listOf(Stamped(song("bad"), now - day)))
+        assertTrue(freshSkip.rejects("bad"), "a recent skip is below DROP_BELOW")
+        // contextSeeds keeps a song slightly below 0 (-0.2) and drops one below DROP_BELOW
+        val ctx = Taste(
+            heard = (1..5).map { Stamped(song("m$it", "A$it"), now - it * day) } + Stamped(song("rec", "Rec"), now - day),
+            liked = emptyList(),
+            skipped = listOf(Stamped(song("rec", "Rec"), now - day)),
+            now = now,
+            hourOf = { 8 },
+        )
+        assertTrue(ctx.contextSeeds("morning", count = 6).any { it.videoId == "rec" })
+    }
 }
