@@ -671,6 +671,52 @@ void main() {
       expect(SyncDoc.sameContent(x, make(title: 'Other')) , isFalse);
     });
 
+    test('skips, listen source and pct sync across devices and stay compatible with v1 docs', () async {
+      final notes = <String>[];
+      AppLog.attach((line, {tag = 'ui', level}) async => notes.add('$tag: $line'));
+
+      final a = Phone('A', server, clock);
+      final b = Phone('B', server, clock);
+      addTearDown(a.sync.dispose);
+      addTearDown(b.sync.dispose);
+
+      a.store.recordListen(song('s1'), source: 'autoplay');
+      a.store.recordPlayed('s1', 80);
+      a.store.recordSkip(song('s2'), source: 'home_qp');
+      expect(await a.sync.enable(), isNull);
+
+      expect(await b.sync.join(a.sync.key!), isNull);
+      expect(b.store.listens().single.source, 'autoplay');
+      expect(b.store.listens().single.playedPct, 80);
+      expect(b.store.skipped().map((e) => (e.track.videoId, e.source)), [('s2', 'home_qp')]);
+      expect(notes.any((l) => l.contains('cloud: sync (') && l.contains('1 skips')), isTrue);
+
+      // B records a skip; A receives it on next sync
+      b.store.recordSkip(song('s3'), source: 'autoplay');
+      await b.sync.syncNow();
+      await a.sync.syncNow();
+      expect(a.store.skipped().map((e) => e.track.videoId).toSet(), {'s2', 's3'});
+
+      // Merging same (videoId, at) preserves non-null source/pct from either side and trims skips
+      final local = SyncDoc(
+        history: {('x', 100)},
+        listenMeta: {('x', 100): (source: 'chosen', pct: null)},
+        skips: {for (var i = 0; i < 200; i++) ('l$i', 1000 + i): 'autoplay'},
+      );
+      final remote = SyncDoc(
+        history: {('x', 100)},
+        listenMeta: {('x', 100): (source: null, pct: 75)},
+        skips: {for (var i = 0; i < 200; i++) ('r$i', 2000 + i): 'home_qp'},
+      );
+      final merged = mergeDocs(local: local, remote: remote, now: 5000);
+      expect(merged.listenMeta[('x', 100)], (source: 'chosen', pct: 75));
+      expect(merged.skips.length, 300);
+      final encoded = merged.toJson();
+      expect(encoded['v'], 1);
+      final decoded = SyncDoc.fromJson(encoded);
+      expect(SyncDoc.sameContent(merged, decoded), isTrue);
+    });
+
     test('isolate offload and inline paths produce the same result, log timing and skip saving when nothing changed', () async {
       final notes = <String>[];
       AppLog.attach((line, {tag = 'ui', level}) async => notes.add('$tag: $line'));

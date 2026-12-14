@@ -98,12 +98,24 @@ Future<Set<String>> applyMerged({
   }
   if (clearHistory) await library.clearHistory();
   final heard = clearHistory ? <Listen>{} : local.history;
+  final heardMeta = clearHistory ? const <Listen, ListenMeta>{} : local.listenMeta;
+  final skipped = clearHistory ? const <Listen, String?>{} : local.skips;
   final newLikes = {for (final e in merged.likes.entries) if (!local.liked.containsKey(e.key)) e.key: e.value};
-  final newListens = merged.history.difference(heard);
+  final newListens = {
+    for (final h in merged.history)
+      if (!heard.contains(h) ||
+          (merged.listenMeta[h]?.source != null && heardMeta[h]?.source == null) ||
+          (merged.listenMeta[h]?.pct != null && heardMeta[h]?.pct == null))
+        h,
+  };
+  final newSkips = {
+    for (final e in merged.skips.entries)
+      if (!skipped.containsKey(e.key) || (e.value != null && skipped[e.key] == null)) e.key: e.value,
+  };
   final newBlocked = {for (final e in merged.blocked.entries) if (!local.blocked.containsKey(e.key)) e.key: e.value};
   final newMarks = {for (final e in merged.marks.entries) if (!local.marks.containsKey(e.key)) e.key: e.value};
-  if (newLikes.isEmpty && newListens.isEmpty && newBlocked.isEmpty && newMarks.isEmpty) return unasked;
-  final ids = {...newLikes.keys, for (final (id, _) in newListens) id};
+  if (newLikes.isEmpty && newListens.isEmpty && newSkips.isEmpty && newBlocked.isEmpty && newMarks.isEmpty) return unasked;
+  final ids = {...newLikes.keys, for (final (id, _) in newListens) id, for (final (id, _) in newSkips.keys) id};
   await library.merge(
     jsonEncode({
       'app': 'sapoche',
@@ -113,8 +125,18 @@ Future<Set<String>> applyMerged({
         for (final e in newLikes.entries) {'id': e.key, 'at': e.value},
       ],
       'history': [
-        for (final (id, at) in newListens) {'id': id, 'at': at},
+        for (final h in newListens)
+          {
+            'id': h.$1,
+            'at': h.$2,
+            if (merged.listenMeta[h]?.source case final s?) 'source': s,
+            if (merged.listenMeta[h]?.pct case final p?) 'pct': p,
+          },
       ],
+      if (newSkips.isNotEmpty)
+        'skips': [
+          for (final e in newSkips.entries) {'id': e.key.$1, 'at': e.key.$2, if (e.value != null) 'source': e.value},
+        ],
       'blocked': _marks(newBlocked),
       'marks': _marks(newMarks),
     }),

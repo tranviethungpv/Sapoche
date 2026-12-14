@@ -123,6 +123,9 @@ class SyncMark {
 /// One listen: which song and when. A set of these is the history.
 typedef Listen = (String id, int at);
 
+/// Optional details carried with a listen: where it came from and how much of the song played.
+typedef ListenMeta = ({String? source, int? pct});
+
 /// Another phone that syncs this library: what it calls itself and when it last did.
 @immutable
 class SyncDevice {
@@ -142,6 +145,8 @@ class SyncDoc {
     Map<String, SyncFolder>? folders,
     Map<String, SyncPlaylist>? playlists,
     Set<Listen>? history,
+    Map<Listen, ListenMeta>? listenMeta,
+    Map<Listen, String?>? skips,
     this.historyClearedAt = 0,
     Map<String, SyncMark>? blocked,
     Map<String, SyncMark>? marks,
@@ -152,6 +157,8 @@ class SyncDoc {
        folders = folders ?? {},
        playlists = playlists ?? {},
        history = history ?? {},
+       listenMeta = listenMeta ?? {},
+       skips = skips ?? {},
        blocked = blocked ?? {},
        marks = marks ?? {},
        downloads = downloads ?? {},
@@ -167,6 +174,12 @@ class SyncDoc {
   final Map<String, SyncFolder> folders;
   final Map<String, SyncPlaylist> playlists;
   final Set<Listen> history;
+
+  /// Optional `source` and `pct` for entries in [history] that have them.
+  final Map<Listen, ListenMeta> listenMeta;
+
+  /// Songs left after a few seconds: `(videoId, at)` -> optional `source`.
+  final Map<Listen, String?> skips;
 
   /// The listens before this time were cleared by the person, on some phone.
   final int historyClearedAt;
@@ -185,6 +198,7 @@ class SyncDoc {
       playlists.isEmpty &&
       folders.isEmpty &&
       history.isEmpty &&
+      skips.isEmpty &&
       blocked.isEmpty &&
       marks.isEmpty &&
       downloads.isEmpty;
@@ -195,6 +209,7 @@ class SyncDoc {
     ...downloads.keys,
     for (final p in playlists.values) ...p.songs,
     for (final (id, _) in history) id,
+    for (final (id, _) in skips.keys) id,
   };
 
   Map<String, Object?> toJson() => {
@@ -204,8 +219,16 @@ class SyncDoc {
     'folders': {for (final e in folders.entries) e.key: e.value.toJson()},
     'playlists': {for (final e in playlists.entries) e.key: e.value.toJson()},
     'history': [
-      for (final (id, at) in history) [id, at],
+      for (final h in history)
+        if (listenMeta[h] case final m? when m.source != null || m.pct != null)
+          [h.$1, h.$2, m.source, m.pct]
+        else
+          [h.$1, h.$2],
     ],
+    if (skips.isNotEmpty)
+      'skips': [
+        for (final e in skips.entries) [e.key.$1, e.key.$2, if (e.value != null) e.value],
+      ],
     'historyClearedAt': historyClearedAt,
     'blocked': _marksJson(blocked),
     'marks': _marksJson(marks),
@@ -221,14 +244,34 @@ class SyncDoc {
       throw const FormatException('Made by a newer version of Sapoche');
     }
     Map<String, Object?> map(Object? value) => (value as Map?)?.cast<String, Object?>() ?? const {};
+    final history = <Listen>{};
+    final listenMeta = <Listen, ListenMeta>{};
+    for (final item in json['history'] as List? ?? const []) {
+      final row = item as List;
+      final listen = (row[0] as String, (row[1] as num).toInt());
+      history.add(listen);
+      final source = row.length > 2 ? row[2] as String? : null;
+      final pct = row.length > 3 ? (row[3] as num?)?.toInt() : null;
+      if (source != null || pct != null) {
+        final prev = listenMeta[listen];
+        listenMeta[listen] = (source: prev?.source ?? source, pct: prev?.pct ?? pct);
+      }
+    }
+    final skips = <Listen, String?>{};
+    for (final item in json['skips'] as List? ?? const []) {
+      final row = item as List;
+      final key = (row[0] as String, (row[1] as num).toInt());
+      final source = row.length > 2 ? row[2] as String? : null;
+      skips[key] = skips[key] ?? source;
+    }
     return SyncDoc(
       songs: {for (final e in map(json['songs']).entries) e.key: map(e.value)},
       likes: {for (final e in map(json['likes']).entries) e.key: (e.value as num).toInt()},
       folders: {for (final e in map(json['folders']).entries) e.key: SyncFolder.fromJson(map(e.value))},
       playlists: {for (final e in map(json['playlists']).entries) e.key: SyncPlaylist.fromJson(map(e.value))},
-      history: {
-        for (final item in json['history'] as List? ?? const []) ((item as List)[0] as String, (item[1] as num).toInt()),
-      },
+      history: history,
+      listenMeta: listenMeta,
+      skips: skips,
       historyClearedAt: (json['historyClearedAt'] as num?)?.toInt() ?? 0,
       blocked: _marksFrom(json['blocked']),
       marks: _marksFrom(json['marks']),
@@ -271,6 +314,8 @@ class SyncDoc {
     if (a.likes.length != b.likes.length ||
         a.downloads.length != b.downloads.length ||
         a.history.length != b.history.length ||
+        a.listenMeta.length != b.listenMeta.length ||
+        a.skips.length != b.skips.length ||
         a.folders.length != b.folders.length ||
         a.playlists.length != b.playlists.length ||
         a.blocked.length != b.blocked.length ||
@@ -285,6 +330,12 @@ class SyncDoc {
       if (b.downloads[e.key] != e.value) return false;
     }
     if (!a.history.containsAll(b.history)) return false;
+    for (final e in a.listenMeta.entries) {
+      if (b.listenMeta[e.key] != e.value) return false;
+    }
+    for (final e in a.skips.entries) {
+      if (!b.skips.containsKey(e.key) || b.skips[e.key] != e.value) return false;
+    }
     for (final e in a.folders.entries) {
       final o = b.folders[e.key];
       if (o == null ||

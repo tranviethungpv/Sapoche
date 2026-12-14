@@ -85,6 +85,8 @@ class LocalLibrary {
     this.playlists = const [],
     this.folders = const [],
     this.history = const {},
+    this.listenMeta = const {},
+    this.skips = const {},
     this.blocked = const {},
     this.marks = const {},
     this.downloads = const {},
@@ -95,6 +97,8 @@ class LocalLibrary {
   final List<LocalPlaylist> playlists;
   final List<LocalFolder> folders;
   final Set<Listen> history;
+  final Map<Listen, ListenMeta> listenMeta;
+  final Map<Listen, String?> skips;
   final Map<String, SyncMark> blocked;
   final Map<String, SyncMark> marks;
 
@@ -116,6 +120,24 @@ class LocalLibrary {
     Map<String, SyncMark> marks(String name) => {
       for (final m in list(name)) '${m['kind']}|${m['key']}': SyncMark(label: m['label'] as String? ?? '', at: number(m['at'])),
     };
+    final history = <Listen>{};
+    final listenMeta = <Listen, ListenMeta>{};
+    for (final h in list('history')) {
+      final listen = (h['id'] as String, number(h['at']));
+      history.add(listen);
+      final source = h['source'] as String?;
+      final pct = (h['pct'] as num?)?.toInt();
+      if (source != null || pct != null) {
+        final prev = listenMeta[listen];
+        listenMeta[listen] = (source: prev?.source ?? source, pct: prev?.pct ?? pct);
+      }
+    }
+    final skips = <Listen, String?>{};
+    for (final s in list('skips')) {
+      final key = (s['id'] as String, number(s['at']));
+      final source = s['source'] as String?;
+      skips[key] = skips[key] ?? source;
+    }
     return LocalLibrary(
       songs: {
         for (final e in ((root['songs'] as Map?) ?? const {}).entries) e.key as String: (e.value as Map).cast<String, Object?>(),
@@ -143,7 +165,9 @@ class LocalLibrary {
             offline: f['offline'] as bool? ?? false,
           ),
       ],
-      history: {for (final h in list('history')) (h['id'] as String, number(h['at']))},
+      history: history,
+      listenMeta: listenMeta,
+      skips: skips,
       blocked: marks('blocked'),
       marks: marks('marks'),
       downloads: {for (final d in list('downloads')) d['id'] as String: number(d['at'])},
@@ -204,6 +228,8 @@ class UidMap {
       folders: syncedFolders,
       playlists: syncedPlaylists,
       history: local.history,
+      listenMeta: local.listenMeta,
+      skips: local.skips,
       blocked: local.blocked,
       marks: local.marks,
       downloads: local.downloads,

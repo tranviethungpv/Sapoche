@@ -15,6 +15,7 @@ SyncDoc mergeDocs({
   required int now,
   int localClearedAt = 0,
   int historyKeep = 2000,
+  int skipsKeep = 300,
 }) {
   final b = base ?? SyncDoc();
 
@@ -46,12 +47,32 @@ SyncDoc mergeDocs({
     ...remote.history,
     ...local.history.difference(b.history),
   }.where((e) => e.$2 >= clearedAt).toList()..sort((a, c) => c.$2.compareTo(a.$2));
+  final keptHistory = history.take(historyKeep).toSet();
+  final listenMeta = <Listen, ListenMeta>{};
+  for (final h in keptHistory) {
+    final rm = remote.listenMeta[h];
+    final lm = local.listenMeta[h];
+    final source = rm?.source ?? lm?.source;
+    final pct = rm?.pct ?? lm?.pct;
+    if (source != null || pct != null) listenMeta[h] = (source: source, pct: pct);
+  }
+  final allSkips = <Listen, String?>{};
+  for (final e in remote.skips.entries) {
+    if (e.key.$2 >= clearedAt) allSkips[e.key] = e.value;
+  }
+  for (final e in local.skips.entries) {
+    if (e.key.$2 >= clearedAt) allSkips[e.key] = allSkips[e.key] ?? e.value;
+  }
+  final skipKeys = allSkips.keys.toList()..sort((a, c) => c.$2.compareTo(a.$2));
+  final skips = <Listen, String?>{for (final k in skipKeys.take(skipsKeep)) k: allSkips[k]};
 
   final doc = SyncDoc(
     likes: likes,
     folders: folders,
     playlists: playlists,
-    history: history.take(historyKeep).toSet(),
+    history: keptHistory,
+    listenMeta: listenMeta,
+    skips: skips,
     historyClearedAt: clearedAt,
     blocked: blocked,
     marks: marks,

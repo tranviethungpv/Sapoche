@@ -489,7 +489,7 @@ class SyncController extends ChangeNotifier {
   void _summarise(String kind, SyncDoc local, SyncDoc? remote, SyncDoc merged, bool force) {
     String counts(SyncDoc? d) => d == null
         ? 'none'
-        : '${d.likes.length} liked, ${d.playlists.length} playlists, ${d.history.length} listens, ${d.blocked.length} blocked';
+        : '${d.likes.length} liked, ${d.playlists.length} playlists, ${d.history.length} listens, ${d.skips.length} skips, ${d.blocked.length} blocked';
     final line = 'sync ($kind${force ? ', forced' : ''}): this phone ${counts(local)}; server ${counts(remote)}; result ${counts(merged)}';
     final moved = remote == null ||
         counts(local) != counts(merged) ||
