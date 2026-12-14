@@ -279,4 +279,21 @@ class SuggestionsTest {
         assertEquals(listOf("oth1"), ids(mixed))
         assertEquals(1, dropped)
     }
+
+    @Test
+    fun `vote lifts a song in two radios and leaves a single radio in the exact same order`() {
+        val now = 1_000L * 24 * 60 * 60 * 1000
+        val taste = Taste(listOf(Stamped(by("k", "Known"), now - 1000)), emptyList(), emptyList(), now)
+        val r1 = listOf(by("a1", "A1"), by("both", "Shared"), by("a2", "A2"))
+        val r2 = listOf(by("b1", "B1"), by("both", "Shared"), by("b2", "B2"))
+        val pool = Suggestions.mix(listOf(r1, r2), emptySet(), 10)
+        val (votes, counts) = Suggestions.vote(listOf(r1, r2), listOf(1.0, 0.7))
+        assertEquals(2, counts[Suggestions.songKey(by("both", "Shared"))])
+        val ranked = ids(Suggestions.rank(pool, taste, votes = votes))
+        assertEquals("both", ranked.first(), "song appearing in both radios beats top of a single radio")
+        // Single radio with weight 1.0 gives the exact same order as rank without votes
+        val singlePool = Suggestions.mix(listOf(r1), emptySet(), 10)
+        val (singleVotes, _) = Suggestions.vote(listOf(r1), listOf(1.0))
+        assertEquals(ids(Suggestions.rank(singlePool, taste)), ids(Suggestions.rank(singlePool, taste, votes = singleVotes)))
+    }
 }

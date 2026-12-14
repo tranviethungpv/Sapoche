@@ -244,16 +244,41 @@ enum Suggestions {
         return seeds
     }
 
+    /// Votes for each song (by `songKey`) across several radio [lists] weighted by [weights]: each radio adds
+    /// `w / (1 + pos / positionSpan)` for the song's first appearance in that radio. For a single radio with weight 1.0,
+    /// the vote of each song equals `1 / (1 + index / positionSpan)`.
+    static func vote(_ lists: [[TrackRef]], weights: [Double], exclude: Set<String> = [], excludeKeys: Set<String> = [],
+                     allow: (TrackRef) -> Bool = { _ in true }) -> (votes: [String: Double], counts: [String: Int]) {
+        let blockedKeys = keysOf(lists, exclude: exclude).union(excludeKeys)
+        var votes: [String: Double] = [:]
+        var counts: [String: Int] = [:]
+        for (r, list) in lists.enumerated() {
+            let w = r < weights.count ? weights[r] : 1.0
+            var seenInRadio = Set<String>()
+            var pos = 0
+            for track in list {
+                if !isSong(track) || !allow(track) || exclude.contains(track.videoId) { continue }
+                let key = songKey(track)
+                if blockedKeys.contains(key) || !seenInRadio.insert(key).inserted { continue }
+                votes[key, default: 0] += w / (1 + Double(pos) / positionSpan)
+                counts[key, default: 0] += 1
+                pos += 1
+            }
+        }
+        return (votes, counts)
+    }
+
     /// [list], a radio's songs in the order YouTube gives them, put in the order that suits this person: the nearer the
-    /// top the better, plus a little for songs by artists they love. A song they left more than they heard is dropped,
-    /// every fifth place is kept for an artist they do not know yet if the list has one, no artist comes more than
-    /// [maxPerArtist] times, and no more than one of five songs is one of [familiar]. The order is the same whenever the
-    /// same list and the same taste are given.
-    static func rank(_ list: [TrackRef], taste: Taste, familiar: Set<String> = []) -> [TrackRef] {
+    /// top the better (or the combined [votes] across several radios), plus a little for songs by artists they love.
+    /// A song below `Taste.dropBelow` is dropped, every fifth place is kept for an artist they do not know yet if the
+    /// list has one, no artist comes more than [maxPerArtist] times, and no more than one of five songs is one of
+    /// [familiar]. The order is the same whenever the same list and the same taste are given.
+    static func rank(_ list: [TrackRef], taste: Taste, familiar: Set<String> = [], votes: [String: Double] = [:]) -> [TrackRef] {
         let strongest = taste.strongestArtist
         func affinity(_ track: TrackRef) -> Double { strongest <= 0 ? 0 : min(max(taste.artistScore(track.artist) / strongest, 0), 1) }
+        func base(_ index: Int, _ track: TrackRef) -> Double { votes[songKey(track)] ?? (1 / (1 + Double(index) / positionSpan)) }
         var ordered = Array(list.enumerated()).filter { !taste.rejects($0.element.videoId) }.map { entry in
-            (index: entry.offset, track: entry.element, score: 1 / (1 + Double(entry.offset) / positionSpan) + affinityWeight * affinity(entry.element))
+            (index: entry.offset, track: entry.element, score: base(entry.offset, entry.element) + affinityWeight * affinity(entry.element))
         }
         ordered.sort { $0.score != $1.score ? $0.score > $1.score : $0.index < $1.index }
         var taken = Set<String>()

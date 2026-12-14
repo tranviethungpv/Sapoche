@@ -112,14 +112,23 @@ actor SuggestionFeed {
         let taste = try await loadTaste()
         let block = try await blocklist()
         let seeds = taste.seeds(Self.seedCount, block: block)
-        var changed = false
+        var fetched = 0
+        var keptFresh = 0
         for seed in seeds {
-            if try await fetch(seed, force: force) { changed = true }
+            let had = try await store.cachedSuggestions(seed)
+            let wasFresh = !force && had != nil && now() - had!.fetchedAt < Self.freshMs
+            if try await fetch(seed, force: force) {
+                fetched += 1
+            } else if wasFresh {
+                keptFresh += 1
+            }
         }
+        let takingTurns = max(0, seeds.count - (Self.seedCount + 1) / 2)
+        log("suggestions renewed: \(seeds.count) seeds, \(takingTurns) taking turns, \(fetched) fetched, \(keptFresh) kept")
         // The lists behind the mixes for each time of day stay too, so they are there when that time comes
         let context = Taste.buckets.flatMap { taste.contextSeeds($0, block: block).map(\.videoId) }
         try await store.keepSuggestionsFor(seeds + context)
-        return changed
+        return fetched > 0
     }
 
     /// Fetches the radio of [seed] and keeps it, unless a fresh one is kept (and not forced). False when nothing changed.
@@ -188,7 +197,7 @@ actor SuggestionFeed {
         } else {
             log(seeds.count > 1 ? "autoplay carries on from the chosen song and the last song heard" : "autoplay carries on from the chosen song")
         }
-        return try await afterMany(seeds, exclude: exclude, count: count)
+        return try await afterMany(seeds, exclude: exclude, count: count, weights: [1.0, 0.7])
     }
 
     /// Songs to put in place of autoplay's songs still to come, like [anchor], the song the person chose, once they left
@@ -208,15 +217,17 @@ actor SuggestionFeed {
         let heard = try await store.heardSince(now() - Self.sessionMs)
         let kept = Suggestions.roomSeeds(seeds, played: played, heard: heard)
         if kept.count < seeds.count { log("room autoplay leaves the last song out after \(Suggestions.skipStreak(played, heard: heard)) songs left in a row") }
-        return try await afterMany(kept, exclude: exclude, count: count)
+        let weights = kept.indices.map { max(0.4, 1.0 - 0.15 * Double($0)) }
+        return try await afterMany(kept, exclude: exclude, count: count, weights: weights)
     }
 
     /// Up to [count] songs to carry on with after the [seeds] together, as `after` does for one: the radio of each seed,
     /// taken in turns so no seed crowds out the others. A seed whose radio cannot be had is left out, so the others still
     /// count.
-    func afterMany(_ seeds: [String], exclude: Set<String>, count: Int) async throws -> [TrackRef] {
+    func afterMany(_ seeds: [String], exclude: Set<String>, count: Int, weights: [Double]? = nil) async throws -> [TrackRef] {
         let taste = try await loadTaste()
         let block = try await blocklist()
+        let seedWeights = weights ?? seeds.map { _ in 1.0 }
         // Songs heard this week are left out (including other versions of them), but for a few loved ones not heard for days
         let listens = try await store.listens()
         let recentCut = now() - Self.recentMs
@@ -226,9 +237,11 @@ actor SuggestionFeed {
         let familiarKeys = Set(weekListens.filter { familiar.contains($0.track.videoId) }.map { Suggestions.songKey($0.track) })
         let weekKeys = Set(weekListens.filter { !familiar.contains($0.track.videoId) }.map { Suggestions.songKey($0.track) }).subtracting(familiarKeys)
         var lists: [[TrackRef]] = []
+        var listWeights: [Double] = []
         for (at, seed) in seeds.enumerated() {
             do {
                 lists.append(try await radioOf(seed))
+                listWeights.append(at < seedWeights.count ? seedWeights[at] : 1.0)
             } catch is CancellationError {
                 throw CancellationError()
             } catch {
@@ -238,10 +251,11 @@ actor SuggestionFeed {
             }
         }
         var versions = 0
-        var pool = Suggestions.mix(lists, exclude: exclude.union(seeds).union(thisWeek.subtracting(familiar)), limit: count * Self.poolFactor,
-                                   version: { versions += 1 }, excludeKeys: weekKeys) {
-            Suggestions.welcome($0, taste: taste, block: block)
-        }
+        var activeExclude = exclude.union(seeds).union(thisWeek.subtracting(familiar))
+        var activeExcludeKeys = weekKeys
+        var activeAllow: (TrackRef) -> Bool = { Suggestions.welcome($0, taste: taste, block: block) }
+        var pool = Suggestions.mix(lists, exclude: activeExclude, limit: count * Self.poolFactor,
+                                   version: { versions += 1 }, excludeKeys: activeExcludeKeys, allow: activeAllow)
         if pool.isEmpty && lists.contains(where: { !$0.isEmpty }) {
             // Radios that give nothing new this week would leave the music at a stop: what was not heard in the last hour
             // will do, by any artist but those the person blocked
@@ -249,17 +263,19 @@ actor SuggestionFeed {
             let tiredCut = now() - Self.tiredMs
             let tiredListens = listens.filter { $0.at >= tiredCut }
             let tired = Set(tiredListens.map(\.track.videoId))
-            let tiredKeys = Set(tiredListens.map { Suggestions.songKey($0.track) })
+            activeExclude = exclude.union(seeds).union(tired)
+            activeExcludeKeys = Set(tiredListens.map { Suggestions.songKey($0.track) })
+            activeAllow = { Suggestions.isSong($0) && block.allows($0) }
             versions = 0
-            pool = Suggestions.mix(lists, exclude: exclude.union(seeds).union(tired), limit: count * Self.poolFactor,
-                                   version: { versions += 1 }, excludeKeys: tiredKeys) {
-                Suggestions.isSong($0) && block.allows($0)
-            }
+            pool = Suggestions.mix(lists, exclude: activeExclude, limit: count * Self.poolFactor,
+                                   version: { versions += 1 }, excludeKeys: activeExcludeKeys, allow: activeAllow)
         }
-        // YouTube's order, put in the order that suits this person
-        let picked = Array(Suggestions.rank(pool, taste: taste, familiar: familiar).prefix(count))
+        // Combine votes across radios, then put in the order that suits this person
+        let (votes, radioCounts) = Suggestions.vote(lists, weights: listWeights, exclude: activeExclude, excludeKeys: activeExcludeKeys, allow: activeAllow)
+        let picked = Array(Suggestions.rank(pool, taste: taste, familiar: familiar, votes: votes).prefix(count))
         let rejected = pool.filter { taste.rejects($0.videoId) }.count
-        log("picked \(picked.count) of \(pool.count) from \(lists.count) radios: \(picked.filter { familiar.contains($0.videoId) }.count) loved and heard this week, \(picked.filter { !taste.knows($0.artist) }.count) by new artists, \(versions) other versions left out, \(rejected) left more than heard")
+        let multiRadio = picked.filter { (radioCounts[Suggestions.songKey($0)] ?? 0) > 1 }.count
+        log("picked \(picked.count) of \(pool.count) from \(lists.count) radios: \(picked.filter { familiar.contains($0.videoId) }.count) loved and heard this week, \(picked.filter { !taste.knows($0.artist) }.count) by new artists, \(versions) other versions left out, \(rejected) left more than heard, \(multiRadio) in more than one radio")
         return picked
     }
 

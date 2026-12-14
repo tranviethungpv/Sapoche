@@ -161,18 +161,57 @@ object Suggestions {
         if (seeds.size > 1 && seeds.first() == played.firstOrNull() && skipStreak(played, heard) >= SKIP_STREAK) seeds.drop(1) else seeds
 
     /**
-     * [list], a radio's songs in the order YouTube gives them, put in the order that suits this person: the nearer the top
-     * the better, plus a little for songs by artists they love. A song they left more than they heard is dropped, every
-     * fifth place is kept for an artist they do not know yet if the list has one, no artist comes more than
-     * [MAX_PER_ARTIST] times, and no more than one of five songs is one of [familiar]. The order is the same whenever the
-     * same list and the same taste are given.
+     * Votes for each song (by [songKey]) across several radio [lists] weighted by [weights]: each radio adds
+     * `w / (1 + pos / POSITION_SPAN)` for the song's first appearance in that radio (among songs that pass [allow]
+     * and are not in [exclude] / [excludeKeys]). Also returns how many radios each song appeared in.
+     * For a single radio with weight 1.0, the vote of each song equals `1 / (1 + index / POSITION_SPAN)`.
      */
-    fun rank(list: List<TrackRef>, taste: Taste, familiar: Set<String> = emptySet()): List<TrackRef> {
+    fun vote(
+        lists: List<List<TrackRef>>,
+        weights: List<Double>,
+        exclude: Set<String> = emptySet(),
+        excludeKeys: Set<String> = emptySet(),
+        allow: (TrackRef) -> Boolean = { true },
+    ): Pair<Map<String, Double>, Map<String, Int>> {
+        val blockedKeys = keysOf(lists, exclude).apply { addAll(excludeKeys) }
+        val votes = HashMap<String, Double>()
+        val counts = HashMap<String, Int>()
+        for ((r, list) in lists.withIndex()) {
+            val w = weights.getOrElse(r) { 1.0 }
+            val seenInRadio = HashSet<String>()
+            var pos = 0
+            for (track in list) {
+                if (!isSong(track) || !allow(track)) continue
+                if (track.videoId in exclude) continue
+                val key = songKey(track)
+                if (key in blockedKeys || !seenInRadio.add(key)) continue
+                votes.merge(key, w / (1.0 + pos / POSITION_SPAN), Double::plus)
+                counts.merge(key, 1, Int::plus)
+                pos++
+            }
+        }
+        return votes to counts
+    }
+
+    /**
+     * [list], a radio's songs in the order YouTube gives them, put in the order that suits this person: the nearer the top
+     * the better (or the combined [votes] across several radios), plus a little for songs by artists they love. A song
+     * below [Taste.DROP_BELOW] is dropped, every fifth place is kept for an artist they do not know yet if the list has
+     * one, no artist comes more than [MAX_PER_ARTIST] times, and no more than one of five songs is one of [familiar].
+     * The order is the same whenever the same list and the same taste are given.
+     */
+    fun rank(
+        list: List<TrackRef>,
+        taste: Taste,
+        familiar: Set<String> = emptySet(),
+        votes: Map<String, Double> = emptyMap(),
+    ): List<TrackRef> {
         val strongest = taste.strongestArtist
         fun affinity(track: TrackRef) = if (strongest <= 0) 0.0 else (taste.artistScore(track.artist) / strongest).coerceIn(0.0, 1.0)
+        fun base(index: Int, track: TrackRef) = votes[songKey(track)] ?: (1.0 / (1 + index / POSITION_SPAN))
         val ordered = list.withIndex()
             .filter { !taste.rejects(it.value.videoId) }
-            .sortedWith(compareByDescending<IndexedValue<TrackRef>> { 1.0 / (1 + it.index / POSITION_SPAN) + AFFINITY_WEIGHT * affinity(it.value) }.thenBy { it.index })
+            .sortedWith(compareByDescending<IndexedValue<TrackRef>> { base(it.index, it.value) + AFFINITY_WEIGHT * affinity(it.value) }.thenBy { it.index })
             .map { it.value }
         val taken = HashSet<String>()
         val perArtist = HashMap<String, Int>()

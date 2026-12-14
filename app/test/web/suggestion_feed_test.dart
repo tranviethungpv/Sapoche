@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sapoche/data/models.dart';
 import 'package:sapoche/data/web/library_store.dart';
 import 'package:sapoche/data/web/suggestion_feed.dart';
+import 'package:sapoche/data/web/taste.dart';
 import 'package:sapoche/data/web/wire.dart';
 
 // What SuggestionFeed.kt does, for the Dart copy
@@ -127,9 +128,9 @@ void main() {
     library.recordListen(song('a2', 'A2'));
     final more = await logged.carryOn('c', ['a3', 'a2'], {'c', 'a2', 'a3'}, 5);
     expect(asked, ['c', 'a2']);
-    expect(more.map((t) => t.videoId), ['c1', 'h1', 'c2']);
+    expect(more.map((t) => t.videoId), ['c1', 'c2', 'h1']);
     expect(lines.first, 'autoplay carries on from the chosen song and the last song heard');
-    expect(lines.last, 'picked 3 of 3 from 2 radios: 0 loved and heard this week, 3 by new artists, 0 other versions left out, 0 left more than heard');
+    expect(lines.last, 'picked 3 of 3 from 2 radios: 0 loved and heard this week, 3 by new artists, 0 other versions left out, 0 left more than heard, 0 in more than one radio');
     asked.clear();
     lines.clear();
     await logged.carryOn('c', ['a4', 'a3', 'a2'], {'c'}, 5);
@@ -225,5 +226,35 @@ void main() {
     ];
     final picked = await feed.after('s', {}, 5);
     expect(picked.map((t) => t.videoId), ['ok']);
+  });
+
+  test('voting lifts a song in both radios and renew logs seeds and taking turns', () async {
+    final lines = <String>[];
+    final logged = SuggestionFeed(
+      store: library,
+      now: () => clock,
+      log: lines.add,
+      radio: (id) async => radios[id] ?? const [],
+    );
+    radios['c'] = [ref('c1', 'C1'), ref('both', 'Shared'), ref('c2', 'C2')];
+    radios['a2'] = [ref('h1', 'H1'), ref('both', 'Shared'), ref('h2', 'H2')];
+    library.recordListen(song('a2', 'A2'));
+    final picked = await logged.carryOn('c', ['a2'], {'c', 'a2'}, 5);
+    expect(picked.first.videoId, 'both');
+    expect(lines.last, contains('1 in more than one radio'));
+
+    // Single radio keeps the exact same order
+    final singlePool = Suggestions.mix([radios['c']!], {}, 10);
+    final (singleVotes, _) = Suggestions.vote([radios['c']!], const [1.0]);
+    final taste = Taste(heard: const [], liked: const [], skipped: const [], now: clock);
+    expect(
+      Suggestions.rank(singlePool, taste).map((t) => t.videoId),
+      Suggestions.rank(singlePool, taste, const {}, singleVotes).map((t) => t.videoId),
+    );
+
+    // renew logs seeds, taking turns, fetched, kept
+    lines.clear();
+    await logged.renew(force: false);
+    expect(lines.any((l) => l.startsWith('suggestions renewed: ')), isTrue);
   });
 }

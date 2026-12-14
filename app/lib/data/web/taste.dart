@@ -444,17 +444,52 @@ abstract final class Suggestions {
           ? seeds.sublist(1)
           : seeds;
 
+  /// Votes for each song (by [songKey]) across several radio [lists] weighted by [weights]: each radio adds
+  /// `w / (1 + pos / _positionSpan)` for the song's first appearance in that radio. For a single radio with weight 1.0,
+  /// the vote of each song equals `1 / (1 + index / _positionSpan)`.
+  static (Map<String, double>, Map<String, int>) vote(
+    List<List<TrackRef>> lists,
+    List<double> weights, {
+    Set<String> exclude = const {},
+    Set<String> excludeKeys = const {},
+    bool Function(TrackRef track)? allow,
+  }) {
+    final blockedKeys = {..._keysOf(lists, exclude), ...excludeKeys};
+    final votes = <String, double>{};
+    final counts = <String, int>{};
+    for (var r = 0; r < lists.length; r++) {
+      final w = r < weights.length ? weights[r] : 1.0;
+      final seenInRadio = <String>{};
+      var pos = 0;
+      for (final track in lists[r]) {
+        if (!isSong(track) || !(allow?.call(track) ?? true) || exclude.contains(track.videoId)) continue;
+        final key = songKey(track);
+        if (blockedKeys.contains(key) || !seenInRadio.add(key)) continue;
+        votes.update(key, (v) => v + w / (1 + pos / _positionSpan), ifAbsent: () => w / (1 + pos / _positionSpan));
+        counts.update(key, (c) => c + 1, ifAbsent: () => 1);
+        pos++;
+      }
+    }
+    return (votes, counts);
+  }
+
   /// [list], a radio's songs in the order YouTube gives them, put in the order that suits this person: the nearer the top
-  /// the better, plus a little for songs by artists they love. A song they left more than they heard is dropped, every
-  /// fifth place is kept for an artist they do not know yet if the list has one, no artist comes more than [maxPerArtist]
-  /// times, and no more than one of five songs is one of [familiar]. The order is the same whenever the same list and the
-  /// same taste are given.
-  static List<TrackRef> rank(List<TrackRef> list, Taste taste, [Set<String> familiar = const {}]) {
+  /// the better (or the combined [votes] across several radios), plus a little for songs by artists they love. A song
+  /// below [Taste.dropBelow] is dropped, every fifth place is kept for an artist they do not know yet if the list has
+  /// one, no artist comes more than [maxPerArtist] times, and no more than one of five songs is one of [familiar].
+  /// The order is the same whenever the same list and the same taste are given.
+  static List<TrackRef> rank(
+    List<TrackRef> list,
+    Taste taste, [
+    Set<String> familiar = const {},
+    Map<String, double> votes = const {},
+  ]) {
     final strongest = taste.strongestArtist;
     double affinity(TrackRef t) => strongest <= 0 ? 0.0 : (taste.artistScore(t.artist) / strongest).clamp(0.0, 1.0);
+    double base(int i, TrackRef t) => votes[songKey(t)] ?? (1 / (1 + i / _positionSpan));
     final ordered = [
       for (final (i, t) in list.indexed)
-        if (!taste.rejects(t.videoId)) (index: i, track: t, score: 1 / (1 + i / _positionSpan) + _affinityWeight * affinity(t)),
+        if (!taste.rejects(t.videoId)) (index: i, track: t, score: base(i, t) + _affinityWeight * affinity(t)),
     ]..sort((a, b) {
         final byScore = b.score.compareTo(a.score);
         return byScore != 0 ? byScore : a.index.compareTo(b.index);

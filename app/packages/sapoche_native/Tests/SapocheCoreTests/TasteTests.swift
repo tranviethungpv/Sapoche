@@ -256,4 +256,18 @@ final class TasteTests: XCTestCase {
         XCTAssertEqual(mixed.map(\.videoId), ["oth1"])
         XCTAssertEqual(dropped, 1)
     }
+
+    func testVoteLiftsSongInTwoRadiosAndKeepsSingleRadioOrderIdentical() {
+        func by(_ id: String, _ artist: String) -> TrackRef { TrackRef(videoId: id, title: "Title \(id)", artist: artist, thumb: nil, durMs: 200_000) }
+        let taste = Taste(heard: [Stamped(track: by("k", "Known"), at: now - 1000)], liked: [], skipped: [], now: now)
+        let r1 = [by("a1", "A1"), by("both", "Shared"), by("a2", "A2")]
+        let r2 = [by("b1", "B1"), by("both", "Shared"), by("b2", "B2")]
+        let pool = Suggestions.mix([r1, r2], exclude: [], limit: 10)
+        let (votes, counts) = Suggestions.vote([r1, r2], weights: [1.0, 0.7])
+        XCTAssertEqual(counts[Suggestions.songKey(by("both", "Shared"))], 2)
+        XCTAssertEqual(Suggestions.rank(pool, taste: taste, votes: votes).first?.videoId, "both")
+        let singlePool = Suggestions.mix([r1], exclude: [], limit: 10)
+        let (singleVotes, _) = Suggestions.vote([r1], weights: [1.0])
+        XCTAssertEqual(Suggestions.rank(singlePool, taste: taste).map(\.videoId), Suggestions.rank(singlePool, taste: taste, votes: singleVotes).map(\.videoId))
+    }
 }

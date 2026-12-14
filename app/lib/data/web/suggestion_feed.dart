@@ -118,16 +118,25 @@ class SuggestionFeed {
     final taste = _taste();
     final block = _blocklist();
     final seeds = taste.seeds(seedCount, block);
-    var changed = false;
+    var fetched = 0;
+    var keptFresh = 0;
     for (final seed in seeds) {
-      if (await _fetch(seed, force)) changed = true;
+      final had = store.cachedSuggestions(seed);
+      final wasFresh = !force && had != null && _now() - had.fetchedAt < freshMs;
+      if (await _fetch(seed, force)) {
+        fetched++;
+      } else if (wasFresh) {
+        keptFresh++;
+      }
     }
+    final takingTurns = (seeds.length - (seedCount + 1) ~/ 2).clamp(0, seeds.length);
+    _log('suggestions renewed: ${seeds.length} seeds, $takingTurns taking turns, $fetched fetched, $keptFresh kept');
     // The lists behind the mixes for each time of day stay too, so they are there when that time comes
     store.keepSuggestionsFor([
       ...seeds,
       for (final bucket in Taste.buckets) for (final t in taste.contextSeeds(bucket, block)) t.videoId,
     ]);
-    return changed;
+    return fetched > 0;
   }
 
   /// Fetches the radio of [seed] and keeps it, unless a fresh one is kept (and not [force]d). False when nothing changed.
@@ -185,7 +194,7 @@ class SuggestionFeed {
       _ when seeds.length > 1 => 'autoplay carries on from the chosen song and the last song heard',
       _ => 'autoplay carries on from the chosen song',
     });
-    return afterMany(seeds, exclude, count);
+    return afterMany(seeds, exclude, count, weights: const [1.0, 0.7]);
   }
 
   /// Songs to put in place of autoplay's songs still to come, like [anchor], the song the person chose, once they left
@@ -205,19 +214,28 @@ class SuggestionFeed {
     final heard = store.heardSince(_now() - _sessionMs);
     final kept = Suggestions.roomSeeds(seeds, played, heard);
     if (kept.length < seeds.length) _log('room autoplay leaves the last song out after ${Suggestions.skipStreak(played, heard)} songs left in a row');
-    return afterMany(kept, exclude, count);
+    final weights = [for (var i = 0; i < kept.length; i++) (1.0 - 0.15 * i).clamp(0.4, 1.0)];
+    return afterMany(kept, exclude, count, weights: weights);
   }
 
   /// Up to [count] songs to carry on with after the [seeds] together, as [after] does for one: the radio of each seed,
   /// taken in turns so no seed crowds out the others. A seed whose radio cannot be had is left out, so the others still
   /// count.
-  Future<List<TrackRef>> afterMany(List<String> seeds, Set<String> exclude, int count) async {
+  Future<List<TrackRef>> afterMany(
+    List<String> seeds,
+    Set<String> exclude,
+    int count, {
+    List<double>? weights,
+  }) async {
     final taste = _taste();
     final block = _blocklist();
+    final seedWeights = weights ?? [for (final _ in seeds) 1.0];
     final lists = <List<TrackRef>>[];
+    final listWeights = <double>[];
     for (final (i, seed) in seeds.indexed) {
       try {
         lists.add(await radio(seed));
+        listWeights.add(i < seedWeights.length ? seedWeights[i] : 1.0);
       } on Object catch (e) {
         // The first seed is the one asked for: with nothing for it the caller says so
         if (i == 0 && seeds.length == 1) rethrow;
@@ -236,13 +254,16 @@ class SuggestionFeed {
         if (!familiar.contains(e.track.videoId)) Suggestions.songKey(TrackRef.of(e.track)),
     }..removeAll(familiarKeys);
     var versions = 0;
+    var activeExclude = {...exclude, ...seeds, ...thisWeek.difference(familiar)};
+    var activeExcludeKeys = weekKeys;
+    bool Function(TrackRef) activeAllow = (t) => Suggestions.welcome(t, taste, block);
     var pool = Suggestions.mix(
       lists,
-      {...exclude, ...seeds, ...thisWeek.difference(familiar)},
+      activeExclude,
       count * _poolFactor,
-      (t) => Suggestions.welcome(t, taste, block),
+      activeAllow,
       () => versions++,
-      weekKeys,
+      activeExcludeKeys,
     );
     if (pool.isEmpty && lists.any((l) => l.isNotEmpty)) {
       // Radios that give nothing new this week would leave the music at a stop: what was not heard in the last hour
@@ -250,25 +271,35 @@ class SuggestionFeed {
       _log('nothing new in the radios of ${seeds.length} seeds, taking what was not heard in the last hour');
       final tiredCut = _now() - _tiredMs;
       final tiredListens = [for (final e in listens) if (e.at.millisecondsSinceEpoch >= tiredCut) e];
-      final tiredKeys = {for (final e in tiredListens) Suggestions.songKey(TrackRef.of(e.track))};
+      activeExclude = {...exclude, ...seeds, for (final e in tiredListens) e.track.videoId};
+      activeExcludeKeys = {for (final e in tiredListens) Suggestions.songKey(TrackRef.of(e.track))};
+      activeAllow = (t) => Suggestions.isSong(t) && block.allows(t);
       versions = 0;
       pool = Suggestions.mix(
         lists,
-        {...exclude, ...seeds, for (final e in tiredListens) e.track.videoId},
+        activeExclude,
         count * _poolFactor,
-        (t) => Suggestions.isSong(t) && block.allows(t),
+        activeAllow,
         () => versions++,
-        tiredKeys,
+        activeExcludeKeys,
       );
     }
-    // YouTube's order, put in the order that suits this person
-    final picked = Suggestions.rank(pool, taste, familiar).take(count).toList();
+    // Combine votes across radios, then put in the order that suits this person
+    final (votes, radioCounts) = Suggestions.vote(
+      lists,
+      listWeights,
+      exclude: activeExclude,
+      excludeKeys: activeExcludeKeys,
+      allow: activeAllow,
+    );
+    final picked = Suggestions.rank(pool, taste, familiar, votes).take(count).toList();
     final rejected = pool.where((t) => taste.rejects(t.videoId)).length;
+    final multiRadio = picked.where((t) => (radioCounts[Suggestions.songKey(t)] ?? 0) > 1).length;
     _log(
       'picked ${picked.length} of ${pool.length} from ${lists.length} radios: '
       '${picked.where((t) => familiar.contains(t.videoId)).length} loved and heard this week, '
       '${picked.where((t) => !taste.knows(t.artist)).length} by new artists, $versions other versions left out, '
-      '$rejected left more than heard',
+      '$rejected left more than heard, $multiRadio in more than one radio',
     );
     return picked;
   }

@@ -106,13 +106,22 @@ class SuggestionFeed(
             val taste = taste()
             val block = blocklist()
             val seeds = taste.seeds(SEEDS, block)
-            var changed = false
+            var fetched = 0
+            var keptFresh = 0
             for (seed in seeds) {
-                if (fetch(seed, force)) changed = true
+                val had = store.cachedSuggestions(seed)
+                val wasFresh = !force && had != null && now() - had.fetchedAt < FRESH_MS
+                if (fetch(seed, force)) {
+                    fetched++
+                } else if (wasFresh) {
+                    keptFresh++
+                }
             }
+            val takingTurns = (seeds.size - (SEEDS + 1) / 2).coerceAtLeast(0)
+            log("suggestions renewed: ${seeds.size} seeds, $takingTurns taking turns, $fetched fetched, $keptFresh kept")
             // The lists behind the mixes for each time of day stay too, so they are there when that time comes
             store.keepSuggestionsFor(seeds + Taste.BUCKETS.flatMap { bucket -> taste.contextSeeds(bucket, block).map { it.videoId } })
-            changed
+            fetched > 0
         }
     }
 
@@ -196,7 +205,7 @@ class SuggestionFeed(
                 else -> "autoplay carries on from the chosen song"
             },
         )
-        return afterMany(seeds, exclude, count)
+        return afterMany(seeds, exclude, count, weights = listOf(1.0, 0.7))
     }
 
     /**
@@ -220,7 +229,8 @@ class SuggestionFeed(
         val heard = store.heardSince(now() - SESSION_MS)
         val kept = Suggestions.roomSeeds(seeds, played, heard)
         if (kept.size < seeds.size) log("room autoplay leaves the last song out after ${Suggestions.skipStreak(played, heard)} songs left in a row")
-        return afterMany(kept, exclude, count)
+        val weights = kept.indices.map { (1.0 - 0.15 * it).coerceAtLeast(0.4) }
+        return afterMany(kept, exclude, count, weights = weights)
     }
 
     /**
@@ -228,19 +238,26 @@ class SuggestionFeed(
      * taken in turns so no seed crowds out the others. A seed whose radio cannot be had is left out, so the others
      * still count.
      */
-    suspend fun afterMany(seeds: List<String>, exclude: Set<String>, count: Int): List<TrackRef> = work {
+    suspend fun afterMany(
+        seeds: List<String>,
+        exclude: Set<String>,
+        count: Int,
+        weights: List<Double> = seeds.map { 1.0 },
+    ): List<TrackRef> = work {
         val taste = taste()
         val block = blocklist()
-        val lists = seeds.mapIndexedNotNull { i, seed ->
+        val lists = ArrayList<List<TrackRef>>()
+        val listWeights = ArrayList<Double>()
+        for ((i, seed) in seeds.withIndex()) {
             try {
-                radioOf(seed)
+                lists += radioOf(seed)
+                listWeights += weights.getOrElse(i) { 1.0 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 // The first seed is the one asked for: with nothing for it the caller says so
                 if (i == 0 && seeds.size == 1) throw e
                 log("no radio for $seed: ${e.javaClass.simpleName}: ${e.message}")
-                null
             }
         }
         // Songs heard this week are left out (including other versions of them), but for a few loved ones not heard for days
@@ -252,33 +269,42 @@ class SuggestionFeed(
         val familiarKeys = weekListens.filter { it.track.videoId in familiar }.mapTo(HashSet()) { Suggestions.songKey(it.track) }
         val weekKeys = weekListens.filter { it.track.videoId !in familiar }.mapTo(HashSet()) { Suggestions.songKey(it.track) }.apply { removeAll(familiarKeys) }
         var versions = 0
+        var activeExclude = exclude + seeds + (thisWeek - familiar)
+        var activeExcludeKeys: Set<String> = weekKeys
+        var activeAllow: (TrackRef) -> Boolean = { Suggestions.welcome(it, taste, block) }
         var pool = Suggestions.mix(
             lists,
-            exclude + seeds + (thisWeek - familiar),
+            activeExclude,
             count * POOL_FACTOR,
             version = { versions++ },
-            excludeKeys = weekKeys,
-        ) { Suggestions.welcome(it, taste, block) }
+            excludeKeys = activeExcludeKeys,
+            allow = activeAllow,
+        )
         if (pool.isEmpty() && lists.any { it.isNotEmpty() }) {
             // Radios that give nothing new this week would leave the music at a stop: what was not heard in the last hour
             // will do, by any artist but those the person blocked
             log("nothing new in the radios of ${seeds.size} seeds, taking what was not heard in the last hour")
             val tiredCut = now() - TIRED_MS
             val tiredListens = listens.filter { it.at >= tiredCut }
-            val tiredKeys = tiredListens.mapTo(HashSet()) { Suggestions.songKey(it.track) }
+            activeExclude = exclude + seeds + tiredListens.mapTo(HashSet()) { it.track.videoId }
+            activeExcludeKeys = tiredListens.mapTo(HashSet()) { Suggestions.songKey(it.track) }
+            activeAllow = { Suggestions.isSong(it) && block.allows(it) }
             versions = 0
             pool = Suggestions.mix(
                 lists,
-                exclude + seeds + tiredListens.mapTo(HashSet()) { it.track.videoId },
+                activeExclude,
                 count * POOL_FACTOR,
                 version = { versions++ },
-                excludeKeys = tiredKeys,
-            ) { Suggestions.isSong(it) && block.allows(it) }
+                excludeKeys = activeExcludeKeys,
+                allow = activeAllow,
+            )
         }
-        // YouTube's order, put in the order that suits this person
-        val picked = Suggestions.rank(pool, taste, familiar).take(count)
+        // Combine votes across radios, then put in the order that suits this person
+        val (votes, radioCounts) = Suggestions.vote(lists, listWeights, activeExclude, activeExcludeKeys, activeAllow)
+        val picked = Suggestions.rank(pool, taste, familiar, votes).take(count)
         val rejected = pool.count { taste.rejects(it.videoId) }
-        log("picked ${picked.size} of ${pool.size} from ${lists.size} radios: ${picked.count { it.videoId in familiar }} loved and heard this week, ${picked.count { !taste.knows(it.artist) }} by new artists, $versions other versions left out, $rejected left more than heard")
+        val multiRadio = picked.count { (radioCounts[Suggestions.songKey(it)] ?: 0) > 1 }
+        log("picked ${picked.size} of ${pool.size} from ${lists.size} radios: ${picked.count { it.videoId in familiar }} loved and heard this week, ${picked.count { !taste.knows(it.artist) }} by new artists, $versions other versions left out, $rejected left more than heard, $multiRadio in more than one radio")
         picked
     }
 
