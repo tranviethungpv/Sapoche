@@ -453,6 +453,7 @@ class _HomeShellState extends State<HomeShell>
     VideoFullScreen.open.addListener(_fullScreenChanged);
     TabNavigation._active = () => _current;
     TabNavigation._top = () => _watchers[_tab].top;
+    TabNavigation._has = (name) => _watchers[_tab].contains(name);
     TabNavigation._closePlayer = () {
       if (_sheet.isOpen && !_sheet.docked.value) _sheet.close();
     };
@@ -618,6 +619,7 @@ class _HomeShellState extends State<HomeShell>
     }
     TabNavigation._active = null;
     TabNavigation._top = null;
+    TabNavigation._has = null;
     TabNavigation._closePlayer = null;
     TabNavigation._search = null;
     _stack.dispose();
@@ -820,8 +822,24 @@ class _HomeShellState extends State<HomeShell>
 
   /// Opens a list of the library from the sidebar: one of [LibraryRequests]'s.
   void _openLibrary(int list) {
-    _select(2);
-    _current?.popUntil((route) => route.isFirst);
+    final target = Where.library(list);
+    // Already looking at this list (in Library, or opened from Search): leave it alone
+    if (_watchers[_tab].top == target) {
+      _fold(false);
+      _focusPage();
+      return;
+    }
+    if (_tab != 2) {
+      _select(2);
+    } else {
+      _fold(false);
+      _focusPage();
+    }
+    // Back to this list if it is already under another page in Library, else back to the overview and open it
+    _navigators[2].currentState?.popUntil(
+      (route) => route.isFirst || route.settings.name == target,
+    );
+    if (_watchers[2].top == target) return;
     _libraryRequests.value = list;
   }
 
@@ -2369,6 +2387,10 @@ class _StackWatcher extends NavigatorObserver {
   /// The name given to the page on top (`RouteSettings.name`), if it has one.
   String? get top => _routes.isEmpty ? null : _routes.last.settings.name;
 
+  /// Whether a page with this name is anywhere in the tab's stack.
+  bool contains(String name) =>
+      _routes.any((route) => route.settings.name == name);
+
   @override
   void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
     _routes.add(route);
@@ -2418,6 +2440,7 @@ abstract final class Where {
 abstract final class TabNavigation {
   static NavigatorState? Function()? _active;
   static String? Function()? _top;
+  static bool Function(String name)? _has;
   static VoidCallback? _closePlayer;
   static VoidCallback? _search;
 
@@ -2425,11 +2448,18 @@ abstract final class TabNavigation {
   static void search() => _search?.call();
 
   /// A named page ([Where]) that is already on top of the tab is not opened again: a second touch of Settings, or
-  /// several in a row, leaves the one that is open.
+  /// several in a row, leaves the one that is open. If it sits under another page of the tab, that page is closed
+  /// instead of stacking a second copy on top of it.
   static Future<T?> push<T>(BuildContext context, Route<T> route) {
     _closePlayer?.call();
     final name = route.settings.name;
-    if (name != null && name == _top?.call()) return Future.value();
+    if (name != null) {
+      if (name == _top?.call()) return Future.value();
+      if (_has?.call(name) ?? false) {
+        _active?.call()?.popUntil((r) => r.settings.name == name);
+        return Future.value();
+      }
+    }
     return (_active?.call() ?? Navigator.of(context)).push(route);
   }
 }

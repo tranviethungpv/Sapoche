@@ -261,6 +261,68 @@ void main() {
       expect(find.text(S.localMusic), findsNWidgets(2));
     });
 
+    testWidgets(
+      'tapping an already-open library list in the sidebar does not reopen it',
+      (tester) async {
+        final backend = await pumpAt(tester, 1400, 1500);
+        await backend.createPlaylist('Road trip', [songA]);
+        await backend.createPlaylist('Late night', [songB]);
+        backend.emit(const LibraryEvent());
+        await tester.pumpAndSettle();
+
+        // Liked songs: tapping again leaves the exact same route in place
+        await tester.tap(find.text(S.likedSongs));
+        await tester.pumpAndSettle();
+        final likedRoute = ModalRoute.of(tester.element(find.text(S.likedSongs).last));
+        await tester.tap(find.text(S.likedSongs).first);
+        await tester.pumpAndSettle();
+        expect(
+          ModalRoute.of(tester.element(find.text(S.likedSongs).last)),
+          same(likedRoute),
+        );
+
+        // Saved playlist: tapping again does not recreate the route or reload its tracks
+        await tester.tap(find.text('Road trip'));
+        await tester.pumpAndSettle();
+        final playlistRoute = ModalRoute.of(tester.element(find.text('Road trip').last));
+        backend.calls.clear();
+        await tester.tap(find.text('Road trip').first);
+        await tester.pumpAndSettle();
+        expect(
+          ModalRoute.of(tester.element(find.text('Road trip').last)),
+          same(playlistRoute),
+        );
+        expect(backend.calls.where((c) => c.startsWith('playlistTracks')), isEmpty);
+
+        // Switching to Home and back to the same playlist keeps the existing route
+        await tester.tap(find.text(S.tabHome).first);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Road trip').first);
+        await tester.pumpAndSettle();
+        expect(
+          ModalRoute.of(tester.element(find.text('Road trip').last)),
+          same(playlistRoute),
+        );
+        expect(backend.calls.where((c) => c.startsWith('playlistTracks')), isEmpty);
+
+        // Opening Settings on top of the playlist, then tapping the playlist pops back to it
+        await tester.tap(find.text(S.settingsTitle).first);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Road trip').first);
+        await tester.pumpAndSettle();
+        expect(
+          ModalRoute.of(tester.element(find.text('Road trip').last)),
+          same(playlistRoute),
+        );
+
+        // Tapping a different playlist switches to it normally
+        await tester.tap(find.text('Late night').first);
+        await tester.pumpAndSettle();
+        expect(find.text('Late night'), findsNWidgets(2));
+        expect(find.text('Beta'), findsOneWidget);
+      },
+    );
+
     testWidgets('the player bar runs along the bottom, right of the sidebar', (
       tester,
     ) async {
