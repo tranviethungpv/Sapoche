@@ -694,10 +694,10 @@ class LibraryStore {
       ],
       'history': [
         for (final (id, at, source, pct) in _history)
-          {'id': id, 'at': at, if (source != null) 'source': source, if (pct != null) 'pct': pct},
+          {'id': id, 'at': at, 'source': ?source, 'pct': ?pct},
       ],
       'skips': [
-        for (final (id, at, source) in _skips) {'id': id, 'at': at, if (source != null) 'source': source},
+        for (final (id, at, source) in _skips) {'id': id, 'at': at, 'source': ?source},
       ],
       'blocked': [for (final b in _blocked) {'kind': b.kind, 'key': b.key, 'label': b.label, 'at': b.at}],
       'marks': [for (final m in _marks) {'kind': m.kind, 'key': m.key, 'label': m.label, 'at': m.at}],

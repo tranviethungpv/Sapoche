@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../app_log.dart';
 import '../backend.dart';
 import '../log_line.dart';
 import '../models.dart';

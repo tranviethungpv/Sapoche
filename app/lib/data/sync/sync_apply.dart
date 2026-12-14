@@ -129,8 +129,8 @@ Future<Set<String>> applyMerged({
           {
             'id': h.$1,
             'at': h.$2,
-            if (merged.listenMeta[h]?.source case final s?) 'source': s,
-            if (merged.listenMeta[h]?.pct case final p?) 'pct': p,
+            'source': ?merged.listenMeta[h]?.source,
+            'pct': ?merged.listenMeta[h]?.pct,
           },
       ],
       if (newSkips.isNotEmpty)
