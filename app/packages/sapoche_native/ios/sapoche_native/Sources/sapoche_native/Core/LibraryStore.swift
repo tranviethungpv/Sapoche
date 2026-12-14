@@ -116,6 +116,7 @@ actor LibraryStore {
         var offlineFolders: [String] = []
         /// The listening statistics of the person's devices, made by the Dart side (see `recap_sync.dart`); kept in the file as they are.
         var recap: String?
+        var skips: [Entry] = []
     }
 
     /// A playlist with the id it has on this phone, and the folder's.
@@ -147,6 +148,7 @@ actor LibraryStore {
         let blocked: [Marked]
         let marks: [Marked]
         var downloads: [Entry] = []
+        var skips: [Entry] = []
     }
 
     /// How much of a backup was new to this phone.
@@ -747,7 +749,7 @@ actor LibraryStore {
             """)[0][0].int
         let offlineFolders = try db.rows("SELECT name FROM folders WHERE offline = 1 ORDER BY id").compactMap { $0[0].text }
         return Backup(liked: liked, playlists: playlists, listens: listens, skippedLocal: Int(skipped),
-                      downloads: try downloadedForBackup(), offlineFolders: offlineFolders)
+                      downloads: try downloadedForBackup(), offlineFolders: offlineFolders, skips: try skipsForBackup())
     }
 
     private func downloadedForBackup() throws -> [Entry] {
@@ -769,9 +771,17 @@ actor LibraryStore {
 
     private func listensForBackup() throws -> [Entry] {
         try entries(db.rows("""
-            SELECT t.video_id, t.title, t.artist, t.thumb, t.dur_ms, t.explicit, t.year, h.played_at, 0
+            SELECT t.video_id, t.title, t.artist, t.thumb, t.dur_ms, t.explicit, t.year, h.played_at, 0, h.source, h.played_pct
             FROM history h JOIN tracks t ON t.video_id = h.video_id WHERE t.video_id NOT LIKE '\(LocalMusic.prefix)%'
             ORDER BY h.played_at, h.id
+            """))
+    }
+
+    private func skipsForBackup() throws -> [Entry] {
+        try entries(db.rows("""
+            SELECT t.video_id, t.title, t.artist, t.thumb, t.dur_ms, t.explicit, t.year, s.skipped_at, 0, s.source
+            FROM skips s JOIN tracks t ON t.video_id = s.video_id WHERE t.video_id NOT LIKE '\(LocalMusic.prefix)%'
+            ORDER BY s.skipped_at, s.id
             """))
     }
 
@@ -799,7 +809,8 @@ actor LibraryStore {
             SnapshotFolder(id: $0[0].int, name: $0[1].text ?? "", createdAt: $0[2].int, updatedAt: $0[3].int, offline: $0[4].int != 0)
         }
         return Snapshot(liked: try likedForBackup(), playlists: playlists, folders: folders, listens: try listensForBackup(),
-                        blocked: try marked("blocked"), marks: try marked("taste_marks"), downloads: try downloadedForBackup())
+                        blocked: try marked("blocked"), marks: try marked("taste_marks"), downloads: try downloadedForBackup(),
+                        skips: try skipsForBackup())
     }
 
     /// Adds what [backup] holds to what is here; nothing is removed or overwritten, so restoring twice, or on the phone
@@ -853,10 +864,35 @@ actor LibraryStore {
             }
             for entry in backup.listens.sorted(by: { $0.at < $1.at }) {
                 let seen = try !db.rows("SELECT 1 FROM history WHERE video_id = ? AND played_at = ?", [.text(entry.track.videoId), .int(entry.at)]).isEmpty
-                if seen { continue }
+                if seen {
+                    if entry.source != nil || entry.playedPct != nil {
+                        try db.run(
+                            "UPDATE history SET source = COALESCE(source, ?), played_pct = COALESCE(played_pct, ?) WHERE video_id = ? AND played_at = ? AND (source IS NULL OR played_pct IS NULL)",
+                            [SQLValue(entry.source), entry.playedPct.map { .int(Int64($0)) } ?? .null, .text(entry.track.videoId), .int(entry.at)]
+                        )
+                    }
+                    continue
+                }
                 try upsertTrack(entry.track)
-                try db.run("INSERT INTO history(video_id, played_at) VALUES(?, ?)", [.text(entry.track.videoId), .int(entry.at)])
+                try db.run(
+                    "INSERT INTO history(video_id, played_at, source, played_pct) VALUES(?, ?, ?, ?)",
+                    [.text(entry.track.videoId), .int(entry.at), SQLValue(entry.source), entry.playedPct.map { .int(Int64($0)) } ?? .null]
+                )
                 listens += 1
+            }
+            for entry in backup.skips.sorted(by: { $0.at < $1.at }) {
+                let seen = try !db.rows("SELECT 1 FROM skips WHERE video_id = ? AND skipped_at = ?", [.text(entry.track.videoId), .int(entry.at)]).isEmpty
+                if seen {
+                    if let source = entry.source {
+                        try db.run(
+                            "UPDATE skips SET source = COALESCE(source, ?) WHERE video_id = ? AND skipped_at = ? AND source IS NULL",
+                            [.text(source), .text(entry.track.videoId), .int(entry.at)]
+                        )
+                    }
+                    continue
+                }
+                try upsertTrack(entry.track)
+                try db.run("INSERT INTO skips(video_id, skipped_at, source) VALUES(?, ?, ?)", [.text(entry.track.videoId), .int(entry.at), SQLValue(entry.source)])
             }
             for entry in backup.downloads {
                 try upsertTrack(entry.track)
@@ -872,6 +908,7 @@ actor LibraryStore {
             }
             // Listens from a backup are older than the ones here, so what is over the limit goes by time, not by row
             try db.run("DELETE FROM history WHERE id IN (SELECT id FROM history ORDER BY played_at DESC, id DESC LIMIT -1 OFFSET \(Self.historyKeep))")
+            try db.run("DELETE FROM skips WHERE id IN (SELECT id FROM skips ORDER BY skipped_at DESC, id DESC LIMIT -1 OFFSET \(Self.skipsKeep))")
             try dropUnusedTracks()
         }
         tasteVersion &+= 1

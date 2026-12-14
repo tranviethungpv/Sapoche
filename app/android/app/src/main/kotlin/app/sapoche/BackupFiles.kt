@@ -35,6 +35,7 @@ class BackupFiles(private val activity: Activity, private val library: LibrarySt
             val out = activity.contentResolver.openOutputStream(uri, "wt") ?: error("Could not write the file")
             out.use { it.write(text.toByteArray()) }
         }
+        EventLog.k("library", "backup carries ${backup.skips.size} skips, ${backup.listens.count { it.source != null }} listens with source")
         return LibraryStore.Restored(backup.liked.size, backup.playlists.size, backup.listens.size, backup.skippedLocal)
     }
 
@@ -52,6 +53,7 @@ class BackupFiles(private val activity: Activity, private val library: LibrarySt
             String(bytes)
         }
         val backup = LibraryBackup.fromJson(text)
+        EventLog.k("library", "backup carries ${backup.skips.size} skips, ${backup.listens.count { it.source != null }} listens with source")
         // The statistics are not the store's: they go back to the Dart side as they came
         return library.restore(backup).copy(recap = backup.recap)
     }

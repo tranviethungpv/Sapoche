@@ -100,6 +100,7 @@ class LibraryStore(context: Context, name: String? = "library.db") : SQLiteOpenH
         val offlineFolders: List<String> = emptyList(),
         /** The listening statistics of the person's devices, made by the Dart side (see `recap_sync.dart`); kept in the file as they are. */
         val recap: String? = null,
+        val skips: List<Entry> = emptyList(),
     )
 
     /** A playlist with the id it has on this phone, and the folder's. */
@@ -117,6 +118,7 @@ class LibraryStore(context: Context, name: String? = "library.db") : SQLiteOpenH
         val blocked: List<Marked>,
         val marks: List<Marked>,
         val downloads: List<Entry> = emptyList(),
+        val skips: List<Entry> = emptyList(),
     )
 
     /** How much of a backup was new to this phone. */
@@ -857,7 +859,7 @@ class LibraryStore(context: Context, name: String? = "library.db") : SQLiteOpenH
         val offlineFolders = db.rawQuery("SELECT name FROM folders WHERE offline = 1 ORDER BY id", null).use { c ->
             buildList { while (c.moveToNext()) add(c.getString(0)) }
         }
-        Backup(liked, playlists, listens, skipped, downloads = downloadedForBackup(db), offlineFolders = offlineFolders)
+        Backup(liked, playlists, listens, skipped, downloads = downloadedForBackup(db), offlineFolders = offlineFolders, skips = skipsForBackup(db))
     }
 
     private fun downloadedForBackup(db: SQLiteDatabase): List<Entry> = db.rawQuery(
@@ -875,9 +877,16 @@ class LibraryStore(context: Context, name: String? = "library.db") : SQLiteOpenH
     ).use(::entries)
 
     private fun listensForBackup(db: SQLiteDatabase): List<Entry> = db.rawQuery(
-        "SELECT t.video_id, t.title, t.artist, t.thumb, t.dur_ms, t.explicit, t.year, h.played_at, 0 " +
+        "SELECT t.video_id, t.title, t.artist, t.thumb, t.dur_ms, t.explicit, t.year, h.played_at, 0, h.source, h.played_pct " +
             "FROM history h JOIN tracks t ON t.video_id = h.video_id WHERE t.video_id NOT LIKE '${LocalMusic.PREFIX}%' " +
             "ORDER BY h.played_at, h.id",
+        null,
+    ).use(::entries)
+
+    private fun skipsForBackup(db: SQLiteDatabase): List<Entry> = db.rawQuery(
+        "SELECT t.video_id, t.title, t.artist, t.thumb, t.dur_ms, t.explicit, t.year, s.skipped_at, 0, s.source " +
+            "FROM skips s JOIN tracks t ON t.video_id = s.video_id WHERE t.video_id NOT LIKE '${LocalMusic.PREFIX}%' " +
+            "ORDER BY s.skipped_at, s.id",
         null,
     ).use(::entries)
 
@@ -911,7 +920,7 @@ class LibraryStore(context: Context, name: String? = "library.db") : SQLiteOpenH
         val folders = db.rawQuery("SELECT id, name, created_at, updated_at, offline FROM folders ORDER BY id", null).use { c ->
             buildList { while (c.moveToNext()) add(SnapshotFolder(c.getLong(0), c.getString(1), c.getLong(2), c.getLong(3), c.getInt(4) != 0)) }
         }
-        Snapshot(likedForBackup(db), playlists, folders, listensForBackup(db), marked(db, "blocked"), marked(db, "taste_marks"), downloadedForBackup(db))
+        Snapshot(likedForBackup(db), playlists, folders, listensForBackup(db), marked(db, "blocked"), marked(db, "taste_marks"), downloadedForBackup(db), skipsForBackup(db))
     }
 
     /**
@@ -986,13 +995,45 @@ class LibraryStore(context: Context, name: String? = "library.db") : SQLiteOpenH
                     "SELECT 1 FROM history WHERE video_id = ? AND played_at = ?",
                     arrayOf(entry.track.videoId, entry.at.toString()),
                 ).use { it.moveToFirst() }
-                if (seen) continue
+                if (seen) {
+                    if (entry.source != null || entry.playedPct != null) {
+                        execSQL(
+                            "UPDATE history SET source = COALESCE(source, ?), played_pct = COALESCE(played_pct, ?) " +
+                                "WHERE video_id = ? AND played_at = ? AND (source IS NULL OR played_pct IS NULL)",
+                            arrayOf<Any?>(entry.source, entry.playedPct, entry.track.videoId, entry.at),
+                        )
+                    }
+                    continue
+                }
                 upsertTrack(entry.track)
                 insert("history", null, ContentValues().apply {
                     put("video_id", entry.track.videoId)
                     put("played_at", entry.at)
+                    if (entry.source != null) put("source", entry.source)
+                    if (entry.playedPct != null) put("played_pct", entry.playedPct)
                 })
                 listens++
+            }
+            for (entry in backup.skips.sortedBy { it.at }) {
+                val seen = rawQuery(
+                    "SELECT 1 FROM skips WHERE video_id = ? AND skipped_at = ?",
+                    arrayOf(entry.track.videoId, entry.at.toString()),
+                ).use { it.moveToFirst() }
+                if (seen) {
+                    if (entry.source != null) {
+                        execSQL(
+                            "UPDATE skips SET source = COALESCE(source, ?) WHERE video_id = ? AND skipped_at = ? AND source IS NULL",
+                            arrayOf<Any?>(entry.source, entry.track.videoId, entry.at),
+                        )
+                    }
+                    continue
+                }
+                upsertTrack(entry.track)
+                insert("skips", null, ContentValues().apply {
+                    put("video_id", entry.track.videoId)
+                    put("skipped_at", entry.at)
+                    if (entry.source != null) put("source", entry.source)
+                })
             }
             for (entry in backup.downloads) {
                 upsertTrack(entry.track)
@@ -1018,6 +1059,9 @@ class LibraryStore(context: Context, name: String? = "library.db") : SQLiteOpenH
             // Listens from a backup are older than the ones here, so what is over the limit goes by time, not by row
             execSQL(
                 "DELETE FROM history WHERE id IN (SELECT id FROM history ORDER BY played_at DESC, id DESC LIMIT -1 OFFSET $HISTORY_KEEP)",
+            )
+            execSQL(
+                "DELETE FROM skips WHERE id IN (SELECT id FROM skips ORDER BY skipped_at DESC, id DESC LIMIT -1 OFFSET $SKIPS_KEEP)",
             )
             dropUnusedTracks()
         }

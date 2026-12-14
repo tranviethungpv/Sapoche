@@ -20,6 +20,7 @@ object LibraryBackup {
         backup.listens.forEach { songs[it.track.videoId] = it.track }
         backup.playlists.forEach { p -> p.tracks.forEach { songs[it.videoId] = it } }
         backup.downloads.forEach { songs[it.track.videoId] = it.track }
+        backup.skips.forEach { songs[it.track.videoId] = it.track }
         return JSONObject()
             .put("app", APP)
             .put("version", VERSION)
@@ -39,8 +40,9 @@ object LibraryBackup {
                     }
                 },
             )
-            .put("history", JSONArray().also { a -> backup.listens.forEach { a.put(JSONObject().put("id", it.track.videoId).put("at", it.at)) } })
+            .put("history", historyJson(backup.listens))
             .apply {
+                if (backup.skips.isNotEmpty()) put("skips", skipsJson(backup.skips))
                 if (backup.downloads.isNotEmpty()) put("downloads", entriesJson(backup.downloads))
                 if (backup.offlineFolders.isNotEmpty()) put("offlineFolders", JSONArray(backup.offlineFolders))
                 // An opaque text of the Dart side: nothing here reads it, and an older app leaves it alone
@@ -51,6 +53,27 @@ object LibraryBackup {
 
     private fun entriesJson(entries: List<LibraryStore.Entry>) =
         JSONArray().also { a -> entries.forEach { a.put(JSONObject().put("id", it.track.videoId).put("at", it.at)) } }
+
+    private fun historyJson(listens: List<LibraryStore.Entry>) = JSONArray().also { a ->
+        listens.forEach {
+            a.put(
+                JSONObject().put("id", it.track.videoId).put("at", it.at).apply {
+                    if (it.source != null) put("source", it.source)
+                    if (it.playedPct != null) put("pct", it.playedPct)
+                },
+            )
+        }
+    }
+
+    private fun skipsJson(skips: List<LibraryStore.Entry>) = JSONArray().also { a ->
+        skips.forEach {
+            a.put(
+                JSONObject().put("id", it.track.videoId).put("at", it.at).apply {
+                    if (it.source != null) put("source", it.source)
+                },
+            )
+        }
+    }
 
     private fun songsJson(songs: Collection<TrackRef>) = JSONObject().also { o ->
         songs.forEach {
@@ -75,6 +98,7 @@ object LibraryBackup {
         snapshot.listens.forEach { songs[it.track.videoId] = it.track }
         snapshot.playlists.forEach { p -> p.tracks.forEach { songs[it.videoId] = it } }
         snapshot.downloads.forEach { songs[it.track.videoId] = it.track }
+        snapshot.skips.forEach { songs[it.track.videoId] = it.track }
         fun marked(list: List<LibraryStore.Marked>) = JSONArray().also { a ->
             list.forEach { a.put(JSONObject().put("kind", it.kind).put("key", it.key).put("label", it.label).put("at", it.at)) }
         }
@@ -101,7 +125,8 @@ object LibraryBackup {
                     }
                 },
             )
-            .put("history", JSONArray().also { a -> snapshot.listens.forEach { a.put(JSONObject().put("id", it.track.videoId).put("at", it.at)) } })
+            .put("history", historyJson(snapshot.listens))
+            .put("skips", skipsJson(snapshot.skips))
             .put("blocked", marked(snapshot.blocked))
             .put("marks", marked(snapshot.marks))
             .put("downloads", entriesJson(snapshot.downloads))
@@ -134,6 +159,26 @@ object LibraryBackup {
             fun entries(array: JSONArray?): List<LibraryStore.Entry> = array.objects().mapNotNull {
                 songs[it.optString("id")]?.let { track -> LibraryStore.Entry(track, it.optLong("at")) }
             }
+            fun history(array: JSONArray?): List<LibraryStore.Entry> = array.objects().mapNotNull {
+                val track = songs[it.optString("id")] ?: return@mapNotNull null
+                val source = it.optString("source").takeIf { s -> s.isNotBlank() && !it.isNull("source") }?.take(MAX_ID)
+                val pct = if (it.has("pct") && !it.isNull("pct")) it.optInt("pct", -1).takeIf { p -> p in 0..100 } else null
+                LibraryStore.Entry(track, it.optLong("at"), source = source, playedPct = pct)
+            }
+            fun skips(array: JSONArray?): List<LibraryStore.Entry> = array.objects().mapNotNull {
+                val id = it.optString("id")
+                if (id.isBlank()) {
+                    EventLog.w("library", "backup skip left out: missing id")
+                    return@mapNotNull null
+                }
+                val track = songs[id]
+                if (track == null) {
+                    EventLog.w("library", "backup skip left out: unknown song")
+                    return@mapNotNull null
+                }
+                val source = it.optString("source").takeIf { s -> s.isNotBlank() && !it.isNull("source") }?.take(MAX_ID)
+                LibraryStore.Entry(track, it.optLong("at"), source = source)
+            }
             return LibraryStore.Backup(
                 liked = entries(root.optJSONArray("liked")),
                 playlists = root.optJSONArray("playlists").objects().map { p ->
@@ -146,7 +191,7 @@ object LibraryBackup {
                         offline = p.optBoolean("offline", false),
                     )
                 },
-                listens = entries(root.optJSONArray("history")),
+                listens = history(root.optJSONArray("history")),
                 blocked = marked(root.optJSONArray("blocked")),
                 marks = marked(root.optJSONArray("marks")),
                 downloads = entries(root.optJSONArray("downloads")),
@@ -154,6 +199,7 @@ object LibraryBackup {
                     (0 until names.length()).map { names.optString(it).take(MAX_TEXT) }.filter { it.isNotBlank() }
                 }.orEmpty(),
                 recap = root.optString("recap").takeIf { it.isNotBlank() && !root.isNull("recap") },
+                skips = skips(root.optJSONArray("skips")),
             )
         } catch (e: JSONException) {
             throw FormatException("Not a Sapoche backup")

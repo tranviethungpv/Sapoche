@@ -24,6 +24,7 @@ enum LibraryBackup {
         backup.listens.forEach { note($0.track, into: &songs) }
         backup.playlists.forEach { $0.tracks.forEach { note($0, into: &songs) } }
         backup.downloads.forEach { note($0.track, into: &songs) }
+        backup.skips.forEach { note($0.track, into: &songs) }
         var root: [String: Any] = [
             "app": app,
             "version": version,
@@ -35,13 +36,31 @@ enum LibraryBackup {
                 if $0.offline { obj["offline"] = true }
                 return obj
             },
-            "history": backup.listens.map { ["id": $0.track.videoId, "at": $0.at] as [String: Any] },
+            "history": historyJson(backup.listens),
         ]
+        if !backup.skips.isEmpty { root["skips"] = skipsJson(backup.skips) }
         if !backup.downloads.isEmpty { root["downloads"] = backup.downloads.map { ["id": $0.track.videoId, "at": $0.at] as [String: Any] } }
         if !backup.offlineFolders.isEmpty { root["offlineFolders"] = backup.offlineFolders }
         // An opaque text of the Dart side: nothing here reads it, and an older app leaves it alone
         if let recap = backup.recap { root["recap"] = recap }
         return JSONText.encode(root)
+    }
+
+    private static func historyJson(_ listens: [LibraryStore.Entry]) -> [[String: Any]] {
+        listens.map {
+            var obj: [String: Any] = ["id": $0.track.videoId, "at": $0.at]
+            if let source = $0.source { obj["source"] = source }
+            if let pct = $0.playedPct { obj["pct"] = pct }
+            return obj
+        }
+    }
+
+    private static func skipsJson(_ skips: [LibraryStore.Entry]) -> [[String: Any]] {
+        skips.map {
+            var obj: [String: Any] = ["id": $0.track.videoId, "at": $0.at]
+            if let source = $0.source { obj["source"] = source }
+            return obj
+        }
     }
 
     private static func note(_ track: TrackRef, into songs: inout [String: Any]) {
@@ -59,6 +78,7 @@ enum LibraryBackup {
         snapshot.listens.forEach { note($0.track, into: &songs) }
         snapshot.playlists.forEach { $0.tracks.forEach { note($0, into: &songs) } }
         snapshot.downloads.forEach { note($0.track, into: &songs) }
+        snapshot.skips.forEach { note($0.track, into: &songs) }
         func marked(_ list: [LibraryStore.Marked]) -> [[String: Any]] {
             list.map { ["kind": $0.kind, "key": $0.key, "label": $0.label, "at": $0.at] }
         }
@@ -72,7 +92,8 @@ enum LibraryBackup {
             "folders": snapshot.folders.map {
                 ["id": $0.id, "name": $0.name, "createdAt": $0.createdAt, "updatedAt": $0.updatedAt, "offline": $0.offline] as [String: Any]
             },
-            "history": snapshot.listens.map { ["id": $0.track.videoId, "at": $0.at] as [String: Any] },
+            "history": historyJson(snapshot.listens),
+            "skips": skipsJson(snapshot.skips),
             "blocked": marked(snapshot.blocked),
             "marks": marked(snapshot.marks),
             "downloads": snapshot.downloads.map { ["id": $0.track.videoId, "at": $0.at] as [String: Any] },
@@ -101,6 +122,30 @@ enum LibraryBackup {
                 item.object == nil ? nil : songs[item.at("id").string ?? ""].map { LibraryStore.Entry(track: $0, at: item.at("at").int64 ?? 0) }
             }
         }
+        func history(_ list: JSON) -> [LibraryStore.Entry] {
+            list.array.compactMap { item in
+                guard item.object != nil, let track = songs[item.at("id").string ?? ""] else { return nil }
+                let source = item.at("source").string.flatMap { $0.trimmingCharacters(in: .whitespaces).isEmpty ? nil : String($0.prefix(maxId)) }
+                let pct = item.at("pct").int.flatMap { (0...100).contains($0) ? $0 : nil }
+                return LibraryStore.Entry(track: track, at: item.at("at").int64 ?? 0, source: source, playedPct: pct)
+            }
+        }
+        func skips(_ list: JSON) -> [LibraryStore.Entry] {
+            list.array.compactMap { item in
+                guard item.object != nil else { return nil }
+                let id = item.at("id").string ?? ""
+                if id.trimmingCharacters(in: .whitespaces).isEmpty {
+                    EventLog.w("library", "backup skip left out: missing id")
+                    return nil
+                }
+                guard let track = songs[id] else {
+                    EventLog.w("library", "backup skip left out: unknown song")
+                    return nil
+                }
+                let source = item.at("source").string.flatMap { $0.trimmingCharacters(in: .whitespaces).isEmpty ? nil : String($0.prefix(maxId)) }
+                return LibraryStore.Entry(track: track, at: item.at("at").int64 ?? 0, source: source)
+            }
+        }
         let playlists = root.at("playlists").array.filter { $0.object != nil }.map { playlist in
             LibraryStore.SavedPlaylist(
                 name: playlist.at("name").string ?? "",
@@ -120,11 +165,12 @@ enum LibraryBackup {
                 return LibraryStore.Marked(kind: kind, key: key, label: String((item.at("label").string ?? "").prefix(maxText)), at: item.at("at").int64 ?? 0)
             }
         }
-        return LibraryStore.Backup(liked: entries(root.at("liked")), playlists: playlists, listens: entries(root.at("history")),
+        return LibraryStore.Backup(liked: entries(root.at("liked")), playlists: playlists, listens: history(root.at("history")),
                                    blocked: marked(root.at("blocked")), marks: marked(root.at("marks")),
                                    downloads: entries(root.at("downloads")),
                                    offlineFolders: root.at("offlineFolders").array.compactMap { $0.string.map { String($0.prefix(maxText)) } }
                                        .filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty },
-                                   recap: root.at("recap").string.flatMap { $0.trimmingCharacters(in: .whitespaces).isEmpty ? nil : $0 })
+                                   recap: root.at("recap").string.flatMap { $0.trimmingCharacters(in: .whitespaces).isEmpty ? nil : $0 },
+                                   skips: skips(root.at("skips")))
     }
 }

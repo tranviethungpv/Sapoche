@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import '../app_log.dart';
 import '../models.dart';
 import '../music_models.dart';
 import '../recap/recap_rows.dart';
@@ -665,7 +666,12 @@ class LibraryStore {
   /// The library as the sync engine reads it (see `Backend.librarySnapshot`): songs once each, then likes, playlists and
   /// folders with their ids here, listens, blocks and marks.
   String snapshot() {
-    final used = {..._likes.keys, for (final p in _playlists) ...p.items, for (final h in _history) h.$1};
+    final used = {
+      ..._likes.keys,
+      for (final p in _playlists) ...p.items,
+      for (final h in _history) h.$1,
+      for (final s in _skips) s.$1,
+    };
     return jsonEncode({
       'songs': {
         for (final id in used)
@@ -686,7 +692,13 @@ class LibraryStore {
       'folders': [
         for (final f in _folders) {'id': f.id, 'name': f.name, 'createdAt': f.updatedAt, 'updatedAt': f.updatedAt},
       ],
-      'history': [for (final (id, at, _, _) in _history) {'id': id, 'at': at}],
+      'history': [
+        for (final (id, at, source, pct) in _history)
+          {'id': id, 'at': at, if (source != null) 'source': source, if (pct != null) 'pct': pct},
+      ],
+      'skips': [
+        for (final (id, at, source) in _skips) {'id': id, 'at': at, if (source != null) 'source': source},
+      ],
       'blocked': [for (final b in _blocked) {'kind': b.kind, 'key': b.key, 'label': b.label, 'at': b.at}],
       'marks': [for (final m in _marks) {'kind': m.kind, 'key': m.key, 'label': m.label, 'at': m.at}],
     });
@@ -728,17 +740,62 @@ class LibraryStore {
       _remember(track);
       _likes.putIfAbsent(track.videoId, () => (like['at'] as num).toInt());
     }
-    final seen = {for (final (id, at, _, _) in _history) (id, at)};
+    final seenIndex = <(String, int), int>{
+      for (var i = 0; i < _history.length; i++) (_history[i].$1, _history[i].$2): i,
+    };
     for (final item in root['history'] as List? ?? const []) {
       final listen = (item as Map).cast<String, Object?>();
       final track = song(listen['id'] as String);
       final at = (listen['at'] as num).toInt();
-      if (track == null || !seen.add((track.videoId, at))) continue;
+      final rawSource = listen['source'] as String?;
+      final source = rawSource != null && rawSource.trim().isNotEmpty ? rawSource.substring(0, rawSource.length > 32 ? 32 : rawSource.length) : null;
+      final rawPct = (listen['pct'] as num?)?.toInt();
+      final pct = rawPct != null && rawPct >= 0 && rawPct <= 100 ? rawPct : null;
+      if (track == null) continue;
+      final existing = seenIndex[(track.videoId, at)];
+      if (existing != null) {
+        final cur = _history[existing];
+        if ((cur.$3 == null && source != null) || (cur.$4 == null && pct != null)) {
+          _history[existing] = (cur.$1, cur.$2, cur.$3 ?? source, cur.$4 ?? pct);
+        }
+        continue;
+      }
       _remember(track);
-      _history.add((track.videoId, at, null, null));
+      seenIndex[(track.videoId, at)] = _history.length;
+      _history.add((track.videoId, at, source, pct));
     }
     _history.sort((a, b) => a.$2.compareTo(b.$2));
     if (_history.length > historyKeep) _history.removeRange(0, _history.length - historyKeep);
+    final seenSkip = <(String, int), int>{
+      for (var i = 0; i < _skips.length; i++) (_skips[i].$1, _skips[i].$2): i,
+    };
+    for (final item in root['skips'] as List? ?? const []) {
+      final skip = (item as Map).cast<String, Object?>();
+      final id = skip['id'] as String? ?? '';
+      if (id.trim().isEmpty) {
+        AppLog.w('library', 'backup skip left out: missing id');
+        continue;
+      }
+      final track = song(id);
+      if (track == null) {
+        AppLog.w('library', 'backup skip left out: unknown song');
+        continue;
+      }
+      final at = (skip['at'] as num?)?.toInt() ?? 0;
+      final rawSource = skip['source'] as String?;
+      final source = rawSource != null && rawSource.trim().isNotEmpty ? rawSource.substring(0, rawSource.length > 32 ? 32 : rawSource.length) : null;
+      final existing = seenSkip[(track.videoId, at)];
+      if (existing != null) {
+        final cur = _skips[existing];
+        if (cur.$3 == null && source != null) _skips[existing] = (cur.$1, cur.$2, source);
+        continue;
+      }
+      _remember(track);
+      seenSkip[(track.videoId, at)] = _skips.length;
+      _skips.add((track.videoId, at, source));
+    }
+    _skips.sort((a, b) => a.$2.compareTo(b.$2));
+    if (_skips.length > skipsKeep) _skips.removeRange(0, _skips.length - skipsKeep);
     for (final item in root['blocked'] as List? ?? const []) {
       final b = (item as Map).cast<String, Object?>();
       if (!_blocked.any((o) => o.kind == b['kind'] && o.key == b['key'])) {

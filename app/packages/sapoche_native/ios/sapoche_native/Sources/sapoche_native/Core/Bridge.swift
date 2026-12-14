@@ -1431,6 +1431,7 @@ final class Bridge {
         day.dateFormat = "yyyy-MM-dd"
         day.locale = Locale(identifier: "en_US_POSIX")
         guard try await platform.exportFile(name: "sapoche-library-\(day.string(from: Date())).json", contents: text) else { return nil }
+        EventLog.k("library", "backup carries \(backup.skips.count) skips, \(backup.listens.filter { $0.source != nil }.count) listens with source")
         return ["liked": backup.liked.count, "playlists": backup.playlists.count, "listens": backup.listens.count, "local": backup.skippedLocal]
     }
 
@@ -1443,6 +1444,7 @@ final class Bridge {
         } catch {
             throw BridgeError(code: "failed", message: error.localizedDescription)
         }
+        EventLog.k("library", "backup carries \(backup.skips.count) skips, \(backup.listens.filter { $0.source != nil }.count) listens with source")
         let restored = try await store.restore(backup)
         // Liked songs, and songs added to kept playlists
         kickDownloads(waiting: true)

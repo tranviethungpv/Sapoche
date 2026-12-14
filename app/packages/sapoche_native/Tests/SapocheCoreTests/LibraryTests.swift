@@ -1067,4 +1067,32 @@ final class LibraryBackupTests: XCTestCase {
         let liked = try await to.liked()
         XCTAssertFalse(liked.isEmpty)
     }
+
+    func testSkipsAndListenSourceAndPctRoundTripWithoutOverwritingExisting() async throws {
+        try await from.recordListen(song("a"), at: 100, source: "autoplay")
+        try await from.recordPlayed("a", pct: 85)
+        try await from.recordListen(song("b"), at: 200)
+        try await from.recordSkip(song("c"), at: 300, source: "home_qp")
+        let text = LibraryBackup.toJson(try await from.backup(), at: 999)
+        XCTAssertTrue(text.contains("\"version\":1"))
+        let parsed = try LibraryBackup.fromJson(text)
+        XCTAssertEqual(parsed.skips.map(\.track.videoId), ["c"])
+        XCTAssertEqual(parsed.skips.first?.source, "home_qp")
+
+        try await to.recordListen(song("a"), at: 100, source: "chosen")
+        try await to.recordPlayed("a", pct: 40)
+        _ = try await to.restore(parsed)
+        let listens = try await to.listens(limit: 10)
+        let a = try XCTUnwrap(listens.first { $0.track.videoId == "a" })
+        XCTAssertEqual(a.source, "chosen")
+        XCTAssertEqual(a.playedPct, 40)
+        let skips = try await to.skipped()
+        XCTAssertEqual(skips.map(\.track.videoId), ["c"])
+        XCTAssertEqual(skips.first?.source, "home_qp")
+
+        // Restoring again does not duplicate skips
+        _ = try await to.restore(parsed)
+        let skipsAfter = try await to.skipped()
+        XCTAssertEqual(skipsAfter.count, 1)
+    }
 }

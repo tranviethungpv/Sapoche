@@ -423,6 +423,36 @@ void main() {
       final reloadedFresh = LibraryStore(storedParts: freshDisk.parts, nowMs: tick);
       expect(reloadedFresh.recapRows(0, 1 << 50).recording, isFalse);
     });
+
+    test('snapshot and merge carry skips, source and pct without overwriting existing values', () {
+      var now = 100;
+      final a = LibraryStore(nowMs: () => now);
+      a.recordListen(song('s1'), source: 'autoplay');
+      a.recordPlayed('s1', 85);
+      now = 200;
+      a.recordSkip(song('s2'), source: 'home_qp');
+
+      var bNow = 100;
+      final b = LibraryStore(nowMs: () => bNow);
+      b.recordListen(song('s1'), source: 'chosen');
+      b.recordPlayed('s1', 40);
+      b.merge(a.snapshot());
+
+      final listens = b.listens();
+      expect(listens.single.track.videoId, 's1');
+      expect(listens.single.source, 'chosen');
+      expect(listens.single.playedPct, 40);
+      expect(b.skipped().map((e) => (e.track.videoId, e.source)), [('s2', 'home_qp')]);
+
+      // Merging into a store whose listen had no source/pct fills them in without duplicating
+      final c = LibraryStore(nowMs: () => 100);
+      c.recordListen(song('s1'));
+      c.merge(a.snapshot());
+      expect(c.listens().single.source, 'autoplay');
+      expect(c.listens().single.playedPct, 85);
+      c.merge(a.snapshot());
+      expect(c.skipped().length, 1);
+    });
   });
 }
 

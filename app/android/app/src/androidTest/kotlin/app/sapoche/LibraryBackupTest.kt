@@ -227,4 +227,32 @@ class LibraryBackupTest {
         to.restore(backup)
         assertTrue(to.liked().isNotEmpty())
     }
+
+    @Test
+    fun skipsAndListenSourceAndPctRoundTripWithoutOverwritingExisting() = runTest {
+        from.recordListen(song("a"), at = 100, source = "autoplay")
+        from.recordPlayed("a", 85)
+        from.recordListen(song("b"), at = 200)
+        from.recordSkip(song("c"), at = 300, source = "home_qp")
+        val text = LibraryBackup.toJson(from.backup(), at = 999)
+        assertTrue(text.contains("\"version\":1"))
+        val parsed = LibraryBackup.fromJson(text)
+        assertEquals(listOf("c"), parsed.skips.map { it.track.videoId })
+        assertEquals("home_qp", parsed.skips.single().source)
+
+        to.recordListen(song("a"), at = 100, source = "chosen")
+        to.recordPlayed("a", 40)
+        to.restore(parsed)
+        val listens = to.listens(limit = 10)
+        val a = listens.first { it.track.videoId == "a" }
+        assertEquals("chosen", a.source)
+        assertEquals(40, a.playedPct)
+        val skips = to.skipped()
+        assertEquals(listOf("c"), skips.map { it.track.videoId })
+        assertEquals("home_qp", skips.single().source)
+
+        // Restoring again does not duplicate skips
+        to.restore(parsed)
+        assertEquals(1, to.skipped().size)
+    }
 }
