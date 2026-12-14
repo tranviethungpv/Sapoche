@@ -107,9 +107,10 @@ enum Suggestions {
     /// [exclude], other versions of them and of songs taken already (see `songKey`), repeats, non-songs and what [allow]
     /// refuses are dropped; [version] hears of each other version left out. At most [limit] come back.
     static func mix(_ lists: [[TrackRef]], exclude: Set<String>, limit: Int, version: () -> Void = {},
+                    excludeKeys: Set<String> = [],
                     allow: (TrackRef) -> Bool = { _ in true }) -> [TrackRef] {
         var seen = exclude
-        var keys = keysOf(lists, exclude: exclude)
+        var keys = keysOf(lists, exclude: exclude).union(excludeKeys)
         var result: [TrackRef] = []
         var queues = lists.map { list in list.filter { isSong($0) && allow($0) }[...] }
         while result.count < limit && queues.contains(where: { !$0.isEmpty }) {
@@ -144,13 +145,14 @@ enum Suggestions {
     /// a few by artists they do not know in between, so the list is mostly what they like and a little of what they
     /// might. Songs in [exclude] and what is not welcome are left out, and no artist comes more than [maxPerArtist]
     /// times. At most [limit] come back.
-    static func compose(_ lists: [[TrackRef]], taste: Taste, block: Blocklist, exclude: Set<String>, limit: Int) -> [TrackRef] {
+    static func compose(_ lists: [[TrackRef]], taste: Taste, block: Blocklist, exclude: Set<String>, limit: Int,
+                        excludeKeys: Set<String> = []) -> [TrackRef] {
         let wanted = lists.map { list in list.filter { welcome($0, taste: taste, block: block) } }
         var known = turns(wanted.map { list in list.filter { taste.knows($0.artist) } })[...]
         // An artist the person wants fewer suggestions of is not a stranger to be tried either
         var fresh = turns(wanted.map { list in list.filter { !taste.knows($0.artist) && !taste.isQuiet($0.artist) } })[...]
         var seen = exclude
-        var keys = keysOf(lists, exclude: exclude)
+        var keys = keysOf(lists, exclude: exclude).union(excludeKeys)
         var perArtist: [String: Int] = [:]
         func take(_ queue: inout ArraySlice<TrackRef>) -> TrackRef? {
             while let track = queue.popFirst() {
@@ -179,10 +181,11 @@ enum Suggestions {
     }
 
     /// Only the songs by artists the person does not know yet, one of each artist: something new to try.
-    static func discover(_ lists: [[TrackRef]], taste: Taste, block: Blocklist, exclude: Set<String>, limit: Int) -> [TrackRef] {
+    static func discover(_ lists: [[TrackRef]], taste: Taste, block: Blocklist, exclude: Set<String>, limit: Int,
+                         excludeKeys: Set<String> = []) -> [TrackRef] {
         let fresh = lists.map { list in list.filter { welcome($0, taste: taste, block: block) && !taste.knows($0.artist) && !taste.isQuiet($0.artist) } }
         var seen = exclude
-        let keys = keysOf(lists, exclude: exclude)
+        let keys = keysOf(lists, exclude: exclude).union(excludeKeys)
         var artists = Set<String>()
         var result: [TrackRef] = []
         for track in turns(fresh) {

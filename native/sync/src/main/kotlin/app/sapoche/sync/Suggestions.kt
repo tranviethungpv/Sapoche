@@ -21,10 +21,11 @@ object Suggestions {
         exclude: Set<String>,
         limit: Int,
         version: () -> Unit = {},
+        excludeKeys: Set<String> = emptySet(),
         allow: (TrackRef) -> Boolean = { true },
     ): List<TrackRef> {
         val seen = HashSet(exclude)
-        val keys = keysOf(lists, exclude)
+        val keys = keysOf(lists, exclude).apply { addAll(excludeKeys) }
         val result = ArrayList<TrackRef>()
         val queues = lists.map { list -> list.filter { isSong(it) && allow(it) }.iterator() }
         while (result.size < limit && queues.any { it.hasNext() }) {
@@ -60,13 +61,20 @@ object Suggestions {
      * might. Songs in [exclude] and what is not [welcome] are left out, and no artist comes more than [MAX_PER_ARTIST]
      * times. At most [limit] come back.
      */
-    fun compose(lists: List<List<TrackRef>>, taste: Taste, block: Blocklist, exclude: Set<String>, limit: Int): List<TrackRef> {
+    fun compose(
+        lists: List<List<TrackRef>>,
+        taste: Taste,
+        block: Blocklist,
+        exclude: Set<String>,
+        limit: Int,
+        excludeKeys: Set<String> = emptySet(),
+    ): List<TrackRef> {
         val welcome = lists.map { list -> list.filter { welcome(it, taste, block) } }
         val known = ArrayDeque(turns(welcome.map { list -> list.filter { taste.knows(it.artist) } }))
         // An artist the person wants fewer suggestions of is not a stranger to be tried either
         val fresh = ArrayDeque(turns(welcome.map { list -> list.filterNot { taste.knows(it.artist) || taste.isQuiet(it.artist) } }))
         val seen = HashSet(exclude)
-        val keys = keysOf(lists, exclude)
+        val keys = keysOf(lists, exclude).apply { addAll(excludeKeys) }
         val perArtist = HashMap<String, Int>()
         fun take(queue: ArrayDeque<TrackRef>): TrackRef? {
             while (queue.isNotEmpty()) {
@@ -90,10 +98,17 @@ object Suggestions {
     }
 
     /** Only the songs by artists the person does not know yet, a few of each artist: something new to try. */
-    fun discover(lists: List<List<TrackRef>>, taste: Taste, block: Blocklist, exclude: Set<String>, limit: Int): List<TrackRef> {
+    fun discover(
+        lists: List<List<TrackRef>>,
+        taste: Taste,
+        block: Blocklist,
+        exclude: Set<String>,
+        limit: Int,
+        excludeKeys: Set<String> = emptySet(),
+    ): List<TrackRef> {
         val fresh = lists.map { list -> list.filter { welcome(it, taste, block) && !taste.knows(it.artist) && !taste.isQuiet(it.artist) } }
         val seen = HashSet(exclude)
-        val keys = keysOf(lists, exclude)
+        val keys = keysOf(lists, exclude).apply { addAll(excludeKeys) }
         val artists = HashSet<String>()
         return turns(fresh).filter { seen.add(it.videoId) && songKey(it) !in keys && artists.add(Taste.artistKey(it.artist)) }.take(limit)
     }

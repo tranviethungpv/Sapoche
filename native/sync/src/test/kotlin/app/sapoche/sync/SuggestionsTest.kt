@@ -262,4 +262,21 @@ class SuggestionsTest {
         val ranked = ids(Suggestions.rank(listOf(by("old", "B"), by("rec", "A"), by("bad", "C")), taste))
         assertEquals(listOf("old", "rec"), ranked)
     }
+
+    @Test
+    fun `mix drops other versions matched by excludeKeys even when the heard version is not in the radio`() {
+        val mv = TrackRef("mv1", "Lac Troi (Official MV)", "Son Tung M-TP", null, 200_000)
+        val audio = TrackRef("aud1", "Lac Troi", "Son Tung M-TP", null, 200_000)
+        val other = TrackRef("oth1", "Other Song", "Other", null, 200_000)
+        var dropped = 0
+        val mixed = Suggestions.mix(
+            listOf(listOf(mv, other)),
+            exclude = setOf("aud1"),
+            limit = 10,
+            version = { dropped++ },
+            excludeKeys = setOf(Suggestions.songKey(audio)),
+        )
+        assertEquals(listOf("oth1"), ids(mixed))
+        assertEquals(1, dropped)
+    }
 }

@@ -360,9 +360,10 @@ abstract final class Suggestions {
     int limit, [
     bool Function(TrackRef track)? allow,
     void Function()? version,
+    Set<String> excludeKeys = const {},
   ]) {
     final seen = {...exclude};
-    final keys = _keysOf(lists, exclude);
+    final keys = {..._keysOf(lists, exclude), ...excludeKeys};
     final result = <TrackRef>[];
     final queues = [
       for (final list in lists) list.where((t) => isSong(t) && (allow?.call(t) ?? true)).toList(),
@@ -494,13 +495,14 @@ abstract final class Suggestions {
     Taste taste,
     Blocklist block,
     Set<String> exclude,
-    int limit,
-  ) {
+    int limit, {
+    Set<String> excludeKeys = const {},
+  }) {
     final welcomed = [for (final list in lists) list.where((t) => welcome(t, taste, block)).toList()];
     final known = Queue.of(_turns([for (final list in welcomed) list.where((t) => taste.knows(t.artist)).toList()]));
     final fresh = Queue.of(_turns([for (final list in welcomed) list.where((t) => !taste.knows(t.artist) && !taste.isQuiet(t.artist)).toList()]));
     final seen = {...exclude};
-    final keys = _keysOf(lists, exclude);
+    final keys = {..._keysOf(lists, exclude), ...excludeKeys};
     final perArtist = <String, int>{};
     TrackRef? take(Queue<TrackRef> queue) {
       while (queue.isNotEmpty) {
@@ -531,13 +533,14 @@ abstract final class Suggestions {
     Taste taste,
     Blocklist block,
     Set<String> exclude,
-    int limit,
-  ) {
+    int limit, {
+    Set<String> excludeKeys = const {},
+  }) {
     final fresh = [
       for (final list in lists) list.where((t) => welcome(t, taste, block) && !taste.knows(t.artist) && !taste.isQuiet(t.artist)).toList(),
     ];
     final seen = {...exclude};
-    final keys = _keysOf(lists, exclude);
+    final keys = {..._keysOf(lists, exclude), ...excludeKeys};
     final artists = <String>{};
     return _turns(fresh)
         .where((t) => seen.add(t.videoId) && !keys.contains(songKey(t)) && artists.add(Taste.artistKey(t.artist)))

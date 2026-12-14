@@ -127,6 +127,7 @@ HomeShelves buildHome({
 
   /// Every listen with its own time (see [clusterTaste]); without them there are no mixes of a taste.
   List<HistoryEntry> listens = const [],
+  void Function(String line)? log,
 }) {
   // What the person asked not to be offered shows nowhere, whatever was kept before they asked
   final blockedSongs = {
@@ -224,21 +225,45 @@ HomeShelves buildHome({
   }
 
   final lastHeard = {for (final e in recent) e.track.videoId: e.at};
+  final weekCutoff = now.subtract(const Duration(days: 7));
+  final excludedWeekTracks = <Track>[
+    for (final e in recent)
+      if (e.at.isAfter(weekCutoff)) e.track,
+    for (final e in listens)
+      if (e.at.isAfter(weekCutoff)) e.track,
+  ];
+  final excludedIds = {
+    for (final l in liked) l.videoId,
+    for (final t in excludedWeekTracks) t.videoId,
+  };
+  final excludedByKey = <String, List<Track>>{};
+  for (final t in [...liked, ...excludedWeekTracks]) {
+    excludedByKey.putIfAbsent(songKey(t.title, t.artist), () => []).add(t);
+  }
+  final otherVersionsExcluded = <String>{};
+  bool isExcludedPick(Track t) {
+    if (excludedIds.contains(t.videoId)) return true;
+    final matches = excludedByKey[songKey(t.title, t.artist)];
+    if (matches != null && matches.any((k) => sameSong(k, t))) {
+      otherVersionsExcluded.add(t.videoId);
+      return true;
+    }
+    return false;
+  }
+
   final picks = seedLists.isEmpty
-      ? uniqueSongs(forYou.where(allowed)).take(20).toList()
+      ? uniqueSongs(forYou.where((t) => allowed(t) && !isExcludedPick(t))).take(20).toList()
       : _rankPicks(
           seedLists: seedLists,
           forYou: forYou,
           scores: scores,
           artistScore: artistScore,
           allowed: allowed,
-          excluded: (t) =>
-              liked.any((l) => l.videoId == t.videoId) ||
-              (lastHeard[t.videoId]?.isAfter(
-                    now.subtract(const Duration(days: 7)),
-                  ) ??
-                  false),
+          excluded: isExcludedPick,
         );
+  log?.call(
+    'quick picks left out ${otherVersionsExcluded.length} other versions of songs heard this week',
+  );
 
   return HomeShelves(
     quickPicks: picks,

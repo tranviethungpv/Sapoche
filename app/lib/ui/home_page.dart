@@ -7,6 +7,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
+import '../data/app_log.dart';
 import '../data/home_model.dart';
 import '../data/shelf_stats.dart';
 import '../data/models.dart';
@@ -179,6 +180,7 @@ class _HomePageState extends State<HomePage> {
             context: library.context,
             blocked: library.blocked,
             listens: library.listens,
+            log: (m) => AppLog.d('suggest', m),
           );
           _warm(home.quickPicks);
           return _made = LayoutBuilder(

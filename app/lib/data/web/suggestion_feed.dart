@@ -91,7 +91,7 @@ class SuggestionFeed {
     final taste = _taste();
     final block = _blocklist();
     final seeds = taste.seeds(seedCount, block);
-    return Suggestions.compose(_kept(seeds), taste, block, _known(seeds), limit);
+    return Suggestions.compose(_kept(seeds), taste, block, _known(seeds), limit, excludeKeys: _knownKeys());
   }
 
   /// Songs by artists the person does not know yet, from what is kept: something new to try.
@@ -99,7 +99,7 @@ class SuggestionFeed {
     final taste = _taste();
     final block = _blocklist();
     final seeds = taste.seeds(seedCount, block);
-    return Suggestions.discover(_kept(seeds), taste, block, _known(seeds), limit);
+    return Suggestions.discover(_kept(seeds), taste, block, _known(seeds), limit, excludeKeys: _knownKeys());
   }
 
   /// Fetches again the lists of the seeds whose list is missing or older than [freshMs], or all of them with [force].
@@ -224,9 +224,17 @@ class SuggestionFeed {
         _log('no radio for $seed: $e');
       }
     }
-    // Songs heard this week are left out, but for a few loved ones not heard for days
-    final thisWeek = store.heardSince(_now() - _recentMs);
+    // Songs heard this week are left out (including other versions of them), but for a few loved ones not heard for days
+    final listens = store.listens();
+    final recentCut = _now() - _recentMs;
+    final weekListens = [for (final e in listens) if (e.at.millisecondsSinceEpoch >= recentCut) e];
+    final thisWeek = {for (final e in weekListens) e.track.videoId};
     final familiar = Suggestions.familiar(thisWeek, store.heardSince(_now() - _familiarRestMs), taste);
+    final familiarKeys = {for (final e in weekListens) if (familiar.contains(e.track.videoId)) Suggestions.songKey(TrackRef.of(e.track))};
+    final weekKeys = {
+      for (final e in weekListens)
+        if (!familiar.contains(e.track.videoId)) Suggestions.songKey(TrackRef.of(e.track)),
+    }..removeAll(familiarKeys);
     var versions = 0;
     var pool = Suggestions.mix(
       lists,
@@ -234,18 +242,23 @@ class SuggestionFeed {
       count * _poolFactor,
       (t) => Suggestions.welcome(t, taste, block),
       () => versions++,
+      weekKeys,
     );
     if (pool.isEmpty && lists.any((l) => l.isNotEmpty)) {
       // Radios that give nothing new this week would leave the music at a stop: what was not heard in the last hour
       // will do, by any artist but those the person blocked
       _log('nothing new in the radios of ${seeds.length} seeds, taking what was not heard in the last hour');
+      final tiredCut = _now() - _tiredMs;
+      final tiredListens = [for (final e in listens) if (e.at.millisecondsSinceEpoch >= tiredCut) e];
+      final tiredKeys = {for (final e in tiredListens) Suggestions.songKey(TrackRef.of(e.track))};
       versions = 0;
       pool = Suggestions.mix(
         lists,
-        {...exclude, ...seeds, ...store.heardSince(_now() - _tiredMs)},
+        {...exclude, ...seeds, for (final e in tiredListens) e.track.videoId},
         count * _poolFactor,
         (t) => Suggestions.isSong(t) && block.allows(t),
         () => versions++,
+        tiredKeys,
       );
     }
     // YouTube's order, put in the order that suits this person
@@ -277,6 +290,16 @@ class SuggestionFeed {
 
   /// Songs not worth offering: the seeds themselves, those liked and those heard this week.
   Set<String> _known(List<String> seeds) => {...seeds, ...store.likedIds(), ...store.heardSince(_now() - _recentMs)};
+
+  /// Song keys of liked songs and songs heard this week, so other versions of them are left out too.
+  Set<String> _knownKeys() {
+    final recentCut = _now() - _recentMs;
+    return {
+      for (final e in store.likedEntries()) Suggestions.songKey(TrackRef.of(e.track)),
+      for (final e in store.listens())
+        if (e.at.millisecondsSinceEpoch >= recentCut) Suggestions.songKey(TrackRef.of(e.track)),
+    };
+  }
 
   static const offerCount = 5;
   static const forYouCount = 30;

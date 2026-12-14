@@ -65,6 +65,7 @@ HomeShelves buildHome({
   ContextMix context = const ContextMix(),
   List<BlockedItem> blocked = const [],
   List<HistoryEntry> listens = const [],
+  void Function(String line)? log,
 }) => model.buildHome(
   taste: taste ?? tasteOf(recent, liked, now),
   recent: recent,
@@ -76,6 +77,7 @@ HomeShelves buildHome({
   context: context,
   blocked: blocked,
   listens: listens,
+  log: log,
 );
 
 void main() {
@@ -321,6 +323,25 @@ void main() {
       now: now,
     );
     expect(home.quickPicks.map((s) => s.videoId), ['mild']);
+  });
+
+  test('quick picks leaves out other versions of songs heard this week and logs the count', () {
+    final logs = <String>[];
+    final audio = t('aud1', 'Artist A', 'Song One');
+    final mv = t('mv1', 'Artist A', 'Song One (Official Video)');
+    final fresh = t('ok1', 'Artist B', 'Fresh Song');
+    final home = buildHome(
+      recent: [heard(audio, now.subtract(const Duration(days: 2)))],
+      liked: const [],
+      forYou: const [],
+      seedLists: [
+        SeedList(seed: 'aud1', tracks: [mv, fresh]),
+      ],
+      now: now,
+      log: logs.add,
+    );
+    expect(home.quickPicks.map((s) => s.videoId), ['ok1']);
+    expect(logs, contains('quick picks left out 1 other versions of songs heard this week'));
   });
 
   group('quick picks ranked by the lists that vote for them', () {

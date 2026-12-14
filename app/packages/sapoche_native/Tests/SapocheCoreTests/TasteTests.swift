@@ -246,4 +246,14 @@ final class TasteTests: XCTestCase {
         XCTAssertTrue(taste.rejects("bad"))
         XCTAssertEqual(Suggestions.rank([old, rec, bad], taste: taste).map(\.videoId), ["old", "rec"])
     }
+
+    func testMixDropsOtherVersionsMatchedByExcludeKeys() {
+        let mv = TrackRef(videoId: "mv1", title: "Lac Troi (Official MV)", artist: "Son Tung M-TP", thumb: nil, durMs: 200_000)
+        let audio = TrackRef(videoId: "aud1", title: "Lac Troi", artist: "Son Tung M-TP", thumb: nil, durMs: 200_000)
+        let other = TrackRef(videoId: "oth1", title: "Other Song", artist: "Other", thumb: nil, durMs: 200_000)
+        var dropped = 0
+        let mixed = Suggestions.mix([[mv, other]], exclude: ["aud1"], limit: 10, version: { dropped += 1 }, excludeKeys: [Suggestions.songKey(audio)])
+        XCTAssertEqual(mixed.map(\.videoId), ["oth1"])
+        XCTAssertEqual(dropped, 1)
+    }
 }

@@ -91,7 +91,7 @@ actor SuggestionFeed {
         let taste = try await loadTaste()
         let block = try await blocklist()
         let seeds = taste.seeds(Self.seedCount, block: block)
-        return Suggestions.compose(try await kept(seeds), taste: taste, block: block, exclude: try await known(seeds), limit: limit)
+        return Suggestions.compose(try await kept(seeds), taste: taste, block: block, exclude: try await known(seeds), limit: limit, excludeKeys: try await knownKeys())
     }
 
     /// Songs by artists the person does not know yet, from what is kept: something new to try.
@@ -99,7 +99,7 @@ actor SuggestionFeed {
         let taste = try await loadTaste()
         let block = try await blocklist()
         let seeds = taste.seeds(Self.seedCount, block: block)
-        return Suggestions.discover(try await kept(seeds), taste: taste, block: block, exclude: try await known(seeds), limit: limit)
+        return Suggestions.discover(try await kept(seeds), taste: taste, block: block, exclude: try await known(seeds), limit: limit, excludeKeys: try await knownKeys())
     }
 
     /// Fetches again the lists of the seeds whose list is missing or older than [freshMs], or all of them with [force].
@@ -217,9 +217,14 @@ actor SuggestionFeed {
     func afterMany(_ seeds: [String], exclude: Set<String>, count: Int) async throws -> [TrackRef] {
         let taste = try await loadTaste()
         let block = try await blocklist()
-        // Songs heard this week are left out, but for a few loved ones not heard for days
-        let thisWeek = try await store.heardSince(now() - Self.recentMs)
+        // Songs heard this week are left out (including other versions of them), but for a few loved ones not heard for days
+        let listens = try await store.listens()
+        let recentCut = now() - Self.recentMs
+        let weekListens = listens.filter { $0.at >= recentCut }
+        let thisWeek = Set(weekListens.map(\.track.videoId))
         let familiar = Suggestions.familiar(thisWeek, heardLately: try await store.heardSince(now() - Self.familiarRestMs), taste: taste)
+        let familiarKeys = Set(weekListens.filter { familiar.contains($0.track.videoId) }.map { Suggestions.songKey($0.track) })
+        let weekKeys = Set(weekListens.filter { !familiar.contains($0.track.videoId) }.map { Suggestions.songKey($0.track) }).subtracting(familiarKeys)
         var lists: [[TrackRef]] = []
         for (at, seed) in seeds.enumerated() {
             do {
@@ -234,16 +239,20 @@ actor SuggestionFeed {
         }
         var versions = 0
         var pool = Suggestions.mix(lists, exclude: exclude.union(seeds).union(thisWeek.subtracting(familiar)), limit: count * Self.poolFactor,
-                                   version: { versions += 1 }) {
+                                   version: { versions += 1 }, excludeKeys: weekKeys) {
             Suggestions.welcome($0, taste: taste, block: block)
         }
         if pool.isEmpty && lists.contains(where: { !$0.isEmpty }) {
             // Radios that give nothing new this week would leave the music at a stop: what was not heard in the last hour
             // will do, by any artist but those the person blocked
             log("nothing new in the radios of \(seeds.count) seeds, taking what was not heard in the last hour")
-            let tired = try await store.heardSince(now() - Self.tiredMs)
+            let tiredCut = now() - Self.tiredMs
+            let tiredListens = listens.filter { $0.at >= tiredCut }
+            let tired = Set(tiredListens.map(\.track.videoId))
+            let tiredKeys = Set(tiredListens.map { Suggestions.songKey($0.track) })
             versions = 0
-            pool = Suggestions.mix(lists, exclude: exclude.union(seeds).union(tired), limit: count * Self.poolFactor, version: { versions += 1 }) {
+            pool = Suggestions.mix(lists, exclude: exclude.union(seeds).union(tired), limit: count * Self.poolFactor,
+                                   version: { versions += 1 }, excludeKeys: tiredKeys) {
                 Suggestions.isSong($0) && block.allows($0)
             }
         }
@@ -284,6 +293,16 @@ actor SuggestionFeed {
     /// Songs not worth offering: the seeds themselves, those liked and those heard this week.
     private func known(_ seeds: [String]) async throws -> Set<String> {
         try await Set(seeds).union(store.likedIds()).union(store.heardSince(now() - Self.recentMs))
+    }
+
+    /// Song keys of liked songs and songs heard this week, so other versions of them are left out too.
+    private func knownKeys() async throws -> Set<String> {
+        let recentCut = now() - Self.recentMs
+        var keys = Set(try await store.liked().map { Suggestions.songKey($0.track) })
+        for entry in try await store.listens() where entry.at >= recentCut {
+            keys.insert(Suggestions.songKey(entry.track))
+        }
+        return keys
     }
 }
 

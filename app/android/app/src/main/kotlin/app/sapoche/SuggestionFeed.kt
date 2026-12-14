@@ -86,7 +86,7 @@ class SuggestionFeed(
         val taste = taste()
         val block = blocklist()
         val seeds = taste.seeds(SEEDS, block)
-        Suggestions.compose(kept(seeds), taste, block, known(seeds), limit)
+        Suggestions.compose(kept(seeds), taste, block, known(seeds), limit, excludeKeys = knownKeys())
     }
 
     /** Songs by artists the person does not know yet, from what is kept: something new to try. */
@@ -94,7 +94,7 @@ class SuggestionFeed(
         val taste = taste()
         val block = blocklist()
         val seeds = taste.seeds(SEEDS, block)
-        Suggestions.discover(kept(seeds), taste, block, known(seeds), limit)
+        Suggestions.discover(kept(seeds), taste, block, known(seeds), limit, excludeKeys = knownKeys())
     }
 
     /**
@@ -243,26 +243,36 @@ class SuggestionFeed(
                 null
             }
         }
-        // Songs heard this week are left out, but for a few loved ones not heard for days
-        val thisWeek = store.heardSince(now() - RECENT_MS)
+        // Songs heard this week are left out (including other versions of them), but for a few loved ones not heard for days
+        val listens = store.listens()
+        val recentCut = now() - RECENT_MS
+        val weekListens = listens.filter { it.at >= recentCut }
+        val thisWeek = weekListens.mapTo(HashSet()) { it.track.videoId }
         val familiar = Suggestions.familiar(thisWeek, store.heardSince(now() - FAMILIAR_REST_MS), taste)
+        val familiarKeys = weekListens.filter { it.track.videoId in familiar }.mapTo(HashSet()) { Suggestions.songKey(it.track) }
+        val weekKeys = weekListens.filter { it.track.videoId !in familiar }.mapTo(HashSet()) { Suggestions.songKey(it.track) }.apply { removeAll(familiarKeys) }
         var versions = 0
         var pool = Suggestions.mix(
             lists,
             exclude + seeds + (thisWeek - familiar),
             count * POOL_FACTOR,
             version = { versions++ },
+            excludeKeys = weekKeys,
         ) { Suggestions.welcome(it, taste, block) }
         if (pool.isEmpty() && lists.any { it.isNotEmpty() }) {
             // Radios that give nothing new this week would leave the music at a stop: what was not heard in the last hour
             // will do, by any artist but those the person blocked
             log("nothing new in the radios of ${seeds.size} seeds, taking what was not heard in the last hour")
+            val tiredCut = now() - TIRED_MS
+            val tiredListens = listens.filter { it.at >= tiredCut }
+            val tiredKeys = tiredListens.mapTo(HashSet()) { Suggestions.songKey(it.track) }
             versions = 0
             pool = Suggestions.mix(
                 lists,
-                exclude + seeds + store.heardSince(now() - TIRED_MS),
+                exclude + seeds + tiredListens.mapTo(HashSet()) { it.track.videoId },
                 count * POOL_FACTOR,
                 version = { versions++ },
+                excludeKeys = tiredKeys,
             ) { Suggestions.isSong(it) && block.allows(it) }
         }
         // YouTube's order, put in the order that suits this person
@@ -289,6 +299,14 @@ class SuggestionFeed(
 
     /** Songs not worth offering: the seeds themselves, those liked and those heard this week. */
     private suspend fun known(seeds: List<String>): Set<String> = seeds.toSet() + store.likedIds() + store.heardSince(now() - RECENT_MS)
+
+    /** Song keys of liked songs and songs heard this week, so other versions of them are left out too. */
+    private suspend fun knownKeys(): Set<String> {
+        val recentCut = now() - RECENT_MS
+        val keys = store.liked().mapTo(HashSet()) { Suggestions.songKey(it.track) }
+        for (e in store.listens()) if (e.at >= recentCut) keys += Suggestions.songKey(e.track)
+        return keys
+    }
 
     companion object {
         const val OFFER = 5

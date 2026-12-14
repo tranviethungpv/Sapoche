@@ -216,4 +216,14 @@ void main() {
     expect(picked.map((t) => t.videoId), ['ok']);
     expect(lines.last, contains('1 left more than heard'));
   });
+
+  test('autoplay leaves out other versions of songs heard this week while keeping familiar songs', () async {
+    library.recordListen(const Track(videoId: 'aud1', title: 'Lac Troi', artist: 'Son Tung', durMs: 200000));
+    radios['s'] = [
+      const TrackRef('mv1', 'Lac Troi (Official MV)', 'Son Tung', null, 200000),
+      ref('ok', 'Other'),
+    ];
+    final picked = await feed.after('s', {}, 5);
+    expect(picked.map((t) => t.videoId), ['ok']);
+  });
 }
