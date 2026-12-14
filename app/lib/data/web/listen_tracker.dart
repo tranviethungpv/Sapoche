@@ -1,12 +1,14 @@
 /// Decides when a song counts as heard: after [heardMs] of playing it, or half of it when it is shorter than a minute.
 /// Only time spent playing counts, so pauses and buffering do not, and seeking neither adds nor skips anything.
 ///
-/// A song that is left before it counts, after a few seconds, is reported as skipped.
+/// A song that is left before it counts, after a few seconds, is reported as skipped; one left after it counted is
+/// reported with how long it played, so a song left early weighs less than one heard to the end.
 ///
 /// It keeps no clock and no timer: the caller passes the time in. Dart counterpart of `ListenTracker.kt`.
 class ListenTracker {
   ListenTracker({
     this.skipped,
+    this.left,
     required this.heard,
     this.heardAfterMs = heardMs,
     this.minDurationMs = 0,
@@ -15,6 +17,9 @@ class ListenTracker {
   /// Called once for a song left after a few seconds, before it counted, with its id and length: the person did not
   /// want it.
   final void Function(String id, int durationMs)? skipped;
+
+  /// Called once for a song left after it counted, with its id, how long it played and its length (0 if unknown).
+  final void Function(String id, int playedMs, int durationMs)? left;
 
   /// Called once per song, with its id and the length last reported (0 if unknown).
   final void Function(String id, int durationMs) heard;
@@ -41,9 +46,11 @@ class ListenTracker {
     check(now);
     final leaving = _id;
     final since = _playingSince;
-    if (leaving != null && !_counted && _playedMs + (since == null ? 0 : now - since) >= skippedMs) {
+    final played = _playedMs + (since == null ? 0 : now - since);
+    if (leaving != null && !_counted && played >= skippedMs) {
       skipped?.call(leaving, _durationMs);
     }
+    if (leaving != null && _counted) left?.call(leaving, played, _durationMs);
     _id = songId;
     _durationMs = durationMs < 0 ? 0 : durationMs;
     _playedMs = 0;

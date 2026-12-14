@@ -35,6 +35,7 @@ import app.sapoche.sync.RoomState
 import app.sapoche.sync.SavedQueue
 import app.sapoche.sync.Sleep
 import app.sapoche.sync.SleepTimer
+import app.sapoche.sync.Suggestions
 import app.sapoche.sync.TasteSeed
 import app.sapoche.sync.Together
 import app.sapoche.sync.TrackRef
@@ -77,6 +78,15 @@ class GroupController(
     private val queueFile: QueueFile,
     /** Up to [Int] songs to carry on with after the songs [List] (video ids) together, leaving out the ids given. */
     private val moreLike: suspend (List<String>, Set<String>, Int) -> List<TrackRef> = { _, _, _ -> emptyList() },
+    /**
+     * Up to [Int] songs to carry the personal queue on with, from the song the person chose ([String]) and the songs
+     * autoplay put after it ([List], the latest first), leaving out the ids given. See `SuggestionFeed.carryOn`.
+     */
+    private val carryOn: suspend (String, List<String>, Set<String>, Int) -> List<TrackRef> = { anchor, _, exclude, count -> moreLike(listOf(anchor), exclude, count) },
+    /** Songs to put in place of autoplay's songs still to come, as [carryOn] takes its songs; none to leave them. See `SuggestionFeed.turnBack`. */
+    private val turnBack: suspend (String, List<String>, Set<String>, Int) -> List<TrackRef> = { _, _, _, _ -> emptyList() },
+    /** Up to [Int] songs for a room that ran out, from the seeds ([List], the last song first) and autoplay's songs at the end of its queue (the latest first). See `SuggestionFeed.forRoom`. */
+    private val forRoom: suspend (List<String>, List<String>, Set<String>, Int) -> List<TrackRef> = { seeds, _, exclude, count -> moreLike(seeds, exclude, count) },
     /** The songs this person offers a room's autoplay to start from: a few they love, never songs of files. */
     private val tasteOffer: suspend () -> List<TrackRef> = { emptyList() },
 ) {
@@ -108,6 +118,9 @@ class GroupController(
 
     /** Which songs of the queue autoplay or a shelf put there, so a listen can say where it came from. */
     private val sources = ListenSources()
+
+    /** Autoplay or a radio put [item] on the personal queue; it says so itself only until it plays. */
+    private fun fromAutoplay(item: QueueItem) = item.auto || sources.of(item.videoId) == ListenSource.AUTO
 
     /** Where the song [videoId], now playing, came from; see [ListenSource]. */
     fun listenSource(videoId: String): String {
@@ -453,7 +466,10 @@ class GroupController(
                     missed = { n, e -> EventLog.d("local", "autoplay try #$n found nothing${e?.let { ": ${it.javaClass.simpleName}: ${it.message}" } ?: ""}") },
                 ) {
                     awake.hold("autoplay")
-                    moreLike(listOf(like.videoId), local.snapshot.value.queue.map { it.videoId }.toSet(), AUTOPLAY_COUNT)
+                    val queue = local.snapshot.value.queue
+                    // From the song the person chose rather than the last one, so the music does not drift away round by round
+                    val (anchor, played) = Queues.carryOn(queue, ::fromAutoplay) ?: (like.videoId to emptyList())
+                    carryOn(anchor, played, queue.map { it.videoId }.toSet(), AUTOPLAY_COUNT)
                 }
                 if (more.isEmpty() || !wanted()) {
                     // Nothing found though still wanted: one more round when the network comes back, if that is soon
@@ -472,6 +488,37 @@ class GroupController(
                 EventLog.d("local", "autoplay found nothing: ${e.javaClass.simpleName}: ${e.message}")
             } finally {
                 if (!added) awake.release("autoplay gave up")
+            }
+        }
+    }
+
+    private var turnJob: Job? = null
+
+    /**
+     * The person left [videoId] of the personal queue after a few seconds. When it was autoplay's and so was the song
+     * before it ([Suggestions.SKIP_STREAK] in a row), autoplay's songs still to come are put aside at once for songs like
+     * the song the person chose, rather than when the queue runs out. Nothing changes when the songs cannot be had.
+     */
+    fun skipped(videoId: String) {
+        if (!autoplayOn || session != null || turnJob?.isActive == true) return
+        val snap = local.snapshot.value
+        if (snap.finished || snap.queue.drop(snap.index + 1).none { it.auto }) return
+        val (anchor, played) = Queues.carryOn(snap.queue.take(snap.index), ::fromAutoplay) ?: return
+        if (played.firstOrNull() != videoId || played.size < Suggestions.SKIP_STREAK) return
+        turnJob = ownScope.launch {
+            try {
+                val more = turnBack(anchor, played, snap.queue.map { it.videoId }.toSet(), AUTOPLAY_COUNT)
+                val now = local.snapshot.value
+                val ahead = now.queue.drop(now.index + 1).filter { it.auto }
+                if (more.isEmpty() || session != null || now.finished || ahead.isEmpty()) return@launch
+                EventLog.d("local", "autoplay puts ${ahead.size} songs aside for ${more.size} like the chosen song")
+                for (item in ahead) local.remove(item.id)
+                sources.mark(more.map { it.videoId }, ListenSource.AUTO)
+                local.add(more, next = false, queued = false, auto = true)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                EventLog.d("local", "autoplay keeps its songs, none like the chosen song: ${e.javaClass.simpleName}: ${e.message}")
             }
         }
     }
@@ -565,7 +612,7 @@ class GroupController(
                     missed = { n, e -> EventLog.d("sync", "autoplay try #$n found nothing for the room${e?.let { ": ${it.javaClass.simpleName}: ${it.message}" } ?: ""}") },
                 ) {
                     awake.hold("autoplay for the room")
-                    moreLike(seeds, queue().map { it.videoId }.toSet(), AUTOPLAY_COUNT)
+                    forRoom(seeds, Queues.carryOn(queue())?.second.orEmpty(), queue().map { it.videoId }.toSet(), AUTOPLAY_COUNT)
                 }
                 if (more.isEmpty()) {
                     EventLog.d("sync", if (wanted()) "autoplay found nothing for the room, the room asks another device" else "autoplay found nothing and the room had moved on")

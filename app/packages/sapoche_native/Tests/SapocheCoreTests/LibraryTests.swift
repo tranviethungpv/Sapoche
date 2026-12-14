@@ -430,6 +430,17 @@ final class LibraryStoreTests: XCTestCase {
         XCTAssertEqual(listens.map(\.at), [30, 20, 10])
     }
 
+    func testHowMuchOfTheLatestListenPlayedIsKept() async throws {
+        try await store.recordListen(song("a"), at: 100)
+        try await store.recordListen(song("a"), at: 200)
+        let marked = try await store.recordPlayed("a", pct: 30)
+        XCTAssertTrue(marked)
+        let listens = try await store.listens()
+        XCTAssertEqual(listens.map(\.playedPct), [30, nil], "only the latest listen of the song")
+        let none = try await store.recordPlayed("never", pct: 30)
+        XCTAssertFalse(none)
+    }
+
     func testSongsLeftAfterAFewSecondsAreKeptAndForgottenWithTheHistory() async throws {
         try await store.recordSkip(song("a"), at: 1)
         try await store.recordSkip(song("b"), at: 2)

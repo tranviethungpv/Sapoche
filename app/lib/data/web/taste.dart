@@ -79,21 +79,44 @@ class Taste {
     this.quietArtists = const {},
   }) : _heard = heard,
        _hourOf = hourOf ?? _localHour {
-    void add(List<Stamped> list, double weight, int halfLifeMs) {
+    // What each song was heard, all listens together: an artist gets less for each listen of the same song
+    final heardOf = <String, double>{};
+    final others = <(TrackRef, double)>[];
+    void add(List<Stamped> list, double weight, int halfLifeMs, {required bool listens}) {
       for (final s in list) {
         if (quietSongs.contains(s.track.videoId)) continue;
         final value = weight * s.weight * _decay(now - s.at, halfLifeMs);
-        final key = artistKey(s.track.artist);
         _songs.update(s.track.videoId, (v) => v + value, ifAbsent: () => value);
-        _artists.update(key, (v) => v + value, ifAbsent: () => value);
         _tracks.putIfAbsent(s.track.videoId, () => s.track);
-        _labels.putIfAbsent(key, () => artistLabel(s.track.artist));
+        _labels.putIfAbsent(artistKey(s.track.artist), () => artistLabel(s.track.artist));
+        if (listens) {
+          heardOf.update(s.track.videoId, (v) => v + value, ifAbsent: () => value);
+        } else {
+          others.add((s.track, value));
+        }
       }
     }
 
-    add(heard, _heardWeight, _playHalfLifeMs);
-    add(liked, _likedWeight, _likeHalfLifeMs);
-    add(skipped, _skippedWeight, _playHalfLifeMs);
+    add(heard, _heardWeight, _playHalfLifeMs, listens: true);
+    add(liked, _likedWeight, _likeHalfLifeMs, listens: false);
+    add(skipped, _skippedWeight, _playHalfLifeMs, listens: false);
+    // A guest of a song counts for a share of it, only when the person also hears them as the first artist: a word of a
+    // band's name ("Mumford & Sons") is never taken for an artist
+    final firsts = _labels.keys.toSet();
+    void credit(TrackRef track, double value) {
+      final keys = artistKeys(track.artist);
+      _artists.update(keys.first, (v) => v + value, ifAbsent: () => value);
+      for (final key in keys.skip(1)) {
+        if (firsts.contains(key)) _artists.update(key, (v) => v + value * featured, ifAbsent: () => value * featured);
+      }
+    }
+
+    for (final MapEntry(:key, :value) in heardOf.entries) {
+      credit(_tracks[key]!, diminished(value));
+    }
+    for (final (track, value) in others) {
+      credit(track, value);
+    }
     for (final key in quietArtists) {
       if (_artists.containsKey(key)) _artists[key] = 0.0;
     }
@@ -153,8 +176,20 @@ class Taste {
   bool dislikes(String artist) => (_artists[artistKey(artist)] ?? 0.0) <= disliked;
 
   /// The songs suggestions are built from, up to [count]: the best loved, one per artist where there are enough artists,
-  /// so the mix is not all one voice. A song of an artist that is disliked or blocked is never one.
-  List<String> seeds(int count, [Blocklist block = const Blocklist()]) => [for (final t in offer(count, block)) t.videoId];
+  /// so the mix is not all one voice. A song of an artist that is disliked or blocked is never one. The better half are
+  /// always the best loved; the rest take turns, a few more each day, among the next best loved, so the suggestions do
+  /// not stay the same day after day. In the order of how much they are loved.
+  List<String> seeds(int count, [Blocklist block = const Blocklist()]) {
+    final ranked = offer(count * seedPool, block);
+    if (ranked.length <= count) return [for (final t in ranked) t.videoId];
+    final kept = (count + 1) ~/ 2;
+    final rest = ranked.sublist(kept);
+    final turning = count - kept;
+    // `%` of Dart is never negative; the day is counted from the epoch like `floorDiv`
+    final start = (dayOf(now, DateTime.fromMillisecondsSinceEpoch(now).timeZoneOffset.inMilliseconds) * turning) % rest.length;
+    final turned = [for (var i = 0; i < turning; i++) (start + i) % rest.length]..sort();
+    return [for (final t in ranked.take(kept)) t.videoId, for (final i in turned) rest[i].videoId];
+  }
 
   /// The songs the person offers a room's autoplay to start from: [seeds] as they are (songs of files, and of artists
   /// disliked or blocked, are never one).
@@ -232,6 +267,33 @@ class Taste {
   static const maxArtists = 60;
   static const maxSongs = 800;
 
+  /// The share of a song a guest artist of it gets ("A feat. B": B).
+  static const featured = 0.5;
+
+  /// What a listen left before [half] percent of the song counts for, against one heard further.
+  static const partial = 0.5;
+  static const half = 50;
+
+  /// What a listen counts for by how much of the song played ([playedPct]): [partial] when it was left before half of it,
+  /// whole when it went further or that is not known (it still plays, or it was heard before this was kept).
+  static double share(int? playedPct) => playedPct != null && playedPct < half ? partial : 1.0;
+
+  /// The share of a song of [durationMs] that [playedMs] of it make, in percent up to 100; null when its length is not
+  /// known.
+  static int? playedPct(int playedMs, int durationMs) => durationMs <= 0 ? null : (playedMs * 100 ~/ durationMs).clamp(0, 100);
+
+  /// The seeds take turns among this many times as many songs.
+  static const seedPool = 3;
+  static const _dayMs = 24 * 60 * 60 * 1000;
+
+  /// The day [at] falls on, counted from the epoch on a clock [offsetMs] ahead of UTC: a new one begins at the person's
+  /// midnight.
+  static int dayOf(int at, int offsetMs) => ((at + offsetMs) / _dayMs).floor();
+
+  /// What the listens of one song add to its artist: each listen after the first adds less, so one song played over and
+  /// over does not make the artist the person's favourite.
+  static double diminished(double heard) => heard <= 1.0 ? heard : 1.0 + log(heard);
+
   /// The parts of a day, for the mix that suits the time: morning, afternoon, evening and night.
   static const buckets = ['morning', 'afternoon', 'evening', 'night'];
 
@@ -260,7 +322,19 @@ class Taste {
   }
 
   /// What tells one artist from another: the first artist of a credit in plain lower-case letters (as the UI does).
-  static String artistKey(String credit) => artistLabel(credit).toLowerCase().replaceAll(_punctuation, ' ').trim();
+  static String artistKey(String credit) => _keyOf(artistLabel(credit));
+
+  /// Every artist of a credit like "A feat. B & C" as [artistKey] gives them, the first ([artistKey]) first, each once.
+  static List<String> artistKeys(String credit) {
+    final keys = [artistKey(credit)];
+    for (final part in credit.trim().replaceAll(_channelSuffix, '').split(_artistSplit).skip(1)) {
+      final key = _keyOf(part.replaceAll(_channelSuffix, '').trim());
+      if (key.isNotEmpty && !keys.contains(key)) keys.add(key);
+    }
+    return keys;
+  }
+
+  static String _keyOf(String label) => label.toLowerCase().replaceAll(_punctuation, ' ').trim();
 }
 
 /// Turns the songs YouTube lists beside a few seed songs into one list worth offering. YouTube's related lists hold
@@ -273,14 +347,17 @@ abstract final class Suggestions {
   static bool isSong(TrackRef track) => track.durMs >= minMs && track.durMs <= maxMs;
 
   /// One list from several [lists], taking a song from each in turn so no seed crowds out the others. Songs in
-  /// [exclude], repeats, non-songs and what [allow] refuses are dropped. At most [limit] come back.
+  /// [exclude], other versions of them and of songs taken already (see [songKey]), repeats, non-songs and what [allow]
+  /// refuses are dropped; [version] hears of each other version left out. At most [limit] come back.
   static List<TrackRef> mix(
     List<List<TrackRef>> lists,
     Set<String> exclude,
     int limit, [
     bool Function(TrackRef track)? allow,
+    void Function()? version,
   ]) {
     final seen = {...exclude};
+    final keys = _keysOf(lists, exclude);
     final result = <TrackRef>[];
     final queues = [
       for (final list in lists) list.where((t) => isSong(t) && (allow?.call(t) ?? true)).toList(),
@@ -298,6 +375,10 @@ abstract final class Suggestions {
         while (at[i] < queues[i].length) {
           final track = queues[i][at[i]++];
           if (!seen.add(track.videoId)) continue;
+          if (!keys.add(songKey(track))) {
+            version?.call();
+            continue;
+          }
           result.add(track);
           break;
         }
@@ -322,11 +403,47 @@ abstract final class Suggestions {
   /// How much knowing the artist adds to a song's score, as a share of the artist loved most.
   static const _affinityWeight = 0.35;
 
+  /// Of every five songs autoplay gives, at most one is a song the person heard this week ([familiar]), and never the first.
+  static const _familiarEvery = 5;
+
+  /// How much a song heard this week must be loved (a like, or a few listens) to be given again by autoplay.
+  static const familiarMin = 2.0;
+
+  /// The songs of [heardThisWeek] autoplay may give again: loved at least [familiarMin] and not heard in [heardLately], so
+  /// a radio holds a few songs the person knows and loves, as YouTube Music's and Spotify's do.
+  static Set<String> familiar(Set<String> heardThisWeek, Set<String> heardLately, Taste taste) =>
+      {for (final id in heardThisWeek) if (!heardLately.contains(id) && taste.songScore(id) >= familiarMin) id};
+
+  /// Songs autoplay gave that were left before they counted, in a row, after which it goes back to the song the person chose.
+  static const goBackAfterSkips = 2;
+
+  /// How many of [played] (autoplay's songs, the latest first) were left before they counted, in a row from the latest.
+  static int skipStreak(List<String> played, Set<String> heard) => played.takeWhile((id) => !heard.contains(id)).length;
+
+  /// The songs personal autoplay carries on from: [anchor], the song the person chose, and the latest of [played]
+  /// (autoplay's songs after it, the latest first) that was [heard], so the music does not drift away a little more with
+  /// each round. After [goBackAfterSkips] songs left in a row, [anchor] alone: that way was not to the person's taste.
+  static List<String> carryOnSeeds(String anchor, List<String> played, Set<String> heard) {
+    if (skipStreak(played, heard) >= goBackAfterSkips) return [anchor];
+    final last = played.where(heard.contains).firstOrNull;
+    return [anchor, if (last != null && last != anchor) last];
+  }
+
+  /// The seeds of a room's autoplay ([seeds], the last song first, see `Queues.seeds` and `Queues.blend`) without the last
+  /// song when it is one of autoplay's and the room left [goBackAfterSkips] of autoplay's songs in a row ([played], the
+  /// latest first, were not [heard] on this device): the other seeds lead back to what the members chose and offered. The
+  /// seeds as they are when none would be left.
+  static List<String> roomSeeds(List<String> seeds, List<String> played, Set<String> heard) =>
+      seeds.length > 1 && played.isNotEmpty && seeds.first == played.first && skipStreak(played, heard) >= goBackAfterSkips
+          ? seeds.sublist(1)
+          : seeds;
+
   /// [list], a radio's songs in the order YouTube gives them, put in the order that suits this person: the nearer the top
   /// the better, plus a little for songs by artists they love. A song they left more than they heard is dropped, every
-  /// fifth place is kept for an artist they do not know yet if the list has one, and no artist comes more than
-  /// [maxPerArtist] times. The order is the same whenever the same list and the same taste are given.
-  static List<TrackRef> rank(List<TrackRef> list, Taste taste) {
+  /// fifth place is kept for an artist they do not know yet if the list has one, no artist comes more than [maxPerArtist]
+  /// times, and no more than one of five songs is one of [familiar]. The order is the same whenever the same list and the
+  /// same taste are given.
+  static List<TrackRef> rank(List<TrackRef> list, Taste taste, [Set<String> familiar = const {}]) {
     final strongest = taste.strongestArtist;
     double affinity(TrackRef t) => strongest <= 0 ? 0.0 : (taste.artistScore(t.artist) / strongest).clamp(0.0, 1.0);
     final ordered = [
@@ -338,15 +455,22 @@ abstract final class Suggestions {
       });
     final taken = <String>{};
     final perArtist = <String, int>{};
-    bool fits(TrackRef t) => !taken.contains(t.videoId) && (perArtist[Taste.artistKey(t.artist)] ?? 0) < maxPerArtist;
     final result = <TrackRef>[];
+    var familiarTaken = 0;
+    // Past the share of familiar songs only when nothing else is left: a few songs are better than none
+    bool fits(TrackRef t, {bool capped = true}) =>
+        !taken.contains(t.videoId) &&
+        (perArtist[Taste.artistKey(t.artist)] ?? 0) < maxPerArtist &&
+        (!capped || !familiar.contains(t.videoId) || familiarTaken < (result.length + _familiarEvery - 1) ~/ _familiarEvery);
     while (true) {
       final stranger = result.length % _strangerEvery == _strangerEvery - 1;
       var next = stranger ? ordered.where((e) => fits(e.track) && !taste.knows(e.track.artist) && !taste.isQuiet(e.track.artist)).firstOrNull : null;
       next ??= ordered.where((e) => fits(e.track)).firstOrNull;
+      next ??= ordered.where((e) => fits(e.track, capped: false)).firstOrNull;
       if (next == null) break;
       taken.add(next.track.videoId);
       perArtist.update(Taste.artistKey(next.track.artist), (n) => n + 1, ifAbsent: () => 1);
+      if (familiar.contains(next.track.videoId)) familiarTaken++;
       result.add(next.track);
     }
     return result;
@@ -371,13 +495,15 @@ abstract final class Suggestions {
     final known = Queue.of(_turns([for (final list in welcomed) list.where((t) => taste.knows(t.artist)).toList()]));
     final fresh = Queue.of(_turns([for (final list in welcomed) list.where((t) => !taste.knows(t.artist) && !taste.isQuiet(t.artist)).toList()]));
     final seen = {...exclude};
+    final keys = _keysOf(lists, exclude);
     final perArtist = <String, int>{};
     TrackRef? take(Queue<TrackRef> queue) {
       while (queue.isNotEmpty) {
         final track = queue.removeFirst();
         final artist = Taste.artistKey(track.artist);
-        if (seen.contains(track.videoId) || (perArtist[artist] ?? 0) >= maxPerArtist) continue;
+        if (seen.contains(track.videoId) || keys.contains(songKey(track)) || (perArtist[artist] ?? 0) >= maxPerArtist) continue;
         seen.add(track.videoId);
+        keys.add(songKey(track));
         perArtist.update(artist, (n) => n + 1, ifAbsent: () => 1);
         return track;
       }
@@ -406,9 +532,41 @@ abstract final class Suggestions {
       for (final list in lists) list.where((t) => welcome(t, taste, block) && !taste.knows(t.artist) && !taste.isQuiet(t.artist)).toList(),
     ];
     final seen = {...exclude};
+    final keys = _keysOf(lists, exclude);
     final artists = <String>{};
-    return _turns(fresh).where((t) => seen.add(t.videoId) && artists.add(Taste.artistKey(t.artist))).take(limit).toList();
+    return _turns(fresh)
+        .where((t) => seen.add(t.videoId) && !keys.contains(songKey(t)) && artists.add(Taste.artistKey(t.artist)))
+        .take(limit)
+        .toList();
   }
+
+  static final _brackets = RegExp(r'\s*(?:\([^)]*\)|\[[^\]]*\]|【[^】]*】)');
+  static final _afterBar = RegExp(r'\s+[|｜]\s+.*$');
+  static final _featuring = RegExp(r'\s+(?:feat\.?|ft\.)\s.*$', caseSensitive: false);
+  static final _dash = RegExp(r'\s+[-–—]\s+');
+
+  /// What tells a song from other versions of it on YouTube (the video, the audio, the lyrics, a live take): its first
+  /// artist and its title without what is in brackets, after a bar or a "feat.", and without the artist's name before or
+  /// after a dash. A song whose title says nothing once that is gone is only itself.
+  static String songKey(TrackRef track) {
+    var title = track.title.replaceAll(_brackets, ' ').replaceAll(_afterBar, '').replaceAll(_featuring, '').trim();
+    final dash = _dash.firstMatch(title);
+    if (dash != null) {
+      final before = title.substring(0, dash.start), after = title.substring(dash.end);
+      final artists = Taste.artistKeys(track.artist);
+      if (artists.contains(Taste.artistKey(before))) {
+        title = after;
+      } else if (artists.contains(Taste.artistKey(after))) {
+        title = before;
+      }
+    }
+    final name = Taste._keyOf(title);
+    return name.isEmpty ? track.videoId : '${Taste.artistKey(track.artist)}|$name';
+  }
+
+  /// The [songKey]s of the songs of [lists] that [exclude] holds, so another version of one is left out too.
+  static Set<String> _keysOf(List<List<TrackRef>> lists, Set<String> exclude) =>
+      {for (final list in lists) for (final t in list) if (exclude.contains(t.videoId)) songKey(t)};
 
   /// The lists read in turns, one song from each at a time.
   static List<TrackRef> _turns(List<List<TrackRef>> lists) {

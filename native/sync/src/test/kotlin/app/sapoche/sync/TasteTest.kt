@@ -212,4 +212,65 @@ class TasteTest {
         assertNull(TasteMarks.starter("not json", 1))
         assertNull(TasteMarks.starter("""{"title":"no id"}""", 1))
     }
+
+    @Test
+    fun `one song played over and over makes an artist less loved than many songs`() {
+        val one = taste(heard = (1..4).map { heard("x", it, "One") })
+        val many = taste(heard = (1..4).map { heard("m$it", it, "Many") })
+        assertTrue(one.artistScore("One") < many.artistScore("Many"))
+        assertTrue(one.songScore("x") > many.songScore("m1"), "the song itself keeps every listen")
+        assertEquals(1.0 + kotlin.math.ln(4.0), Taste.diminished(4.0), 1e-9)
+        assertEquals(0.5, Taste.diminished(0.5))
+    }
+
+    @Test
+    fun `a guest of a song gets a share of it when the person hears them as the first artist too`() {
+        val alone = taste(heard = listOf(heard("g", 1, "Guest")))
+        val featured = taste(heard = listOf(heard("g", 1, "Guest"), heard("a", 1, "Main feat. Guest")))
+        assertEquals(alone.artistScore("Guest") * 1.5, featured.artistScore("Guest"), 1e-9)
+        // A word of a band's name is never taken for an artist
+        val band = taste(heard = listOf(heard("m", 1, "Mumford & Sons")))
+        assertEquals(listOf("mumford"), band.artistScores().map { it.key })
+    }
+
+    @Test
+    fun `every artist of a credit, the first first`() {
+        assertEquals(listOf("a", "b", "c"), Taste.artistKeys("A feat. B & C"))
+        assertEquals(listOf("sơn tùng m tp"), Taste.artistKeys("Sơn Tùng M-TP - Topic"))
+        assertEquals(listOf("jack", "k icm"), Taste.artistKeys("Jack, K-ICM, Jack"))
+    }
+
+    @Test
+    fun `half the seeds take turns from day to day`() {
+        fun on(day: Long) = Taste((1..30).flatMap { n -> (1..(31 - n)).map { Stamped(song("s$n", "Artist $n"), day * this.day - it * 1000L) } }, emptyList(), emptyList(), day * this.day)
+        val today = on(1_000).seeds(8)
+        val tomorrow = on(1_001).seeds(8)
+        assertEquals(8, today.size)
+        assertEquals(listOf("s1", "s2", "s3", "s4"), today.take(4), "the best loved are always there")
+        assertEquals(today.take(4), tomorrow.take(4))
+        assertTrue(today.drop(4) != tomorrow.drop(4), "the rest take turns")
+        assertEquals(today, on(1_000).seeds(8), "the same all day")
+        assertTrue(today.drop(4).all { it.removePrefix("s").toInt() in 5..24 })
+    }
+
+    @Test
+    fun `a listen left before half of the song counts for half`() {
+        assertEquals(Taste.PARTIAL, Taste.share(20))
+        assertEquals(1.0, Taste.share(50))
+        assertEquals(1.0, Taste.share(null), "not known: it still plays, or was heard before this was kept")
+        val early = taste(heard = listOf(Stamped(song("a"), now - day, Taste.share(20))))
+        val whole = taste(heard = listOf(Stamped(song("a"), now - day, Taste.share(95))))
+        assertEquals(whole.songScore("a") / 2, early.songScore("a"), 1e-9)
+    }
+
+    @Test
+    fun `the seeds turn at the person's midnight, not at UTC's`() {
+        val hanoi = 7 * 60 * 60 * 1000
+        // 23:30 and 00:30 in Hanoi are 16:30 and 17:30 of the same day in UTC
+        val before = 1_000 * day + (16 * 60 + 30) * 60_000L
+        val after = before + 60 * 60_000L
+        assertEquals(Math.floorDiv(before, day), Math.floorDiv(after, day))
+        assertEquals(Taste.dayOf(before, hanoi) + 1, Taste.dayOf(after, hanoi))
+        assertEquals(Taste.dayOf(before, 0), Taste.dayOf(after, 0))
+    }
 }

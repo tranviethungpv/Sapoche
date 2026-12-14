@@ -110,6 +110,76 @@ void main() {
     expect(more.map((t) => t.videoId), ['a1', 'b1', 'a2', 'b2']);
   });
 
+  test('the personal queue carries on from the chosen song and the last song heard, and goes back after two left', () async {
+    final lines = <String>[];
+    final logged = SuggestionFeed(
+      store: library,
+      now: () => clock,
+      log: lines.add,
+      radio: (id) async {
+        asked.add(id);
+        return radios[id] ?? (throw StateError('no radio'));
+      },
+    );
+    radios['c'] = [ref('c1', 'C1'), ref('c2', 'C2')];
+    radios['a2'] = [ref('h1', 'H1')];
+    // Autoplay's songs after the chosen song c, the latest first: a3 was left, a2 heard
+    library.recordListen(song('a2', 'A2'));
+    final more = await logged.carryOn('c', ['a3', 'a2'], {'c', 'a2', 'a3'}, 5);
+    expect(asked, ['c', 'a2']);
+    expect(more.map((t) => t.videoId), ['c1', 'h1', 'c2']);
+    expect(lines.first, 'autoplay carries on from the chosen song and the last song heard');
+    expect(lines.last, 'picked 3 of 3 from 2 radios: 0 loved and heard this week, 3 by new artists, 0 other versions left out');
+    asked.clear();
+    lines.clear();
+    await logged.carryOn('c', ['a4', 'a3', 'a2'], {'c'}, 5);
+    expect(asked, ['c']);
+    expect(lines.first, 'autoplay goes back to the chosen song after 2 songs left in a row');
+    // Nothing of the songs or their artists is told
+    expect(lines.join('\n'), isNot(contains('Song')));
+  });
+
+  test("autoplay's next songs make way after two left in a row, and a room leaves its last song out", () async {
+    final lines = <String>[];
+    final logged = SuggestionFeed(
+      store: library,
+      now: () => clock,
+      log: lines.add,
+      radio: (id) async {
+        asked.add(id);
+        return radios[id] ?? (throw StateError('no radio'));
+      },
+    );
+    radios['c'] = [ref('c1', 'C1'), ref('c2', 'C2')];
+    radios['m'] = [ref('m1', 'M1')];
+    library.recordListen(song('a1', 'A1'));
+    expect(await logged.turnBack('c', ['a2', 'a1'], {'c'}, 5), isEmpty, reason: 'one left is not enough');
+    expect(asked, isEmpty);
+    final more = await logged.turnBack('c', ['a3', 'a2', 'a1'], {'c'}, 5);
+    expect(asked, ['c']);
+    expect(more.map((t) => t.videoId), ['c1', 'c2']);
+    expect(lines.first, "autoplay's next songs make way for songs like the chosen song after 2 songs left in a row");
+    asked.clear();
+    lines.clear();
+    await logged.forRoom(['a3', 'm'], ['a3', 'a2', 'a1'], {'m'}, 5);
+    expect(asked, ['m']);
+    expect(lines.first, 'room autoplay leaves the last song out after 2 songs left in a row');
+  });
+
+  test('a loved song heard this week but not lately comes back, one in five', () async {
+    for (var i = 0; i < 3; i++) {
+      library.recordListen(song('loved', 'Loved'));
+    }
+    clock += 3 * 24 * hour;
+    radios['s'] = [ref('loved', 'Loved'), for (var i = 1; i <= 6; i++) ref('n$i', 'New $i')];
+    final more = await feed.after('s', {}, 10);
+    expect(more.map((t) => t.videoId), ['n1', 'loved', 'n2', 'n3', 'n4', 'n5', 'n6']);
+    // Heard yesterday: it rests
+    library.recordListen(song('loved', 'Loved'));
+    clock += 24 * hour;
+    expect((await feed.after('s', {}, 10)).map((t) => t.videoId), isNot(contains('loved')));
+  });
+
   test('a mix for this time of day is empty until enough was heard at this hour', () async {
     final (bucket, tracks) = await feed.contextMix();
     expect(bucket, isNotEmpty);

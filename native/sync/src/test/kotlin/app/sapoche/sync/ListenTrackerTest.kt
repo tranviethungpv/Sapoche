@@ -142,6 +142,21 @@ class ListenTrackerTest {
     }
 
     @Test
+    fun `a song left after it counted tells how long it played`() {
+        val left = mutableListOf<Triple<String, Long, Long>>()
+        val tracker = ListenTracker(left = { id, playedMs, durationMs -> left += Triple(id, playedMs, durationMs) }) { id, durationMs -> heard += id to durationMs }
+        tracker.begin("a", 200_000, now = 0)
+        tracker.setPlaying(true, now = 0)
+        tracker.begin("b", 200_000, now = 40_000) // heard, then left at forty seconds
+        tracker.setPlaying(true, now = 40_000)
+        tracker.begin("c", 200_000, now = 45_000) // b was not heard: nothing to tell
+        assertEquals(listOf(Triple("a", 40_000L, 200_000L)), left)
+        assertEquals(20, Taste.playedPct(40_000, 200_000))
+        assertEquals(100, Taste.playedPct(250_000, 200_000))
+        assertEquals(null, Taste.playedPct(40_000, 0))
+    }
+
+    @Test
     fun `pauses do not make a song longer when it is left`() {
         watching.begin("a", 200_000, now = 0)
         watching.setPlaying(true, now = 0)

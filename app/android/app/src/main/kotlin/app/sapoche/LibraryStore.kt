@@ -34,7 +34,7 @@ import java.util.concurrent.Executors
 class LibraryStore(context: Context, name: String? = "library.db") : SQLiteOpenHelper(context, name, null, VERSION) {
 
     /** A song with the time it was liked or last heard, and how often it was heard. */
-    data class Entry(val track: TrackRef, val at: Long, val plays: Int = 0, val source: String? = null)
+    data class Entry(val track: TrackRef, val at: Long, val plays: Int = 0, val source: String? = null, val playedPct: Int? = null)
 
     /** How the songs from one [source] fared lately: heard for long enough, and left after a few seconds. */
     data class SourceStats(val source: String, val heard: Int, val skipped: Int)
@@ -161,6 +161,7 @@ class LibraryStore(context: Context, name: String? = "library.db") : SQLiteOpenH
         createOffline(db)
         createTrackMeta(db)
         createRecap(db)
+        createPlayedShare(db)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -179,6 +180,12 @@ class LibraryStore(context: Context, name: String? = "library.db") : SQLiteOpenH
             createRecap(db)
             backfillRecap(db)
         }
+        if (oldVersion < 13) createPlayedShare(db)
+    }
+
+    /** How much of each song was played, in percent, once it is left after it counted; null before that, and for rows from before. */
+    private fun createPlayedShare(db: SQLiteDatabase) {
+        db.execSQL("ALTER TABLE history ADD COLUMN played_pct INTEGER")
     }
 
     /**
@@ -370,10 +377,23 @@ class LibraryStore(context: Context, name: String? = "library.db") : SQLiteOpenH
         _changes.tryEmit(Unit)
     }
 
+    /** The latest listen of [videoId] was left after [pct] percent of the song played. Whether there was one to mark. */
+    suspend fun recordPlayed(videoId: String, pct: Int) = withContext(io) {
+        val marked = writableDatabase.compileStatement(
+            "UPDATE history SET played_pct = ? WHERE id = (SELECT MAX(id) FROM history WHERE video_id = ?)",
+        ).use {
+            it.bindLong(1, pct.toLong())
+            it.bindString(2, videoId)
+            it.executeUpdateDelete()
+        }
+        if (marked > 0) _tasteVersion.incrementAndGet()
+        marked > 0
+    }
+
     /** Every listen, the latest first, each with its own time: what the taste is worked out from. */
     suspend fun listens(limit: Int = HISTORY_KEEP): List<Entry> = withContext(io) {
         readableDatabase.rawQuery(
-            "SELECT t.video_id, t.title, t.artist, t.thumb, t.dur_ms, t.explicit, t.year, h.played_at, 1, h.source " +
+            "SELECT t.video_id, t.title, t.artist, t.thumb, t.dur_ms, t.explicit, t.year, h.played_at, 1, h.source, h.played_pct " +
                 "FROM history h JOIN tracks t ON t.video_id = h.video_id ORDER BY h.played_at DESC, h.id DESC LIMIT ?",
             arrayOf(limit.toString()),
         ).use(::entries)
@@ -1533,13 +1553,14 @@ class LibraryStore(context: Context, name: String? = "library.db") : SQLiteOpenH
                 at = cursor.getLong(7),
                 plays = cursor.getInt(8),
                 source = if (cursor.columnCount > 9) cursor.getString(9) else null,
+                playedPct = if (cursor.columnCount > 10 && !cursor.isNull(10)) cursor.getInt(10) else null,
             )
         }
         return list
     }
 
     companion object {
-        private const val VERSION = 12
+        private const val VERSION = 13
 
         /**
          * The songs of kept playlists, by their own mark or their folder's, leaving out one playlist and one folder (the

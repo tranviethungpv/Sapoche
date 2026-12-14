@@ -121,6 +121,17 @@ void main() {
     expect(heard, isEmpty);
   });
 
+  test('a song left after it counted tells how long it played', () {
+    final left = <String>[];
+    final tracker = ListenTracker(left: (id, playedMs, durationMs) => left.add('$id $playedMs/$durationMs'), heard: (id, _) {});
+    tracker.begin('a', 200000, 0);
+    tracker.setPlaying(true, 0);
+    tracker.begin('b', 200000, 40000); // heard, then left at forty seconds
+    tracker.setPlaying(true, 40000);
+    tracker.begin('c', 200000, 45000); // b was not heard: nothing to tell
+    expect(left, ['a 40000/200000']);
+  });
+
   test('a song that was heard is not skipped, and nor is one left at once or never played', () {
     watching.begin('a', 200000, 0);
     watching.setPlaying(true, 0);

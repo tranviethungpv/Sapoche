@@ -2,6 +2,7 @@ package app.sapoche.sync
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 class SuggestionsTest {
 
@@ -39,6 +40,38 @@ class SuggestionsTest {
     fun `a song two seeds agree on comes once`() {
         val mixed = Suggestions.mix(listOf(listOf(song("x"), song("a")), listOf(song("x"), song("b"))), emptySet(), 10)
         assertEquals(listOf("x", "b", "a"), ids(mixed), "the second seed skips the repeat and gives its next song")
+    }
+
+    @Test
+    fun `the video, the audio and the lyrics of one song are one song`() {
+        fun key(title: String, artist: String) = Suggestions.songKey(TrackRef("id", title, artist, null, 200_000))
+        val song = key("Lạc Trôi", "Sơn Tùng M-TP - Topic")
+        assertEquals(song, key("Lạc Trôi (Official Music Video)", "Sơn Tùng M-TP Official"))
+        assertEquals(song, key("Sơn Tùng M-TP - Lạc Trôi [Lyrics]", "Sơn Tùng M-TP"))
+        assertEquals(song, key("LẠC TRÔI | OFFICIAL MV", "Sơn Tùng M-TP"))
+        assertEquals(song, key("Lạc Trôi ft. Someone", "Sơn Tùng M-TP"))
+        assertEquals(key("Hello", "Adele"), key("Adele - Hello (Live at the BBC)", "AdeleVEVO"))
+        assertTrue(key("Hello", "Adele") != key("Hello", "Lionel Richie"), "the same title by another artist")
+        assertTrue(key("Hello - Remix", "Adele") != key("Hello", "Adele"), "a dash that is not the artist stays")
+        assertEquals("id", key("(Official Video)", "Adele"), "a title of nothing but brackets is only itself")
+    }
+
+    @Test
+    fun `another version of a song taken or left out comes no more`() {
+        fun t(id: String, title: String) = TrackRef(id, title, "Adele", null, 200_000)
+        var versions = 0
+        val mixed = Suggestions.mix(
+            listOf(listOf(t("seed", "Hello"), t("mv", "Hello (Official Video)"), t("a", "Skyfall")), listOf(t("b", "Skyfall [Lyrics]"), t("c", "Easy On Me"))),
+            exclude = setOf("seed"),
+            limit = 10,
+            version = { versions++ },
+        )
+        assertEquals(listOf("a", "c"), ids(mixed))
+        assertEquals(2, versions)
+        val taste = Taste(emptyList(), emptyList(), emptyList(), 0)
+        val lists = listOf(listOf(t("seed", "Hello"), t("mv", "Hello (Official Video)"), t("a", "Skyfall"), t("b", "Skyfall [Lyrics]")))
+        assertEquals(listOf("a"), ids(Suggestions.compose(lists, taste, Blocklist(), setOf("seed"), 10)))
+        assertEquals(listOf("a"), ids(Suggestions.discover(lists, taste, Blocklist(), setOf("seed"), 10)))
     }
 
     @Test
@@ -172,5 +205,43 @@ class SuggestionsTest {
         // And autoplay does not keep a place for them either
         val ranked = Suggestions.rank(listOf(by("a", "Known"), by("b", "Known 2"), by("c", "Known 3"), by("d", "Known 4"), by("q", "Quiet"), by("s", "Stranger")), taste)
         assertEquals("s", ranked[4].videoId)
+    }
+
+    @Test
+    fun `autoplay carries on from the chosen song and the last song heard`() {
+        // Autoplay's songs after the chosen song "c", the latest first: a3 was left, a2 was heard
+        assertEquals(listOf("c", "a2"), Suggestions.carryOnSeeds("c", listOf("a3", "a2", "a1"), heard = setOf("a2", "a1")))
+        assertEquals(listOf("c"), Suggestions.carryOnSeeds("c", emptyList(), emptySet()))
+    }
+
+    @Test
+    fun `after two songs left in a row autoplay goes back to the chosen song`() {
+        assertEquals(2, Suggestions.skipStreak(listOf("a3", "a2", "a1"), setOf("a1")))
+        assertEquals(listOf("c"), Suggestions.carryOnSeeds("c", listOf("a3", "a2", "a1"), heard = setOf("a1")))
+    }
+
+    @Test
+    fun `a room that left two of autoplay's songs in a row is not given more like the last one`() {
+        // The seeds of a room: the last song (autoplay's a3), then what the members chose and offered
+        val seeds = listOf("a3", "m1", "o1")
+        assertEquals(listOf("m1", "o1"), Suggestions.roomSeeds(seeds, listOf("a3", "a2", "a1"), heard = setOf("a1")))
+        assertEquals(seeds, Suggestions.roomSeeds(seeds, listOf("a3", "a2", "a1"), heard = setOf("a2", "a1")), "one left is not enough")
+        assertEquals(listOf("m1"), Suggestions.roomSeeds(listOf("m1"), emptyList(), emptySet()), "a member's song is never left out")
+        assertEquals(listOf("a3"), Suggestions.roomSeeds(listOf("a3"), listOf("a3", "a2"), emptySet()), "with no other seed it stays")
+    }
+
+    @Test
+    fun `a loved song heard this week comes back once it rested, one in five at most and never first`() {
+        val now = 1_000L * 24 * 60 * 60 * 1000
+        val hour = 60L * 60 * 1000
+        val listens = listOf("f1", "f2").flatMap { id -> (1..3).map { Stamped(by(id, "Loved $id"), now - 3 * 24 * hour - it * hour) } } +
+            Stamped(by("once", "Once"), now - 3 * 24 * hour)
+        val taste = Taste(listens, emptyList(), emptyList(), now)
+        assertEquals(setOf("f1"), Suggestions.familiar(setOf("f1", "f2", "once"), heardLately = setOf("f2"), taste), "f2 was heard lately, once is not loved enough")
+        val familiar = setOf("f1", "f2")
+        val list = listOf(by("f1", "Loved f1"), by("f2", "Loved f2"), by("a", "A"), by("b", "B"), by("c", "C"), by("d", "D"), by("e", "E"))
+        assertEquals(listOf("a", "f1", "b", "c", "d", "e", "f2"), ids(Suggestions.rank(list, taste, familiar)))
+        // Loved songs alone are better than nothing
+        assertEquals(listOf("f1", "f2"), ids(Suggestions.rank(list.take(2), taste, familiar)))
     }
 }

@@ -35,6 +35,21 @@ final class ListenTrackerTests: XCTestCase {
         XCTAssertTrue(heard.isEmpty)
     }
 
+    func testASongLeftAfterItCountedTellsHowLongItPlayed() {
+        var left: [String] = []
+        let tracker = ListenTracker(heard: { [unowned self] id, duration in self.heard.append((id, duration)) },
+                                    left: { id, playedMs, durationMs in left.append("\(id) \(playedMs)/\(durationMs)") })
+        tracker.begin(songId: "a", durationMs: 200_000, now: 0)
+        tracker.setPlaying(true, now: 0)
+        tracker.begin(songId: "b", durationMs: 200_000, now: 40_000) // heard, then left at forty seconds
+        tracker.setPlaying(true, now: 40_000)
+        tracker.begin(songId: "c", durationMs: 200_000, now: 45_000) // b was not heard: nothing to tell
+        XCTAssertEqual(left, ["a 40000/200000"])
+        XCTAssertEqual(Taste.playedPct(40_000, 200_000), 20)
+        XCTAssertEqual(Taste.playedPct(250_000, 200_000), 100)
+        XCTAssertNil(Taste.playedPct(40_000, 0))
+    }
+
     // The mark of a scrobble: half the song or four minutes, and never a song of thirty seconds or less
     private func scrobble() -> ListenTracker {
         ListenTracker(heard: { [unowned self] id, duration in self.heard.append((id, duration)) }, heardAfterMs: 240_000, minDurationMs: 30_000)
@@ -983,6 +998,87 @@ final class SmallPartsTests: XCTestCase {
         // By score e would be fifth; the place is for the stranger
         XCTAssertEqual(Suggestions.rank(list, taste: taste).map(\.videoId), ["a", "b", "c", "d", "s", "e"])
         XCTAssertEqual(Suggestions.rank(Array(list.dropLast()), taste: taste).map(\.videoId), ["a", "b", "c", "d", "e"])
+    }
+
+    func testTheVideoTheAudioAndTheLyricsOfOneSongAreOneSong() {
+        func key(_ title: String, _ artist: String) -> String { Suggestions.songKey(TrackRef(videoId: "id", title: title, artist: artist, thumb: nil, durMs: 200_000)) }
+        let song = key("Lạc Trôi", "Sơn Tùng M-TP - Topic")
+        XCTAssertEqual(key("Lạc Trôi (Official Music Video)", "Sơn Tùng M-TP Official"), song)
+        XCTAssertEqual(key("Sơn Tùng M-TP - Lạc Trôi [Lyrics]", "Sơn Tùng M-TP"), song)
+        XCTAssertEqual(key("LẠC TRÔI | OFFICIAL MV", "Sơn Tùng M-TP"), song)
+        XCTAssertEqual(key("Lạc Trôi ft. Someone", "Sơn Tùng M-TP"), song)
+        XCTAssertEqual(key("Adele - Hello (Live at the BBC)", "AdeleVEVO"), key("Hello", "Adele"))
+        XCTAssertNotEqual(key("Hello", "Adele"), key("Hello", "Lionel Richie"), "the same title by another artist")
+        XCTAssertNotEqual(key("Hello - Remix", "Adele"), key("Hello", "Adele"), "a dash that is not the artist stays")
+        XCTAssertEqual(key("(Official Video)", "Adele"), "id", "a title of nothing but brackets is only itself")
+    }
+
+    func testAnotherVersionOfASongTakenOrLeftOutComesNoMore() {
+        func t(_ id: String, _ title: String) -> TrackRef { TrackRef(videoId: id, title: title, artist: "Adele", thumb: nil, durMs: 200_000) }
+        var versions = 0
+        let mixed = Suggestions.mix([[t("seed", "Hello"), t("mv", "Hello (Official Video)"), t("a", "Skyfall")], [t("b", "Skyfall [Lyrics]"), t("c", "Easy On Me")]],
+                                    exclude: ["seed"], limit: 10, version: { versions += 1 })
+        XCTAssertEqual(mixed.map(\.videoId), ["a", "c"])
+        XCTAssertEqual(versions, 2)
+        let taste = Taste(heard: [], liked: [], skipped: [], now: 0)
+        let lists = [[t("seed", "Hello"), t("mv", "Hello (Official Video)"), t("a", "Skyfall"), t("b", "Skyfall [Lyrics]")]]
+        XCTAssertEqual(Suggestions.compose(lists, taste: taste, block: Blocklist(), exclude: ["seed"], limit: 10).map(\.videoId), ["a"])
+        XCTAssertEqual(Suggestions.discover(lists, taste: taste, block: Blocklist(), exclude: ["seed"], limit: 10).map(\.videoId), ["a"])
+    }
+
+    func testAutoplayCarriesOnFromTheChosenSongAndTheLastSongHeard() {
+        // Autoplay's songs after the chosen song "c", the latest first: a3 was left, a2 was heard
+        XCTAssertEqual(Suggestions.carryOnSeeds("c", played: ["a3", "a2", "a1"], heard: ["a2", "a1"]), ["c", "a2"])
+        XCTAssertEqual(Suggestions.carryOnSeeds("c", played: [], heard: []), ["c"])
+    }
+
+    func testAfterTwoSongsLeftInARowAutoplayGoesBackToTheChosenSong() {
+        XCTAssertEqual(Suggestions.skipStreak(["a3", "a2", "a1"], heard: ["a1"]), 2)
+        XCTAssertEqual(Suggestions.carryOnSeeds("c", played: ["a3", "a2", "a1"], heard: ["a1"]), ["c"])
+    }
+
+    func testALovedSongHeardThisWeekComesBackOnceItRestedOneInFiveAtMostAndNeverFirst() {
+        let now: Int64 = 1_000 * 24 * 60 * 60 * 1000
+        let hour: Int64 = 60 * 60 * 1000
+        let listens = ["f1", "f2"].flatMap { id in (1...3).map { Stamped(track: by(id, "Loved \(id)"), at: now - 3 * 24 * hour - Int64($0) * hour) } } +
+            [Stamped(track: by("once", "Once"), at: now - 3 * 24 * hour)]
+        let taste = Taste(heard: listens, liked: [], skipped: [], now: now)
+        XCTAssertEqual(Suggestions.familiar(["f1", "f2", "once"], heardLately: ["f2"], taste: taste), ["f1"], "f2 was heard lately, once is not loved enough")
+        let familiar: Set<String> = ["f1", "f2"]
+        let list = [by("f1", "Loved f1"), by("f2", "Loved f2"), by("a", "A"), by("b", "B"), by("c", "C"), by("d", "D"), by("e", "E")]
+        XCTAssertEqual(Suggestions.rank(list, taste: taste, familiar: familiar).map(\.videoId), ["a", "f1", "b", "c", "d", "e", "f2"])
+        // Loved songs alone are better than nothing
+        XCTAssertEqual(Suggestions.rank(Array(list.prefix(2)), taste: taste, familiar: familiar).map(\.videoId), ["f1", "f2"])
+    }
+
+    func testPersonalAutoplayCarriesOnFromTheLastSongThePersonChose() {
+        func item(_ id: String, auto: Bool = false) -> QueueItem {
+            QueueItem(id: "item-\(id)", videoId: id, title: "Title \(id)", artist: "Artist", thumb: nil, durMs: 200_000, addedBy: "", auto: auto)
+        }
+        func check(_ queue: [QueueItem], _ anchor: String?, _ played: [String], line: UInt = #line) {
+            let trail = Queues.carryOn(queue)
+            XCTAssertEqual(trail?.anchor, anchor, line: line)
+            XCTAssertEqual(trail?.played ?? [], played, line: line)
+        }
+        check([item("a"), item("b", auto: true), item("c", auto: true)], "a", ["c", "b"])
+        check([item("a"), item("b", auto: true), item("c"), item("d", auto: true)], "c", ["d"])
+        // The chosen song made room for new ones: the last song stands in
+        check([item("x", auto: true), item("y", auto: true)], "y", [])
+        // A song of a file has no radio
+        check([item("a"), item("local:0123456789abcdef")], "a", [])
+        check([item("local:0123456789abcdef")], nil, [])
+        // Autoplay's songs that played lost their mark: the caller tells them
+        let played = [item("a"), item("b"), item("c"), item("d", auto: true)]
+        XCTAssertEqual(Queues.carryOn(played)?.anchor, "c")
+        XCTAssertEqual(Queues.carryOn(played, fromAutoplay: { $0.auto || ["b", "c"].contains($0.videoId) })?.played, ["d", "c", "b"])
+    }
+
+    func testARoomThatLeftTwoOfAutoplaysSongsInARowIsNotGivenMoreLikeTheLastOne() {
+        let seeds = ["a3", "m1", "o1"]
+        XCTAssertEqual(Suggestions.roomSeeds(seeds, played: ["a3", "a2", "a1"], heard: ["a1"]), ["m1", "o1"])
+        XCTAssertEqual(Suggestions.roomSeeds(seeds, played: ["a3", "a2", "a1"], heard: ["a2", "a1"]), seeds, "one left is not enough")
+        XCTAssertEqual(Suggestions.roomSeeds(["m1"], played: [], heard: []), ["m1"], "a member's song is never left out")
+        XCTAssertEqual(Suggestions.roomSeeds(["a3"], played: ["a3", "a2"], heard: []), ["a3"], "with no other seed it stays")
     }
 
     func testRankingGivesTheSameOrderEveryTime() {

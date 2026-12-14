@@ -149,4 +149,22 @@ class QueuesTest {
         assertEquals(1, tries)
         assertEquals(Queues.retrying<String>(stillWanted = { false }) { error("not asked") }, emptyList())
     }
+
+    @Test
+    fun `personal autoplay carries on from the last song the person chose`() {
+        assertEquals("a" to listOf("c", "b"), Queues.carryOn(listOf(item("a"), auto("b"), auto("c"))))
+        assertEquals("c" to listOf("d"), Queues.carryOn(listOf(item("a"), auto("b"), item("c"), auto("d"))))
+        // The chosen song made room for new ones: the last song stands in
+        assertEquals("y" to emptyList<String>(), Queues.carryOn(listOf(auto("x"), auto("y"))))
+        // A song of a file has no radio
+        assertEquals("a" to emptyList<String>(), Queues.carryOn(listOf(item("a"), item("local:0123456789abcdef"))))
+        assertEquals(null, Queues.carryOn(listOf(item("local:0123456789abcdef"))))
+    }
+
+    @Test
+    fun `autoplay's songs that played are told by the caller, as they lost their mark`() {
+        val queue = listOf(item("a"), item("b"), item("c"), auto("d"))
+        assertEquals("c" to listOf("d"), Queues.carryOn(queue))
+        assertEquals("a" to listOf("d", "c", "b"), Queues.carryOn(queue) { it.auto || it.videoId in setOf("b", "c") })
+    }
 }

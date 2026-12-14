@@ -222,6 +222,26 @@ void main() {
       expect(library.skipped().first.track.videoId, 's304');
     });
 
+    test('how much of the latest listen of a song played is kept', () {
+      library
+        ..recordListen(song('a'))
+        ..recordListen(song('a'));
+      expect(library.recordPlayed('a', 30), isTrue);
+      expect(library.listens().map((e) => e.playedPct), [30, null], reason: 'only the latest listen of the song');
+      expect(library.recordPlayed('never', 30), isFalse);
+    });
+
+    test('how much of a listen played comes back after a reload, and a row from before has none', () async {
+      final disk = _Disk();
+      final first = LibraryStore(disk: disk, nowMs: () => 100)
+        ..recordListen(song('a'))
+        ..recordListen(song('b'));
+      first.recordPlayed('a', 30);
+      await first.flush();
+      final second = LibraryStore(disk: disk, stored: disk.json, nowMs: () => 200);
+      expect(second.listens().map((e) => e.playedPct), [null, 30]);
+    });
+
     test('listens and skips keep their source, and a row from before counts as chosen', () {
       var t = 0;
       library = LibraryStore(nowMs: () => t);

@@ -13,15 +13,18 @@ object Suggestions {
 
     /**
      * One list from several [lists], taking a song from each in turn so no seed crowds out the others. Songs
-     * in [exclude], repeats, non-songs and what [allow] refuses are dropped. At most [limit] come back.
+     * in [exclude], other versions of them and of songs taken already (see [songKey]), repeats, non-songs and what
+     * [allow] refuses are dropped; [version] hears of each other version left out. At most [limit] come back.
      */
     fun mix(
         lists: List<List<TrackRef>>,
         exclude: Set<String>,
         limit: Int,
+        version: () -> Unit = {},
         allow: (TrackRef) -> Boolean = { true },
     ): List<TrackRef> {
         val seen = HashSet(exclude)
+        val keys = keysOf(lists, exclude)
         val result = ArrayList<TrackRef>()
         val queues = lists.map { list -> list.filter { isSong(it) && allow(it) }.iterator() }
         while (result.size < limit && queues.any { it.hasNext() }) {
@@ -29,6 +32,10 @@ object Suggestions {
                 while (queue.hasNext()) {
                     val track = queue.next()
                     if (!seen.add(track.videoId)) continue
+                    if (!keys.add(songKey(track))) {
+                        version()
+                        continue
+                    }
                     result += track
                     break
                 }
@@ -59,13 +66,15 @@ object Suggestions {
         // An artist the person wants fewer suggestions of is not a stranger to be tried either
         val fresh = ArrayDeque(turns(welcome.map { list -> list.filterNot { taste.knows(it.artist) || taste.isQuiet(it.artist) } }))
         val seen = HashSet(exclude)
+        val keys = keysOf(lists, exclude)
         val perArtist = HashMap<String, Int>()
         fun take(queue: ArrayDeque<TrackRef>): TrackRef? {
             while (queue.isNotEmpty()) {
                 val track = queue.removeFirst()
                 val artist = Taste.artistKey(track.artist)
-                if (track.videoId in seen || (perArtist[artist] ?: 0) >= MAX_PER_ARTIST) continue
+                if (track.videoId in seen || songKey(track) in keys || (perArtist[artist] ?: 0) >= MAX_PER_ARTIST) continue
                 seen += track.videoId
+                keys += songKey(track)
                 perArtist.merge(artist, 1, Int::plus)
                 return track
             }
@@ -84,8 +93,9 @@ object Suggestions {
     fun discover(lists: List<List<TrackRef>>, taste: Taste, block: Blocklist, exclude: Set<String>, limit: Int): List<TrackRef> {
         val fresh = lists.map { list -> list.filter { welcome(it, taste, block) && !taste.knows(it.artist) && !taste.isQuiet(it.artist) } }
         val seen = HashSet(exclude)
+        val keys = keysOf(lists, exclude)
         val artists = HashSet<String>()
-        return turns(fresh).filter { seen.add(it.videoId) && artists.add(Taste.artistKey(it.artist)) }.take(limit)
+        return turns(fresh).filter { seen.add(it.videoId) && songKey(it) !in keys && artists.add(Taste.artistKey(it.artist)) }.take(limit)
     }
 
     /** Of every five songs, the last is for an artist the person does not know yet. */
@@ -97,13 +107,52 @@ object Suggestions {
     /** How much knowing the artist adds to a song's score, as a share of the artist loved most. */
     private const val AFFINITY_WEIGHT = 0.35
 
+    /** Of every five songs autoplay gives, at most one is a song the person heard this week ([familiar]), and never the first. */
+    private const val FAMILIAR_EVERY = 5
+
+    /** How much a song heard this week must be loved (a like, or a few listens) to be given again by autoplay. */
+    const val FAMILIAR_MIN = 2.0
+
+    /**
+     * The songs of [heardThisWeek] autoplay may give again: loved at least [FAMILIAR_MIN] and not heard in [heardLately],
+     * so a radio holds a few songs the person knows and loves, as YouTube Music's and Spotify's do.
+     */
+    fun familiar(heardThisWeek: Set<String>, heardLately: Set<String>, taste: Taste): Set<String> =
+        heardThisWeek.filterTo(HashSet()) { it !in heardLately && taste.songScore(it) >= FAMILIAR_MIN }
+
+    /** Songs autoplay gave that were left before they counted, in a row, after which it goes back to the song the person chose. */
+    const val SKIP_STREAK = 2
+
+    /** How many of [played] (autoplay's songs, the latest first) were left before they counted, in a row from the latest. */
+    fun skipStreak(played: List<String>, heard: Set<String>): Int = played.takeWhile { it !in heard }.size
+
+    /**
+     * The songs personal autoplay carries on from: [anchor], the song the person chose, and the latest of [played]
+     * (autoplay's songs after it, the latest first) that was [heard], so the music does not drift away a little more with
+     * each round. After [SKIP_STREAK] songs left in a row, [anchor] alone: that way was not to the person's taste.
+     */
+    fun carryOnSeeds(anchor: String, played: List<String>, heard: Set<String>): List<String> {
+        if (skipStreak(played, heard) >= SKIP_STREAK) return listOf(anchor)
+        return listOfNotNull(anchor, played.firstOrNull { it in heard }).distinct()
+    }
+
+    /**
+     * The seeds of a room's autoplay ([seeds], the last song first, see [Queues.seeds] and [Queues.blend]) without the last
+     * song when it is one of autoplay's and the room left [SKIP_STREAK] of autoplay's songs in a row ([played], the latest
+     * first, were not [heard] on this device): the other seeds lead back to what the members chose and offered. The seeds
+     * as they are when none would be left.
+     */
+    fun roomSeeds(seeds: List<String>, played: List<String>, heard: Set<String>): List<String> =
+        if (seeds.size > 1 && seeds.first() == played.firstOrNull() && skipStreak(played, heard) >= SKIP_STREAK) seeds.drop(1) else seeds
+
     /**
      * [list], a radio's songs in the order YouTube gives them, put in the order that suits this person: the nearer the top
      * the better, plus a little for songs by artists they love. A song they left more than they heard is dropped, every
-     * fifth place is kept for an artist they do not know yet if the list has one, and no artist comes more than
-     * [MAX_PER_ARTIST] times. The order is the same whenever the same list and the same taste are given.
+     * fifth place is kept for an artist they do not know yet if the list has one, no artist comes more than
+     * [MAX_PER_ARTIST] times, and no more than one of five songs is one of [familiar]. The order is the same whenever the
+     * same list and the same taste are given.
      */
-    fun rank(list: List<TrackRef>, taste: Taste): List<TrackRef> {
+    fun rank(list: List<TrackRef>, taste: Taste, familiar: Set<String> = emptySet()): List<TrackRef> {
         val strongest = taste.strongestArtist
         fun affinity(track: TrackRef) = if (strongest <= 0) 0.0 else (taste.artistScore(track.artist) / strongest).coerceIn(0.0, 1.0)
         val ordered = list.withIndex()
@@ -113,16 +162,50 @@ object Suggestions {
         val taken = HashSet<String>()
         val perArtist = HashMap<String, Int>()
         val result = ArrayList<TrackRef>()
-        fun fits(track: TrackRef) = track.videoId !in taken && (perArtist[Taste.artistKey(track.artist)] ?: 0) < MAX_PER_ARTIST
+        var familiarTaken = 0
+        // Past the share of familiar songs only when nothing else is left: a few songs are better than none
+        fun fits(track: TrackRef, capped: Boolean = true) = track.videoId !in taken && (perArtist[Taste.artistKey(track.artist)] ?: 0) < MAX_PER_ARTIST &&
+            (!capped || track.videoId !in familiar || familiarTaken < (result.size + FAMILIAR_EVERY - 1) / FAMILIAR_EVERY)
         while (true) {
             val stranger = result.size % STRANGER_EVERY == STRANGER_EVERY - 1
-            val next = (if (stranger) ordered.firstOrNull { fits(it) && !taste.knows(it.artist) && !taste.isQuiet(it.artist) } else null) ?: ordered.firstOrNull(::fits) ?: break
+            val next = (if (stranger) ordered.firstOrNull { fits(it) && !taste.knows(it.artist) && !taste.isQuiet(it.artist) } else null)
+                ?: ordered.firstOrNull { fits(it) } ?: ordered.firstOrNull { fits(it, capped = false) } ?: break
             taken += next.videoId
             perArtist.merge(Taste.artistKey(next.artist), 1, Int::plus)
+            if (next.videoId in familiar) familiarTaken++
             result += next
         }
         return result
     }
+
+    private val BRACKETS = Regex("""\s*(?:\([^)]*\)|\[[^\]]*]|【[^】]*】)""")
+    private val AFTER_BAR = Regex("""\s+[|｜]\s+.*$""")
+    private val FEATURING = Regex("""\s+(?:feat\.?|ft\.)\s.*$""", RegexOption.IGNORE_CASE)
+    private val DASH = Regex("""\s+[-–—]\s+""")
+
+    /**
+     * What tells a song from other versions of it on YouTube (the video, the audio, the lyrics, a live take): its first
+     * artist and its title without what is in brackets, after a bar or a "feat.", and without the artist's name before or
+     * after a dash. A song whose title says nothing once that is gone is only itself.
+     */
+    fun songKey(track: TrackRef): String {
+        var title = FEATURING.replace(AFTER_BAR.replace(BRACKETS.replace(track.title, " "), ""), "").trim()
+        val parts = title.split(DASH, limit = 2)
+        if (parts.size == 2) {
+            val artists = Taste.artistKeys(track.artist)
+            title = when {
+                Taste.artistKey(parts[0]) in artists -> parts[1]
+                Taste.artistKey(parts[1]) in artists -> parts[0]
+                else -> title
+            }
+        }
+        val name = Taste.keyOf(title)
+        return if (name.isEmpty()) track.videoId else Taste.artistKey(track.artist) + "|" + name
+    }
+
+    /** The [songKey]s of the songs of [lists] that [exclude] holds, so another version of one is left out too. */
+    private fun keysOf(lists: List<List<TrackRef>>, exclude: Set<String>): HashSet<String> =
+        lists.flatten().filter { it.videoId in exclude }.mapTo(HashSet(), ::songKey)
 
     /** The lists read in turns, one song from each at a time. */
     private fun turns(lists: List<List<TrackRef>>): List<TrackRef> {

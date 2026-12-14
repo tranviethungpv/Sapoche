@@ -14,6 +14,20 @@ object Queues {
         return tracks.filter { seen.add(it.videoId) }
     }
 
+    /**
+     * What personal autoplay carries on from when [queue] has run out: the last song the person chose, and the songs
+     * autoplay put after it, the latest first (see [Suggestions.carryOnSeeds]). [fromAutoplay] tells autoplay's songs
+     * (and a radio's): a song loses [QueueItem.auto] once it plays, so the caller remembers them. Songs of files have no
+     * radio and are left out; when no chosen song is left in the queue, the last song stands in. Null when no song is
+     * from YouTube.
+     */
+    fun carryOn(queue: List<QueueItem>, fromAutoplay: (QueueItem) -> Boolean = { it.auto }): Pair<String, List<String>>? {
+        val songs = queue.filterNot { LocalMusic.isLocal(it.videoId) }
+        val at = songs.indexOfLast { !fromAutoplay(it) }
+        if (at < 0) return songs.lastOrNull()?.let { it.videoId to emptyList() }
+        return songs[at].videoId to songs.drop(at + 1).map { it.videoId }.asReversed()
+    }
+
     /** The most songs autoplay asks a radio for at once: more would be many requests for a room that has run dry. */
     const val MAX_SEEDS = 3
 

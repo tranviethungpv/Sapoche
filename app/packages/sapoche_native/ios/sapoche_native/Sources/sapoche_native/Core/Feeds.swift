@@ -16,6 +16,10 @@ actor SuggestionFeed {
     static let song = "song"
     static let artist = "artist"
     private static let recentMs: Int64 = 7 * 24 * 60 * 60 * 1000
+    /// A loved song heard this week comes back in autoplay once it was not heard for this long.
+    private static let familiarRestMs: Int64 = 2 * 24 * 60 * 60 * 1000
+    /// Listens this recent tell which of autoplay's songs the person heard in this sitting.
+    private static let sessionMs: Int64 = 6 * 60 * 60 * 1000
     /// When the radios hold nothing but songs heard this week, songs heard longer ago than this are given again.
     private static let tiredMs: Int64 = 60 * 60 * 1000
 
@@ -50,7 +54,10 @@ actor SuggestionFeed {
         let marks = try await store.tasteMarks()
         // The songs a new person started with count as heard when they were chosen
         let starters = marks.filter { $0.kind == TasteMarks.starter }.compactMap { TasteMarks.starter(label: $0.label, at: $0.at) }
-        let heard = try await store.listens().map { Stamped(track: $0.track, at: $0.at, weight: ListenSource.weight($0.source)) } + starters
+        // A song left before half of it counts for less than one heard further
+        let heard = try await store.listens().map {
+            Stamped(track: $0.track, at: $0.at, weight: ListenSource.weight($0.source) * Taste.share($0.playedPct))
+        } + starters
         let liked = try await store.liked().map { Stamped(track: $0.track, at: $0.at) }
         let skipped = try await store.skipped().map { Stamped(track: $0.track, at: $0.at, weight: ListenSource.weight($0.source)) }
         let built = Taste(heard: heard, liked: liked, skipped: skipped, now: at,
@@ -169,13 +176,50 @@ actor SuggestionFeed {
         try await afterMany([videoId], exclude: exclude, count: count)
     }
 
+    /// Up to [count] songs to carry the personal queue on with, other than [exclude]: from the radio of [anchor], the song
+    /// the person chose, and of the last song autoplay gave that they heard ([played] are autoplay's songs after [anchor],
+    /// the latest first); from [anchor] alone when they left the last few (see `Suggestions.carryOnSeeds`). Needs the network.
+    func carryOn(_ anchor: String, played: [String], exclude: Set<String>, count: Int) async throws -> [TrackRef] {
+        let heard = try await store.heardSince(now() - Self.sessionMs)
+        let streak = Suggestions.skipStreak(played, heard: heard)
+        let seeds = Suggestions.carryOnSeeds(anchor, played: played, heard: heard)
+        if streak >= Suggestions.goBackAfterSkips {
+            log("autoplay goes back to the chosen song after \(streak) songs left in a row")
+        } else {
+            log(seeds.count > 1 ? "autoplay carries on from the chosen song and the last song heard" : "autoplay carries on from the chosen song")
+        }
+        return try await afterMany(seeds, exclude: exclude, count: count)
+    }
+
+    /// Songs to put in place of autoplay's songs still to come, like [anchor], the song the person chose, once they left
+    /// `Suggestions.goBackAfterSkips` of autoplay's songs in a row ([played], the latest first); nothing while they did
+    /// not, so the queue stays as it is. Needs the network.
+    func turnBack(_ anchor: String, played: [String], exclude: Set<String>, count: Int) async throws -> [TrackRef] {
+        let streak = Suggestions.skipStreak(played, heard: try await store.heardSince(now() - Self.sessionMs))
+        if streak < Suggestions.goBackAfterSkips { return [] }
+        log("autoplay's next songs make way for songs like the chosen song after \(streak) songs left in a row")
+        return try await afterMany([anchor], exclude: exclude, count: count)
+    }
+
+    /// Up to [count] songs for a room that ran out, other than [exclude]: from the radios of [seeds] (the last song
+    /// first), without the last song when the room left the last few of autoplay's songs ([played], the latest first; see
+    /// `Suggestions.roomSeeds`). Needs the network.
+    func forRoom(_ seeds: [String], played: [String], exclude: Set<String>, count: Int) async throws -> [TrackRef] {
+        let heard = try await store.heardSince(now() - Self.sessionMs)
+        let kept = Suggestions.roomSeeds(seeds, played: played, heard: heard)
+        if kept.count < seeds.count { log("room autoplay leaves the last song out after \(Suggestions.skipStreak(played, heard: heard)) songs left in a row") }
+        return try await afterMany(kept, exclude: exclude, count: count)
+    }
+
     /// Up to [count] songs to carry on with after the [seeds] together, as `after` does for one: the radio of each seed,
     /// taken in turns so no seed crowds out the others. A seed whose radio cannot be had is left out, so the others still
     /// count.
     func afterMany(_ seeds: [String], exclude: Set<String>, count: Int) async throws -> [TrackRef] {
         let taste = try await loadTaste()
         let block = try await blocklist()
-        let heard = try await store.heardSince(now() - Self.recentMs)
+        // Songs heard this week are left out, but for a few loved ones not heard for days
+        let thisWeek = try await store.heardSince(now() - Self.recentMs)
+        let familiar = Suggestions.familiar(thisWeek, heardLately: try await store.heardSince(now() - Self.familiarRestMs), taste: taste)
         var lists: [[TrackRef]] = []
         for (at, seed) in seeds.enumerated() {
             do {
@@ -188,7 +232,9 @@ actor SuggestionFeed {
                 log("no radio for \(seed): \(error.localizedDescription)")
             }
         }
-        var pool = Suggestions.mix(lists, exclude: exclude.union(seeds).union(heard), limit: count * Self.poolFactor) {
+        var versions = 0
+        var pool = Suggestions.mix(lists, exclude: exclude.union(seeds).union(thisWeek.subtracting(familiar)), limit: count * Self.poolFactor,
+                                   version: { versions += 1 }) {
             Suggestions.welcome($0, taste: taste, block: block)
         }
         if pool.isEmpty && lists.contains(where: { !$0.isEmpty }) {
@@ -196,12 +242,15 @@ actor SuggestionFeed {
             // will do, by any artist but those the person blocked
             log("nothing new in the radios of \(seeds.count) seeds, taking what was not heard in the last hour")
             let tired = try await store.heardSince(now() - Self.tiredMs)
-            pool = Suggestions.mix(lists, exclude: exclude.union(seeds).union(tired), limit: count * Self.poolFactor) {
+            versions = 0
+            pool = Suggestions.mix(lists, exclude: exclude.union(seeds).union(tired), limit: count * Self.poolFactor, version: { versions += 1 }) {
                 Suggestions.isSong($0) && block.allows($0)
             }
         }
         // YouTube's order, put in the order that suits this person
-        return Array(Suggestions.rank(pool, taste: taste).prefix(count))
+        let picked = Array(Suggestions.rank(pool, taste: taste, familiar: familiar).prefix(count))
+        log("picked \(picked.count) of \(pool.count) from \(lists.count) radios: \(picked.filter { familiar.contains($0.videoId) }.count) loved and heard this week, \(picked.filter { !taste.knows($0.artist) }.count) by new artists, \(versions) other versions left out")
+        return picked
     }
 
     /// The songs this person offers a room's autoplay to start from; never a song of a file, of an artist they asked for less

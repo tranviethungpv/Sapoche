@@ -1,0 +1,4 @@
+Autoplay that stays on your music
+- When your queue ends, the music stays close to the song you picked, and a couple of skips bring it back at once.
+- Fewer repeats: one version of each song, with an old favourite now and then.
+- Picks for you change a little every day and learn from the songs you play to the end.

@@ -149,6 +149,11 @@ final class SapocheRuntime {
                     do { try await store.recordSkip(track, source: source) } catch { EventLog.d("library", "could not write the skip: \(error.localizedDescription)") }
                 }
             },
+            recordPlayed: { videoId, pct in
+                Task {
+                    do { try await store.recordPlayed(videoId, pct: pct) } catch { EventLog.w("library", "could not write how much of a song was heard: \(error.localizedDescription)") }
+                }
+            },
             recordTime: { track, endAt, ms, room in
                 Task {
                     do { try await store.addListenTime(track, endAt: endAt, ms: ms, inRoom: room) } catch { EventLog.e("recap", "could not save listening time: \(error.localizedDescription), lost \(ms)ms") }
@@ -165,6 +170,9 @@ final class SapocheRuntime {
                 }
             },
             moreLike: { seeds, exclude, count in try await suggestions.afterMany(seeds, exclude: exclude, count: count) },
+            carryOn: { anchor, played, exclude, count in try await suggestions.carryOn(anchor, played: played, exclude: exclude, count: count) },
+            turnBack: { anchor, played, exclude, count in try await suggestions.turnBack(anchor, played: played, exclude: exclude, count: count) },
+            forRoom: { seeds, played, exclude, count in try await suggestions.forRoom(seeds, played: played, exclude: exclude, count: count) },
             tasteOffer: { try await suggestions.offer() },
             secrets: KeychainSecrets(),
             scrobbler: scrobbler, lastFm: lastFm, lastFmService: lastFmService,

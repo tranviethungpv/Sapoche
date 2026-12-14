@@ -9,6 +9,7 @@ import app.sapoche.sync.ListenSource
 import app.sapoche.sync.ListenTracker
 import app.sapoche.sync.PlayClock
 import app.sapoche.sync.Scrobbler
+import app.sapoche.sync.Taste
 import app.sapoche.sync.Together
 import app.sapoche.sync.TrackRef
 import kotlinx.coroutines.CoroutineScope
@@ -37,11 +38,13 @@ class ListenHistory(
     private val together: () -> Together.Here? = { null },
     /** Who put the song with this id, now playing, on the queue of the room, with the key of the room; null outside a room or for autoplay. */
     private val adder: (String) -> Pair<String, Together.Person>? = { null },
+    /** Told the id of each song this person left after a few seconds (not one another member of the room skipped). */
+    private val skipped: (String) -> Unit = {},
     private val log: (String) -> Unit = {},
 ) : Player.Listener {
 
     private val handler = Handler(Looper.getMainLooper())
-    private val tracker = ListenTracker(skipped = ::skip) { id, durationMs -> record(id, durationMs) }
+    private val tracker = ListenTracker(skipped = ::skip, left = ::left) { id, durationMs -> record(id, durationMs) }
     private val clock = PlayClock(wall = System::currentTimeMillis, room = inRoom, log = { EventLog.w("recap", it) }, commit = ::played)
 
     /** The key of the room whose time with others was last written, so that the first time in each is told once. */
@@ -162,11 +165,25 @@ class ListenHistory(
         }
         val source = source
         log("skipped '${track.title}' ($source)")
+        skipped(id)
         scope.launch {
             try {
                 store.recordSkip(track, source = source)
             } catch (e: Exception) {
                 log("could not write the skip: ${e.message}")
+            }
+        }
+    }
+
+    /** A song that counted was left after [playedMs] of it: the taste weighs a song left early for less. */
+    private fun left(id: String, playedMs: Long, durationMs: Long) {
+        val pct = Taste.playedPct(playedMs, durationMs) ?: return
+        log("left a song that counted after $pct% of it")
+        scope.launch {
+            try {
+                store.recordPlayed(id, pct)
+            } catch (e: Exception) {
+                EventLog.w("library", "could not write how much of a song was heard: ${e.message}")
             }
         }
     }

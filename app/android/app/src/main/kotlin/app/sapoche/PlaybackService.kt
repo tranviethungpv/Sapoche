@@ -140,6 +140,7 @@ class PlaybackService : MediaLibraryService() {
             inRoom = { ::group.isInitialized && group.roomCode != null },
             together = { if (::group.isInitialized) group.togetherNow() else null },
             adder = { id -> if (::group.isInitialized) group.adderOf(id) else null },
+            skipped = { id -> if (::group.isInitialized) group.skipped(id) },
         ) { EventLog.d("library", it) }.also { it.start() }
 
         group = GroupController(
@@ -148,6 +149,9 @@ class PlaybackService : MediaLibraryService() {
             getSharedPreferences("sapoche", MODE_PRIVATE),
             QueueFile(File(filesDir, "local_queue.json")),
             moreLike = { seeds, exclude, count -> SapocheApp.suggestions.afterMany(seeds, exclude, count) },
+            carryOn = { anchor, played, exclude, count -> SapocheApp.suggestions.carryOn(anchor, played, exclude, count) },
+            turnBack = { anchor, played, exclude, count -> SapocheApp.suggestions.turnBack(anchor, played, exclude, count) },
+            forRoom = { seeds, played, exclude, count -> SapocheApp.suggestions.forRoom(seeds, played, exclude, count) },
             tasteOffer = { SapocheApp.suggestions.offer() },
         )
         SapocheApp.setGroup(group)

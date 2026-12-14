@@ -5,7 +5,8 @@ package app.sapoche.sync
  * than a minute. Only time spent playing counts, so pauses and buffering do not, and seeking neither adds
  * nor skips anything.
  *
- * A song that is left before it counts, after a few seconds, is reported as skipped.
+ * A song that is left before it counts, after a few seconds, is reported as skipped; one left after it counted is
+ * reported with how long it played, so a song left early weighs less than one heard to the end.
  *
  * It keeps no clock and no timer. The caller passes the time in and asks [msUntilHeard] how long to wait
  * before calling [check], so it works the same for the personal queue, a room, and a test.
@@ -13,6 +14,8 @@ package app.sapoche.sync
 class ListenTracker(
     /** Called once for a song left after a few seconds, before it counted, with its id and length: the person did not want it. */
     private val skipped: (id: String, durationMs: Long) -> Unit = { _, _ -> },
+    /** Called once for a song left after it counted, with its id, how long it played and its length (0 if unknown). */
+    private val left: (id: String, playedMs: Long, durationMs: Long) -> Unit = { _, _, _ -> },
     /** The playing time after which a song counts; a song shorter than twice this counts at half of it. */
     private val heardAfterMs: Long = HEARD_MS,
     /** A song of this length or less never counts (0: every song can). A song of unknown length is not held back. */
@@ -30,7 +33,9 @@ class ListenTracker(
     fun begin(songId: String?, durationMs: Long, now: Long) {
         check(now)
         val leaving = id
-        if (leaving != null && !counted && playedMs + (playingSince?.let { now - it } ?: 0) >= SKIPPED_MS) skipped(leaving, this.durationMs)
+        val played = playedMs + (playingSince?.let { now - it } ?: 0)
+        if (leaving != null && !counted && played >= SKIPPED_MS) skipped(leaving, this.durationMs)
+        if (leaving != null && counted) left(leaving, played, this.durationMs)
         id = songId
         this.durationMs = durationMs.coerceAtLeast(0)
         playedMs = 0

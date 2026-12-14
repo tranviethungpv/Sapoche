@@ -64,6 +64,17 @@ enum Queues {
         return []
     }
 
+    /// What personal autoplay carries on from when [queue] has run out: the last song the person chose, and the songs
+    /// autoplay put after it, the latest first (see `Suggestions.carryOnSeeds`). [fromAutoplay] tells autoplay's songs
+    /// (and a radio's): a song loses `QueueItem.auto` once it plays, so the caller remembers them. Songs of files have no
+    /// radio and are left out; when no chosen song is left in the queue, the last song stands in. Nil when no song is
+    /// from YouTube.
+    static func carryOn(_ queue: [QueueItem], fromAutoplay: (QueueItem) -> Bool = { $0.auto }) -> (anchor: String, played: [String])? {
+        let songs = queue.filter { !LocalMusic.isLocal($0.videoId) }
+        guard let at = songs.lastIndex(where: { !fromAutoplay($0) }) else { return songs.last.map { ($0.videoId, []) } }
+        return (songs[at].videoId, songs[(at + 1)...].map(\.videoId).reversed())
+    }
+
     /// The songs a room's autoplay looks for more of: [ask], the last song, then the songs of [queue] that members put
     /// there, the latest first, one for each member who has not a song among them yet. Songs autoplay itself put there
     /// are not a member's choice and are left out. A room where one member added everything gives [ask] alone, as it
@@ -93,15 +104,22 @@ enum Suggestions {
     }
 
     /// One list from several [lists], taking a song from each in turn so no seed crowds out the others. Songs in
-    /// [exclude], repeats, non-songs and what [allow] refuses are dropped. At most [limit] come back.
-    static func mix(_ lists: [[TrackRef]], exclude: Set<String>, limit: Int, allow: (TrackRef) -> Bool = { _ in true }) -> [TrackRef] {
+    /// [exclude], other versions of them and of songs taken already (see `songKey`), repeats, non-songs and what [allow]
+    /// refuses are dropped; [version] hears of each other version left out. At most [limit] come back.
+    static func mix(_ lists: [[TrackRef]], exclude: Set<String>, limit: Int, version: () -> Void = {},
+                    allow: (TrackRef) -> Bool = { _ in true }) -> [TrackRef] {
         var seen = exclude
+        var keys = keysOf(lists, exclude: exclude)
         var result: [TrackRef] = []
         var queues = lists.map { list in list.filter { isSong($0) && allow($0) }[...] }
         while result.count < limit && queues.contains(where: { !$0.isEmpty }) {
             for at in queues.indices {
                 while let track = queues[at].popFirst() {
                     if !seen.insert(track.videoId).inserted { continue }
+                    if !keys.insert(songKey(track)).inserted {
+                        version()
+                        continue
+                    }
                     result.append(track)
                     break
                 }
@@ -132,12 +150,14 @@ enum Suggestions {
         // An artist the person wants fewer suggestions of is not a stranger to be tried either
         var fresh = turns(wanted.map { list in list.filter { !taste.knows($0.artist) && !taste.isQuiet($0.artist) } })[...]
         var seen = exclude
+        var keys = keysOf(lists, exclude: exclude)
         var perArtist: [String: Int] = [:]
         func take(_ queue: inout ArraySlice<TrackRef>) -> TrackRef? {
             while let track = queue.popFirst() {
                 let artist = Taste.artistKey(track.artist)
-                if seen.contains(track.videoId) || (perArtist[artist] ?? 0) >= Suggestions.maxPerArtist { continue }
+                if seen.contains(track.videoId) || keys.contains(songKey(track)) || (perArtist[artist] ?? 0) >= Suggestions.maxPerArtist { continue }
                 seen.insert(track.videoId)
+                keys.insert(songKey(track))
                 perArtist[artist, default: 0] += 1
                 return track
             }
@@ -162,11 +182,14 @@ enum Suggestions {
     static func discover(_ lists: [[TrackRef]], taste: Taste, block: Blocklist, exclude: Set<String>, limit: Int) -> [TrackRef] {
         let fresh = lists.map { list in list.filter { welcome($0, taste: taste, block: block) && !taste.knows($0.artist) && !taste.isQuiet($0.artist) } }
         var seen = exclude
+        let keys = keysOf(lists, exclude: exclude)
         var artists = Set<String>()
         var result: [TrackRef] = []
         for track in turns(fresh) {
             if result.count >= limit { break }
-            if seen.insert(track.videoId).inserted && artists.insert(Taste.artistKey(track.artist)).inserted { result.append(track) }
+            if seen.insert(track.videoId).inserted && !keys.contains(songKey(track)) && artists.insert(Taste.artistKey(track.artist)).inserted {
+                result.append(track)
+            }
         }
         return result
     }
@@ -180,11 +203,50 @@ enum Suggestions {
     /// How much knowing the artist adds to a song's score, as a share of the artist loved most.
     private static let affinityWeight = 0.35
 
+    /// Of every five songs autoplay gives, at most one is a song the person heard this week (`familiar`), and never the first.
+    private static let familiarEvery = 5
+
+    /// How much a song heard this week must be loved (a like, or a few listens) to be given again by autoplay.
+    static let familiarMin = 2.0
+
+    /// The songs of [heardThisWeek] autoplay may give again: loved at least `familiarMin` and not heard in [heardLately],
+    /// so a radio holds a few songs the person knows and loves, as YouTube Music's and Spotify's do.
+    static func familiar(_ heardThisWeek: Set<String>, heardLately: Set<String>, taste: Taste) -> Set<String> {
+        heardThisWeek.filter { !heardLately.contains($0) && taste.songScore($0) >= familiarMin }
+    }
+
+    /// Songs autoplay gave that were left before they counted, in a row, after which it goes back to the song the person chose.
+    static let goBackAfterSkips = 2
+
+    /// How many of [played] (autoplay's songs, the latest first) were left before they counted, in a row from the latest.
+    static func skipStreak(_ played: [String], heard: Set<String>) -> Int {
+        played.prefix { !heard.contains($0) }.count
+    }
+
+    /// The songs personal autoplay carries on from: [anchor], the song the person chose, and the latest of [played]
+    /// (autoplay's songs after it, the latest first) that was [heard], so the music does not drift away a little more with
+    /// each round. After `goBackAfterSkips` songs left in a row, [anchor] alone: that way was not to the person's taste.
+    static func carryOnSeeds(_ anchor: String, played: [String], heard: Set<String>) -> [String] {
+        if skipStreak(played, heard: heard) >= goBackAfterSkips { return [anchor] }
+        guard let last = played.first(where: { heard.contains($0) }), last != anchor else { return [anchor] }
+        return [anchor, last]
+    }
+
+    /// The seeds of a room's autoplay ([seeds], the last song first, see `Queues.seeds` and `Queues.blend`) without the
+    /// last song when it is one of autoplay's and the room left `goBackAfterSkips` of autoplay's songs in a row ([played],
+    /// the latest first, were not [heard] on this device): the other seeds lead back to what the members chose and
+    /// offered. The seeds as they are when none would be left.
+    static func roomSeeds(_ seeds: [String], played: [String], heard: Set<String>) -> [String] {
+        if seeds.count > 1, seeds.first == played.first, skipStreak(played, heard: heard) >= goBackAfterSkips { return Array(seeds.dropFirst()) }
+        return seeds
+    }
+
     /// [list], a radio's songs in the order YouTube gives them, put in the order that suits this person: the nearer the
     /// top the better, plus a little for songs by artists they love. A song they left more than they heard is dropped,
-    /// every fifth place is kept for an artist they do not know yet if the list has one, and no artist comes more than
-    /// [maxPerArtist] times. The order is the same whenever the same list and the same taste are given.
-    static func rank(_ list: [TrackRef], taste: Taste) -> [TrackRef] {
+    /// every fifth place is kept for an artist they do not know yet if the list has one, no artist comes more than
+    /// [maxPerArtist] times, and no more than one of five songs is one of [familiar]. The order is the same whenever the
+    /// same list and the same taste are given.
+    static func rank(_ list: [TrackRef], taste: Taste, familiar: Set<String> = []) -> [TrackRef] {
         let strongest = taste.strongestArtist
         func affinity(_ track: TrackRef) -> Double { strongest <= 0 ? 0 : min(max(taste.artistScore(track.artist) / strongest, 0), 1) }
         var ordered = Array(list.enumerated()).filter { taste.songScore($0.element.videoId) >= 0 }.map { entry in
@@ -194,18 +256,57 @@ enum Suggestions {
         var taken = Set<String>()
         var perArtist: [String: Int] = [:]
         var result: [TrackRef] = []
-        func fits(_ track: TrackRef) -> Bool {
-            !taken.contains(track.videoId) && (perArtist[Taste.artistKey(track.artist)] ?? 0) < maxPerArtist
+        var familiarTaken = 0
+        // Past the share of familiar songs only when nothing else is left: a few songs are better than none
+        func fits(_ track: TrackRef, capped: Bool = true) -> Bool {
+            !taken.contains(track.videoId) && (perArtist[Taste.artistKey(track.artist)] ?? 0) < maxPerArtist &&
+                (!capped || !familiar.contains(track.videoId) || familiarTaken < (result.count + familiarEvery - 1) / familiarEvery)
         }
         while true {
             let stranger = result.count % strangerEvery == strangerEvery - 1
-            let next = (stranger ? ordered.first { fits($0.track) && !taste.knows($0.track.artist) && !taste.isQuiet($0.track.artist) } : nil) ?? ordered.first { fits($0.track) }
+            let next = (stranger ? ordered.first { fits($0.track) && !taste.knows($0.track.artist) && !taste.isQuiet($0.track.artist) } : nil)
+                ?? ordered.first { fits($0.track) } ?? ordered.first { fits($0.track, capped: false) }
             guard let pick = next else { break }
             taken.insert(pick.track.videoId)
             perArtist[Taste.artistKey(pick.track.artist), default: 0] += 1
+            if familiar.contains(pick.track.videoId) { familiarTaken += 1 }
             result.append(pick.track)
         }
         return result
+    }
+
+    private static let brackets = try! NSRegularExpression(pattern: "\\s*(?:\\([^)]*\\)|\\[[^\\]]*]|【[^】]*】)", options: [])
+    private static let afterBar = try! NSRegularExpression(pattern: "\\s+[|｜]\\s+.*$", options: [])
+    private static let featuring = try! NSRegularExpression(pattern: "\\s+(?:feat\\.?|ft\\.)\\s.*$", options: [.caseInsensitive])
+    private static let dash = try! NSRegularExpression(pattern: "\\s+[-–—]\\s+", options: [])
+
+    private static func replacing(_ regex: NSRegularExpression, in text: String, with template: String) -> String {
+        regex.stringByReplacingMatches(in: text, options: [], range: NSRange(text.startIndex..., in: text), withTemplate: template)
+    }
+
+    /// What tells a song from other versions of it on YouTube (the video, the audio, the lyrics, a live take): its first
+    /// artist and its title without what is in brackets, after a bar or a "feat.", and without the artist's name before
+    /// or after a dash. A song whose title says nothing once that is gone is only itself.
+    static func songKey(_ track: TrackRef) -> String {
+        var title = replacing(featuring, in: replacing(afterBar, in: replacing(brackets, in: track.title, with: " "), with: ""), with: "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        if let match = dash.firstMatch(in: title, options: [], range: NSRange(title.startIndex..., in: title)),
+           let range = Range(match.range, in: title) {
+            let before = String(title[..<range.lowerBound]), after = String(title[range.upperBound...])
+            let artists = Taste.artistKeys(track.artist)
+            if artists.contains(Taste.artistKey(before)) {
+                title = after
+            } else if artists.contains(Taste.artistKey(after)) {
+                title = before
+            }
+        }
+        let name = Taste.keyOf(title)
+        return name.isEmpty ? track.videoId : Taste.artistKey(track.artist) + "|" + name
+    }
+
+    /// The `songKey`s of the songs of [lists] that [exclude] holds, so another version of one is left out too.
+    private static func keysOf(_ lists: [[TrackRef]], exclude: Set<String>) -> Set<String> {
+        Set(lists.joined().filter { exclude.contains($0.videoId) }.map(songKey))
     }
 
     /// The lists read in turns, one song from each at a time.
@@ -239,6 +340,8 @@ final class ListenTracker {
 
     /// Called once for a song left after a few seconds, before it counted, with its id and length: the person did not want it.
     private let skipped: (_ id: String, _ durationMs: Int64) -> Void
+    /// Called once for a song left after it counted, with its id, how long it played and its length (0 if unknown).
+    private let left: (_ id: String, _ playedMs: Int64, _ durationMs: Int64) -> Void
     /// The playing time after which a song counts; a song shorter than twice this counts at half of it.
     private let heardAfterMs: Int64
 
@@ -252,9 +355,11 @@ final class ListenTracker {
 
     init(heard: @escaping (_ id: String, _ durationMs: Int64) -> Void,
          skipped: @escaping (_ id: String, _ durationMs: Int64) -> Void = { _, _ in },
+         left: @escaping (_ id: String, _ playedMs: Int64, _ durationMs: Int64) -> Void = { _, _, _ in },
          heardAfterMs: Int64 = ListenTracker.heardMs, minDurationMs: Int64 = 0) {
         self.heard = heard
         self.skipped = skipped
+        self.left = left
         self.heardAfterMs = heardAfterMs
         self.minDurationMs = minDurationMs
     }
@@ -262,9 +367,11 @@ final class ListenTracker {
     /// A different song is now loaded, or with nil nothing is.
     func begin(songId: String?, durationMs: Int64, now: Int64) {
         check(now)
-        if let leaving = id, !counted, playedMs + (playingSince.map { now - $0 } ?? 0) >= Self.skippedMs {
+        let played = playedMs + (playingSince.map { now - $0 } ?? 0)
+        if let leaving = id, !counted, played >= Self.skippedMs {
             skipped(leaving, self.durationMs)
         }
+        if let leaving = id, counted { left(leaving, played, self.durationMs) }
         id = songId
         self.durationMs = max(durationMs, 0)
         playedMs = 0

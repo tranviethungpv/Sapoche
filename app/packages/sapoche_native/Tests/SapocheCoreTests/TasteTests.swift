@@ -170,4 +170,60 @@ final class TasteTests: XCTestCase {
         XCTAssertEqual(Taste.artistKey("Noo Phước Thịnh - Topic"), "noo phước thịnh")
         XCTAssertEqual(Taste.artistLabel("Jack, K-ICM"), "Jack")
     }
+
+    func testOneSongPlayedOverAndOverMakesAnArtistLessLovedThanManySongs() {
+        let one = make(heard: (1...4).map { heard("x", Int64($0), "One") })
+        let many = make(heard: (1...4).map { heard("m\($0)", Int64($0), "Many") })
+        XCTAssertLessThan(one.artistScore("One"), many.artistScore("Many"))
+        XCTAssertGreaterThan(one.songScore("x"), many.songScore("m1"), "the song itself keeps every listen")
+        XCTAssertEqual(Taste.diminished(4), 1 + log(4.0), accuracy: 1e-9)
+        XCTAssertEqual(Taste.diminished(0.5), 0.5)
+    }
+
+    func testAGuestOfASongGetsAShareOfItWhenThePersonHearsThemAsTheFirstArtistToo() {
+        let alone = make(heard: [heard("g", 1, "Guest")])
+        let featured = make(heard: [heard("g", 1, "Guest"), heard("a", 1, "Main feat. Guest")])
+        XCTAssertEqual(featured.artistScore("Guest"), alone.artistScore("Guest") * 1.5, accuracy: 1e-9)
+        // A word of a band's name is never taken for an artist
+        XCTAssertEqual(make(heard: [heard("m", 1, "Mumford & Sons")]).artistScores().map(\.key), ["mumford"])
+    }
+
+    func testEveryArtistOfACreditTheFirstFirst() {
+        XCTAssertEqual(Taste.artistKeys("A feat. B & C"), ["a", "b", "c"])
+        XCTAssertEqual(Taste.artistKeys("Sơn Tùng M-TP - Topic"), ["sơn tùng m tp"])
+        XCTAssertEqual(Taste.artistKeys("Jack, K-ICM, Jack"), ["jack", "k icm"])
+    }
+
+    func testHalfTheSeedsTakeTurnsFromDayToDay() {
+        func on(_ d: Int64) -> Taste {
+            let listens = (1...30).flatMap { n in (1...(31 - n)).map { Stamped(track: song("s\(n)", "Artist \(n)"), at: d * day - Int64($0) * 1000) } }
+            return Taste(heard: listens, liked: [], skipped: [], now: d * day)
+        }
+        let today = on(1_000).seeds(8)
+        let tomorrow = on(1_001).seeds(8)
+        XCTAssertEqual(today.count, 8)
+        XCTAssertEqual(Array(today.prefix(4)), ["s1", "s2", "s3", "s4"], "the best loved are always there")
+        XCTAssertEqual(Array(today.prefix(4)), Array(tomorrow.prefix(4)))
+        XCTAssertNotEqual(Array(today.dropFirst(4)), Array(tomorrow.dropFirst(4)), "the rest take turns")
+        XCTAssertEqual(today, on(1_000).seeds(8), "the same all day")
+        XCTAssertTrue(today.dropFirst(4).allSatisfy { (5...24).contains(Int($0.dropFirst())!) })
+    }
+
+    func testAListenLeftBeforeHalfOfTheSongCountsForHalf() {
+        XCTAssertEqual(Taste.share(20), Taste.partial)
+        XCTAssertEqual(Taste.share(50), 1)
+        XCTAssertEqual(Taste.share(nil), 1, "not known: it still plays, or was heard before this was kept")
+        let early = Taste(heard: [Stamped(track: song("a"), at: now - day, weight: Taste.share(20))], liked: [], skipped: [], now: now)
+        let whole = Taste(heard: [Stamped(track: song("a"), at: now - day, weight: Taste.share(95))], liked: [], skipped: [], now: now)
+        XCTAssertEqual(early.songScore("a"), whole.songScore("a") / 2, accuracy: 1e-9)
+    }
+
+    func testTheSeedsTurnAtThePersonsMidnightNotAtUtcs() {
+        let hanoi = 7 * 60 * 60 * 1000
+        // 23:30 and 00:30 in Hanoi are 16:30 and 17:30 of the same day in UTC
+        let before = 1_000 * day + (16 * 60 + 30) * 60_000
+        let after = before + 60 * 60_000
+        XCTAssertEqual(Taste.dayOf(before, offsetMs: hanoi) + 1, Taste.dayOf(after, offsetMs: hanoi))
+        XCTAssertEqual(Taste.dayOf(before, offsetMs: 0), Taste.dayOf(after, offsetMs: 0))
+    }
 }

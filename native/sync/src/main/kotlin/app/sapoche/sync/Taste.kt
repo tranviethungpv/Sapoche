@@ -1,6 +1,7 @@
 package app.sapoche.sync
 
 import java.util.Calendar
+import java.util.TimeZone
 import kotlin.math.pow
 
 /**
@@ -39,20 +40,32 @@ class Taste(
     private val labels = HashMap<String, String>()
 
     init {
-        fun add(list: List<Stamped>, weight: Double, halfLifeMs: Long) {
+        // What each song was heard, all listens together: an artist gets less for each listen of the same song
+        val heardOf = LinkedHashMap<String, Double>()
+        val others = ArrayList<Pair<TrackRef, Double>>()
+        fun add(list: List<Stamped>, weight: Double, halfLifeMs: Long, listens: Boolean) {
             for (s in list) {
                 if (s.track.videoId in quietSongs) continue
                 val value = weight * s.weight * decay(now - s.at, halfLifeMs)
-                val key = artistKey(s.track.artist)
                 songs.merge(s.track.videoId, value, Double::plus)
-                artists.merge(key, value, Double::plus)
                 tracks.putIfAbsent(s.track.videoId, s.track)
-                labels.getOrPut(key) { artistLabel(s.track.artist) }
+                labels.getOrPut(artistKey(s.track.artist)) { artistLabel(s.track.artist) }
+                if (listens) heardOf.merge(s.track.videoId, value, Double::plus) else others += s.track to value
             }
         }
-        add(heard, HEARD, PLAY_HALF_LIFE_MS)
-        add(liked, LIKED, LIKE_HALF_LIFE_MS)
-        add(skipped, SKIPPED, PLAY_HALF_LIFE_MS)
+        add(heard, HEARD, PLAY_HALF_LIFE_MS, listens = true)
+        add(liked, LIKED, LIKE_HALF_LIFE_MS, listens = false)
+        add(skipped, SKIPPED, PLAY_HALF_LIFE_MS, listens = false)
+        // A guest of a song counts for a share of it, only when the person also hears them as the first artist: a word
+        // of a band's name ("Mumford & Sons") is never taken for an artist
+        val firsts = labels.keys.toSet()
+        fun credit(track: TrackRef, value: Double) {
+            val keys = artistKeys(track.artist)
+            artists.merge(keys.first(), value, Double::plus)
+            for (key in keys.drop(1)) if (key in firsts) artists.merge(key, value * FEATURED, Double::plus)
+        }
+        for ((id, value) in heardOf) credit(tracks.getValue(id), diminished(value))
+        for ((track, value) in others) credit(track, value)
         for (key in quietArtists) if (key in artists) artists[key] = 0.0
     }
 
@@ -88,9 +101,20 @@ class Taste(
 
     /**
      * The songs suggestions are built from, up to [count]: the best loved, one per artist where there are enough
-     * artists, so the mix is not all one voice. A song of an artist that is disliked or blocked is never one.
+     * artists, so the mix is not all one voice. A song of an artist that is disliked or blocked is never one. The
+     * better half are always the best loved; the rest take turns, a few more each day, among the next best loved, so
+     * the suggestions do not stay the same day after day. In the order of how much they are loved.
      */
-    fun seeds(count: Int, block: Blocklist = Blocklist()): List<String> = offer(count, block).map { it.videoId }
+    fun seeds(count: Int, block: Blocklist = Blocklist()): List<String> {
+        val ranked = offer(count * SEED_POOL, block)
+        if (ranked.size <= count) return ranked.map { it.videoId }
+        val kept = (count + 1) / 2
+        val rest = ranked.drop(kept)
+        val turning = count - kept
+        val start = Math.floorMod(dayOf(now, TimeZone.getDefault().getOffset(now)) * turning, rest.size.toLong()).toInt()
+        val turned = (0 until turning).map { (start + it) % rest.size }.sorted()
+        return ranked.take(kept).map { it.videoId } + turned.map { rest[it].videoId }
+    }
 
     /** The songs the person offers a room's autoplay to start from: [seeds] as they are (songs of files, and of artists disliked or blocked, are never one). */
     fun offer(count: Int, block: Blocklist = Blocklist()): List<TrackRef> {
@@ -152,6 +176,30 @@ class Taste(
         const val MIN_CONTEXT = 5
         const val MAX_ARTISTS = 60
         const val MAX_SONGS = 800
+        /** The share of a song a guest artist of it gets ("A feat. B": B). */
+        const val FEATURED = 0.5
+        /** What a listen left before [HALF] percent of the song counts for, against one heard further. */
+        const val PARTIAL = 0.5
+        const val HALF = 50
+
+        /**
+         * What a listen counts for by how much of the song played ([playedPct]): [PARTIAL] when it was left before half of
+         * it, whole when it went further or that is not known (it still plays, or it was heard before this was kept).
+         */
+        fun share(playedPct: Int?) = if (playedPct != null && playedPct < HALF) PARTIAL else 1.0
+
+        /** The share of a song of [durationMs] that [playedMs] of it make, in percent up to 100; null when its length is not known. */
+        fun playedPct(playedMs: Long, durationMs: Long): Int? = if (durationMs <= 0) null else (playedMs * 100 / durationMs).coerceIn(0, 100).toInt()
+
+        /** The seeds take turns among this many times as many songs. */
+        const val SEED_POOL = 3
+        private const val DAY_MS = 24L * 60 * 60 * 1000
+
+        /** The day [at] falls on, counted from the epoch on a clock [offsetMs] ahead of UTC: a new one begins at the person's midnight. */
+        fun dayOf(at: Long, offsetMs: Int) = Math.floorDiv(at + offsetMs, DAY_MS)
+
+        /** What the listens of one song add to its artist: each listen after the first adds less, so one song played over and over does not make the artist the person's favourite. */
+        fun diminished(heard: Double) = if (heard <= 1.0) heard else 1.0 + kotlin.math.ln(heard)
 
         /** The parts of a day, for the mix that suits the time: morning, afternoon, evening and night. */
         val BUCKETS = listOf("morning", "afternoon", "evening", "night")
@@ -178,6 +226,18 @@ class Taste(
         }
 
         /** What tells one artist from another: the first artist of a credit in plain lower-case letters (as the UI does). */
-        fun artistKey(credit: String) = PUNCTUATION.replace(artistLabel(credit).lowercase(), " ").trim()
+        fun artistKey(credit: String) = keyOf(artistLabel(credit))
+
+        /** Every artist of a credit like "A feat. B & C" as [artistKey] gives them, the first ([artistKey]) first, each once. */
+        fun artistKeys(credit: String): List<String> {
+            val first = artistKey(credit)
+            val others = ARTIST_SPLIT.split(CHANNEL_SUFFIX.replace(credit.trim(), "")).drop(1)
+                .map { keyOf(CHANNEL_SUFFIX.replace(it, "").trim()) }
+                .filter { it.isNotEmpty() && it != first }
+            return listOf(first) + others.distinct()
+        }
+
+        /** [label] in plain lower-case letters and digits, one space between words. */
+        fun keyOf(label: String) = PUNCTUATION.replace(label.lowercase(), " ").trim()
     }
 }

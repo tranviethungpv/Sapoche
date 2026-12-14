@@ -48,7 +48,9 @@ class SuggestionFeed {
     final marks = store.tasteMarks();
     final built = Taste(
       heard: [
-        for (final e in store.listens()) Stamped(TrackRef.of(e.track), e.at.millisecondsSinceEpoch, ListenSource.weight(e.source)),
+        // A song left before half of it counts for less than one heard further
+        for (final e in store.listens())
+          Stamped(TrackRef.of(e.track), e.at.millisecondsSinceEpoch, ListenSource.weight(e.source) * Taste.share(e.playedPct)),
         // The songs a new person started with count as heard when they were chosen
         for (final m in marks)
           if (m.kind == TasteMarks.starter) ?_starter(m),
@@ -171,6 +173,41 @@ class SuggestionFeed {
   /// person does not want: the radio YouTube Music makes of the song. Needs the network.
   Future<List<TrackRef>> after(String videoId, Set<String> exclude, int count) => afterMany([videoId], exclude, count);
 
+  /// Up to [count] songs to carry the personal queue on with, other than [exclude]: from the radio of [anchor], the song
+  /// the person chose, and of the last song autoplay gave that they heard ([played] are autoplay's songs after [anchor],
+  /// the latest first); from [anchor] alone when they left the last few (see [Suggestions.carryOnSeeds]). Needs the network.
+  Future<List<TrackRef>> carryOn(String anchor, List<String> played, Set<String> exclude, int count) {
+    final heard = store.heardSince(_now() - _sessionMs);
+    final streak = Suggestions.skipStreak(played, heard);
+    final seeds = Suggestions.carryOnSeeds(anchor, played, heard);
+    _log(switch (streak) {
+      _ when streak >= Suggestions.goBackAfterSkips => 'autoplay goes back to the chosen song after $streak songs left in a row',
+      _ when seeds.length > 1 => 'autoplay carries on from the chosen song and the last song heard',
+      _ => 'autoplay carries on from the chosen song',
+    });
+    return afterMany(seeds, exclude, count);
+  }
+
+  /// Songs to put in place of autoplay's songs still to come, like [anchor], the song the person chose, once they left
+  /// [Suggestions.goBackAfterSkips] of autoplay's songs in a row ([played], the latest first); nothing while they did not,
+  /// so the queue stays as it is. Needs the network.
+  Future<List<TrackRef>> turnBack(String anchor, List<String> played, Set<String> exclude, int count) async {
+    final streak = Suggestions.skipStreak(played, store.heardSince(_now() - _sessionMs));
+    if (streak < Suggestions.goBackAfterSkips) return const [];
+    _log("autoplay's next songs make way for songs like the chosen song after $streak songs left in a row");
+    return afterMany([anchor], exclude, count);
+  }
+
+  /// Up to [count] songs for a room that ran out, other than [exclude]: from the radios of [seeds] (the last song first),
+  /// without the last song when the room left the last few of autoplay's songs ([played], the latest first; see
+  /// [Suggestions.roomSeeds]). Needs the network.
+  Future<List<TrackRef>> forRoom(List<String> seeds, List<String> played, Set<String> exclude, int count) {
+    final heard = store.heardSince(_now() - _sessionMs);
+    final kept = Suggestions.roomSeeds(seeds, played, heard);
+    if (kept.length < seeds.length) _log('room autoplay leaves the last song out after ${Suggestions.skipStreak(played, heard)} songs left in a row');
+    return afterMany(kept, exclude, count);
+  }
+
   /// Up to [count] songs to carry on with after the [seeds] together, as [after] does for one: the radio of each seed,
   /// taken in turns so no seed crowds out the others. A seed whose radio cannot be had is left out, so the others still
   /// count.
@@ -187,25 +224,38 @@ class SuggestionFeed {
         _log('no radio for $seed: $e');
       }
     }
+    // Songs heard this week are left out, but for a few loved ones not heard for days
+    final thisWeek = store.heardSince(_now() - _recentMs);
+    final familiar = Suggestions.familiar(thisWeek, store.heardSince(_now() - _familiarRestMs), taste);
+    var versions = 0;
     var pool = Suggestions.mix(
       lists,
-      {...exclude, ...seeds, ...store.heardSince(_now() - _recentMs)},
+      {...exclude, ...seeds, ...thisWeek.difference(familiar)},
       count * _poolFactor,
       (t) => Suggestions.welcome(t, taste, block),
+      () => versions++,
     );
     if (pool.isEmpty && lists.any((l) => l.isNotEmpty)) {
       // Radios that give nothing new this week would leave the music at a stop: what was not heard in the last hour
       // will do, by any artist but those the person blocked
       _log('nothing new in the radios of ${seeds.length} seeds, taking what was not heard in the last hour');
+      versions = 0;
       pool = Suggestions.mix(
         lists,
         {...exclude, ...seeds, ...store.heardSince(_now() - _tiredMs)},
         count * _poolFactor,
         (t) => Suggestions.isSong(t) && block.allows(t),
+        () => versions++,
       );
     }
     // YouTube's order, put in the order that suits this person
-    return Suggestions.rank(pool, taste).take(count).toList();
+    final picked = Suggestions.rank(pool, taste, familiar).take(count).toList();
+    _log(
+      'picked ${picked.length} of ${pool.length} from ${lists.length} radios: '
+      '${picked.where((t) => familiar.contains(t.videoId)).length} loved and heard this week, '
+      '${picked.where((t) => !taste.knows(t.artist)).length} by new artists, $versions other versions left out',
+    );
+    return picked;
   }
 
   /// The songs this person offers a room's autoplay to start from; never a song of a file, of an artist they asked for less
@@ -238,6 +288,12 @@ class SuggestionFeed {
   static const song = 'song';
   static const artist = 'artist';
   static const _recentMs = 7 * 24 * 60 * 60 * 1000;
+
+  /// A loved song heard this week comes back in autoplay once it was not heard for this long.
+  static const _familiarRestMs = 2 * 24 * 60 * 60 * 1000;
+
+  /// Listens this recent tell which of autoplay's songs the person heard in this sitting.
+  static const _sessionMs = 6 * 60 * 60 * 1000;
   /// When the radios hold nothing but songs heard this week, songs heard longer ago than this are given again.
   static const _tiredMs = 60 * 60 * 1000;
 }

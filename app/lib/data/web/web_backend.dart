@@ -214,7 +214,11 @@ class WebBackend extends BackendDefaults {
   final String? appVersion;
   final http.Client _http;
   final LibraryStore _library;
-  late final _listens = ListenTracker(skipped: (id, durationMs) => _skipped(id, durationMs), heard: (id, durationMs) => _heard(id, durationMs));
+  late final _listens = ListenTracker(
+    skipped: (id, durationMs) => _skipped(id, durationMs),
+    left: (id, playedMs, durationMs) => _left(id, playedMs, durationMs),
+    heard: (id, durationMs) => _heard(id, durationMs),
+  );
   QueueEntry? _listened;
 
   /// The time the browser really plays, for the listening statistics (Recap).
@@ -1066,7 +1070,12 @@ class WebBackend extends BackendDefaults {
         final more = await Queues.retrying<TrackRef>(
           stillWanted: wanted,
           missed: (n, e) => _note('local: autoplay try #$n found nothing${e == null ? '' : ': $e'}'),
-          attempt: () => _moreLike([last.videoId], {for (final e in _local.snapshot.queue) e.videoId}, _autoplayCount),
+          attempt: () {
+            final queue = _local.snapshot.queue;
+            // From the song the person chose rather than the last one, so the music does not drift away round by round
+            final trail = Queues.carryOn(queue, _fromAutoplay) ?? (anchor: last.videoId, played: const <String>[]);
+            return _suggestions.carryOn(trail.anchor, trail.played, {for (final e in queue) e.videoId}, _autoplayCount);
+          },
         );
         if (more.isEmpty || !wanted()) {
           // Nothing found though still wanted: one more round when the network comes back, if that is soon
@@ -1087,6 +1096,39 @@ class WebBackend extends BackendDefaults {
         _autoplaying = false;
       }
     }();
+  }
+
+  /// Autoplay or a radio put [e] on the personal queue; it says so itself only until it plays.
+  bool _fromAutoplay(QueueEntry e) => e.auto || _sources.of(e.videoId) == ListenSource.auto;
+
+  var _turning = false;
+
+  /// The person left [videoId] of the personal queue after a few seconds. When it was autoplay's and so was the song
+  /// before it ([Suggestions.goBackAfterSkips] in a row), autoplay's songs still to come are put aside at once for songs
+  /// like the song the person chose, rather than when the queue runs out. Nothing changes when the songs cannot be had.
+  Future<void> _turnBack(String videoId) async {
+    if (!_autoplayOn || _session != null || _turning) return;
+    final snap = _local.snapshot;
+    if (snap.finished || !snap.queue.skip(snap.index + 1).any((e) => e.auto)) return;
+    final trail = Queues.carryOn(snap.queue.take(snap.index).toList(), _fromAutoplay);
+    if (trail == null || trail.played.firstOrNull != videoId || trail.played.length < Suggestions.goBackAfterSkips) return;
+    _turning = true;
+    try {
+      final more = await _suggestions.turnBack(trail.anchor, trail.played, {for (final e in snap.queue) e.videoId}, _autoplayCount);
+      final now = _local.snapshot;
+      final ahead = [for (final e in now.queue.skip(now.index + 1)) if (e.auto) e];
+      if (more.isEmpty || _session != null || now.finished || ahead.isEmpty) return;
+      _note('local: autoplay puts ${ahead.length} songs aside for ${more.length} like the chosen song');
+      for (final e in ahead) {
+        _local.remove(e.id);
+      }
+      _sources.mark([for (final t in more) t.videoId], ListenSource.auto);
+      _local.add(more, next: false, queued: false, auto: true);
+    } on Object catch (e) {
+      _note('local: autoplay keeps its songs, none like the chosen song: $e');
+    } finally {
+      _turning = false;
+    }
   }
 
   /// How long after the last try of autoplay in vain a network coming back earns it one more round.
@@ -1164,7 +1206,10 @@ class WebBackend extends BackendDefaults {
       final more = await Queues.retrying<TrackRef>(
         stillWanted: wanted,
         missed: (n, e) => _note('sync: autoplay try #$n found nothing for the room${e == null ? '' : ': $e'}'),
-        attempt: () => _moreLike(seeds, {for (final e in _session?.snapshot.state?.queue ?? const <QueueEntry>[]) e.videoId}, _autoplayCount),
+        attempt: () {
+          final queue = _session?.snapshot.state?.queue ?? const <QueueEntry>[];
+          return _suggestions.forRoom(seeds, Queues.carryOn(queue)?.played ?? const [], {for (final e in queue) e.videoId}, _autoplayCount);
+        },
       );
       if (more.isEmpty) {
         _note(wanted()
@@ -2278,6 +2323,15 @@ class WebBackend extends BackendDefaults {
       ),
       source: _listenSource,
     );
+    unawaited(_turnBack(id));
+  }
+
+  /// A song that counted was left after [playedMs] of it: the taste weighs a song left early for less.
+  void _left(String id, int playedMs, int durationMs) {
+    final pct = Taste.playedPct(playedMs, durationMs);
+    if (pct == null) return;
+    _note('library: left a song that counted after $pct% of it');
+    _library.recordPlayed(id, pct);
   }
 
   /// [ms] of the song with [id] were played, ending at [endAt]: into the statistics, whether or not it counted as heard.

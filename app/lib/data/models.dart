@@ -295,12 +295,16 @@ class PlaylistFolder {
 
 /// A song from the history: when it was last heard and how often.
 class HistoryEntry {
-  const HistoryEntry({required this.track, required this.at, this.plays = 1, this.source});
+  const HistoryEntry({required this.track, required this.at, this.plays = 1, this.source, this.playedPct});
 
   final Track track;
 
   /// Where the listen came from (see `ListenSource`); null for a row from before sources were kept, which counts as chosen.
   final String? source;
+
+  /// How much of the song played, in percent, once a listen that counted was left; null before that and for rows from
+  /// before. Only the web's own library fills it, for the taste.
+  final int? playedPct;
 
   /// When it was last heard.
   final DateTime at;

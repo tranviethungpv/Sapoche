@@ -12,6 +12,8 @@ actor LibraryStore {
         let at: Int64
         var plays = 0
         var source: String?
+        /// How much of the song played, in percent, once a listen that counted was left; nil before that and for rows from before.
+        var playedPct: Int?
     }
 
     /// How the songs from one [source] fared lately: heard for long enough, and left after a few seconds.
@@ -170,7 +172,7 @@ actor LibraryStore {
     static let failed = "failed"
     static let unavailable = "unavailable"
     static let maxTries = 3
-    private static let version = 12
+    private static let version = 13
 
     /// The songs of kept playlists, by their own mark or their folder's, leaving out one playlist and one folder (the two
     /// arguments; -1 for none) as if they were switched off.
@@ -283,6 +285,10 @@ actor LibraryStore {
                 let from = counted[1] == .null ? "-" : String(RecapDays.dayOf(counted[1].int, offsetMs: RecapDays.offset(at: counted[1].int)).prefix(7))
                 EventLog.k("recap", "recap tables ready (v12), backfilled \(counted[0].int) listens from \(from)")
             }
+            if found < 13 {
+                // How much of each song was played, in percent, once it is left after it counted; null before that, and for rows from before
+                try db.run("ALTER TABLE history ADD COLUMN played_pct INTEGER")
+            }
         }
         db.version = version
     }
@@ -338,10 +344,19 @@ actor LibraryStore {
         onChange()
     }
 
+    /// The latest listen of [videoId] was left after [pct] percent of the song played. Whether there was one to mark.
+    @discardableResult
+    func recordPlayed(_ videoId: String, pct: Int) throws -> Bool {
+        try db.run("UPDATE history SET played_pct = ? WHERE id = (SELECT MAX(id) FROM history WHERE video_id = ?)", [.int(Int64(pct)), .text(videoId)])
+        let marked = db.changes > 0
+        if marked { tasteVersion &+= 1 }
+        return marked
+    }
+
     /// Every listen, the latest first, each with its own time: what the taste is worked out from.
     func listens(limit: Int = LibraryStore.historyKeep) throws -> [Entry] {
         try entries(db.rows("""
-            SELECT t.video_id, t.title, t.artist, t.thumb, t.dur_ms, t.explicit, t.year, h.played_at, 1, h.source
+            SELECT t.video_id, t.title, t.artist, t.thumb, t.dur_ms, t.explicit, t.year, h.played_at, 1, h.source, h.played_pct
             FROM history h JOIN tracks t ON t.video_id = h.video_id ORDER BY h.played_at DESC, h.id DESC LIMIT ?
             """, [.int(Int64(limit))]))
     }
@@ -1240,6 +1255,9 @@ actor LibraryStore {
     }
 
     private func entries(_ rows: [[SQLValue]]) -> [Entry] {
-        rows.map { Entry(track: track($0), at: $0[7].int, plays: Int($0[8].int), source: $0.count > 9 ? $0[9].text : nil) }
+        rows.map {
+            Entry(track: track($0), at: $0[7].int, plays: Int($0[8].int), source: $0.count > 9 ? $0[9].text : nil,
+                  playedPct: $0.count > 10 && $0[10] != .null ? Int($0[10].int) : nil)
+        }
     }
 }

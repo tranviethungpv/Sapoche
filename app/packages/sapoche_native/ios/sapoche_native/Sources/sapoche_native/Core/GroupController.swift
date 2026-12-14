@@ -123,6 +123,15 @@ final class GroupController {
     private let config: () -> ServerConfig
     /// Up to [Int] songs to carry on with after [String] (a video id), leaving out the ids given.
     private let moreLike: (_ seeds: [String], Set<String>, Int) async throws -> [TrackRef]
+    /// Up to [Int] songs to carry the personal queue on with, from the song the person chose and the songs autoplay put
+    /// after it (the latest first), leaving out the ids given. See `SuggestionFeed.carryOn`; nil asks [moreLike] for the chosen song.
+    private let carryOn: ((_ anchor: String, _ played: [String], Set<String>, Int) async throws -> [TrackRef])?
+    /// Songs to put in place of autoplay's songs still to come, as [carryOn] takes its songs; none to leave them. See
+    /// `SuggestionFeed.turnBack`; nil leaves them always.
+    private let turnBack: ((_ anchor: String, _ played: [String], Set<String>, Int) async throws -> [TrackRef])?
+    /// Up to [Int] songs for a room that ran out, from the seeds (the last song first) and autoplay's songs at the end of
+    /// its queue (the latest first). See `SuggestionFeed.forRoom`; nil asks [moreLike] for the seeds.
+    private let forRoom: ((_ seeds: [String], _ played: [String], Set<String>, Int) async throws -> [TrackRef])?
     private let tasteOffer: () async throws -> [TrackRef]
     /// Runs the work it is given in a way that lets it finish when the app goes to the background (on iPhone, in a
     /// background task), so the song after the last is not left unfetched. Plain runs the work, where there is no need.
@@ -157,6 +166,9 @@ final class GroupController {
     private var session: GroupSession?
     /// Which songs of the queue autoplay or a shelf put there, so a listen can say where it came from.
     private let sources = ListenSources()
+
+    /// Autoplay or a radio put [item] on the personal queue; it says so itself only until it plays.
+    private func fromAutoplay(_ item: QueueItem) -> Bool { item.auto || sources.of(item.videoId) == ListenSource.auto }
 
     /// Where the queue item now playing came from; see `ListenSource`.
     func listenSource(_ item: QueueItem) -> String {
@@ -454,11 +466,15 @@ final class GroupController {
 
     init(engine: PlayerEngine, prefs: KeyValueStore, queueFile: QueueFile, config: @escaping () -> ServerConfig,
          recordListen: @escaping (TrackRef, String) -> Void = { _, _ in }, recordSkip: @escaping (TrackRef, String) -> Void = { _, _ in },
+         recordPlayed: @escaping (String, Int) -> Void = { _, _ in },
          recordTime: @escaping (TrackRef, Int64, Int64, Bool) -> Void = { _, _, _, _ in },
          recordRoom: @escaping (Together.Here, Int64, Int64) -> Void = { _, _, _ in },
          recordAdded: @escaping (String, Together.Person, Int64) -> Void = { _, _, _ in },
          time: TimeSource? = nil, sockets: SocketFactory? = nil,
          moreLike: @escaping ([String], Set<String>, Int) async throws -> [TrackRef] = { _, _, _ in [] },
+         carryOn: ((String, [String], Set<String>, Int) async throws -> [TrackRef])? = nil,
+         turnBack: ((String, [String], Set<String>, Int) async throws -> [TrackRef])? = nil,
+         forRoom: (([String], [String], Set<String>, Int) async throws -> [TrackRef])? = nil,
          tasteOffer: @escaping () async throws -> [TrackRef] = { [] },
          secrets: RoomSecretStore = MemorySecrets(),
          scrobbler: Scrobbler? = nil, lastFm: Scrobbler? = nil, lastFmService: LastFmService? = nil,
@@ -474,6 +490,9 @@ final class GroupController {
         self.time = time ?? SystemTime.shared
         self.sockets = sockets
         self.moreLike = moreLike
+        self.carryOn = carryOn
+        self.turnBack = turnBack
+        self.forRoom = forRoom
         self.tasteOffer = tasteOffer
         self.awake = awake
         trimMs = prefs.int64(Self.keyTrimMs) ?? 0
@@ -509,7 +528,12 @@ final class GroupController {
             pauseAtSongEnd: { [weak engine] in engine?.setPauseAtSongEnd($0) }
         )
         recorder = ListenRecorder(
-            engine: engine, time: self.time, scope: ownScope, record: recordListen, recordSkip: recordSkip,
+            engine: engine, time: self.time, scope: ownScope, record: recordListen,
+            recordSkip: { [weak self] track, source in
+                recordSkip(track, source)
+                self?.skipped(track.videoId)
+            },
+            recordPlayed: recordPlayed,
             sourceOf: { [weak self] in self?.listenSource($0) ?? ListenSource.chosen },
             leftByOther: { [weak self] in self?.leftByOther() ?? false },
             recordTime: recordTime, inRoom: { [weak self] in self?.roomCode != nil },
@@ -596,8 +620,12 @@ final class GroupController {
                         stillWanted: wanted,
                         missed: { n, error in EventLog.d("local", "autoplay try #\(n) found nothing\(error.map { ": \($0.localizedDescription)" } ?? "")") }
                     ) {
-                        let queued = Set(self.local.snapshot.value.queue.map(\.videoId))
-                        return try await self.moreLike([like.videoId], queued, Self.autoplayCount)
+                        let queue = self.local.snapshot.value.queue
+                        // From the song the person chose rather than the last one, so the music does not drift away round by round
+                        let trail = Queues.carryOn(queue, fromAutoplay: self.fromAutoplay) ?? (anchor: like.videoId, played: [])
+                        let queued = Set(queue.map(\.videoId))
+                        if let carryOn = self.carryOn { return try await carryOn(trail.anchor, trail.played, queued, Self.autoplayCount) }
+                        return try await self.moreLike([trail.anchor], queued, Self.autoplayCount)
                     }
                     if more.isEmpty || !wanted() {
                         // Nothing found though still wanted: one more round when the network comes back, if that is soon
@@ -617,6 +645,37 @@ final class GroupController {
                 } catch {
                     EventLog.d("local", "autoplay found nothing: \(error.localizedDescription)")
                 }
+            }
+        }
+    }
+
+    private var turnJob: Job?
+
+    /// The person left [videoId] of the personal queue after a few seconds. When it was autoplay's and so was the song
+    /// before it (`Suggestions.goBackAfterSkips` in a row), autoplay's songs still to come are put aside at once for songs
+    /// like the song the person chose, rather than when the queue runs out. Nothing changes when the songs cannot be had.
+    private func skipped(_ videoId: String) {
+        guard let turnBack, autoplayOn, session == nil, turnJob?.isActive != true else { return }
+        let snap = local.snapshot.value
+        if snap.finished || !snap.queue.dropFirst(snap.index + 1).contains(where: \.auto) { return }
+        guard let trail = Queues.carryOn(Array(snap.queue.prefix(snap.index)), fromAutoplay: fromAutoplay),
+              trail.played.first == videoId, trail.played.count >= Suggestions.goBackAfterSkips else { return }
+        let exclude = Set(snap.queue.map(\.videoId))
+        turnJob = ownScope.launch { [weak self] in
+            do {
+                let more = try await turnBack(trail.anchor, trail.played, exclude, Self.autoplayCount)
+                guard let self else { return }
+                let now = self.local.snapshot.value
+                let ahead = now.queue.dropFirst(now.index + 1).filter(\.auto)
+                if more.isEmpty || self.session != nil || now.finished || ahead.isEmpty { return }
+                EventLog.d("local", "autoplay puts \(ahead.count) songs aside for \(more.count) like the chosen song")
+                for item in ahead { self.local.remove(item.id) }
+                self.sources.mark(more.map(\.videoId), source: ListenSource.auto)
+                self.local.add(more, next: false, queued: false, auto: true)
+            } catch is CancellationError {
+                return
+            } catch {
+                EventLog.d("local", "autoplay keeps its songs, none like the chosen song: \(error.localizedDescription)")
             }
         }
     }
@@ -668,7 +727,10 @@ final class GroupController {
                         stillWanted: wanted,
                         missed: { n, error in EventLog.d("sync", "autoplay try #\(n) found nothing for the room\(error.map { ": \($0.localizedDescription)" } ?? "")") }
                     ) {
-                        try await self.moreLike(seeds, Set(self.queue().map(\.videoId)), Self.autoplayCount)
+                        let queue = self.queue()
+                        let played = Queues.carryOn(queue)?.played ?? []
+                        if let forRoom = self.forRoom { return try await forRoom(seeds, played, Set(queue.map(\.videoId)), Self.autoplayCount) }
+                        return try await self.moreLike(seeds, Set(queue.map(\.videoId)), Self.autoplayCount)
                     }
                     if more.isEmpty {
                         EventLog.d("sync", wanted() ? "autoplay found nothing for the room, the room asks another device" : "autoplay found nothing and the room had moved on")
@@ -1597,6 +1659,8 @@ final class ListenRecorder {
     private let scope: Scope
     private let record: (TrackRef, String) -> Void
     private let recordSkip: (TrackRef, String) -> Void
+    /// The latest listen of the song with this id was left after this percent of it.
+    private let recordPlayed: (String, Int) -> Void
     private let sourceOf: (QueueItem) -> String
     private let leftByOther: () -> Bool
     private let scrobblers: [Scrobbler]
@@ -1626,6 +1690,7 @@ final class ListenRecorder {
     /// another member of the room, which is not a skip of this person's.
     init(engine: PlayerEngine, time: TimeSource, scope: Scope, record: @escaping (TrackRef, String) -> Void,
          recordSkip: @escaping (TrackRef, String) -> Void = { _, _ in },
+         recordPlayed: @escaping (String, Int) -> Void = { _, _ in },
          sourceOf: @escaping (QueueItem) -> String = { _ in ListenSource.chosen }, leftByOther: @escaping () -> Bool = { false },
          recordTime: @escaping (TrackRef, Int64, Int64, Bool) -> Void = { _, _, _, _ in }, inRoom: @escaping () -> Bool = { false },
          recordRoom: @escaping (Together.Here, Int64, Int64) -> Void = { _, _, _ in },
@@ -1637,6 +1702,7 @@ final class ListenRecorder {
         self.scope = scope
         self.record = record
         self.recordSkip = recordSkip
+        self.recordPlayed = recordPlayed
         self.sourceOf = sourceOf
         self.leftByOther = leftByOther
         self.scrobblers = scrobblers
@@ -1650,7 +1716,8 @@ final class ListenRecorder {
         }
         tracker = ListenTracker(
             heard: { [weak self] id, durationMs in self?.heard(id, durationMs) },
-            skipped: { [weak self] id, durationMs in self?.skipped(id, durationMs) }
+            skipped: { [weak self] id, durationMs in self?.skipped(id, durationMs) },
+            left: { [weak self] id, playedMs, durationMs in self?.left(id, playedMs, durationMs) }
         )
     }
 
@@ -1727,6 +1794,13 @@ final class ListenRecorder {
         EventLog.d("library", "skipped '\(item.title)' (\(source))")
         recordSkip(TrackRef(videoId: id, title: item.title, artist: item.artist, thumb: item.thumb, durMs: durationMs,
                             explicit: item.explicit, year: item.year), source)
+    }
+
+    /// A song that counted was left after [playedMs] of it: the taste weighs a song left early for less.
+    private func left(_ id: String, _ playedMs: Int64, _ durationMs: Int64) {
+        guard let pct = Taste.playedPct(playedMs, durationMs) else { return }
+        EventLog.d("library", "left a song that counted after \(pct)% of it")
+        recordPlayed(id, pct)
     }
 
     private func heard(_ id: String, _ durationMs: Int64) {

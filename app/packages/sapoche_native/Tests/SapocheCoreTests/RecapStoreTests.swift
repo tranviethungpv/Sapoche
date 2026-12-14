@@ -104,6 +104,25 @@ final class RecapStoreTests: XCTestCase {
         XCTAssertEqual(rows.tracks.map { $0[0] as! String }, ["b"])
     }
 
+    func testADatabaseFromVersionTwelveGainsHowMuchOfEachListenPlayed() async throws {
+        let path = NSTemporaryDirectory() + "library-\(UUID().uuidString).db"
+        defer { try? FileManager.default.removeItem(atPath: path) }
+        do {
+            _ = try LibraryStore(path: path)
+            let old = try SQLite(path: path)
+            try old.run("ALTER TABLE history DROP COLUMN played_pct")
+            try old.run("INSERT INTO tracks(video_id, title, artist, thumb, dur_ms) VALUES('old', 'Old song', 'Old artist', NULL, 1000)")
+            try old.run("INSERT INTO history(video_id, played_at) VALUES('old', 100)")
+            old.version = 12
+        }
+        let upgraded = try LibraryStore(path: path)
+        let before = try await upgraded.listens()
+        XCTAssertEqual(before.map(\.playedPct), [nil])
+        try await upgraded.recordPlayed("old", pct: 70)
+        let after = try await upgraded.listens()
+        XCTAssertEqual(after.map(\.playedPct), [70])
+    }
+
     func testADatabaseFromVersionElevenKeepsItsListensAsAFrozenCopyAndCountsNoneOfThem() async throws {
         let path = NSTemporaryDirectory() + "library-\(UUID().uuidString).db"
         defer { try? FileManager.default.removeItem(atPath: path) }
@@ -112,6 +131,8 @@ final class RecapStoreTests: XCTestCase {
             _ = try LibraryStore(path: path)
             let old = try SQLite(path: path)
             for table in ["listen_days", "listen_hours", "room_days", "listen_backfill", "recap_meta"] { try old.run("DROP TABLE \(table)") }
+            // ...nor the column of version 13
+            try old.run("ALTER TABLE history DROP COLUMN played_pct")
             try old.run("INSERT INTO tracks(video_id, title, artist, thumb, dur_ms) VALUES('old', 'Old song', 'Old artist', NULL, 1000)")
             try old.run("INSERT INTO history(video_id, played_at) VALUES('old', 100), ('old', 200), ('old', 300)")
             old.version = 11

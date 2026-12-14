@@ -1710,6 +1710,68 @@ final class GroupControllerTests: XCTestCase {
         XCTAssertEqual(engine.loaded?.videoId, "more0000001")
     }
 
+    private var trails: [String] = []
+
+    /// Autoplay's songs of round [n], named so that a queue reads in order.
+    private func round(_ n: Int, _ count: Int) -> [TrackRef] {
+        (1...count).map { TrackRef(videoId: "auto\(n)00000\($0)", title: "Auto \(n).\($0)", artist: "B\(n)\($0)", thumb: nil, durMs: 200_000) }
+    }
+
+    /// A controller whose autoplay gives rounds of [count] songs, and whose turn back gives a round 9 of two.
+    private func carrying(_ count: Int) -> GroupController {
+        controller.release()
+        return GroupController(
+            engine: engine, prefs: MemoryStore(), queueFile: QueueFile(url: dir.appendingPathComponent("queue2.json")),
+            config: { ServerConfig() }, time: time,
+            carryOn: { [unowned self] anchor, played, _, _ in
+                self.trails.append("\(anchor) after \(played.joined(separator: ","))")
+                return self.round(self.trails.count, count)
+            },
+            turnBack: { [unowned self] anchor, played, _, _ in
+                self.trails.append("back to \(anchor) after \(played.joined(separator: ","))")
+                return self.round(9, 2)
+            }
+        )
+    }
+
+    func testAutoplayCarriesOnFromTheChosenSongWhenItsOwnSongsHavePlayed() async {
+        controller = carrying(1)
+        controller.requestAddMany([song(1)], playNext: false)
+        await time.advance(100)
+        engine.onEnded?()
+        await time.advance(100)
+        XCTAssertEqual(engine.loaded?.videoId, "auto1000001")
+        // The song autoplay gave has played and lost its mark: it is still known for autoplay's
+        engine.onEnded?()
+        await time.advance(100)
+        XCTAssertEqual(trails, ["video000001 after ", "video000001 after auto1000001"])
+    }
+
+    func testTwoOfAutoplaysSongsLeftInARowMakeWayForSongsLikeTheChosenSong() async {
+        controller = carrying(5)
+        controller.requestAddMany([song(1)], playNext: false)
+        await time.advance(100)
+        engine.onEnded?()
+        await time.advance(100)
+        // The fake player does not say when it changes: the listens follow it through this
+        engine.onChange?()
+        await time.advance(5_000)
+        XCTAssertEqual(engine.loaded?.videoId, "auto1000001")
+        controller.requestNext() // left after five seconds
+        await time.advance(100)
+        engine.onChange?()
+        await time.advance(5_000)
+        XCTAssertEqual(trails.count, 1, "one song left is not enough")
+        controller.requestNext()
+        await time.advance(100)
+        engine.onChange?()
+        await time.advance(100)
+        XCTAssertEqual(trails.last, "back to video000001 after auto1000002,auto1000001")
+        XCTAssertEqual(controller.local.snapshot.value.queue.map(\.videoId),
+                       ["video000001", "auto1000001", "auto1000002", "auto1000003", "auto9000001", "auto9000002"])
+        XCTAssertEqual(engine.loaded?.videoId, "auto1000003", "the song playing is left alone")
+    }
+
     func testTurningAutoplayOffLetsTheQueueEnd() async {
         controller.autoplayOn = false
         controller.requestAddMany([song(1)], playNext: false)

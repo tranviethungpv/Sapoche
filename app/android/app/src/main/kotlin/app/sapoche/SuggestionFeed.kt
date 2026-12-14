@@ -51,7 +51,8 @@ class SuggestionFeed(
         val marks = store.tasteMarks()
         val built = Taste(
             // The songs a new person started with count as heard when they were chosen
-            heard = store.listens().map { Stamped(it.track, it.at, ListenSource.weight(it.source)) } +
+            // A song left before half of it counts for less than one heard further
+            heard = store.listens().map { Stamped(it.track, it.at, ListenSource.weight(it.source) * Taste.share(it.playedPct)) } +
                 marks.filter { it.kind == TasteMarks.STARTER }.mapNotNull { TasteMarks.starter(it.label, it.at) },
             liked = store.liked().map { Stamped(it.track, it.at) },
             skipped = store.skipped().map { Stamped(it.track, it.at, ListenSource.weight(it.source)) },
@@ -180,6 +181,49 @@ class SuggestionFeed(
     suspend fun after(videoId: String, exclude: Set<String>, count: Int): List<TrackRef> = afterMany(listOf(videoId), exclude, count)
 
     /**
+     * Up to [count] songs to carry the personal queue on with, other than [exclude]: from the radio of [anchor], the song
+     * the person chose, and of the last song autoplay gave that they heard ([played] are autoplay's songs after [anchor],
+     * the latest first); from [anchor] alone when they left the last few (see [Suggestions.carryOnSeeds]). Needs the network.
+     */
+    suspend fun carryOn(anchor: String, played: List<String>, exclude: Set<String>, count: Int): List<TrackRef> {
+        val heard = store.heardSince(now() - SESSION_MS)
+        val streak = Suggestions.skipStreak(played, heard)
+        val seeds = Suggestions.carryOnSeeds(anchor, played, heard)
+        log(
+            when {
+                streak >= Suggestions.SKIP_STREAK -> "autoplay goes back to the chosen song after $streak songs left in a row"
+                seeds.size > 1 -> "autoplay carries on from the chosen song and the last song heard"
+                else -> "autoplay carries on from the chosen song"
+            },
+        )
+        return afterMany(seeds, exclude, count)
+    }
+
+    /**
+     * Songs to put in place of autoplay's songs still to come, like [anchor], the song the person chose, once they left
+     * [Suggestions.SKIP_STREAK] of autoplay's songs in a row ([played], the latest first); nothing while they did not, so
+     * the queue stays as it is. Needs the network.
+     */
+    suspend fun turnBack(anchor: String, played: List<String>, exclude: Set<String>, count: Int): List<TrackRef> {
+        val streak = Suggestions.skipStreak(played, store.heardSince(now() - SESSION_MS))
+        if (streak < Suggestions.SKIP_STREAK) return emptyList()
+        log("autoplay's next songs make way for songs like the chosen song after $streak songs left in a row")
+        return afterMany(listOf(anchor), exclude, count)
+    }
+
+    /**
+     * Up to [count] songs for a room that ran out, other than [exclude]: from the radios of [seeds] (the last song first),
+     * without the last song when the room left the last few of autoplay's songs ([played], the latest first; see
+     * [Suggestions.roomSeeds]). Needs the network.
+     */
+    suspend fun forRoom(seeds: List<String>, played: List<String>, exclude: Set<String>, count: Int): List<TrackRef> {
+        val heard = store.heardSince(now() - SESSION_MS)
+        val kept = Suggestions.roomSeeds(seeds, played, heard)
+        if (kept.size < seeds.size) log("room autoplay leaves the last song out after ${Suggestions.skipStreak(played, heard)} songs left in a row")
+        return afterMany(kept, exclude, count)
+    }
+
+    /**
      * Up to [count] songs to carry on with after the [seeds] together, as [after] does for one: the radio of each seed,
      * taken in turns so no seed crowds out the others. A seed whose radio cannot be had is left out, so the others
      * still count.
@@ -199,23 +243,32 @@ class SuggestionFeed(
                 null
             }
         }
+        // Songs heard this week are left out, but for a few loved ones not heard for days
+        val thisWeek = store.heardSince(now() - RECENT_MS)
+        val familiar = Suggestions.familiar(thisWeek, store.heardSince(now() - FAMILIAR_REST_MS), taste)
+        var versions = 0
         var pool = Suggestions.mix(
             lists,
-            exclude + seeds + store.heardSince(now() - RECENT_MS),
+            exclude + seeds + (thisWeek - familiar),
             count * POOL_FACTOR,
+            version = { versions++ },
         ) { Suggestions.welcome(it, taste, block) }
         if (pool.isEmpty() && lists.any { it.isNotEmpty() }) {
             // Radios that give nothing new this week would leave the music at a stop: what was not heard in the last hour
             // will do, by any artist but those the person blocked
             log("nothing new in the radios of ${seeds.size} seeds, taking what was not heard in the last hour")
+            versions = 0
             pool = Suggestions.mix(
                 lists,
                 exclude + seeds + store.heardSince(now() - TIRED_MS),
                 count * POOL_FACTOR,
+                version = { versions++ },
             ) { Suggestions.isSong(it) && block.allows(it) }
         }
         // YouTube's order, put in the order that suits this person
-        Suggestions.rank(pool, taste).take(count)
+        val picked = Suggestions.rank(pool, taste, familiar).take(count)
+        log("picked ${picked.size} of ${pool.size} from ${lists.size} radios: ${picked.count { it.videoId in familiar }} loved and heard this week, ${picked.count { !taste.knows(it.artist) }} by new artists, $versions other versions left out")
+        picked
     }
 
     /** The radio YouTube Music makes of the song, or what YouTube lists beside it when that cannot be had. */
@@ -249,6 +302,10 @@ class SuggestionFeed(
         private const val POOL_FACTOR = 4
         const val STATS_MS = 30L * 24 * 60 * 60 * 1000
         private const val RECENT_MS = 7L * 24 * 60 * 60 * 1000
+        /** A loved song heard this week comes back in autoplay once it was not heard for this long. */
+        private const val FAMILIAR_REST_MS = 2L * 24 * 60 * 60 * 1000
+        /** Listens this recent tell which of autoplay's songs the person heard in this sitting. */
+        private const val SESSION_MS = 6L * 60 * 60 * 1000
         /** When the radios hold nothing but songs heard this week, songs heard longer ago than this are given again. */
         private const val TIRED_MS = 60L * 60 * 1000
         private const val TASTE_TTL_MS = 60L * 1000

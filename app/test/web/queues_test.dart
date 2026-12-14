@@ -8,6 +8,22 @@ QueueEntry by(String id, String member, {bool auto = false}) =>
     QueueEntry(id: 'item-$id', videoId: id, title: 'Title $id', artist: 'Artist', durMs: 200000, addedBy: member, auto: auto);
 
 void main() {
+  test('personal autoplay carries on from the last song the person chose', () {
+    (String, List<String>)? of(List<QueueEntry> q) => switch (Queues.carryOn(q)) {
+      final trail? => (trail.anchor, trail.played),
+      null => null,
+    };
+    expect(of([by('a', ''), by('b', '', auto: true), by('c', '', auto: true)]), ('a', ['c', 'b']).matcher);
+    expect(of([by('a', ''), by('b', '', auto: true), by('c', ''), by('d', '', auto: true)]), ('c', ['d']).matcher);
+    // The chosen song made room for new ones: the last song stands in
+    expect(of([by('x', '', auto: true), by('y', '', auto: true)]), ('y', <String>[]).matcher);
+    expect(of([]), isNull);
+    // Autoplay's songs that played lost their mark: the caller tells them
+    final played = [by('a', ''), by('b', ''), by('c', ''), by('d', '', auto: true)];
+    expect(Queues.carryOn(played)?.anchor, 'c');
+    expect(Queues.carryOn(played, (e) => e.auto || {'b', 'c'}.contains(e.videoId))?.played, ['d', 'c', 'b']);
+  });
+
   test('a room where one member added everything is asked about the last song alone', () {
     expect(Queues.seeds([by('a', 'm1'), by('b', 'm1'), by('c', 'm1')], 'c'), ['c']);
   });
@@ -124,4 +140,9 @@ extension on List<String> {
     f();
     return this;
   }
+}
+
+extension on (String, List<String>) {
+  /// Equal to a trail with the same anchor and the same songs (a record compares lists by identity).
+  Matcher get matcher => isA<(String, List<String>)>().having((t) => t.$1, 'anchor', $1).having((t) => t.$2, 'played', $2);
 }

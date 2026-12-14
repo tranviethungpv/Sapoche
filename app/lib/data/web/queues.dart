@@ -5,6 +5,17 @@ import '../models.dart';
 /// What a room's queue says about what to play next. Dart counterpart of `Queues.kt` (the part that fresh songs are
 /// picked by lives in `RoomSnapshot.fresh`).
 abstract final class Queues {
+  /// What personal autoplay carries on from when [queue] has run out: the last song the person chose, and the songs
+  /// autoplay put after it, the latest first (see `Suggestions.carryOnSeeds`). [fromAutoplay] tells autoplay's songs (and
+  /// a radio's): a song loses [QueueEntry.auto] once it plays, so the caller remembers them. The web has no songs of
+  /// files. When no chosen song is left in the queue, the last song stands in. Null when the queue is empty.
+  static ({String anchor, List<String> played})? carryOn(List<QueueEntry> queue, [bool Function(QueueEntry e)? fromAutoplay]) {
+    final auto = fromAutoplay ?? (e) => e.auto;
+    final at = queue.lastIndexWhere((e) => !auto(e));
+    if (at < 0) return queue.isEmpty ? null : (anchor: queue.last.videoId, played: const <String>[]);
+    return (anchor: queue[at].videoId, played: [for (final e in queue.skip(at + 1)) e.videoId].reversed.toList());
+  }
+
   /// The most songs autoplay asks a radio for at once: more would be many requests for a room that has run dry.
   static const maxSeeds = 3;
 

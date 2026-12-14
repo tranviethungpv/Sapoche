@@ -986,6 +986,8 @@ class LibraryStoreTest {
         LibraryStore(context, file).apply { writableDatabase }.close()
         context.openOrCreateDatabase(file, android.content.Context.MODE_PRIVATE, null).use { db ->
             for (table in listOf("listen_days", "listen_hours", "room_days", "listen_backfill", "recap_meta")) db.execSQL("DROP TABLE $table")
+            // ...nor the column of version 13
+            db.execSQL("ALTER TABLE history DROP COLUMN played_pct")
             db.execSQL("INSERT INTO tracks(video_id, title, artist, thumb, dur_ms) VALUES('old', 'Old song', 'Old artist', NULL, 1000)")
             db.execSQL("INSERT INTO history(video_id, played_at) VALUES('old', 100), ('old', 200), ('old', 300)")
             db.version = 11
@@ -1000,6 +1002,32 @@ class LibraryStoreTest {
             // The song stays while the copy needs it, even when the history lets go of it
             upgraded.clearHistory()
             assertEquals(listOf("old"), upgraded.recapRows(0, 1_000).tracks.map { it[0] })
+        } finally {
+            upgraded.close()
+            context.deleteDatabase(file)
+        }
+    }
+
+    @Test
+    fun aDatabaseFromVersionTwelveGainsHowMuchOfEachListenPlayed() = runTest {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val file = "upgrade-twelve-test.db"
+        context.deleteDatabase(file)
+        LibraryStore(context, file).apply { writableDatabase }.close()
+        context.openOrCreateDatabase(file, android.content.Context.MODE_PRIVATE, null).use { db ->
+            db.execSQL("ALTER TABLE history DROP COLUMN played_pct")
+            db.execSQL("INSERT INTO tracks(video_id, title, artist, thumb, dur_ms) VALUES('old', 'Old song', 'Old artist', NULL, 1000)")
+            db.execSQL("INSERT INTO history(video_id, played_at) VALUES('old', 100)")
+            db.version = 12
+        }
+        val upgraded = LibraryStore(context, file)
+        try {
+            assertEquals(listOf<Int?>(null), upgraded.listens().map { it.playedPct })
+            upgraded.recordListen(song("old"), at = 200)
+            assertTrue(upgraded.recordPlayed("old", 30))
+            // Only the latest listen of the song is marked
+            assertEquals(listOf(30, null), upgraded.listens().map { it.playedPct })
+            assertFalse(upgraded.recordPlayed("never", 30))
         } finally {
             upgraded.close()
             context.deleteDatabase(file)

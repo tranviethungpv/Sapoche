@@ -41,6 +41,35 @@ struct Taste {
     static let minContext = 5
     static let maxArtists = 60
     static let maxSongs = 800
+    /// The share of a song a guest artist of it gets ("A feat. B": B).
+    static let featured = 0.5
+    /// What a listen left before `half` percent of the song counts for, against one heard further.
+    static let partial = 0.5
+    static let half = 50
+
+    /// What a listen counts for by how much of the song played ([playedPct]): `partial` when it was left before half of it,
+    /// whole when it went further or that is not known (it still plays, or it was heard before this was kept).
+    static func share(_ playedPct: Int?) -> Double {
+        if let playedPct, playedPct < half { return partial }
+        return 1
+    }
+
+    /// The share of a song of [durationMs] that [playedMs] of it make, in percent up to 100; nil when its length is not known.
+    static func playedPct(_ playedMs: Int64, _ durationMs: Int64) -> Int? {
+        durationMs <= 0 ? nil : Int(min(max(playedMs * 100 / durationMs, 0), 100))
+    }
+
+    /// The seeds take turns among this many times as many songs.
+    static let seedPool = 3
+    private static let dayMs: Int64 = 24 * 60 * 60 * 1000
+
+    /// The day `at` falls on, counted from the epoch on a clock `offsetMs` ahead of UTC: a new one begins at the person's
+    /// midnight.
+    static func dayOf(_ at: Int64, offsetMs: Int) -> Int64 { Int64((Double(at + Int64(offsetMs)) / Double(dayMs)).rounded(.down)) }
+
+    /// What the listens of one song add to its artist: each listen after the first adds less, so one song played over and
+    /// over does not make the artist the person's favourite.
+    static func diminished(_ heard: Double) -> Double { heard <= 1 ? heard : 1 + log(heard) }
 
     /// The parts of a day, for the mix that suits the time: morning, afternoon, evening and night.
     static let buckets = ["morning", "afternoon", "evening", "night"]
@@ -65,25 +94,50 @@ struct Taste {
         self.quietArtists = quietArtists
         self.now = now
         self.hourOf = hourOf ?? Taste.localHour
-        add(heard, weight: Self.heardWeight, halfLifeMs: Self.playHalfLifeMs)
-        add(liked, weight: Self.likedWeight, halfLifeMs: Self.likeHalfLifeMs)
-        add(skipped, weight: Self.skippedWeight, halfLifeMs: Self.playHalfLifeMs)
+        // What each song was heard, all listens together: an artist gets less for each listen of the same song
+        var heardOf: [(id: String, value: Double)] = []
+        var heardAt: [String: Int] = [:]
+        var others: [(track: TrackRef, value: Double)] = []
+        for (value, track) in add(heard, weight: Self.heardWeight, halfLifeMs: Self.playHalfLifeMs) {
+            if let at = heardAt[track.videoId] {
+                heardOf[at].value += value
+            } else {
+                heardAt[track.videoId] = heardOf.count
+                heardOf.append((track.videoId, value))
+            }
+        }
+        for (value, track) in add(liked, weight: Self.likedWeight, halfLifeMs: Self.likeHalfLifeMs) { others.append((track, value)) }
+        for (value, track) in add(skipped, weight: Self.skippedWeight, halfLifeMs: Self.playHalfLifeMs) { others.append((track, value)) }
+        // A guest of a song counts for a share of it, only when the person also hears them as the first artist: a word of a
+        // band's name ("Mumford & Sons") is never taken for an artist
+        let firsts = Set(labels.keys)
+        for (id, value) in heardOf { credit(tracks[id]!, Self.diminished(value), firsts: firsts) }
+        for (track, value) in others { credit(track, value, firsts: firsts) }
         for key in quietArtists where artists[key] != nil { artists[key] = 0 }
+    }
+
+    private mutating func credit(_ track: TrackRef, _ value: Double, firsts: Set<String>) {
+        let keys = Taste.artistKeys(track.artist)
+        artists[keys[0], default: 0] += value
+        for key in keys.dropFirst() where firsts.contains(key) { artists[key, default: 0] += value * Self.featured }
     }
 
     /// The person asked for fewer suggestions of this artist.
     func isQuiet(_ artist: String) -> Bool { quietArtists.contains(Taste.artistKey(artist)) }
 
-    private mutating func add(_ list: [Stamped], weight: Double, halfLifeMs: Int64) {
+    /// Counts [list] for its songs, and gives back what each event is worth, for its artists.
+    private mutating func add(_ list: [Stamped], weight: Double, halfLifeMs: Int64) -> [(Double, TrackRef)] {
+        var values: [(Double, TrackRef)] = []
         for stamped in list {
             if quietSongs.contains(stamped.track.videoId) { continue }
             let value = weight * stamped.weight * Taste.decay(now - stamped.at, halfLifeMs)
             let key = Taste.artistKey(stamped.track.artist)
             songs[stamped.track.videoId, default: 0] += value
-            artists[key, default: 0] += value
             if tracks[stamped.track.videoId] == nil { tracks[stamped.track.videoId] = stamped.track }
             if labels[key] == nil { labels[key] = Taste.artistLabel(stamped.track.artist) }
+            values.append((value, stamped.track))
         }
+        return values
     }
 
     /// How much the song is loved: below nothing when it was left more than it was heard; 0 for a song never met.
@@ -119,8 +173,20 @@ struct Taste {
     }
 
     /// The songs suggestions are built from, up to [count]: the best loved, one per artist where there are enough
-    /// artists, so the mix is not all one voice. A song of an artist that is disliked or blocked is never one.
-    func seeds(_ count: Int, block: Blocklist = Blocklist()) -> [String] { offer(count, block: block).map(\.videoId) }
+    /// artists, so the mix is not all one voice. A song of an artist that is disliked or blocked is never one. The better
+    /// half are always the best loved; the rest take turns, a few more each day, among the next best loved, so the
+    /// suggestions do not stay the same day after day. In the order of how much they are loved.
+    func seeds(_ count: Int, block: Blocklist = Blocklist()) -> [String] {
+        let ranked = offer(count * Self.seedPool, block: block)
+        if ranked.count <= count { return ranked.map(\.videoId) }
+        let kept = (count + 1) / 2
+        let rest = Array(ranked.dropFirst(kept))
+        let turning = count - kept
+        let day = Self.dayOf(now, offsetMs: TimeZone.current.secondsFromGMT(for: Date(timeIntervalSince1970: Double(now) / 1000)) * 1000)
+        let start = Int(((day * Int64(turning)) % Int64(rest.count) + Int64(rest.count)) % Int64(rest.count))
+        let turned = (0..<turning).map { (start + $0) % rest.count }.sorted()
+        return ranked.prefix(kept).map(\.videoId) + turned.map { rest[$0].videoId }
+    }
 
     /// The songs the person offers a room's autoplay to start from: `seeds` as they are (songs of files, and of artists
     /// disliked or blocked, are never one).
@@ -207,9 +273,32 @@ struct Taste {
     }
 
     /// What tells one artist from another: the first artist of a credit in plain lower-case letters (as the UI does).
-    static func artistKey(_ credit: String) -> String {
-        let label = artistLabel(credit).lowercased()
-        return punctuation.stringByReplacingMatches(in: label, options: [], range: NSRange(label.startIndex..., in: label), withTemplate: " ")
+    static func artistKey(_ credit: String) -> String { keyOf(artistLabel(credit)) }
+
+    /// Every artist of a credit like "A feat. B & C" as `artistKey` gives them, the first (`artistKey`) first, each once.
+    static func artistKeys(_ credit: String) -> [String] {
+        let first = artistKey(credit)
+        let text = withoutSuffix(credit.trimmingCharacters(in: .whitespacesAndNewlines))
+        var parts: [String] = []
+        var from = text.startIndex
+        for match in artistSplit.matches(in: text, options: [], range: NSRange(text.startIndex..., in: text)) {
+            guard let range = Range(match.range, in: text) else { continue }
+            parts.append(String(text[from..<range.lowerBound]))
+            from = range.upperBound
+        }
+        parts.append(String(text[from...]))
+        var keys = [first]
+        for part in parts.dropFirst() {
+            let key = keyOf(withoutSuffix(part).trimmingCharacters(in: .whitespacesAndNewlines))
+            if !key.isEmpty && !keys.contains(key) { keys.append(key) }
+        }
+        return keys
+    }
+
+    /// [label] in plain lower-case letters and digits, one space between words.
+    static func keyOf(_ label: String) -> String {
+        let lower = label.lowercased()
+        return punctuation.stringByReplacingMatches(in: lower, options: [], range: NSRange(lower.startIndex..., in: lower), withTemplate: " ")
             .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }

@@ -85,8 +85,8 @@ class LibraryStore {
   final _tracks = <String, Track>{};
   // Liked songs by id, with the time they were liked
   final _likes = <String, int>{};
-  // One entry per listen, oldest first
-  final _history = <(String, int, String?)>[];
+  // One entry per listen, oldest first: the song, when it counted, where it came from, how much of it played (percent)
+  final _history = <(String, int, String?, int?)>[];
   // Songs left after a few seconds, oldest first
   final _skips = <(String, int, String?)>[];
   // What was asked not to be offered, the latest last
@@ -163,7 +163,7 @@ class LibraryStore {
   List<HistoryEntry> recent({int limit = recentLimit}) {
     final last = <String, int>{};
     final plays = <String, int>{};
-    for (final (id, at, _) in _history) {
+    for (final (id, at, _, _) in _history) {
       if (at >= (last[id] ?? 0)) last[id] = at;
       plays[id] = (plays[id] ?? 0) + 1;
     }
@@ -182,7 +182,7 @@ class LibraryStore {
   void recordListen(Track track, {String? source}) {
     var coreChanged = _remember(track);
     final at = _now();
-    _history.add((track.videoId, at, source));
+    _history.add((track.videoId, at, source, null));
     if (_recording) _countPlay(track.videoId, at);
     if (_history.length > historyKeep) _history.removeRange(0, _history.length - historyKeep);
     if (_dropUnused()) coreChanged = true;
@@ -190,15 +190,26 @@ class LibraryStore {
     _changed(core: coreChanged, history: true, recap: _recording);
   }
 
+  /// The latest listen of [videoId] was left after [pct] percent of the song played. Whether there was one to mark.
+  bool recordPlayed(String videoId, int pct) {
+    final at = _history.lastIndexWhere((h) => h.$1 == videoId);
+    if (at < 0) return false;
+    final (id, heardAt, source, _) = _history[at];
+    _history[at] = (id, heardAt, source, pct);
+    _tasteRevision++;
+    _save(history: true);
+    return true;
+  }
+
   /// Every listen, the latest first, each with its own time: what the taste is worked out from.
   List<HistoryEntry> listens({int limit = historyKeep}) => [
-    for (final (id, at, source) in _history.reversed.take(limit))
-      HistoryEntry(track: _tracks[id]!, at: DateTime.fromMillisecondsSinceEpoch(at), plays: 1, source: source),
+    for (final (id, at, source, pct) in _history.reversed.take(limit))
+      HistoryEntry(track: _tracks[id]!, at: DateTime.fromMillisecondsSinceEpoch(at), plays: 1, source: source, playedPct: pct),
   ];
 
   /// Ids of the songs heard since [since] (ms since the epoch).
   Set<String> heardSince(int since) => {
-    for (final (id, at, _) in _history)
+    for (final (id, at, _, _) in _history)
       if (at >= since) id,
   };
 
@@ -223,7 +234,7 @@ class LibraryStore {
   List<SourceStats> sourceStats(int since) {
     final heard = <String, int>{};
     final skipped = <String, int>{};
-    for (final (_, at, source) in _history) {
+    for (final (_, at, source, _) in _history) {
       if (at >= since) heard.update(source ?? ListenSource.chosen, (n) => n + 1, ifAbsent: () => 1);
     }
     for (final (_, at, source) in _skips) {
@@ -616,7 +627,7 @@ class LibraryStore {
     final before = _tracks.length;
     final used = {
       ..._likes.keys,
-      for (final (id, _, _) in _history) id,
+      for (final (id, _, _, _) in _history) id,
       for (final (id, _, _) in _skips) id,
       for (final key in _days.keys) key.substring(11),
       for (final (id, _) in _backfill) id,
@@ -675,7 +686,7 @@ class LibraryStore {
       'folders': [
         for (final f in _folders) {'id': f.id, 'name': f.name, 'createdAt': f.updatedAt, 'updatedAt': f.updatedAt},
       ],
-      'history': [for (final (id, at, _) in _history) {'id': id, 'at': at}],
+      'history': [for (final (id, at, _, _) in _history) {'id': id, 'at': at}],
       'blocked': [for (final b in _blocked) {'kind': b.kind, 'key': b.key, 'label': b.label, 'at': b.at}],
       'marks': [for (final m in _marks) {'kind': m.kind, 'key': m.key, 'label': m.label, 'at': m.at}],
     });
@@ -717,14 +728,14 @@ class LibraryStore {
       _remember(track);
       _likes.putIfAbsent(track.videoId, () => (like['at'] as num).toInt());
     }
-    final seen = {for (final (id, at, _) in _history) (id, at)};
+    final seen = {for (final (id, at, _, _) in _history) (id, at)};
     for (final item in root['history'] as List? ?? const []) {
       final listen = (item as Map).cast<String, Object?>();
       final track = song(listen['id'] as String);
       final at = (listen['at'] as num).toInt();
       if (track == null || !seen.add((track.videoId, at))) continue;
       _remember(track);
-      _history.add((track.videoId, at, null));
+      _history.add((track.videoId, at, null, null));
     }
     _history.sort((a, b) => a.$2.compareTo(b.$2));
     if (_history.length > historyKeep) _history.removeRange(0, _history.length - historyKeep);
@@ -821,7 +832,7 @@ class LibraryStore {
   };
 
   Map<String, Object?> _historyJson() => {
-    'history': [for (final (id, at, source) in _history) [id, at, source]],
+    'history': [for (final (id, at, source, pct) in _history) [id, at, source, ?pct]],
     'skips': [for (final (id, at, source) in _skips) [id, at, source]],
   };
 
@@ -875,8 +886,8 @@ class LibraryStore {
     }
     for (final row in json['history'] as List) {
       final h = row as List;
-      // A row written before version 3 has no source
-      _history.add((h[0] as String, (h[1] as num).toInt(), h.length > 2 ? h[2] as String? : null));
+      // A row written before version 3 has no source, and one before the share played was kept no share
+      _history.add((h[0] as String, (h[1] as num).toInt(), h.length > 2 ? h[2] as String? : null, h.length > 3 ? (h[3] as num).toInt() : null));
     }
     // A document written before the taste had none of these
     for (final row in json['skips'] as List? ?? const []) {
@@ -928,7 +939,7 @@ class LibraryStore {
     if (recap == null) {
       // A document from before the statistics: the listens it has are copied once and left alone (they have no time of
       // playing), and the time is counted as it plays from now
-      for (final (id, at, _) in _history) {
+      for (final (id, at, _, _) in _history) {
         _backfill.add((id, at));
       }
       _upgradeNote = 'recap tables ready (v4), backfilled ${_backfill.length} listens from '
