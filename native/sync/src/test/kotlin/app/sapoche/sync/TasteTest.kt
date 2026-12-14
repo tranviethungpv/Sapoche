@@ -171,6 +171,24 @@ class TasteTest {
     }
 
     @Test
+    fun `listen sources encode and restore across restarts respecting the limit and notifying on change`() {
+        var changes = 0
+        val first = ListenSources(keep = 2).apply { onChange = { changes++ } }
+        first.mark(listOf("a"), ListenSource.AUTO)
+        first.mark(listOf("b"), ListenSource.SHELF)
+        first.mark(listOf("c"), ListenSource.AUTO)
+        assertEquals(3, changes)
+        val encoded = first.encode()
+
+        val restored = ListenSources(keep = 2)
+        val count = restored.restore("$encoded\nbadline\n\tauto\nx\tchosen")
+        assertEquals(2, count)
+        assertEquals(ListenSource.CHOSEN, restored.of("a"))
+        assertEquals(ListenSource.SHELF, restored.of("b"))
+        assertEquals(ListenSource.AUTO, restored.of("c"))
+    }
+
+    @Test
     fun `an artist is a name in plain letters`() {
         assertEquals("sơn tùng m tp", Taste.artistKey("Sơn Tùng M-TP"))
         assertEquals("jack", Taste.artistKey("Jack & K-ICM"))

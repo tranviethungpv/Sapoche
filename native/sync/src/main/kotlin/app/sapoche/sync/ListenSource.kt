@@ -28,13 +28,50 @@ object ListenSource {
 class ListenSources(private val keep: Int = 400) {
     private val marked = LinkedHashMap<String, String>()
 
-    @Synchronized
+    /** Called after [mark] changes the table. */
+    @Volatile
+    var onChange: (() -> Unit)? = null
+
     fun mark(ids: Collection<String>, source: String) {
-        for (id in ids) {
+        var changed = false
+        synchronized(this) {
+            for (id in ids) {
+                val removed = marked.remove(id)
+                if (source != ListenSource.CHOSEN) {
+                    marked[id] = source
+                    changed = true
+                } else if (removed != null) {
+                    changed = true
+                }
+            }
+            while (marked.size > keep) {
+                marked.remove(marked.keys.first())
+                changed = true
+            }
+        }
+        if (changed) onChange?.invoke()
+    }
+
+    /** Encodes the table as `videoId\tsource` lines, oldest first, for lightweight persistence across restarts. */
+    @Synchronized
+    fun encode(): String = marked.entries.joinToString("\n") { "${it.key}\t${it.value}" }
+
+    /** Restores entries encoded by [encode]; ignores malformed lines and keeps at most [keep]. Returns how many were restored. */
+    @Synchronized
+    fun restore(text: String): Int {
+        var count = 0
+        for (line in text.split('\n')) {
+            val tab = line.indexOf('\t')
+            if (tab <= 0 || tab >= line.length - 1) continue
+            val id = line.substring(0, tab).trim()
+            val source = line.substring(tab + 1).trim()
+            if (id.isEmpty() || source.isEmpty() || source == ListenSource.CHOSEN) continue
             marked.remove(id)
-            if (source != ListenSource.CHOSEN) marked[id] = source
+            marked[id] = source
+            count++
         }
         while (marked.size > keep) marked.remove(marked.keys.first())
+        return marked.size
     }
 
     /**

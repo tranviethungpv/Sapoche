@@ -142,6 +142,12 @@ class WebBackend extends BackendDefaults {
     } on Object {
       // A queue that cannot be read is no queue
     }
+    final savedSources = prefs.getString(_keyListenSources);
+    if (savedSources != null && savedSources.isNotEmpty) {
+      final n = _sources.restore(savedSources);
+      if (n > 0) AppLog.k('suggest', 'listen sources restored: $n');
+    }
+    _sources.onChange = _scheduleSaveSources;
     _local = LocalSession(
       player: player,
       saved: saved,
@@ -290,6 +296,7 @@ class WebBackend extends BackendDefaults {
   static const _keyTrim = 'web.trim';
   static const _keyLocalQueue = 'web.localQueue';
   static const _keyAutoplay = 'web.autoplay';
+  static const _keyListenSources = 'web.listenSources';
   static const _keyShareTaste = 'web.shareTaste';
   static const _keyVideo = 'web.video';
   static const _keyVideoHeight = 'web.videoHeight';
@@ -2173,6 +2180,17 @@ class WebBackend extends BackendDefaults {
 
   /// Which songs of the queue autoplay or a shelf put there, so a listen can say where it came from.
   final _sources = ListenSources();
+  Timer? _saveSourcesTimer;
+
+  void _scheduleSaveSources() {
+    _saveSourcesTimer?.cancel();
+    _saveSourcesTimer = Timer(const Duration(seconds: 2), () {
+      prefs.setString(_keyListenSources, _sources.encode()).catchError((Object e) {
+        AppLog.w('suggest', 'could not keep listen sources: ${AppLog.describe(e)}');
+        return false;
+      });
+    });
+  }
 
   /// Where [_listened] came from, worked out when it started, because by the time it is left the queue has moved on.
   var _listenSource = ListenSource.chosen;

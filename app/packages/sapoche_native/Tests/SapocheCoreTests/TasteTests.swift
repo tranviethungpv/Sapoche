@@ -108,6 +108,24 @@ final class TasteTests: XCTestCase {
         XCTAssertNil(TasteMarks.starter(label: #"{"title":"no id"}"#, at: 1))
     }
 
+    func testListenSourcesEncodeAndRestoreAcrossRestartsRespectingTheLimit() {
+        var changes = 0
+        let first = ListenSources(keep: 2)
+        first.onChange = { changes += 1 }
+        first.mark(["a"], source: ListenSource.auto)
+        first.mark(["b"], source: ListenSource.shelf)
+        first.mark(["c"], source: ListenSource.auto)
+        XCTAssertEqual(changes, 3)
+        let encoded = first.encode()
+
+        let restored = ListenSources(keep: 2)
+        let count = restored.restore("\(encoded)\nbadline\n\tauto\nx\tchosen")
+        XCTAssertEqual(count, 2)
+        XCTAssertEqual(restored.of("a"), ListenSource.chosen)
+        XCTAssertEqual(restored.of("b"), ListenSource.shelf)
+        XCTAssertEqual(restored.of("c"), ListenSource.auto)
+    }
+
     func testALikeWeighsMoreThanAListen() {
         let taste = make(heard: [heard("a"), heard("b"), heard("b", 2)], liked: [heard("a")])
         XCTAssertEqual(taste.seeds(2), ["a", "b"], "a: 1 listen and a like beat b: 2 listens")

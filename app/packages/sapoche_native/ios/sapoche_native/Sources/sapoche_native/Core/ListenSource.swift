@@ -25,20 +25,57 @@ final class ListenSources: @unchecked Sendable {
     private let lock = NSLock()
     private var marked: [String: String] = [:]
     private var order: [String] = []
+    /// Called after [mark] changes the table.
+    var onChange: (() -> Void)?
 
     init(keep: Int = 400) { self.keep = keep }
 
     func mark(_ ids: [String], source: String) {
+        var changed = false
         lock.lock()
-        defer { lock.unlock() }
         for id in ids {
-            if marked.removeValue(forKey: id) != nil { order.removeAll { $0 == id } }
+            let removed = marked.removeValue(forKey: id)
+            if removed != nil { order.removeAll { $0 == id } }
             if source != ListenSource.chosen {
                 marked[id] = source
                 order.append(id)
+                changed = true
+            } else if removed != nil {
+                changed = true
             }
         }
+        while order.count > keep {
+            marked.removeValue(forKey: order.removeFirst())
+            changed = true
+        }
+        let notify = changed ? onChange : nil
+        lock.unlock()
+        notify?()
+    }
+
+    /// Encodes the table as `videoId\tsource` lines, oldest first, for lightweight persistence across restarts.
+    func encode() -> String {
+        lock.lock()
+        defer { lock.unlock() }
+        return order.compactMap { id in marked[id].map { "\(id)\t\($0)" } }.joined(separator: "\n")
+    }
+
+    /// Restores entries encoded by [encode]; ignores malformed lines and keeps at most [keep]. Returns how many were restored.
+    @discardableResult
+    func restore(_ text: String) -> Int {
+        lock.lock()
+        defer { lock.unlock() }
+        for line in text.split(separator: "\n", omittingEmptySubsequences: true) {
+            guard let tab = line.firstIndex(of: "\t") else { continue }
+            let id = line[..<tab].trimmingCharacters(in: .whitespaces)
+            let source = line[line.index(after: tab)...].trimmingCharacters(in: .whitespaces)
+            if id.isEmpty || source.isEmpty || source == ListenSource.chosen { continue }
+            if marked.removeValue(forKey: id) != nil { order.removeAll { $0 == id } }
+            marked[id] = source
+            order.append(id)
+        }
         while order.count > keep { marked.removeValue(forKey: order.removeFirst()) }
+        return marked.count
     }
 
     /// The source of [videoId]. In a room, [item] is the queue item playing and [you] this device's public id: what

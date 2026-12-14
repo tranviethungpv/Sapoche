@@ -102,6 +102,23 @@ void main() {
       expect(TasteMarks.starterTrack(TasteMarks.starterLabel(track))!.videoId, 'bNp9pn0ni3I');
     });
 
+    test('listen sources encode and restore across restarts respecting the limit and notifying on change', () {
+      var changes = 0;
+      final first = ListenSources(keep: 2)..onChange = () => changes++;
+      first.mark(['a'], ListenSource.auto);
+      first.mark(['b'], ListenSource.shelf);
+      first.mark(['c'], ListenSource.auto);
+      expect(changes, 3);
+      final encoded = first.encode();
+
+      final restored = ListenSources(keep: 2);
+      final count = restored.restore('$encoded\nbadline\n\tauto\nx\tchosen');
+      expect(count, 2);
+      expect(restored.of('a'), ListenSource.chosen);
+      expect(restored.of('b'), ListenSource.shelf);
+      expect(restored.of('c'), ListenSource.auto);
+    });
+
     test('an artist is known once listened to', () {
       final t = taste(heard: [heard('a', 1, 'Jack, K-ICM')]);
       expect(t.knows('Jack'), isTrue);

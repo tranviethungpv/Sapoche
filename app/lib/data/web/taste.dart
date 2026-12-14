@@ -24,14 +24,45 @@ class ListenSources {
   // Insertion order is the order they were marked in
   final _marked = <String, String>{};
 
+  /// Called after [mark] changes the table.
+  void Function()? onChange;
+
   void mark(Iterable<String> ids, String source) {
+    var changed = false;
     for (final id in ids) {
+      final removed = _marked.remove(id);
+      if (source != ListenSource.chosen) {
+        _marked[id] = source;
+        changed = true;
+      } else if (removed != null) {
+        changed = true;
+      }
+    }
+    while (_marked.length > keep) {
+      _marked.remove(_marked.keys.first);
+      changed = true;
+    }
+    if (changed) onChange?.call();
+  }
+
+  /// Encodes the table as `videoId\tsource` lines, oldest first, for lightweight persistence across restarts.
+  String encode() => [for (final e in _marked.entries) '${e.key}\t${e.value}'].join('\n');
+
+  /// Restores entries encoded by [encode]; ignores malformed lines and keeps at most [keep]. Returns how many were restored.
+  int restore(String text) {
+    for (final line in text.split('\n')) {
+      final tab = line.indexOf('\t');
+      if (tab <= 0 || tab >= line.length - 1) continue;
+      final id = line.substring(0, tab).trim();
+      final source = line.substring(tab + 1).trim();
+      if (id.isEmpty || source.isEmpty || source == ListenSource.chosen) continue;
       _marked.remove(id);
-      if (source != ListenSource.chosen) _marked[id] = source;
+      _marked[id] = source;
     }
     while (_marked.length > keep) {
       _marked.remove(_marked.keys.first);
     }
+    return _marked.length;
   }
 
   /// The source of [videoId]. In a room, [item] is the queue item playing and [you] this device's public id: what

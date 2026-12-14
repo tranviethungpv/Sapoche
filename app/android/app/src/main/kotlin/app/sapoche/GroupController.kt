@@ -117,7 +117,28 @@ class GroupController(
     )
 
     /** Which songs of the queue autoplay or a shelf put there, so a listen can say where it came from. */
-    private val sources = ListenSources()
+    private val sources = ListenSources().apply {
+        val saved = prefs.getString(KEY_LISTEN_SOURCES, null)
+        if (!saved.isNullOrEmpty()) {
+            val n = restore(saved)
+            if (n > 0) EventLog.k("suggest", "listen sources restored: $n")
+        }
+        onChange = ::scheduleSaveSources
+    }
+
+    private var saveSourcesJob: Job? = null
+
+    private fun scheduleSaveSources() {
+        saveSourcesJob?.cancel()
+        saveSourcesJob = ownScope.launch(Dispatchers.IO) {
+            delay(2_000)
+            try {
+                prefs.edit().putString(KEY_LISTEN_SOURCES, sources.encode()).apply()
+            } catch (e: Throwable) {
+                EventLog.w("suggest", "could not keep listen sources: ${e.message ?: e.javaClass.simpleName}")
+            }
+        }
+    }
 
     /** Autoplay or a radio put [item] on the personal queue; it says so itself only until it plays. */
     private fun fromAutoplay(item: QueueItem) = item.auto || sources.of(item.videoId) == ListenSource.AUTO
@@ -1428,6 +1449,7 @@ class GroupController(
         const val KEY_NORMALIZE = "normalize_volume"
         const val KEY_CROSSFADE = "crossfade_seconds"
         const val KEY_AUTOPLAY = "autoplay"
+        const val KEY_LISTEN_SOURCES = "listen_sources"
         const val KEY_SHARE_TASTE = "share_taste"
         const val TASTE_PROTOCOL = 19
         const val TASTE_TEXT = 200

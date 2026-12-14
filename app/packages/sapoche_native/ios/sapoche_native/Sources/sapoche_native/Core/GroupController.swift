@@ -166,6 +166,16 @@ final class GroupController {
     private var session: GroupSession?
     /// Which songs of the queue autoplay or a shelf put there, so a listen can say where it came from.
     private let sources = ListenSources()
+    private var saveSourcesJob: Job?
+
+    private func scheduleSaveSources() {
+        saveSourcesJob?.cancel()
+        saveSourcesJob = ownScope.launch { [weak self] in
+            try? await Task.sleep(nanoseconds: 2_000_000_000)
+            guard !Task.isCancelled, let self else { return }
+            self.prefs.set(self.sources.encode(), for: Self.keyListenSources)
+        }
+    }
 
     /// Autoplay or a radio put [item] on the personal queue; it says so itself only until it plays.
     private func fromAutoplay(_ item: QueueItem) -> Bool { item.auto || sources.of(item.videoId) == ListenSource.auto }
@@ -497,7 +507,12 @@ final class GroupController {
         self.awake = awake
         trimMs = prefs.int64(Self.keyTrimMs) ?? 0
         videoMode = prefs.bool(Self.keyVideo, default: false)
+        if let saved = prefs.string(Self.keyListenSources), !saved.isEmpty {
+            let n = sources.restore(saved)
+            if n > 0 { EventLog.k("suggest", "listen sources restored: \(n)") }
+        }
         view = StateFlow(View())
+        sources.onChange = { [weak self] in self?.scheduleSaveSources() }
         engine.setEqualizer(Self.storedEqGains(prefs))
 
         health.onChange = { weak in
@@ -1609,6 +1624,7 @@ final class GroupController {
     private static let keyRoomSoloItem = "room_solo_item"
     private static let keyLastActive = "room_last_active"
     private static let keyAutoplay = "autoplay"
+    private static let keyListenSources = "listen_sources"
     private static let keyNormalizeVolume = "normalize_volume"
     private static let keyShareTaste = "share_taste"
     private static let tasteProtocol = 19
