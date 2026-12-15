@@ -87,6 +87,44 @@ class _HomePageState extends State<HomePage> {
   /// and the page that came of it.
   List<Object?>? _madeFrom;
   Widget? _made;
+  final _mixRadios = <String, ({List<Track> tracks, DateTime at})>{};
+  final _mixRadiosInFlight = <String>{};
+  static const _mixRadioTtl = Duration(hours: 6);
+  static const _mixRadioMaxPerBuild = 3;
+
+  List<SeedList> _mergedSeedLists(List<SeedList> base) {
+    final now = DateTime.now();
+    final existing = {for (final s in base) s.seed};
+    final extra = <SeedList>[
+      for (final e in _mixRadios.entries)
+        if (!existing.contains(e.key) && now.difference(e.value.at) < _mixRadioTtl && e.value.tracks.isNotEmpty)
+          SeedList(seed: e.key, tracks: e.value.tracks),
+    ];
+    return extra.isEmpty ? base : [...base, ...extra];
+  }
+
+  void _fetchMissingMixRadios(List<(int, String)> missing) {
+    if (missing.isEmpty) return;
+    final music = AppScope.of(context).music;
+    final now = DateTime.now();
+    var asked = 0;
+    for (final (mixIndex, videoId) in missing) {
+      if (asked >= _mixRadioMaxPerBuild) break;
+      final cached = _mixRadios[videoId];
+      if (cached != null && now.difference(cached.at) < _mixRadioTtl) continue;
+      if (!_mixRadiosInFlight.add(videoId)) continue;
+      asked++;
+      AppLog.d('suggest', 'mix $mixIndex has no seed, asking the radio of its top song');
+      music.radio(videoId).then((radio) {
+        _mixRadiosInFlight.remove(videoId);
+        _mixRadios[videoId] = (tracks: radio.tracks, at: DateTime.now());
+        if (mounted && radio.tracks.isNotEmpty) setState(() => _made = null);
+      }, onError: (Object e) {
+        _mixRadiosInFlight.remove(videoId);
+        AppLog.w('suggest', 'mix $mixIndex could not: ${AppLog.describe(e)}');
+      });
+    }
+  }
 
   bool _sameAs(List<Object?> from) {
     final then = _madeFrom;
@@ -151,6 +189,7 @@ class _HomePageState extends State<HomePage> {
             library.liked,
             library.forYou,
             library.seedLists,
+            _mixRadios.length,
             library.discover,
             library.context,
             library.blocked,
@@ -174,7 +213,7 @@ class _HomePageState extends State<HomePage> {
             recent: library.recent,
             liked: library.liked,
             forYou: library.forYou,
-            seedLists: library.seedLists,
+            seedLists: _mergedSeedLists(library.seedLists),
             now: DateTime.now(),
             discover: library.discover,
             context: library.context,
@@ -182,6 +221,7 @@ class _HomePageState extends State<HomePage> {
             listens: library.listens,
             log: (m) => AppLog.d('suggest', m),
           );
+          _fetchMissingMixRadios(home.missingMixSeeds);
           _warm(home.quickPicks);
           return _made = LayoutBuilder(
             builder: (context, box) {

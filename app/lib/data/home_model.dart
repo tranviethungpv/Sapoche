@@ -62,6 +62,7 @@ class HomeShelves {
     this.context = const [],
     this.contextBucket = '',
     this.topSeed,
+    this.missingMixSeeds = const [],
   });
 
   /// Songs to try, from the suggestions kept for the person's favourite songs.
@@ -85,6 +86,9 @@ class HomeShelves {
 
   /// The song the person plays most, which the rows that need a song to start from use.
   final Track? topSeed;
+
+  /// Daily Mix clusters (`(mixIndex, topSongVideoId)`) that had no seed in `seedLists` and need a radio fetched.
+  final List<(int, String)> missingMixSeeds;
 
   /// Nothing known about the person yet: only what is the same for everybody can be shown.
   bool get isEmpty =>
@@ -306,26 +310,30 @@ HomeShelves buildHome({
     'quick picks left out ${otherVersionsExcluded.length} other versions of songs heard this week',
   );
 
+  final missingMixSeeds = <(int, String)>[];
+  final dailyMixes = _dailyMixes(
+    clusters: clusterTaste(listens: listens, weights: artistScore),
+    ranked: ranked,
+    lastHeard: lastHeard,
+    seedLists: seedLists,
+    titled: titled,
+    isKnown: isKnown,
+    allowed: allowed,
+    now: now,
+    missingSeeds: missingMixSeeds,
+  );
   return HomeShelves(
     quickPicks: picks,
     listenAgain: [for (final e in recent.take(12)) e.track],
     mixes: mixes,
-    dailyMixes: _dailyMixes(
-      clusters: clusterTaste(listens: listens, weights: artistScore),
-      ranked: ranked,
-      lastHeard: lastHeard,
-      seedLists: seedLists,
-      titled: titled,
-      isKnown: isKnown,
-      allowed: allowed,
-      now: now,
-    ),
+    dailyMixes: dailyMixes,
     forgotten: forgotten,
     becauseOf: because,
     discover: uniqueSongs(discover.where(allowed)).take(20).toList(),
     context: uniqueSongs(context.tracks.where(allowed)).take(20).toList(),
     contextBucket: context.bucket,
     topSeed: ranked.isEmpty ? null : ranked.first,
+    missingMixSeeds: missingMixSeeds,
   );
 }
 
@@ -427,6 +435,7 @@ List<DailyMix> _dailyMixes({
   required bool Function(Track) isKnown,
   required bool Function(Track) allowed,
   required DateTime now,
+  List<(int, String)>? missingSeeds,
 }) {
   final day = now.year * 10000 + now.month * 100 + now.day;
   final everyTaste = {for (final c in clusters) ...c.artists};
@@ -451,9 +460,11 @@ List<DailyMix> _dailyMixes({
     // What they do not: beside the songs of this group in the lists YouTube Music kept, or by its artists; not by
     // an artist of another group, whose songs belong to another mix
     final fresh = <Track>[];
+    var hasSeedInCluster = false;
     for (final list in seedLists) {
       final seed = titled(list.seed);
       final fromTaste = seed != null && inTaste(seed);
+      if (fromTaste) hasSeedInCluster = true;
       for (final t in list.tracks) {
         final artist = mainArtist(t.artist);
         final elsewhere =
@@ -465,6 +476,10 @@ List<DailyMix> _dailyMixes({
           fresh.add(t);
         }
       }
+    }
+    if (!hasSeedInCluster && missingSeeds != null) {
+      final topSong = known.where((t) => !t.isLocal).firstOrNull;
+      if (topSong != null) missingSeeds.add((i + 1, topSong.videoId));
     }
 
     final random = Random(day * 31 + i);

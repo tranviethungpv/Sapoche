@@ -354,6 +354,48 @@ void main() {
     expect(logs, contains('forgotten: 2 songs (1 liked, 1 played often)'));
   });
 
+  test('daily mix reports missingMixSeeds when a cluster has no seed in seedLists', () {
+    final s1 = t('s1', 'A', 'One');
+    final s2 = t('s2', 'A', 'Two');
+    final s3 = t('s3', 'B', 'Three');
+    final s4 = t('s4', 'B', 'Four');
+    final s5 = t('s5', 'A', 'Five');
+    final s6 = t('s6', 'B', 'Six');
+    final all = [s1, s2, s3, s4, s5, s6];
+    final listens = [
+      for (var i = 0; i < all.length; i++)
+        HistoryEntry(track: all[i], at: now.subtract(Duration(days: 4, minutes: i * 5)), plays: 1),
+    ];
+    final home = buildHome(
+      taste: TasteProfile(
+        artists: const [ArtistRank(key: 'a', label: 'A', score: 5), ArtistRank(key: 'b', label: 'B', score: 4)],
+        songs: {for (final x in all) x.videoId: 2.0},
+      ),
+      recent: [for (final x in all) HistoryEntry(track: x, at: now.subtract(const Duration(days: 4)), plays: 2)],
+      liked: const [],
+      forYou: const [],
+      seedLists: const [],
+      listens: listens,
+      now: now,
+    );
+    expect(home.missingMixSeeds, isNotEmpty);
+    expect(home.missingMixSeeds.first.$1, 1);
+
+    final withSeed = buildHome(
+      taste: TasteProfile(
+        artists: const [ArtistRank(key: 'a', label: 'A', score: 5), ArtistRank(key: 'b', label: 'B', score: 4)],
+        songs: {for (final x in all) x.videoId: 2.0},
+      ),
+      recent: [for (final x in all) HistoryEntry(track: x, at: now.subtract(const Duration(days: 4)), plays: 2)],
+      liked: const [],
+      forYou: const [],
+      seedLists: [SeedList(seed: s1.videoId, tracks: [t('fresh1', 'NewX', 'Fresh')])],
+      listens: listens,
+      now: now,
+    );
+    expect(withSeed.missingMixSeeds, isEmpty);
+  });
+
   test('quick picks leaves out other versions of songs heard this week and logs the count', () {
     final logs = <String>[];
     final audio = t('aud1', 'Artist A', 'Song One');
