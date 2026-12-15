@@ -252,6 +252,7 @@ actor SuggestionFeed {
         let weekKeys = Set(weekListens.filter { !familiar.contains($0.track.videoId) }.map { Suggestions.songKey($0.track) }).subtracting(familiarKeys)
         var lists: [[TrackRef]] = []
         var listWeights: [Double] = []
+        var firstError: Error?
         for (at, seed) in seeds.enumerated() {
             do {
                 lists.append(try await radioOf(seed))
@@ -259,10 +260,15 @@ actor SuggestionFeed {
             } catch is CancellationError {
                 throw CancellationError()
             } catch {
-                // The first seed is the one asked for: with nothing for it the caller says so
-                if at == 0 && seeds.count == 1 { throw error }
+                if firstError == nil { firstError = error }
                 log("no radio for \(seed): \(error.localizedDescription)")
             }
+        }
+        if lists.isEmpty, let error = firstError {
+            let offline = try await offlineFallback(seeds: seeds, exclude: exclude, count: count, taste: taste, block: block, listens: listens)
+            if !offline.isEmpty { return offline }
+            if seeds.count == 1 { throw error }
+            return []
         }
         var versions = 0
         var activeExclude = exclude.union(seeds).union(thisWeek.subtracting(familiar))
@@ -291,6 +297,54 @@ actor SuggestionFeed {
         let rejected = pool.filter { taste.rejects($0.videoId) }.count
         let multiRadio = picked.filter { (radioCounts[Suggestions.songKey($0)] ?? 0) > 1 }.count
         log("picked \(picked.count) of \(pool.count) from \(lists.count) radios: \(picked.filter { familiar.contains($0.videoId) }.count) loved and heard this week, \(picked.filter { !taste.knows($0.artist) }.count) by new artists, \(versions) other versions left out, \(rejected) left more than heard, \(multiRadio) in more than one radio, aim \(aim)")
+        return picked
+    }
+
+    /// Offline fallback when all radio requests failed: pick up to [count] downloaded songs matching cached radios or known artists.
+    private func offlineFallback(
+        seeds: [String],
+        exclude: Set<String>,
+        count: Int,
+        taste: Taste,
+        block: Blocklist,
+        listens: [LibraryStore.Entry]
+    ) async throws -> [TrackRef] {
+        let done = try await store.downloads().filter { $0.state == LibraryStore.done }.map(\.track)
+        if done.isEmpty {
+            EventLog.w("suggest", "autoplay is offline and nothing is downloaded to carry on with")
+            return []
+        }
+        let doneById = Dictionary(uniqueKeysWithValues: done.map { ($0.videoId, $0) })
+        let tired = try await store.heardSince(now() - Self.tiredMs)
+        let blockedIds = exclude.union(seeds).union(tired)
+        let anchorTrack = seeds.first.flatMap { id in doneById[id] ?? listens.first { $0.track.videoId == id }?.track }
+        let anchorArtist = anchorTrack.map { Taste.artistKey($0.artist) }
+        var candidates: [TrackRef] = []
+        var seen = Set<String>()
+        func offer(_ track: TrackRef) {
+            if blockedIds.contains(track.videoId) || !seen.insert(track.videoId).inserted { return }
+            if !Suggestions.welcome(track, taste: taste, block: block) { return }
+            candidates.append(track)
+        }
+        var seenSeeds = Set<String>()
+        for seed in seeds + taste.seeds(Self.seedCount, block: block) where seenSeeds.insert(seed).inserted {
+            if let cached = try await store.cachedSuggestions(seed)?.tracks {
+                for t in cached { if let dl = doneById[t.videoId] { offer(dl) } }
+            }
+        }
+        if let anchorArtist {
+            for t in done where Taste.artistKey(t.artist) == anchorArtist { offer(t) }
+        }
+        for t in done where taste.knows(t.artist) { offer(t) }
+        if candidates.count < count {
+            for t in done { offer(t) }
+        }
+        if candidates.isEmpty {
+            EventLog.w("suggest", "autoplay is offline and nothing is downloaded to carry on with")
+            return []
+        }
+        let picked = Array(Suggestions.rank(candidates, taste: taste, strangerEvery: cachedAim.every).prefix(count))
+        EventLog.k("suggest", "autoplay is offline: \(picked.count) downloaded songs like the chosen song")
         return picked
     }
 

@@ -265,6 +265,7 @@ class SuggestionFeed(
         val block = blocklist()
         val lists = ArrayList<List<TrackRef>>()
         val listWeights = ArrayList<Double>()
+        var firstError: Exception? = null
         for ((i, seed) in seeds.withIndex()) {
             try {
                 lists += radioOf(seed)
@@ -272,13 +273,18 @@ class SuggestionFeed(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                // The first seed is the one asked for: with nothing for it the caller says so
-                if (i == 0 && seeds.size == 1) throw e
+                if (firstError == null) firstError = e
                 log("no radio for $seed: ${e.javaClass.simpleName}: ${e.message}")
             }
         }
-        // Songs heard this week are left out (including other versions of them), but for a few loved ones not heard for days
         val listens = store.listens()
+        if (lists.isEmpty() && firstError != null) {
+            val offline = offlineFallback(seeds, exclude, count, taste, block, listens)
+            if (offline.isNotEmpty()) return@work offline
+            if (seeds.size == 1) throw firstError
+            return@work emptyList()
+        }
+        // Songs heard this week are left out (including other versions of them), but for a few loved ones not heard for days
         val recentCut = now() - RECENT_MS
         val weekListens = listens.filter { it.at >= recentCut }
         val thisWeek = weekListens.mapTo(HashSet()) { it.track.videoId }
@@ -324,6 +330,56 @@ class SuggestionFeed(
         val multiRadio = picked.count { (radioCounts[Suggestions.songKey(it)] ?: 0) > 1 }
         log("picked ${picked.size} of ${pool.size} from ${lists.size} radios: ${picked.count { it.videoId in familiar }} loved and heard this week, ${picked.count { !taste.knows(it.artist) }} by new artists, $versions other versions left out, $rejected left more than heard, $multiRadio in more than one radio, aim $aim")
         picked
+    }
+
+    /** Offline fallback when all radio requests failed: pick up to [count] downloaded songs matching cached radios or known artists. */
+    private suspend fun offlineFallback(
+        seeds: List<String>,
+        exclude: Set<String>,
+        count: Int,
+        taste: Taste,
+        block: Blocklist,
+        listens: List<LibraryStore.Entry>,
+    ): List<TrackRef> {
+        val done = store.downloads().filter { it.state == LibraryStore.DONE }.map { it.track }
+        if (done.isEmpty()) {
+            EventLog.w("suggest", "autoplay is offline and nothing is downloaded to carry on with")
+            return emptyList()
+        }
+        val doneById = done.associateBy { it.videoId }
+        val tired = store.heardSince(now() - TIRED_MS)
+        val blockedIds = exclude + seeds + tired
+        val anchorId = seeds.firstOrNull()
+        val anchorTrack = anchorId?.let { id -> doneById[id] ?: listens.firstOrNull { it.track.videoId == id }?.track }
+        val anchorArtist = anchorTrack?.let { Taste.artistKey(it.artist) }
+        val candidates = ArrayList<TrackRef>()
+        val seen = HashSet<String>()
+        fun offer(track: TrackRef) {
+            if (track.videoId in blockedIds || !seen.add(track.videoId)) return
+            if (!Suggestions.welcome(track, taste, block)) return
+            candidates += track
+        }
+        // (a) Cached radios of anchor and taste seeds, restricted to downloaded songs
+        for (seed in (seeds + taste.seeds(SEEDS, block)).distinct()) {
+            val cached = store.cachedSuggestions(seed)?.tracks ?: continue
+            for (t in cached) doneById[t.videoId]?.let(::offer)
+        }
+        // (b) Downloaded songs by the anchor's artist, then by known artists, then any remaining downloads
+        if (anchorArtist != null) {
+            for (t in done) if (Taste.artistKey(t.artist) == anchorArtist) offer(t)
+        }
+        for (t in done) if (taste.knows(t.artist)) offer(t)
+        if (candidates.size < count) {
+            for (t in done) offer(t)
+        }
+        if (candidates.isEmpty()) {
+            EventLog.w("suggest", "autoplay is offline and nothing is downloaded to carry on with")
+            return emptyList()
+        }
+        val aim = synchronized(tasteLock) { cachedAim.every }
+        val picked = Suggestions.rank(candidates, taste, strangerEvery = aim).take(count)
+        EventLog.k("suggest", "autoplay is offline: ${picked.size} downloaded songs like the chosen song")
+        return picked
     }
 
     /** The radio YouTube Music makes of the song, or what YouTube lists beside it when that cannot be had. */

@@ -1802,6 +1802,34 @@ final class FeedsTests: XCTestCase {
         let after = try await feed.after("seed", exclude: [], count: 5)
         XCTAssertEqual(after.map(\.videoId), ["rel00000001"])
     }
+
+    func testOfflineAutoplayFallsBackToDownloadedSongs() async throws {
+        let store = try LibraryStore(path: ":memory:")
+        let anchor = TrackRef(videoId: "anc00000001", title: "Anchor", artist: "Band A", thumb: nil, durMs: 200_000)
+        let dl1 = TrackRef(videoId: "dl000000001", title: "Offline 1", artist: "Band A", thumb: nil, durMs: 200_000)
+        let dl2 = TrackRef(videoId: "dl000000002", title: "Offline 2", artist: "Band B", thumb: nil, durMs: 200_000)
+        try await store.recordListen(anchor, at: 1_000)
+        try await store.requestDownloads([dl1, dl2])
+        try await store.finishDownload(dl1.videoId, bytes: 1000)
+        try await store.finishDownload(dl2.videoId, bytes: 1000)
+
+        let failingMusic = MusicFeed(
+            music: MusicClient { _, _ in throw URLError(.notConnectedToInternet) },
+            lyricsClient: LyricsClient { _ in nil },
+            lyricsStore: LyricsStore(dir: FileManager.default.temporaryDirectory.appendingPathComponent("l-\(UUID().uuidString)"))
+        )
+        final class OfflineResolver: StreamResolver, @unchecked Sendable {
+            func search(_ query: String, limit: Int, songsOnly: Bool) async throws -> [TrackInfo] { throw URLError(.notConnectedToInternet) }
+            func resolve(_ videoId: String) async throws -> Resolved { throw URLError(.notConnectedToInternet) }
+            func searchPlaylists(_ query: String, limit: Int) async throws -> [PlaylistRef] { throw URLError(.notConnectedToInternet) }
+            func playlist(_ playlistId: String, limit: Int) async throws -> Playlist { throw URLError(.notConnectedToInternet) }
+            func related(_ videoId: String, limit: Int) async throws -> [TrackInfo] { throw URLError(.notConnectedToInternet) }
+            func suggest(_ query: String) async throws -> [String] { throw URLError(.notConnectedToInternet) }
+        }
+        let feed = SuggestionFeed(store: store, resolver: OfflineResolver(), music: failingMusic, now: { 2 * 60 * 60 * 1000 })
+        let picked = try await feed.carryOn(anchor.videoId, played: [], exclude: [anchor.videoId], count: 5)
+        XCTAssertEqual(picked.map(\.videoId), [dl1.videoId, dl2.videoId])
+    }
 }
 
 final class Seen: @unchecked Sendable {
