@@ -1,0 +1,4 @@
+Mix hay hơn và tự phát khi mất mạng
+- Mục Lâu rồi chưa nghe nay gợi lại cả những bài bạn từng nghe nhiều, và các Daily Mix tươi mới hơn.
+- Khi mất mạng trên Android và iPhone, tự phát sẽ chạy tiếp từ các bài bạn đã tải sẵn.
+- Gợi ý tự cân chỉnh tần suất nghệ sĩ mới và bớt khắt khe hơn khi bạn lướt bỏ qua bài tự chọn.

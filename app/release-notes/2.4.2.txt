@@ -1,0 +1,4 @@
+Better mixes and offline autoplay
+- Forgotten favorites now brings back songs you used to play often, not only liked ones, and Daily Mixes stay fresher.
+- Autoplay keeps going from your downloaded songs when you go offline on Android and iPhone.
+- Suggestions adapt how often new artists appear and are gentler when you skip through your own picks.
