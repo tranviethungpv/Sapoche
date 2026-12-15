@@ -32,6 +32,7 @@ class SuggestionFeed(
     private val renewing = Mutex()
     private val tasteLock = Any()
     private var cachedTaste: Taste? = null
+    private var cachedAim = Suggestions.NewArtistAim(5, 0, 0, 0, enough = false)
     private var cachedTasteVersion = -1L
     private var cachedTasteAt = 0L
 
@@ -49,20 +50,33 @@ class SuggestionFeed(
             }
         }
         val marks = store.tasteMarks()
+        val allListens = store.listens()
+        val allSkipped = store.skipped()
         val built = Taste(
             // The songs a new person started with count as heard when they were chosen
             // A song left before half of it counts for less than one heard further
-            heard = store.listens().map { Stamped(it.track, it.at, ListenSource.weight(it.source) * Taste.share(it.playedPct)) } +
+            heard = allListens.map { Stamped(it.track, it.at, ListenSource.weight(it.source) * Taste.share(it.playedPct)) } +
                 marks.filter { it.kind == TasteMarks.STARTER }.mapNotNull { TasteMarks.starter(it.label, it.at) },
             liked = store.liked().map { Stamped(it.track, it.at) },
-            skipped = store.skipped().map { Stamped(it.track, it.at, ListenSource.skipWeight(it.source)) },
+            skipped = allSkipped.map { Stamped(it.track, it.at, ListenSource.skipWeight(it.source)) },
             now = at,
             quietSongs = marks.filter { it.kind == TasteMarks.QUIET_SONG }.map { it.key }.toSet(),
             quietArtists = marks.filter { it.kind == TasteMarks.QUIET_ARTIST }.map { it.key }.toSet(),
         )
+        val aim = Suggestions.newArtistAim(
+            heard = allListens.map { Triple(it.track.artist, it.at, it.source) },
+            skipped = allSkipped.map { Triple(it.track.artist, it.at, it.source) },
+            now = at,
+        )
+        if (aim.enough) {
+            log("new artists aim at 1 in ${aim.every} (heard ${aim.newHeardPct}% of new, ${aim.knownHeardPct}% of known, ${aim.total} songs)")
+        } else {
+            EventLog.w("suggest", "new artists keep default 1 in ${aim.every} (only ${aim.total} suggested songs in 30d)")
+        }
         synchronized(tasteLock) {
             if (store.tasteVersion == version) {
                 cachedTaste = built
+                cachedAim = aim
                 cachedTasteVersion = version
                 cachedTasteAt = at
             }
@@ -86,7 +100,8 @@ class SuggestionFeed(
         val taste = taste()
         val block = blocklist()
         val seeds = taste.seeds(SEEDS, block)
-        Suggestions.compose(kept(seeds), taste, block, known(seeds), limit, excludeKeys = knownKeys())
+        val aim = synchronized(tasteLock) { cachedAim.every }
+        Suggestions.compose(kept(seeds), taste, block, known(seeds), limit, excludeKeys = knownKeys(), strangerEvery = aim)
     }
 
     /** Songs by artists the person does not know yet, from what is kept: something new to try. */
@@ -146,7 +161,8 @@ class SuggestionFeed(
     /** What the listening says about the person: how much each artist and each song is loved, and how each source fared. */
     suspend fun profile(): Profile = work {
         val taste = taste()
-        Profile(taste.artistScores(), taste.songScores(), store.tasteMarks(), sourceStats())
+        val aim = synchronized(tasteLock) { cachedAim.every }
+        Profile(taste.artistScores(), taste.songScores(), store.tasteMarks(), sourceStats(), aim)
     }
 
     data class Profile(
@@ -154,6 +170,7 @@ class SuggestionFeed(
         val songs: Map<String, Double>,
         val marks: List<LibraryStore.TasteMark>,
         val stats: List<LibraryStore.SourceStats>,
+        val newArtistAim: Int = 5,
     )
 
     /** How the songs of each source fared in the last [STATS_MS]: heard, and left after a few seconds. */
@@ -301,10 +318,11 @@ class SuggestionFeed(
         }
         // Combine votes across radios, then put in the order that suits this person
         val (votes, radioCounts) = Suggestions.vote(lists, listWeights, activeExclude, activeExcludeKeys, activeAllow)
-        val picked = Suggestions.rank(pool, taste, familiar, votes).take(count)
+        val aim = synchronized(tasteLock) { cachedAim.every }
+        val picked = Suggestions.rank(pool, taste, familiar, votes, strangerEvery = aim).take(count)
         val rejected = pool.count { taste.rejects(it.videoId) }
         val multiRadio = picked.count { (radioCounts[Suggestions.songKey(it)] ?: 0) > 1 }
-        log("picked ${picked.size} of ${pool.size} from ${lists.size} radios: ${picked.count { it.videoId in familiar }} loved and heard this week, ${picked.count { !taste.knows(it.artist) }} by new artists, $versions other versions left out, $rejected left more than heard, $multiRadio in more than one radio")
+        log("picked ${picked.size} of ${pool.size} from ${lists.size} radios: ${picked.count { it.videoId in familiar }} loved and heard this week, ${picked.count { !taste.knows(it.artist) }} by new artists, $versions other versions left out, $rejected left more than heard, $multiRadio in more than one radio, aim $aim")
         picked
     }
 

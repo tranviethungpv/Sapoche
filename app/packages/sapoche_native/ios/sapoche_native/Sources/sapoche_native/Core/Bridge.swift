@@ -717,6 +717,7 @@ final class Bridge {
                 "songs": profile.songs,
                 "marks": profile.marks.map { ["kind": $0.kind, "key": $0.key, "label": $0.label, "at": $0.at] as [String: Any] },
                 "stats": profile.stats.map { ["source": $0.source, "heard": $0.heard, "skipped": $0.skipped] as [String: Any] },
+                "newArtistAim": profile.newArtistAim,
             ] as [String: Any]
         case "tasteMark":
             try await store.setTasteMark(kind: string("kind"), key: string("key"), label: string("label"), on: bool("on"))

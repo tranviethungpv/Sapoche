@@ -1922,7 +1922,7 @@ abstract final class TasteMarks {
 
 /// What the listening says about the person, as the native side works it out. Every list is ready to draw.
 class TasteProfile {
-  const TasteProfile({this.artists = const [], this.songs = const {}, this.marks = const [], this.stats = const []});
+  const TasteProfile({this.artists = const [], this.songs = const {}, this.marks = const [], this.stats = const [], this.newArtistAim});
 
   /// The artists with the highest score, the highest first. A score below nothing is an artist left again and again.
   final List<ArtistRank> artists;
@@ -1935,6 +1935,9 @@ class TasteProfile {
 
   /// How the songs of each source fared in the last 30 days.
   final List<SourceStats> stats;
+
+  /// Adaptive new-artist target (1 in N, 3..8) from the native side, or null when not provided.
+  final int? newArtistAim;
 
   /// The marks of one [kind].
   Iterable<TasteMark> marksOf(String kind) => marks.where((m) => m.kind == kind);
@@ -1958,6 +1961,7 @@ class TasteProfile {
     stats: [
       for (final e in map['stats'] as List<Object?>? ?? const []) SourceStats.fromMap(e as Map<Object?, Object?>),
     ],
+    newArtistAim: (map['newArtistAim'] as num?)?.toInt(),
   );
 
   @override
@@ -1966,10 +1970,11 @@ class TasteProfile {
       listEquals(artists, other.artists) &&
       mapEquals(songs, other.songs) &&
       listEquals(marks, other.marks) &&
-      listEquals(stats, other.stats);
+      listEquals(stats, other.stats) &&
+      newArtistAim == other.newArtistAim;
 
   @override
-  int get hashCode => Object.hash(Object.hashAll(artists), Object.hashAll(songs.entries.map((e) => Object.hash(e.key, e.value))), Object.hashAll(marks), Object.hashAll(stats));
+  int get hashCode => Object.hash(Object.hashAll(artists), Object.hashAll(songs.entries.map((e) => Object.hash(e.key, e.value))), Object.hashAll(marks), Object.hashAll(stats), newArtistAim);
 }
 
 /// How the songs from one [source] fared lately: heard for long enough, and left after a few seconds.

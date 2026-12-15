@@ -296,4 +296,28 @@ class SuggestionsTest {
         val (singleVotes, _) = Suggestions.vote(listOf(r1), listOf(1.0))
         assertEquals(ids(Suggestions.rank(singlePool, taste)), ids(Suggestions.rank(singlePool, taste, votes = singleVotes)))
     }
+
+    @Test
+    fun `newArtistAim adapts within 3 to 8 and rank enforces both ceiling and floor`() {
+        val now = 1_000L * 24 * 60 * 60 * 1000
+        // Below 20 suggested songs keeps default 1 in 5
+        val sparse = Suggestions.newArtistAim(listOf(Triple("A", now - 1000, ListenSource.AUTO)), emptyList(), now)
+        assertTrue(!sparse.enough)
+        assertEquals(5, sparse.every)
+
+        // High new-artist skip rate lowers share (higher `every`)
+        val heard = listOf(Triple("Known", now - 40L * 86400_000, ListenSource.CHOSEN)) +
+            (1..15).map { Triple("Known", now - it * 1000L, ListenSource.AUTO) }
+        val skipped = (1..15).map { Triple("New$it", now - it * 1000L, ListenSource.AUTO) }
+        val cautious = Suggestions.newArtistAim(heard, skipped, now)
+        assertTrue(cautious.enough)
+        assertTrue(cautious.every in 6..8)
+
+        // Ceiling in rank pulls known artists ahead when strangers exceed 1 in `strangerEvery`
+        val taste = Taste(listOf(Stamped(by("k0", "Known1"), now - 1000), Stamped(by("k1", "Known2"), now - 1000)), emptyList(), emptyList(), now)
+        val radio = listOf(by("s1", "New1"), by("s2", "New2"), by("s3", "New3"), by("s4", "New4"), by("k2", "Known1"), by("k3", "Known2"))
+        val ranked = Suggestions.rank(radio, taste, strangerEvery = 5).take(5)
+        val strangers = ranked.count { !taste.knows(it.artist) }
+        assertTrue(strangers <= 3, "ceiling pulls known artists up when radio is mostly strangers, got $strangers")
+    }
 }

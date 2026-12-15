@@ -27,6 +27,7 @@ class SuggestionFeed {
 
   Future<bool>? _renewing;
   Taste? _cachedTaste;
+  var _cachedAim = (every: 5, newHeardPct: 0, knownHeardPct: 0, total: 0, enough: false);
   var _cachedRevision = -1;
   var _cachedAt = 0;
   static const _tasteTtlMs = 60 * 1000;
@@ -46,10 +47,12 @@ class SuggestionFeed {
       return kept;
     }
     final marks = store.tasteMarks();
+    final allListens = store.listens();
+    final allSkipped = store.skipped();
     final built = Taste(
       heard: [
         // A song left before half of it counts for less than one heard further
-        for (final e in store.listens())
+        for (final e in allListens)
           Stamped(TrackRef.of(e.track), e.at.millisecondsSinceEpoch, ListenSource.weight(e.source) * Taste.share(e.playedPct)),
         // The songs a new person started with count as heard when they were chosen
         for (final m in marks)
@@ -57,13 +60,24 @@ class SuggestionFeed {
       ],
       liked: [for (final e in store.likedEntries()) Stamped(TrackRef.of(e.track), e.at.millisecondsSinceEpoch)],
       skipped: [
-        for (final e in store.skipped()) Stamped(TrackRef.of(e.track), e.at.millisecondsSinceEpoch, ListenSource.skipWeight(e.source)),
+        for (final e in allSkipped) Stamped(TrackRef.of(e.track), e.at.millisecondsSinceEpoch, ListenSource.skipWeight(e.source)),
       ],
       now: at,
       quietSongs: {for (final m in marks) if (m.kind == TasteMarks.quietSong) m.key},
       quietArtists: {for (final m in marks) if (m.kind == TasteMarks.quietArtist) m.key},
     );
+    final aim = Suggestions.newArtistAim(
+      heard: [for (final e in allListens) (e.track.artist, e.at.millisecondsSinceEpoch, e.source)],
+      skipped: [for (final e in allSkipped) (e.track.artist, e.at.millisecondsSinceEpoch, e.source)],
+      now: at,
+    );
+    if (aim.enough) {
+      _log('new artists aim at 1 in ${aim.every} (heard ${aim.newHeardPct}% of new, ${aim.knownHeardPct}% of known, ${aim.total} songs)');
+    } else {
+      _log('new artists keep default 1 in ${aim.every} (only ${aim.total} suggested songs in 30d)');
+    }
     _cachedTaste = built;
+    _cachedAim = aim;
     _cachedRevision = rev;
     _cachedAt = at;
     return built;
@@ -91,7 +105,7 @@ class SuggestionFeed {
     final taste = _taste();
     final block = _blocklist();
     final seeds = taste.seeds(seedCount, block);
-    return Suggestions.compose(_kept(seeds), taste, block, _known(seeds), limit, excludeKeys: _knownKeys());
+    return Suggestions.compose(_kept(seeds), taste, block, _known(seeds), limit, excludeKeys: _knownKeys(), strangerEvery: _cachedAim.every);
   }
 
   /// Songs by artists the person does not know yet, from what is kept: something new to try.
@@ -292,14 +306,15 @@ class SuggestionFeed {
       excludeKeys: activeExcludeKeys,
       allow: activeAllow,
     );
-    final picked = Suggestions.rank(pool, taste, familiar, votes).take(count).toList();
+    final aim = _cachedAim.every;
+    final picked = Suggestions.rank(pool, taste, familiar, votes, aim).take(count).toList();
     final rejected = pool.where((t) => taste.rejects(t.videoId)).length;
     final multiRadio = picked.where((t) => (radioCounts[Suggestions.songKey(t)] ?? 0) > 1).length;
     _log(
       'picked ${picked.length} of ${pool.length} from ${lists.length} radios: '
       '${picked.where((t) => familiar.contains(t.videoId)).length} loved and heard this week, '
       '${picked.where((t) => !taste.knows(t.artist)).length} by new artists, $versions other versions left out, '
-      '$rejected left more than heard, $multiRadio in more than one radio',
+      '$rejected left more than heard, $multiRadio in more than one radio, aim $aim',
     );
     return picked;
   }
@@ -316,6 +331,7 @@ class SuggestionFeed {
       songs: taste.songScores(),
       marks: store.tasteMarks(),
       stats: sourceStats(),
+      newArtistAim: _cachedAim.every,
     );
   }
 

@@ -301,4 +301,23 @@ final class TasteTests: XCTestCase {
         let (singleVotes, _) = Suggestions.vote([r1], weights: [1.0])
         XCTAssertEqual(Suggestions.rank(singlePool, taste: taste).map(\.videoId), Suggestions.rank(singlePool, taste: taste, votes: singleVotes).map(\.videoId))
     }
+
+    func testNewArtistAimAdaptsAndRankEnforcesCeiling() {
+        func by(_ id: String, _ artist: String) -> TrackRef { TrackRef(videoId: id, title: "Title \(id)", artist: artist, thumb: nil, durMs: 200_000) }
+        let sparse = Suggestions.newArtistAim(heard: [("A", now - 1000, ListenSource.auto)], skipped: [], now: now)
+        XCTAssertFalse(sparse.enough)
+        XCTAssertEqual(sparse.every, 5)
+
+        let heard: [(String, Int64, String?)] = [("Known", now - 40 * day, ListenSource.chosen)] +
+            (1...15).map { ("Known", now - Int64($0) * 1000, ListenSource.auto) }
+        let skipped: [(String, Int64, String?)] = (1...15).map { ("New\($0)", now - Int64($0) * 1000, ListenSource.auto) }
+        let cautious = Suggestions.newArtistAim(heard: heard, skipped: skipped, now: now)
+        XCTAssertTrue(cautious.enough)
+        XCTAssertTrue((6...8).contains(cautious.every))
+
+        let taste = Taste(heard: [Stamped(track: by("k0", "Known1"), at: now - 1000), Stamped(track: by("k1", "Known2"), at: now - 1000)], liked: [], skipped: [], now: now)
+        let radio = [by("s1", "New1"), by("s2", "New2"), by("s3", "New3"), by("s4", "New4"), by("k2", "Known1"), by("k3", "Known2")]
+        let ranked = Suggestions.rank(radio, taste: taste, strangerEvery: 5).prefix(5)
+        XCTAssertLessThanOrEqual(ranked.filter { !taste.knows($0.artist) }.count, 3)
+    }
 }

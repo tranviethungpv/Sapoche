@@ -146,7 +146,7 @@ enum Suggestions {
     /// might. Songs in [exclude] and what is not welcome are left out, and no artist comes more than [maxPerArtist]
     /// times. At most [limit] come back.
     static func compose(_ lists: [[TrackRef]], taste: Taste, block: Blocklist, exclude: Set<String>, limit: Int,
-                        excludeKeys: Set<String> = []) -> [TrackRef] {
+                        excludeKeys: Set<String> = [], strangerEvery: Int? = nil) -> [TrackRef] {
         let wanted = lists.map { list in list.filter { welcome($0, taste: taste, block: block) } }
         var known = turns(wanted.map { list in list.filter { taste.knows($0.artist) } })[...]
         // An artist the person wants fewer suggestions of is not a stranger to be tried either
@@ -167,7 +167,7 @@ enum Suggestions {
         }
         var result: [TrackRef] = []
         while result.count < limit {
-            let wantFresh = Suggestions.newArtistSlots.contains(result.count % 10)
+            let wantFresh = if let k = strangerEvery { result.count % k == k - 1 } else { Suggestions.newArtistSlots.contains(result.count % 10) }
             let next: TrackRef?
             if wantFresh {
                 next = take(&fresh) ?? take(&known)
@@ -199,6 +199,54 @@ enum Suggestions {
 
     /// Of every five songs, the last is for an artist the person does not know yet.
     private static let strangerEvery = 5
+    private static let aimMinSongs = 20
+
+    struct NewArtistAim: Equatable, Sendable {
+        let every: Int
+        let newHeardPct: Int
+        let knownHeardPct: Int
+        let total: Int
+        let enough: Bool
+    }
+
+    static func newArtistAim(
+        heard: [(artist: String, at: Int64, source: String?)],
+        skipped: [(artist: String, at: Int64, source: String?)],
+        now: Int64
+    ) -> NewArtistAim {
+        let since = now - 30 * 24 * 60 * 60 * 1000
+        var firstSeen: [String: Int64] = [:]
+        for item in heard {
+            let key = Taste.artistKey(item.artist)
+            if let prev = firstSeen[key] {
+                if item.at < prev { firstSeen[key] = item.at }
+            } else {
+                firstSeen[key] = item.at
+            }
+        }
+        var newHeard = 0, newSkipped = 0, knownHeard = 0, knownSkipped = 0
+        for item in heard where item.at >= since && (item.source == ListenSource.auto || item.source == ListenSource.shelf) {
+            let first = firstSeen[Taste.artistKey(item.artist)]
+            if first == item.at { newHeard += 1 } else { knownHeard += 1 }
+        }
+        for item in skipped where item.at >= since && (item.source == ListenSource.auto || item.source == ListenSource.shelf) {
+            let first = firstSeen[Taste.artistKey(item.artist)]
+            if first == nil || first! >= item.at { newSkipped += 1 } else { knownSkipped += 1 }
+        }
+        let total = newHeard + newSkipped + knownHeard + knownSkipped
+        let newDen = newHeard + newSkipped
+        let knownDen = knownHeard + knownSkipped
+        let newPct = newDen == 0 ? 0 : Int(Double(newHeard) * 100.0 / Double(newDen))
+        let knownPct = knownDen == 0 ? 0 : Int(Double(knownHeard) * 100.0 / Double(knownDen))
+        if total < aimMinSongs {
+            return NewArtistAim(every: strangerEvery, newHeardPct: newPct, knownHeardPct: knownPct, total: total, enough: false)
+        }
+        let pNew = Double(newHeard + 2) / Double(newDen + 4)
+        let pKnown = Double(knownHeard + 2) / Double(knownDen + 4)
+        let share = min(max(0.20 * (pNew / pKnown), 1.0 / 8.0), 1.0 / 3.0)
+        let every = min(max(Int((1.0 / share).rounded()), 3), 8)
+        return NewArtistAim(every: every, newHeardPct: newPct, knownHeardPct: knownPct, total: total, enough: true)
+    }
 
     /// Position counts for less the further down the radio's list a song stands: half as much at the eighth place.
     private static let positionSpan = 8.0
@@ -273,7 +321,8 @@ enum Suggestions {
     /// A song below `Taste.dropBelow` is dropped, every fifth place is kept for an artist they do not know yet if the
     /// list has one, no artist comes more than [maxPerArtist] times, and no more than one of five songs is one of
     /// [familiar]. The order is the same whenever the same list and the same taste are given.
-    static func rank(_ list: [TrackRef], taste: Taste, familiar: Set<String> = [], votes: [String: Double] = [:]) -> [TrackRef] {
+    static func rank(_ list: [TrackRef], taste: Taste, familiar: Set<String> = [], votes: [String: Double] = [:],
+                     strangerEvery: Int = Suggestions.strangerEvery) -> [TrackRef] {
         let strongest = taste.strongestArtist
         func affinity(_ track: TrackRef) -> Double { strongest <= 0 ? 0 : min(max(taste.artistScore(track.artist) / strongest, 0), 1) }
         func base(_ index: Int, _ track: TrackRef) -> Double { votes[songKey(track)] ?? (1 / (1 + Double(index) / positionSpan)) }
@@ -285,19 +334,23 @@ enum Suggestions {
         var perArtist: [String: Int] = [:]
         var result: [TrackRef] = []
         var familiarTaken = 0
+        var strangersTaken = 0
         // Past the share of familiar songs only when nothing else is left: a few songs are better than none
         func fits(_ track: TrackRef, capped: Bool = true) -> Bool {
             !taken.contains(track.videoId) && (perArtist[Taste.artistKey(track.artist)] ?? 0) < maxPerArtist &&
                 (!capped || !familiar.contains(track.videoId) || familiarTaken < (result.count + familiarEvery - 1) / familiarEvery)
         }
         while true {
-            let stranger = result.count % strangerEvery == strangerEvery - 1
-            let next = (stranger ? ordered.first { fits($0.track) && !taste.knows($0.track.artist) && !taste.isQuiet($0.track.artist) } : nil)
-                ?? ordered.first { fits($0.track) } ?? ordered.first { fits($0.track, capped: false) }
+            let wantStranger = result.count % strangerEvery == strangerEvery - 1
+            let overStranger = strongest > 0 && strangersTaken * strangerEvery >= result.count + 1
+            let preferred = (overStranger ? ordered.first { fits($0.track) && taste.knows($0.track.artist) } : nil)
+                ?? (wantStranger ? ordered.first { fits($0.track) && !taste.knows($0.track.artist) && !taste.isQuiet($0.track.artist) } : nil)
+            let next = preferred ?? ordered.first { fits($0.track) } ?? ordered.first { fits($0.track, capped: false) }
             guard let pick = next else { break }
             taken.insert(pick.track.videoId)
             perArtist[Taste.artistKey(pick.track.artist), default: 0] += 1
             if familiar.contains(pick.track.videoId) { familiarTaken += 1 }
+            if !taste.knows(pick.track.artist) { strangersTaken += 1 }
             result.append(pick.track)
         }
         return result

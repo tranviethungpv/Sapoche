@@ -68,6 +68,7 @@ object Suggestions {
         exclude: Set<String>,
         limit: Int,
         excludeKeys: Set<String> = emptySet(),
+        strangerEvery: Int? = null,
     ): List<TrackRef> {
         val welcome = lists.map { list -> list.filter { welcome(it, taste, block) } }
         val known = ArrayDeque(turns(welcome.map { list -> list.filter { taste.knows(it.artist) } }))
@@ -90,7 +91,7 @@ object Suggestions {
         }
         val result = ArrayList<TrackRef>()
         while (result.size < limit) {
-            val wantFresh = result.size % 10 in NEW_ARTIST_SLOTS
+            val wantFresh = if (strangerEvery != null) result.size % strangerEvery == strangerEvery - 1 else result.size % 10 in NEW_ARTIST_SLOTS
             val track = (if (wantFresh) take(fresh) ?: take(known) else take(known) ?: take(fresh)) ?: break
             result += track
         }
@@ -105,6 +106,7 @@ object Suggestions {
         exclude: Set<String>,
         limit: Int,
         excludeKeys: Set<String> = emptySet(),
+        strangerEvery: Int? = null,
     ): List<TrackRef> {
         val fresh = lists.map { list -> list.filter { welcome(it, taste, block) && !taste.knows(it.artist) && !taste.isQuiet(it.artist) } }
         val seen = HashSet(exclude)
@@ -115,6 +117,7 @@ object Suggestions {
 
     /** Of every five songs, the last is for an artist the person does not know yet. */
     private const val STRANGER_EVERY = 5
+    private const val AIM_MIN_SONGS = 20
 
     /** Position counts for less the further down the radio's list a song stands: half as much at the eighth place. */
     private const val POSITION_SPAN = 8.0
@@ -200,11 +203,57 @@ object Suggestions {
      * one, no artist comes more than [MAX_PER_ARTIST] times, and no more than one of five songs is one of [familiar].
      * The order is the same whenever the same list and the same taste are given.
      */
+    /** Adaptive new-artist target (1 in [every], clamped 3..8) derived from 30d auto/shelf listen vs skip rates. */
+    data class NewArtistAim(val every: Int, val newHeardPct: Int, val knownHeardPct: Int, val total: Int, val enough: Boolean)
+
+    fun newArtistAim(
+        heard: List<Triple<String, Long, String?>>,
+        skipped: List<Triple<String, Long, String?>>,
+        now: Long,
+    ): NewArtistAim {
+        val since = now - 30L * 24 * 60 * 60 * 1000
+        val firstSeen = HashMap<String, Long>()
+        for ((artist, at, _) in heard) {
+            val key = Taste.artistKey(artist)
+            val prev = firstSeen[key]
+            if (prev == null || at < prev) firstSeen[key] = at
+        }
+        var newHeard = 0
+        var newSkipped = 0
+        var knownHeard = 0
+        var knownSkipped = 0
+        for ((artist, at, source) in heard) {
+            if (at < since || (source != ListenSource.AUTO && source != ListenSource.SHELF)) continue
+            val first = firstSeen[Taste.artistKey(artist)]
+            if (first == at) newHeard++ else knownHeard++
+        }
+        for ((artist, at, source) in skipped) {
+            if (at < since || (source != ListenSource.AUTO && source != ListenSource.SHELF)) continue
+            val first = firstSeen[Taste.artistKey(artist)]
+            if (first == null || first >= at) newSkipped++ else knownSkipped++
+        }
+        val total = newHeard + newSkipped + knownHeard + knownSkipped
+        val newDen = newHeard + newSkipped
+        val knownDen = knownHeard + knownSkipped
+        val newPct = if (newDen == 0) 0 else (newHeard * 100.0 / newDen).toInt()
+        val knownPct = if (knownDen == 0) 0 else (knownHeard * 100.0 / knownDen).toInt()
+        if (total < AIM_MIN_SONGS) {
+            return NewArtistAim(STRANGER_EVERY, newPct, knownPct, total, enough = false)
+        }
+        // Beta(2, 2) smoothing keeps small buckets from swinging to extremes
+        val pNew = (newHeard + 2.0) / (newDen + 4.0)
+        val pKnown = (knownHeard + 2.0) / (knownDen + 4.0)
+        val share = (0.20 * (pNew / pKnown)).coerceIn(1.0 / 8.0, 1.0 / 3.0)
+        val every = kotlin.math.round(1.0 / share).toInt().coerceIn(3, 8)
+        return NewArtistAim(every, newPct, knownPct, total, enough = true)
+    }
+
     fun rank(
         list: List<TrackRef>,
         taste: Taste,
         familiar: Set<String> = emptySet(),
         votes: Map<String, Double> = emptyMap(),
+        strangerEvery: Int = STRANGER_EVERY,
     ): List<TrackRef> {
         val strongest = taste.strongestArtist
         fun affinity(track: TrackRef) = if (strongest <= 0) 0.0 else (taste.artistScore(track.artist) / strongest).coerceIn(0.0, 1.0)
@@ -217,16 +266,20 @@ object Suggestions {
         val perArtist = HashMap<String, Int>()
         val result = ArrayList<TrackRef>()
         var familiarTaken = 0
+        var strangersTaken = 0
         // Past the share of familiar songs only when nothing else is left: a few songs are better than none
         fun fits(track: TrackRef, capped: Boolean = true) = track.videoId !in taken && (perArtist[Taste.artistKey(track.artist)] ?: 0) < MAX_PER_ARTIST &&
             (!capped || track.videoId !in familiar || familiarTaken < (result.size + FAMILIAR_EVERY - 1) / FAMILIAR_EVERY)
         while (true) {
-            val stranger = result.size % STRANGER_EVERY == STRANGER_EVERY - 1
-            val next = (if (stranger) ordered.firstOrNull { fits(it) && !taste.knows(it.artist) && !taste.isQuiet(it.artist) } else null)
-                ?: ordered.firstOrNull { fits(it) } ?: ordered.firstOrNull { fits(it, capped = false) } ?: break
+            val wantStranger = result.size % strangerEvery == strangerEvery - 1
+            val overStranger = strongest > 0 && strangersTaken * strangerEvery >= result.size + 1
+            val preferred = (if (overStranger) ordered.firstOrNull { fits(it) && taste.knows(it.artist) } else null)
+                ?: (if (wantStranger) ordered.firstOrNull { fits(it) && !taste.knows(it.artist) && !taste.isQuiet(it.artist) } else null)
+            val next = preferred ?: ordered.firstOrNull { fits(it) } ?: ordered.firstOrNull { fits(it, capped = false) } ?: break
             taken += next.videoId
             perArtist.merge(Taste.artistKey(next.artist), 1, Int::plus)
             if (next.videoId in familiar) familiarTaken++
+            if (!taste.knows(next.artist)) strangersTaken++
             result += next
         }
         return result

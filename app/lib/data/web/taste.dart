@@ -441,6 +441,7 @@ abstract final class Suggestions {
 
   /// Of every five songs, the last is for an artist the person does not know yet.
   static const _strangerEvery = 5;
+  static const _aimMinSongs = 20;
 
   /// Position counts for less the further down the radio's list a song stands: half as much at the eighth place.
   static const _positionSpan = 8.0;
@@ -517,11 +518,59 @@ abstract final class Suggestions {
   /// below [Taste.dropBelow] is dropped, every fifth place is kept for an artist they do not know yet if the list has
   /// one, no artist comes more than [maxPerArtist] times, and no more than one of five songs is one of [familiar].
   /// The order is the same whenever the same list and the same taste are given.
+  /// Adaptive new-artist target (1 in `every`, clamped 3..8) derived from 30d auto/shelf listen vs skip rates.
+  static ({int every, int newHeardPct, int knownHeardPct, int total, bool enough}) newArtistAim({
+    required List<(String artist, int at, String? source)> heard,
+    required List<(String artist, int at, String? source)> skipped,
+    required int now,
+  }) {
+    final since = now - 30 * 24 * 60 * 60 * 1000;
+    final firstSeen = <String, int>{};
+    for (final (artist, at, _) in heard) {
+      final key = Taste.artistKey(artist);
+      final prev = firstSeen[key];
+      if (prev == null || at < prev) firstSeen[key] = at;
+    }
+    var newHeard = 0, newSkipped = 0, knownHeard = 0, knownSkipped = 0;
+    for (final (artist, at, source) in heard) {
+      if (at < since || (source != ListenSource.auto && source != ListenSource.shelf)) continue;
+      final first = firstSeen[Taste.artistKey(artist)];
+      if (first == at) {
+        newHeard++;
+      } else {
+        knownHeard++;
+      }
+    }
+    for (final (artist, at, source) in skipped) {
+      if (at < since || (source != ListenSource.auto && source != ListenSource.shelf)) continue;
+      final first = firstSeen[Taste.artistKey(artist)];
+      if (first == null || first >= at) {
+        newSkipped++;
+      } else {
+        knownSkipped++;
+      }
+    }
+    final total = newHeard + newSkipped + knownHeard + knownSkipped;
+    final newDen = newHeard + newSkipped;
+    final knownDen = knownHeard + knownSkipped;
+    final newPct = newDen == 0 ? 0 : (newHeard * 100.0 / newDen).truncate();
+    final knownPct = knownDen == 0 ? 0 : (knownHeard * 100.0 / knownDen).truncate();
+    if (total < _aimMinSongs) {
+      return (every: _strangerEvery, newHeardPct: newPct, knownHeardPct: knownPct, total: total, enough: false);
+    }
+    final pNew = (newHeard + 2.0) / (newDen + 4.0);
+    final pKnown = (knownHeard + 2.0) / (knownDen + 4.0);
+    final share = (0.20 * (pNew / pKnown)).clamp(1.0 / 8.0, 1.0 / 3.0);
+    final every = (1.0 / share).round().clamp(3, 8);
+    return (every: every, newHeardPct: newPct, knownHeardPct: knownPct, total: total, enough: true);
+  }
+
   static List<TrackRef> rank(
     List<TrackRef> list,
     Taste taste, [
     Set<String> familiar = const {},
     Map<String, double> votes = const {},
+    int strangerEvery = _strangerEvery,
   ]) {
     final strongest = taste.strongestArtist;
     double affinity(TrackRef t) => strongest <= 0 ? 0.0 : (taste.artistScore(t.artist) / strongest).clamp(0.0, 1.0);
@@ -537,20 +586,24 @@ abstract final class Suggestions {
     final perArtist = <String, int>{};
     final result = <TrackRef>[];
     var familiarTaken = 0;
+    var strangersTaken = 0;
     // Past the share of familiar songs only when nothing else is left: a few songs are better than none
     bool fits(TrackRef t, {bool capped = true}) =>
         !taken.contains(t.videoId) &&
         (perArtist[Taste.artistKey(t.artist)] ?? 0) < maxPerArtist &&
         (!capped || !familiar.contains(t.videoId) || familiarTaken < (result.length + _familiarEvery - 1) ~/ _familiarEvery);
     while (true) {
-      final stranger = result.length % _strangerEvery == _strangerEvery - 1;
-      var next = stranger ? ordered.where((e) => fits(e.track) && !taste.knows(e.track.artist) && !taste.isQuiet(e.track.artist)).firstOrNull : null;
+      final wantStranger = result.length % strangerEvery == strangerEvery - 1;
+      final overStranger = strongest > 0 && strangersTaken * strangerEvery >= result.length + 1;
+      var next = (overStranger ? ordered.where((e) => fits(e.track) && taste.knows(e.track.artist)).firstOrNull : null) ??
+          (wantStranger ? ordered.where((e) => fits(e.track) && !taste.knows(e.track.artist) && !taste.isQuiet(e.track.artist)).firstOrNull : null);
       next ??= ordered.where((e) => fits(e.track)).firstOrNull;
       next ??= ordered.where((e) => fits(e.track, capped: false)).firstOrNull;
       if (next == null) break;
       taken.add(next.track.videoId);
       perArtist.update(Taste.artistKey(next.track.artist), (n) => n + 1, ifAbsent: () => 1);
       if (familiar.contains(next.track.videoId)) familiarTaken++;
+      if (!taste.knows(next.track.artist)) strangersTaken++;
       result.add(next.track);
     }
     return result;
@@ -571,6 +624,7 @@ abstract final class Suggestions {
     Set<String> exclude,
     int limit, {
     Set<String> excludeKeys = const {},
+    int? strangerEvery,
   }) {
     final welcomed = [for (final list in lists) list.where((t) => welcome(t, taste, block)).toList()];
     final known = Queue.of(_turns([for (final list in welcomed) list.where((t) => taste.knows(t.artist)).toList()]));
@@ -593,7 +647,9 @@ abstract final class Suggestions {
 
     final result = <TrackRef>[];
     while (result.length < limit) {
-      final wantFresh = _newArtistSlots.contains(result.length % 10);
+      final wantFresh = strangerEvery != null
+          ? result.length % strangerEvery == strangerEvery - 1
+          : _newArtistSlots.contains(result.length % 10);
       final track = wantFresh ? take(fresh) ?? take(known) : take(known) ?? take(fresh);
       if (track == null) break;
       result.add(track);
@@ -609,6 +665,7 @@ abstract final class Suggestions {
     Set<String> exclude,
     int limit, {
     Set<String> excludeKeys = const {},
+    int? strangerEvery,
   }) {
     final fresh = [
       for (final list in lists) list.where((t) => welcome(t, taste, block) && !taste.knows(t.artist) && !taste.isQuiet(t.artist)).toList(),

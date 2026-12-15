@@ -687,6 +687,7 @@ class SapocheBridge(
                     "songs" to profile.songs,
                     "marks" to profile.marks.map { mapOf("kind" to it.kind, "key" to it.key, "label" to it.label, "at" to it.at) },
                     "stats" to profile.stats.map { mapOf("source" to it.source, "heard" to it.heard, "skipped" to it.skipped) },
+                    "newArtistAim" to profile.newArtistAim,
                 )
             }
             "contextMix" -> {

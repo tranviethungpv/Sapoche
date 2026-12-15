@@ -300,6 +300,7 @@ HomeShelves buildHome({
           artistScore: artistScore,
           allowed: allowed,
           excluded: isExcludedPick,
+          newArtistAim: taste.newArtistAim,
         );
   log?.call(
     'quick picks left out ${otherVersionsExcluded.length} other versions of songs heard this week',
@@ -342,6 +343,7 @@ List<Track> _rankPicks({
   required Map<String, double> artistScore,
   required bool Function(Track) allowed,
   required bool Function(Track) excluded,
+  int? newArtistAim,
   int limit = 24,
 }) {
   final scoreOf = {for (final e in scores.entries) e.key.videoId: e.value};
@@ -394,15 +396,21 @@ List<Track> _rankPicks({
     chosen.add(t);
   }
 
+  var newTaken = 0;
+  final aim = newArtistAim != null && newArtistAim >= 3 && newArtistAim <= 8 ? newArtistAim : null;
   while (chosen.length < limit) {
-    // Places 3, 6 and 9 of every ten are for artists not played yet
-    final wantNew = const {2, 5, 8}.contains(chosen.length % 10);
+    // Places 3, 6 and 9 of every ten by default, or 1 in `aim` with both floor and ceiling when adaptive aim is set.
+    final wantNew = aim != null ? chosen.length % aim == aim - 1 : const {2, 5, 8}.contains(chosen.length % 10);
+    final overNew = aim != null && topArtist > 0 && newTaken * aim >= chosen.length + 1;
     Track? next;
-    if (wantNew) {
+    if (overNew) {
+      next = ordered.where((t) => fits(t) && affinity(t) > 0.05).firstOrNull;
+    } else if (wantNew) {
       next = ordered.where((t) => fits(t) && affinity(t) <= 0.05).firstOrNull;
     }
     next ??= ordered.where(fits).firstOrNull;
     if (next == null) break;
+    if (affinity(next) <= 0.05) newTaken++;
     take(next);
   }
   return chosen;

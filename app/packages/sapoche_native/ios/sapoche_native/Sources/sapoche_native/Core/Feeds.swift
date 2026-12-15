@@ -30,6 +30,7 @@ actor SuggestionFeed {
     private let log: @Sendable (String) -> Void
     private let renewing = AsyncMutex()
     private var cachedTaste: Taste?
+    private var cachedAim = Suggestions.NewArtistAim(every: 5, newHeardPct: 0, knownHeardPct: 0, total: 0, enough: false)
     private var cachedTasteVersion: Int64 = -1
     private var cachedTasteAt: Int64 = 0
     private static let tasteTtlMs: Int64 = 60 * 1000
@@ -52,19 +53,32 @@ actor SuggestionFeed {
             return kept
         }
         let marks = try await store.tasteMarks()
+        let allListens = try await store.listens()
+        let allSkipped = try await store.skipped()
         // The songs a new person started with count as heard when they were chosen
         let starters = marks.filter { $0.kind == TasteMarks.starter }.compactMap { TasteMarks.starter(label: $0.label, at: $0.at) }
         // A song left before half of it counts for less than one heard further
-        let heard = try await store.listens().map {
+        let heard = allListens.map {
             Stamped(track: $0.track, at: $0.at, weight: ListenSource.weight($0.source) * Taste.share($0.playedPct))
         } + starters
         let liked = try await store.liked().map { Stamped(track: $0.track, at: $0.at) }
-        let skipped = try await store.skipped().map { Stamped(track: $0.track, at: $0.at, weight: ListenSource.skipWeight($0.source)) }
+        let skipped = allSkipped.map { Stamped(track: $0.track, at: $0.at, weight: ListenSource.skipWeight($0.source)) }
         let built = Taste(heard: heard, liked: liked, skipped: skipped, now: at,
                           quietSongs: Set(marks.filter { $0.kind == TasteMarks.quietSong }.map(\.key)),
                           quietArtists: Set(marks.filter { $0.kind == TasteMarks.quietArtist }.map(\.key)))
+        let aim = Suggestions.newArtistAim(
+            heard: allListens.map { ($0.track.artist, $0.at, $0.source) },
+            skipped: allSkipped.map { ($0.track.artist, $0.at, $0.source) },
+            now: at
+        )
+        if aim.enough {
+            log("new artists aim at 1 in \(aim.every) (heard \(aim.newHeardPct)% of new, \(aim.knownHeardPct)% of known, \(aim.total) songs)")
+        } else {
+            EventLog.w("suggest", "new artists keep default 1 in \(aim.every) (only \(aim.total) suggested songs in 30d)")
+        }
         if await store.tasteVersion == version {
             cachedTaste = built
+            cachedAim = aim
             cachedTasteVersion = version
             cachedTasteAt = at
         }
@@ -91,7 +105,7 @@ actor SuggestionFeed {
         let taste = try await loadTaste()
         let block = try await blocklist()
         let seeds = taste.seeds(Self.seedCount, block: block)
-        return Suggestions.compose(try await kept(seeds), taste: taste, block: block, exclude: try await known(seeds), limit: limit, excludeKeys: try await knownKeys())
+        return Suggestions.compose(try await kept(seeds), taste: taste, block: block, exclude: try await known(seeds), limit: limit, excludeKeys: try await knownKeys(), strangerEvery: cachedAim.every)
     }
 
     /// Songs by artists the person does not know yet, from what is kept: something new to try.
@@ -272,10 +286,11 @@ actor SuggestionFeed {
         }
         // Combine votes across radios, then put in the order that suits this person
         let (votes, radioCounts) = Suggestions.vote(lists, weights: listWeights, exclude: activeExclude, excludeKeys: activeExcludeKeys, allow: activeAllow)
-        let picked = Array(Suggestions.rank(pool, taste: taste, familiar: familiar, votes: votes).prefix(count))
+        let aim = cachedAim.every
+        let picked = Array(Suggestions.rank(pool, taste: taste, familiar: familiar, votes: votes, strangerEvery: aim).prefix(count))
         let rejected = pool.filter { taste.rejects($0.videoId) }.count
         let multiRadio = picked.filter { (radioCounts[Suggestions.songKey($0)] ?? 0) > 1 }.count
-        log("picked \(picked.count) of \(pool.count) from \(lists.count) radios: \(picked.filter { familiar.contains($0.videoId) }.count) loved and heard this week, \(picked.filter { !taste.knows($0.artist) }.count) by new artists, \(versions) other versions left out, \(rejected) left more than heard, \(multiRadio) in more than one radio")
+        log("picked \(picked.count) of \(pool.count) from \(lists.count) radios: \(picked.filter { familiar.contains($0.videoId) }.count) loved and heard this week, \(picked.filter { !taste.knows($0.artist) }.count) by new artists, \(versions) other versions left out, \(rejected) left more than heard, \(multiRadio) in more than one radio, aim \(aim)")
         return picked
     }
 
@@ -287,9 +302,9 @@ actor SuggestionFeed {
     }
 
     /// What the listening says about the person: how much each artist and each song is loved, and how each source fared.
-    func profile() async throws -> (artists: [ArtistScore], songs: [String: Double], marks: [LibraryStore.TasteMark], stats: [LibraryStore.SourceStats]) {
+    func profile() async throws -> (artists: [ArtistScore], songs: [String: Double], marks: [LibraryStore.TasteMark], stats: [LibraryStore.SourceStats], newArtistAim: Int) {
         let taste = try await loadTaste()
-        return (taste.artistScores(), taste.songScores(), try await store.tasteMarks(), try await sourceStats())
+        return (taste.artistScores(), taste.songScores(), try await store.tasteMarks(), try await sourceStats(), cachedAim.every)
     }
 
     /// The radio YouTube Music makes of the song, or what YouTube lists beside it when that cannot be had.
