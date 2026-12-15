@@ -1,0 +1,4 @@
+Sharper picks and smoother playback
+- Quick picks and autoplay skip alternate versions of songs you heard this week and stay closer to your music.
+- Your listening taste now carries across synced devices and backups more completely.
+- Fixed a brief audio stutter when reopening the video player on iPhone, plus small navigation fixes.
