@@ -18,6 +18,12 @@ object ListenSource {
     const val OTHER_WEIGHT = 0.5
 
     fun weight(source: String?) = if (source == ROOM_OTHER) OTHER_WEIGHT else 1.0
+
+    /** How much a skip counts by its source: skipping a song the person chose or another member picked weighs half. */
+    fun skipWeight(source: String?) = when (source) {
+        AUTO, SHELF -> 1.0
+        else -> OTHER_WEIGHT
+    }
 }
 
 /**

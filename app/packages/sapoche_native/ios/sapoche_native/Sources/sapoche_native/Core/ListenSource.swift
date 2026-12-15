@@ -15,6 +15,11 @@ enum ListenSource {
     static let otherWeight = 0.5
 
     static func weight(_ source: String?) -> Double { source == roomOther ? otherWeight : 1 }
+
+    /// How much a skip counts by its source: skipping a song the person chose or another member picked weighs half.
+    static func skipWeight(_ source: String?) -> Double {
+        (source == auto || source == shelf) ? 1 : otherWeight
+    }
 }
 
 /// Remembers which songs of the queue were put there by autoplay or from a shelf, so a listen can say where it came

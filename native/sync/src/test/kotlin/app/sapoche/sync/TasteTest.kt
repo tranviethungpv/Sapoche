@@ -189,6 +189,30 @@ class TasteTest {
     }
 
     @Test
+    fun `skipWeight halves chosen skips and dislikes requires two distinct songs`() {
+        assertEquals(0.5, ListenSource.skipWeight(ListenSource.CHOSEN))
+        assertEquals(0.5, ListenSource.skipWeight(ListenSource.ROOM_OTHER))
+        assertEquals(1.0, ListenSource.skipWeight(ListenSource.AUTO))
+        assertEquals(1.0, ListenSource.skipWeight(ListenSource.SHELF))
+
+        val oneSongRepeated = Taste(
+            heard = emptyList(),
+            liked = emptyList(),
+            skipped = listOf(heard("a1", 1, "Band"), heard("a1", 2, "Band"), heard("a1", 3, "Band")),
+            now = now,
+        )
+        assertFalse(oneSongRepeated.dislikes("Band"), "skipping one song repeatedly does not ban the whole artist")
+
+        val twoSongs = Taste(
+            heard = emptyList(),
+            liked = emptyList(),
+            skipped = listOf(heard("a1", 1, "Band"), heard("a2", 2, "Band")),
+            now = now,
+        )
+        assertTrue(twoSongs.dislikes("Band"))
+    }
+
+    @Test
     fun `an artist is a name in plain letters`() {
         assertEquals("sơn tùng m tp", Taste.artistKey("Sơn Tùng M-TP"))
         assertEquals("jack", Taste.artistKey("Jack & K-ICM"))

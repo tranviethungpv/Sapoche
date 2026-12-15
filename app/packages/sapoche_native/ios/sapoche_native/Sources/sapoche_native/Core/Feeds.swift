@@ -59,7 +59,7 @@ actor SuggestionFeed {
             Stamped(track: $0.track, at: $0.at, weight: ListenSource.weight($0.source) * Taste.share($0.playedPct))
         } + starters
         let liked = try await store.liked().map { Stamped(track: $0.track, at: $0.at) }
-        let skipped = try await store.skipped().map { Stamped(track: $0.track, at: $0.at, weight: ListenSource.weight($0.source)) }
+        let skipped = try await store.skipped().map { Stamped(track: $0.track, at: $0.at, weight: ListenSource.skipWeight($0.source)) }
         let built = Taste(heard: heard, liked: liked, skipped: skipped, now: at,
                           quietSongs: Set(marks.filter { $0.kind == TasteMarks.quietSong }.map(\.key)),
                           quietArtists: Set(marks.filter { $0.kind == TasteMarks.quietArtist }.map(\.key)))

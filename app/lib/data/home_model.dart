@@ -109,7 +109,7 @@ String dayPartOf(DateTime time) => switch (time.hour) {
 const _forgottenAfter = Duration(days: 30);
 
 /// A song below this score is left out of home rows (matches `Taste.DROP_BELOW` / `Taste.dropBelow`).
-const songDropBelow = -0.3;
+const songDropBelow = -0.8;
 
 /// Picks the rows of the home page from the person's history, likes and the suggestions kept for them. How much each
 /// song and each artist is loved is not worked out here: [taste] is what the native side says (the same score that

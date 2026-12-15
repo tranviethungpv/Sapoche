@@ -126,6 +126,19 @@ final class TasteTests: XCTestCase {
         XCTAssertEqual(restored.of("c"), ListenSource.auto)
     }
 
+    func testSkipWeightHalvesChosenSkipsAndDislikesRequiresTwoDistinctSongs() {
+        XCTAssertEqual(ListenSource.skipWeight(ListenSource.chosen), 0.5)
+        XCTAssertEqual(ListenSource.skipWeight(ListenSource.roomOther), 0.5)
+        XCTAssertEqual(ListenSource.skipWeight(ListenSource.auto), 1.0)
+        XCTAssertEqual(ListenSource.skipWeight(ListenSource.shelf), 1.0)
+
+        let oneSongRepeated = make(skipped: [heard("a1", 1, "Band"), heard("a1", 2, "Band"), heard("a1", 3, "Band")])
+        XCTAssertFalse(oneSongRepeated.dislikes("Band"))
+
+        let twoSongs = make(skipped: [heard("a1", 1, "Band"), heard("a2", 2, "Band")])
+        XCTAssertTrue(twoSongs.dislikes("Band"))
+    }
+
     func testALikeWeighsMoreThanAListen() {
         let taste = make(heard: [heard("a"), heard("b"), heard("b", 2)], liked: [heard("a")])
         XCTAssertEqual(taste.seeds(2), ["a", "b"], "a: 1 listen and a like beat b: 2 listens")

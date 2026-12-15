@@ -55,7 +55,7 @@ class SuggestionFeed(
             heard = store.listens().map { Stamped(it.track, it.at, ListenSource.weight(it.source) * Taste.share(it.playedPct)) } +
                 marks.filter { it.kind == TasteMarks.STARTER }.mapNotNull { TasteMarks.starter(it.label, it.at) },
             liked = store.liked().map { Stamped(it.track, it.at) },
-            skipped = store.skipped().map { Stamped(it.track, it.at, ListenSource.weight(it.source)) },
+            skipped = store.skipped().map { Stamped(it.track, it.at, ListenSource.skipWeight(it.source)) },
             now = at,
             quietSongs = marks.filter { it.kind == TasteMarks.QUIET_SONG }.map { it.key }.toSet(),
             quietArtists = marks.filter { it.kind == TasteMarks.QUIET_ARTIST }.map { it.key }.toSet(),

@@ -131,6 +131,10 @@ class Taste {
     add(heard, _heardWeight, _playHalfLifeMs, listens: true);
     add(liked, _likedWeight, _likeHalfLifeMs, listens: false);
     add(skipped, _skippedWeight, _playHalfLifeMs, listens: false);
+    for (final s in skipped) {
+      if (quietSongs.contains(s.track.videoId)) continue;
+      _skippedSongsPerArtist.putIfAbsent(artistKey(s.track.artist), () => {}).add(s.track.videoId);
+    }
     // A guest of a song counts for a share of it, only when the person also hears them as the first artist: a word of a
     // band's name ("Mumford & Sons") is never taken for an artist
     final firsts = _labels.keys.toSet();
@@ -168,6 +172,7 @@ class Taste {
   final int Function(int at) _hourOf;
   final _songs = <String, double>{};
   final _artists = <String, double>{};
+  final _skippedSongsPerArtist = <String, Set<String>>{};
   final _tracks = <String, TrackRef>{};
   final _labels = <String, String>{};
 
@@ -203,8 +208,11 @@ class Taste {
   /// The artist has been listened to, or liked, enough to be known.
   bool knows(String artist) => (_artists[artistKey(artist)] ?? 0.0) >= known;
 
-  /// The artist's songs were left lately more than they were heard.
-  bool dislikes(String artist) => (_artists[artistKey(artist)] ?? 0.0) <= disliked;
+  /// The artist's songs were left lately more than they were heard, across at least two distinct songs.
+  bool dislikes(String artist) {
+    final key = artistKey(artist);
+    return (_artists[key] ?? 0.0) <= disliked && (_skippedSongsPerArtist[key]?.length ?? 0) >= 2;
+  }
 
   /// The song was left enough lately that it should not be offered.
   bool rejects(String videoId) => songScore(videoId) < dropBelow;
@@ -296,7 +304,7 @@ class Taste {
   static const known = 0.5;
   static const disliked = -2.0;
   /// A song below this score is left out of suggestions; a single old skip decays past it.
-  static const dropBelow = -0.3;
+  static const dropBelow = -0.8;
   static const minSeed = 0.5;
   static const _contextWindowMs = 60 * 24 * 60 * 60 * 1000;
   static const minContext = 5;

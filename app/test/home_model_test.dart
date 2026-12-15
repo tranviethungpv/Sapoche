@@ -315,7 +315,7 @@ void main() {
 
   test('home allows a slightly negative song score above songDropBelow and drops below it', () {
     final home = buildHome(
-      taste: const TasteProfile(songs: {'mild': -0.2, 'bad': -0.5}),
+      taste: const TasteProfile(songs: {'mild': -0.5, 'bad': -1.0}),
       recent: const [],
       liked: const [],
       forYou: [t('mild', 'X'), t('bad', 'Y')],

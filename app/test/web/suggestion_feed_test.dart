@@ -211,7 +211,7 @@ void main() {
       log: lines.add,
       radio: (id) async => radios[id] ?? const [],
     );
-    library.recordSkip(song('bad', 'Bad'));
+    library.recordSkip(song('bad', 'Bad'), source: ListenSource.auto);
     radios['s'] = [ref('bad', 'Bad'), ref('ok', 'Ok')];
     final picked = await logged.after('s', {}, 5);
     expect(picked.map((t) => t.videoId), ['ok']);

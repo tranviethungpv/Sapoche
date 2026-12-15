@@ -119,6 +119,19 @@ void main() {
       expect(restored.of('c'), ListenSource.auto);
     });
 
+    test('skipWeight halves chosen skips and dislikes requires two distinct songs', () {
+      expect(ListenSource.skipWeight(ListenSource.chosen), 0.5);
+      expect(ListenSource.skipWeight(ListenSource.roomOther), 0.5);
+      expect(ListenSource.skipWeight(ListenSource.auto), 1.0);
+      expect(ListenSource.skipWeight(ListenSource.shelf), 1.0);
+
+      final oneSongRepeated = taste(skipped: [heard('a1', 1, 'Band'), heard('a1', 2, 'Band'), heard('a1', 3, 'Band')]);
+      expect(oneSongRepeated.dislikes('Band'), isFalse);
+
+      final twoSongs = taste(skipped: [heard('a1', 1, 'Band'), heard('a2', 2, 'Band')]);
+      expect(twoSongs.dislikes('Band'), isTrue);
+    });
+
     test('an artist is known once listened to', () {
       final t = taste(heard: [heard('a', 1, 'Jack, K-ICM')]);
       expect(t.knows('Jack'), isTrue);

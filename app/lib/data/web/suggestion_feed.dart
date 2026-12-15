@@ -57,7 +57,7 @@ class SuggestionFeed {
       ],
       liked: [for (final e in store.likedEntries()) Stamped(TrackRef.of(e.track), e.at.millisecondsSinceEpoch)],
       skipped: [
-        for (final e in store.skipped()) Stamped(TrackRef.of(e.track), e.at.millisecondsSinceEpoch, ListenSource.weight(e.source)),
+        for (final e in store.skipped()) Stamped(TrackRef.of(e.track), e.at.millisecondsSinceEpoch, ListenSource.skipWeight(e.source)),
       ],
       now: at,
       quietSongs: {for (final m in marks) if (m.kind == TasteMarks.quietSong) m.key},

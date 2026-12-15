@@ -1843,6 +1843,9 @@ abstract final class ListenSource {
   static const otherWeight = 0.5;
 
   static double weight(String? source) => source == roomOther ? otherWeight : 1.0;
+
+  /// How much a skip counts by its source: skipping a song the person chose or another member picked weighs half.
+  static double skipWeight(String? source) => (source == auto || source == shelf) ? 1.0 : otherWeight;
 }
 
 /// How much an artist is loved, as the native side works it out: [key] is the artist in plain letters (see

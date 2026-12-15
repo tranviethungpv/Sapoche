@@ -37,7 +37,7 @@ struct Taste {
     static let known = 0.5
     static let disliked = -2.0
     /// A song below this score is left out of suggestions; a single old skip decays past it.
-    static let dropBelow = -0.3
+    static let dropBelow = -0.8
     static let minSeed = 0.5
     static let contextWindowMs: Int64 = 60 * 24 * 60 * 60 * 1000
     static let minContext = 5
@@ -83,6 +83,7 @@ struct Taste {
     private let hourOf: (Int64) -> Int
     private var songs: [String: Double] = [:]
     private var artists: [String: Double] = [:]
+    private var skippedSongsPerArtist: [String: Set<String>] = [:]
     private var tracks: [String: TrackRef] = [:]
     private var labels: [String: String] = [:]
 
@@ -110,6 +111,9 @@ struct Taste {
         }
         for (value, track) in add(liked, weight: Self.likedWeight, halfLifeMs: Self.likeHalfLifeMs) { others.append((track, value)) }
         for (value, track) in add(skipped, weight: Self.skippedWeight, halfLifeMs: Self.playHalfLifeMs) { others.append((track, value)) }
+        for s in skipped where !quietSongs.contains(s.track.videoId) {
+            skippedSongsPerArtist[Taste.artistKey(s.track.artist), default: []].insert(s.track.videoId)
+        }
         // A guest of a song counts for a share of it, only when the person also hears them as the first artist: a word of a
         // band's name ("Mumford & Sons") is never taken for an artist
         let firsts = Set(labels.keys)
@@ -169,9 +173,10 @@ struct Taste {
         (artists[Taste.artistKey(artist)] ?? 0) >= Self.known
     }
 
-    /// The artist's songs were left lately more than they were heard.
+    /// The artist's songs were left lately more than they were heard, across at least two distinct songs.
     func dislikes(_ artist: String) -> Bool {
-        (artists[Taste.artistKey(artist)] ?? 0) <= Self.disliked
+        let key = Taste.artistKey(artist)
+        return (artists[key] ?? 0) <= Self.disliked && (skippedSongsPerArtist[key]?.count ?? 0) >= 2
     }
 
     /// The song was left enough lately that it should not be offered.

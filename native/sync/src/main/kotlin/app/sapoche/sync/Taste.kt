@@ -36,6 +36,7 @@ class Taste(
 ) {
     private val songs = HashMap<String, Double>()
     private val artists = HashMap<String, Double>()
+    private val skippedSongsPerArtist = HashMap<String, HashSet<String>>()
     private val tracks = HashMap<String, TrackRef>()
     private val labels = HashMap<String, String>()
 
@@ -56,6 +57,10 @@ class Taste(
         add(heard, HEARD, PLAY_HALF_LIFE_MS, listens = true)
         add(liked, LIKED, LIKE_HALF_LIFE_MS, listens = false)
         add(skipped, SKIPPED, PLAY_HALF_LIFE_MS, listens = false)
+        for (s in skipped) {
+            if (s.track.videoId in quietSongs) continue
+            skippedSongsPerArtist.getOrPut(artistKey(s.track.artist)) { HashSet() }.add(s.track.videoId)
+        }
         // A guest of a song counts for a share of it, only when the person also hears them as the first artist: a word
         // of a band's name ("Mumford & Sons") is never taken for an artist
         val firsts = labels.keys.toSet()
@@ -96,8 +101,11 @@ class Taste(
     /** The artist has been listened to, or liked, enough to be known. */
     fun knows(artist: String) = (artists[artistKey(artist)] ?: 0.0) >= KNOWN
 
-    /** The artist's songs were left lately more than they were heard. */
-    fun dislikes(artist: String) = (artists[artistKey(artist)] ?: 0.0) <= DISLIKED
+    /** The artist's songs were left lately more than they were heard, across at least two distinct songs. */
+    fun dislikes(artist: String): Boolean {
+        val key = artistKey(artist)
+        return (artists[key] ?: 0.0) <= DISLIKED && (skippedSongsPerArtist[key]?.size ?: 0) >= 2
+    }
 
     /** The song was left enough lately that it should not be offered. */
     fun rejects(videoId: String) = songScore(videoId) < DROP_BELOW
@@ -175,7 +183,7 @@ class Taste(
         const val KNOWN = 0.5
         const val DISLIKED = -2.0
         /** A song below this score is left out of suggestions; a single old skip decays past it. */
-        const val DROP_BELOW = -0.3
+        const val DROP_BELOW = -0.8
         const val MIN_SEED = 0.5
         const val CONTEXT_WINDOW_MS = 60L * 24 * 60 * 60 * 1000
         const val MIN_CONTEXT = 5
