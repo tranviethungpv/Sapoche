@@ -325,6 +325,35 @@ void main() {
     expect(home.quickPicks.map((s) => s.videoId), ['mild']);
   });
 
+  test('forgotten includes songs played at least twice over a month ago and logs counts', () {
+    final logs = <String>[];
+    final oldLiked = t('l1', 'Liked Artist', 'Liked Old');
+    final oldOften = t('o1', 'Often Artist', 'Old Fav');
+    final oldOnce = t('o2', 'Once Artist', 'Heard Once');
+    final recentOften = t('r1', 'Recent Artist', 'Still Fresh');
+    final oldRejected = t('bad', 'Bad Artist', 'Skipped');
+    final home = buildHome(
+      taste: const TasteProfile(songs: {'bad': -1.0}),
+      recent: const [],
+      liked: [oldLiked],
+      forYou: const [],
+      seedLists: const [],
+      listens: [
+        HistoryEntry(track: oldOften, at: now.subtract(const Duration(days: 45)), plays: 1),
+        HistoryEntry(track: oldOften, at: now.subtract(const Duration(days: 35)), plays: 1),
+        HistoryEntry(track: oldOnce, at: now.subtract(const Duration(days: 40)), plays: 1),
+        HistoryEntry(track: recentOften, at: now.subtract(const Duration(days: 40)), plays: 1),
+        HistoryEntry(track: recentOften, at: now.subtract(const Duration(days: 5)), plays: 1),
+        HistoryEntry(track: oldRejected, at: now.subtract(const Duration(days: 45)), plays: 1),
+        HistoryEntry(track: oldRejected, at: now.subtract(const Duration(days: 35)), plays: 1),
+      ],
+      now: now,
+      log: logs.add,
+    );
+    expect(home.forgotten.map((s) => s.videoId), ['l1', 'o1']);
+    expect(logs, contains('forgotten: 2 songs (1 liked, 1 played often)'));
+  });
+
   test('quick picks leaves out other versions of songs heard this week and logs the count', () {
     final logs = <String>[];
     final audio = t('aud1', 'Artist A', 'Song One');

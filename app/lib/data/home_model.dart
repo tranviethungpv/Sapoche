@@ -107,6 +107,7 @@ String dayPartOf(DateTime time) => switch (time.hour) {
 };
 
 const _forgottenAfter = Duration(days: 30);
+const _forgottenMinPlays = 2;
 
 /// A song below this score is left out of home rows (matches `Taste.DROP_BELOW` / `Taste.dropBelow`).
 const songDropBelow = -0.8;
@@ -179,12 +180,30 @@ HomeShelves buildHome({
               ArtistMix(artist: displayArtist(seed.artist), seed: seed),
         ].take(6).toList();
 
-  // Liked songs the person has not been near for a month
+  // Liked songs and songs played often that the person has not been near for a month.
+  final playCounts = <String, int>{};
+  final latestByKey = <String, DateTime>{};
+  final trackByKey = <String, Track>{};
   final heardByKey = <String, List<HistoryEntry>>{};
+  for (final e in listens) {
+    final k = songKey(e.track.title, e.track.artist);
+    playCounts[k] = (playCounts[k] ?? 0) + 1;
+    final prev = latestByKey[k];
+    if (prev == null || e.at.isAfter(prev)) {
+      latestByKey[k] = e.at;
+      trackByKey[k] = e.track;
+    }
+    heardByKey.putIfAbsent(k, () => []).add(e);
+  }
   for (final e in recent) {
-    heardByKey
-        .putIfAbsent(songKey(e.track.title, e.track.artist), () => [])
-        .add(e);
+    final k = songKey(e.track.title, e.track.artist);
+    if ((playCounts[k] ?? 0) < e.plays) playCounts[k] = e.plays;
+    final prev = latestByKey[k];
+    if (prev == null || e.at.isAfter(prev)) {
+      latestByKey[k] = e.at;
+      trackByKey[k] = e.track;
+    }
+    heardByKey.putIfAbsent(k, () => []).add(e);
   }
   bool forgottenSong(Track t) {
     final heard = [
@@ -196,6 +215,27 @@ HomeShelves buildHome({
         now.difference(heard.reduce((a, b) => a.isAfter(b) ? a : b)) >
             _forgottenAfter;
   }
+  final likedForgottenList = uniqueSongs(
+    liked.where((t) => allowed(t) && forgottenSong(t)),
+  );
+  final likedForgottenKeys = {
+    for (final t in likedForgottenList) songKey(t.title, t.artist),
+  };
+  final oftenCandidates = [
+    for (final entry in playCounts.entries)
+      if (entry.value >= _forgottenMinPlays &&
+          !likedForgottenKeys.contains(entry.key) &&
+          now.difference(latestByKey[entry.key]!) > _forgottenAfter &&
+          allowed(trackByKey[entry.key]!))
+        (trackByKey[entry.key]!, entry.value),
+  ]..sort((a, b) => b.$2.compareTo(a.$2));
+  final forgotten = uniqueSongs([
+    ...likedForgottenList,
+    for (final (t, _) in oftenCandidates) t,
+  ]).take(12).toList();
+  final likedForgottenCount = forgotten.where((t) => likedForgottenKeys.contains(songKey(t.title, t.artist))).length;
+  final oftenForgottenCount = forgotten.length - likedForgottenCount;
+  log?.call('forgotten: ${forgotten.length} songs ($likedForgottenCount liked, $oftenForgottenCount played often)');
 
   // "Because you listened to": the suggestions of the songs the person knows, leaving out what they know
   final known = [...recent.map((e) => e.track), ...liked];
@@ -279,9 +319,7 @@ HomeShelves buildHome({
       allowed: allowed,
       now: now,
     ),
-    forgotten: uniqueSongs(liked.where((t) => allowed(t) && forgottenSong(t)))
-        .take(12)
-        .toList(),
+    forgotten: forgotten,
     becauseOf: because,
     discover: uniqueSongs(discover.where(allowed)).take(20).toList(),
     context: uniqueSongs(context.tracks.where(allowed)).take(20).toList(),
