@@ -594,7 +594,7 @@ abstract final class Suggestions {
         (!capped || !familiar.contains(t.videoId) || familiarTaken < (result.length + _familiarEvery - 1) ~/ _familiarEvery);
     while (true) {
       final wantStranger = result.length % strangerEvery == strangerEvery - 1;
-      final overStranger = strongest > 0 && strangersTaken * strangerEvery >= result.length + 1;
+      final overStranger = strongest > 0 && strangersTaken * strangerEvery > result.length + 1;
       var next = (overStranger ? ordered.where((e) => fits(e.track) && taste.knows(e.track.artist)).firstOrNull : null) ??
           (wantStranger ? ordered.where((e) => fits(e.track) && !taste.knows(e.track.artist) && !taste.isQuiet(e.track.artist)).firstOrNull : null);
       next ??= ordered.where((e) => fits(e.track)).firstOrNull;

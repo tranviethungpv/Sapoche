@@ -272,7 +272,7 @@ object Suggestions {
             (!capped || track.videoId !in familiar || familiarTaken < (result.size + FAMILIAR_EVERY - 1) / FAMILIAR_EVERY)
         while (true) {
             val wantStranger = result.size % strangerEvery == strangerEvery - 1
-            val overStranger = strongest > 0 && strangersTaken * strangerEvery >= result.size + 1
+            val overStranger = strongest > 0 && strangersTaken * strangerEvery > result.size + 1
             val preferred = (if (overStranger) ordered.firstOrNull { fits(it) && taste.knows(it.artist) } else null)
                 ?: (if (wantStranger) ordered.firstOrNull { fits(it) && !taste.knows(it.artist) && !taste.isQuiet(it.artist) } else null)
             val next = preferred ?: ordered.firstOrNull { fits(it) } ?: ordered.firstOrNull { fits(it, capped = false) } ?: break

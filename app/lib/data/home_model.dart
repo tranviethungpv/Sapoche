@@ -409,7 +409,7 @@ List<Track> _rankPicks({
   while (chosen.length < limit) {
     // Places 3, 6 and 9 of every ten by default, or 1 in `aim` with both floor and ceiling when adaptive aim is set.
     final wantNew = aim != null ? chosen.length % aim == aim - 1 : const {2, 5, 8}.contains(chosen.length % 10);
-    final overNew = aim != null && topArtist > 0 && newTaken * aim >= chosen.length + 1;
+    final overNew = aim != null && topArtist > 0 && newTaken * aim > chosen.length + 1;
     Track? next;
     if (overNew) {
       next = ordered.where((t) => fits(t) && affinity(t) > 0.05).firstOrNull;

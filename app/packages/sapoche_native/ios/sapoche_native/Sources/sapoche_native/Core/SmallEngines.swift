@@ -342,7 +342,7 @@ enum Suggestions {
         }
         while true {
             let wantStranger = result.count % strangerEvery == strangerEvery - 1
-            let overStranger = strongest > 0 && strangersTaken * strangerEvery >= result.count + 1
+            let overStranger = strongest > 0 && strangersTaken * strangerEvery > result.count + 1
             let preferred = (overStranger ? ordered.first { fits($0.track) && taste.knows($0.track.artist) } : nil)
                 ?? (wantStranger ? ordered.first { fits($0.track) && !taste.knows($0.track.artist) && !taste.isQuiet($0.track.artist) } : nil)
             let next = preferred ?? ordered.first { fits($0.track) } ?? ordered.first { fits($0.track, capped: false) }
