@@ -724,6 +724,28 @@ class FakeBackend implements Backend {
     return backupCounts;
   }
 
+  ({String name, String text})? nextTextFile;
+  AutoplayContextInfo nextAutoplayContext = AutoplayContextInfo.empty;
+
+  @override
+  Future<({String name, String text})?> pickTextFile() async {
+    await _record('pickTextFile');
+    return nextTextFile;
+  }
+
+  @override
+  Future<void> playContextRadio(List<Track> tracks) => _record('playContextRadio');
+
+  @override
+  Future<AutoplayContextInfo> autoplayContext() async {
+    await _record('autoplayContext');
+    return nextAutoplayContext;
+  }
+
+  @override
+  Future<void> filterAutoplay(String playlistId, {String? params, String label = ''}) =>
+      _record('filterAutoplay');
+
   /// What the sync engine reads and what it was given; the tests set them.
   String snapshotJson = '{}';
   final merged = <String>[];

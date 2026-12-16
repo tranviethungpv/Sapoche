@@ -2005,3 +2005,44 @@ class SourceStats {
 
   int get total => heard + skipped;
 }
+
+/// A filter chip offered by YouTube Music's radio for the current autoplay queue (C1).
+class RadioChipInfo {
+  const RadioChipInfo({required this.label, required this.playlistId, this.params});
+  final String label;
+  final String playlistId;
+  final String? params;
+
+  factory RadioChipInfo.fromMap(Map<Object?, Object?> m) => RadioChipInfo(
+    label: m['label'] as String? ?? '',
+    playlistId: m['playlistId'] as String? ?? '',
+    params: m['params'] as String?,
+  );
+}
+
+/// What the autoplay engine knows about the current queue's music context and available filter chips (C1).
+class AutoplayContextInfo {
+  const AutoplayContextInfo({
+    this.region = '?',
+    this.pure = false,
+    this.chips = const [],
+    this.activeChip,
+  });
+
+  final String region;
+  final bool pure;
+  final List<RadioChipInfo> chips;
+  final String? activeChip;
+
+  static const empty = AutoplayContextInfo();
+
+  factory AutoplayContextInfo.fromMap(Map<Object?, Object?> m) => AutoplayContextInfo(
+    region: m['region'] as String? ?? '?',
+    pure: m['pure'] == true,
+    chips: [
+      for (final c in (m['chips'] as List<Object?>? ?? const []))
+        if (c is Map<Object?, Object?>) RadioChipInfo.fromMap(c),
+    ],
+    activeChip: m['activeChip'] as String?,
+  );
+}

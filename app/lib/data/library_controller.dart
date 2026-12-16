@@ -528,6 +528,23 @@ class LibraryController extends ChangeNotifier {
     await refresh();
   }
 
+  /// Seeds up to 30 imported tracks as `TasteMarks.starter` in one refresh (B5).
+  Future<void> seedTasteFromTracks(List<Track> tracks) async {
+    final capped = tracks.take(30).toList();
+    if (capped.isEmpty) return;
+    for (final t in capped) {
+      await _run(
+        () => _backend.tasteMark(
+          TasteMarks.starter,
+          t.videoId,
+          TasteMarks.starterLabel(t),
+          on: true,
+        ),
+      );
+    }
+    await refresh();
+  }
+
   /// Lets a blocked song or artist be offered again.
   Future<void> unblock(BlockedItem item) async {
     await _run(() => _backend.unblock(item));

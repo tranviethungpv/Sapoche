@@ -670,6 +670,18 @@ abstract class Backend {
   /// The words of a song, with times when there are any; null when nobody wrote them down.
   Future<Lyrics?> lyrics(Track track);
 
+  /// Opens a system file picker for a playlist import text file (CSV, JSON, TXT) and returns its name and UTF-8 text (B4).
+  Future<({String name, String text})?> pickTextFile();
+
+  /// Starts a personal radio immediately from the context of [tracks] (playlist/album radio, C2).
+  Future<void> playContextRadio(List<Track> tracks);
+
+  /// Current autoplay context region and radio filter chips for the Up Next header (C1).
+  Future<AutoplayContextInfo> autoplayContext();
+
+  /// Replaces upcoming autoplay songs in the personal queue with the radio of a chosen chip (C1); empty [playlistId] resets to default.
+  Future<void> filterAutoplay(String playlistId, {String? params, String label = ''});
+
   Future<void> setTrim(int ms);
   /// Every line of the diary the native side keeps, oldest first, in the shape of `Diary` (`log_line.dart`).
   Future<List<String>> log();
@@ -1676,6 +1688,33 @@ class NativeBackend implements Backend {
   @override
   Future<void> setSleep(SleepMode mode, {int minutes = 0}) =>
       _call('sleep', {'mode': mode.name, 'minutes': minutes});
+
+  @override
+  Future<({String name, String text})?> pickTextFile() async {
+    final raw = await _call<Map<Object?, Object?>>('pickTextFile');
+    if (raw == null) return null;
+    final text = raw['text'] as String?;
+    if (text == null) return null;
+    return (name: raw['name'] as String? ?? '', text: text);
+  }
+
+  @override
+  Future<void> playContextRadio(List<Track> tracks) =>
+      _call<void>('playContextRadio', {'tracks': [for (final t in tracks) t.toMap()]});
+
+  @override
+  Future<AutoplayContextInfo> autoplayContext() async {
+    final raw = await _call<Map<Object?, Object?>>('autoplayContext');
+    return raw == null ? AutoplayContextInfo.empty : AutoplayContextInfo.fromMap(raw);
+  }
+
+  @override
+  Future<void> filterAutoplay(String playlistId, {String? params, String label = ''}) =>
+      _call<void>('filterAutoplay', {
+        'playlistId': playlistId,
+        'params': ?params,
+        'label': label,
+      });
 
   @override
   Future<void> setTrim(int ms) => _call('setTrim', {'ms': ms});

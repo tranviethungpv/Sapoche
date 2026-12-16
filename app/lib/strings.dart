@@ -1023,6 +1023,30 @@ abstract final class S {
     'Could not read that Spotify link. Make sure the playlist is public.',
     'Không đọc được liên kết Spotify đó. Hãy kiểm tra danh sách đang ở chế độ công khai.',
   );
+  static String get importFromFile =>
+      _t('Import from a file', 'Nhập từ tệp');
+  static String get importFileFailed => _t(
+    'Could not read songs from that file',
+    'Không đọc được bài hát từ tệp đó',
+  );
+  static String get choosePlaylistToImport =>
+      _t('Choose a playlist', 'Chọn danh sách phát');
+  static String get playlistRadio =>
+      _t('Playlist radio', 'Radio của danh sách');
+  static String get autoplayAll => _t('All', 'Tất cả');
+  static String? regionLabel(String code) => switch (code) {
+    'zh' => _t('Chinese music', 'Nhạc Hoa'),
+    'ja' => _t('Japanese music', 'Nhạc Nhật'),
+    'ko' => _t('Korean music', 'Nhạc Hàn'),
+    'vi' => _t('Vietnamese music', 'Nhạc Việt'),
+    'th' => _t('Thai music', 'Nhạc Thái'),
+    'in' => _t('Indian music', 'Nhạc Ấn'),
+    'es' => _t('Latin music', 'Nhạc Mỹ Latinh'),
+    _ => null,
+  };
+  static String autoplayContextHeader(String? region) => region == null
+      ? S.autoplay
+      : _t('Autoplay · $region', 'Tự phát · $region');
   static String get addToPlaylist =>
       _t('Add to playlist', 'Thêm vào danh sách phát');
   static String addedToPlaylist(String name) =>

@@ -605,6 +605,7 @@ class _Overview extends StatelessWidget {
         onSelected: (value) => switch (value) {
           'new' => _create(context, library),
           'folder' => _createFolder(context, library),
+          'importFile' => _importFile(context, library),
           _ => _import(context, library),
         },
         itemBuilder: (context) => glassMenu(
@@ -612,6 +613,7 @@ class _Overview extends StatelessWidget {
             MenuLine('new', CupertinoIcons.text_badge_plus, S.newPlaylist),
             MenuLine('folder', Icons.create_new_folder_outlined, S.newFolder),
             MenuLine('import', Icons.link_rounded, S.importFromLink),
+            MenuLine('importFile', Icons.upload_file_outlined, S.importFromFile),
           ]),
         ),
       );
@@ -682,6 +684,26 @@ class _Overview extends StatelessWidget {
       link.tracks,
     );
     if (id != null) onOpen(_Playlist(id));
+  }
+
+  /// Imports a playlist from a CSV, Spotify JSON, or TXT file (B4).
+  Future<void> _importFile(BuildContext context, LibraryController library) async {
+    final room = AppScope.roomOf(context);
+    final messenger = ScaffoldMessenger.of(context);
+    final picked = await room.pickTextFile();
+    if (picked == null || !context.mounted) return;
+    final ok = await showFileImportSheet(
+      context,
+      fileName: picked.name,
+      content: picked.text,
+      library: library,
+      onSaved: (id) => onOpen(_Playlist(id)),
+    );
+    if (!ok && context.mounted) {
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(GlassSnackBar(content: Text(S.importFileFailed)));
+    }
   }
 }
 
@@ -1275,6 +1297,12 @@ class _PlaylistPage extends StatelessWidget {
       // A browser downloads nothing
       download: playlist == null || kIsWeb ? null : OfflineButton.playlist(playlist),
       menu: [
+        if (tracks.isNotEmpty)
+          _MenuAction(
+            Icons.radio_rounded,
+            S.playlistRadio,
+            () => AppScope.roomOf(context).playContextRadio(tracks),
+          ),
         if (playlist != null)
           _MenuAction(Icons.drive_file_move_outlined, S.moveToFolder,
             () => showMoveToFolder(context, playlist),

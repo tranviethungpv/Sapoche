@@ -36,6 +36,7 @@ import 'song_names.dart';
 import 'sleep_timer.dart';
 import 'suggestion_feed.dart';
 import 'taste.dart';
+import 'text_file_picker_stub.dart' if (dart.library.js_interop) 'text_file_picker_web.dart';
 import 'wire.dart';
 import 'youtube_links.dart';
 
@@ -1752,6 +1753,45 @@ class WebBackend extends BackendDefaults {
     explicit: t.explicit,
     year: t.year,
   );
+
+  @override
+  Future<({String name, String text})?> pickTextFile() => pickBrowserTextFile();
+
+  @override
+  Future<void> playContextRadio(List<Track> tracks) async {
+    if (_session != null || tracks.isEmpty) return;
+    final refs = [for (final t in tracks) TrackRef.of(t)];
+    final more = await _suggestions.contextRadio(refs, count: _radioCount);
+    if (more.isEmpty || _session != null) return;
+    _sources.mark([for (final t in more) t.videoId], ListenSource.auto);
+    _local.playList(more, 0);
+  }
+
+  @override
+  Future<AutoplayContextInfo> autoplayContext() async => _suggestions.contextInfo();
+
+  @override
+  Future<void> filterAutoplay(String playlistId, {String? params, String label = ''}) async {
+    if (_session != null) return;
+    final snap = _local.snapshot;
+    final ahead = [for (final e in snap.queue.skip(snap.index + 1)) if (e.auto) e];
+    final exclude = {for (final e in snap.queue.take(snap.index + 1)) e.videoId};
+    final List<TrackRef> more;
+    if (playlistId.isEmpty) {
+      final trail = Queues.carryOn(snap.queue.take(snap.index + 1).toList(), _fromAutoplay);
+      if (trail == null) return;
+      final ctx = Queues.contextTracks(snap.queue.take(snap.index + 1).toList(), fromAutoplay: _fromAutoplay, isQueued: (e) => snap.queued.contains(e.id));
+      more = await _suggestions.carryOn(trail.anchor, trail.played, exclude, _autoplayCount, contextTracks: ctx);
+    } else {
+      more = await _suggestions.filterByChip(playlistId, params, label, exclude, _autoplayCount);
+    }
+    if (more.isEmpty || _session != null) return;
+    for (final e in ahead) {
+      _local.remove(e.id);
+    }
+    _sources.mark([for (final t in more) t.videoId], ListenSource.auto);
+    _local.add(more, next: false, queued: false, auto: true);
+  }
 
   @override
   Future<List<Track>> forYou() async => [for (final t in _suggestions.forYou()) _track(t)];

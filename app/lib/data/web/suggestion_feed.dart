@@ -33,12 +33,60 @@ class SuggestionFeed {
   final int Function() _now;
   final void Function(String line) _log;
 
-  // Session-level context feedback (A4/A7)
+  // Session-level context feedback (A4/A7/C1)
   ContextProfile _lastProfile = ContextProfile.empty;
   Map<String, String> _lastArtistRegions = const {};
   Map<String, String> _lastTrackRegions = const {};
+  List<RadioChip> _lastChips = const [];
+  String? _activeChipLabel;
   var _strictOffContextNext = false;
   var _contextRound = 0;
+
+  /// Current autoplay context region and filter chips for the Up Next header (C1).
+  AutoplayContextInfo contextInfo() => AutoplayContextInfo(
+    region: _lastProfile.dominant,
+    pure: _lastProfile.pure,
+    chips: [for (final c in _lastChips) RadioChipInfo(label: c.label, playlistId: c.playlistId, params: c.params)],
+    activeChip: _activeChipLabel,
+  );
+
+  /// Generates a radio directly from a playlist/album's [contextTracks] (C2).
+  Future<List<TrackRef>> contextRadio(List<TrackRef> contextTracks, {int count = 20}) async {
+    if (contextTracks.isEmpty) return const [];
+    _strictOffContextNext = false;
+    _activeChipLabel = null;
+    final anchor = contextTracks.first.videoId;
+    final artistRegions = MusicRegion.buildArtistRegions([
+      ...contextTracks,
+      for (final e in store.listens()) TrackRef.of(e.track),
+      for (final e in store.likedEntries()) TrackRef.of(e.track),
+    ]);
+    final prelim = MusicRegion.profile(contextTracks, artistRegions: artistRegions);
+    final reps = MusicRegion.representativeSeeds(contextTracks, anchor, prelim, artistRegions: artistRegions, round: 0, maxExtra: 2);
+    final seeds = <String>[anchor, for (final r in reps) if (r != anchor) r];
+    final weights = [for (var i = 0; i < seeds.length; i++) i == 0 ? 1.0 : 0.8];
+    final picked = await afterMany(seeds, const {}, count, weights: weights, contextTracks: contextTracks, repCount: reps.length);
+    _log('playlist radio: ${picked.length} songs from ${contextTracks.length} context tracks');
+    return picked;
+  }
+
+  /// Fetches songs from a user-selected radio filter chip (C1).
+  Future<List<TrackRef>> filterByChip(String playlistId, String? params, String label, Set<String> exclude, int count) async {
+    if (playlistId.isEmpty || watchNextChip == null) {
+      _activeChipLabel = null;
+      return const [];
+    }
+    final res = await watchNextChip!(playlistId, params);
+    final tracks = [for (final t in res.tracks) TrackRef.of(t)];
+    if (tracks.isEmpty) return const [];
+    _activeChipLabel = label.isEmpty ? null : label;
+    final taste = _taste();
+    final block = _blocklist();
+    final pool = Suggestions.mix([tracks], exclude, count * _poolFactor, (t) => Suggestions.welcome(t, taste, block));
+    final picked = Suggestions.rank(pool, taste, const {}, const {}, _cachedAim.every).take(count).toList();
+    _log('autoplay filtered by chip: ${picked.length} songs');
+    return picked;
+  }
 
   /// Notes a song skipped during autoplay (A7): if off-context in a pure context, next batch drops the off-context slot.
   void noteSkipped(TrackRef track) {
@@ -538,6 +586,9 @@ class SuggestionFeed {
     _lastProfile = profile;
     _lastArtistRegions = artistRegions;
     _lastTrackRegions = trackRegions;
+    if (firstRadio != null && firstRadio.chips.isNotEmpty) {
+      _lastChips = firstRadio.chips;
+    }
     final rejected = pool.where((t) => taste.rejects(t.videoId)).length;
     final multiRadio = picked.where((t) => (radioCounts[Suggestions.songKey(t)] ?? 0) > 1).length;
     final offCount = profile.hasProfile ? picked.where((t) => profile.fit(regionFn(t)) < 0.5).length : 0;

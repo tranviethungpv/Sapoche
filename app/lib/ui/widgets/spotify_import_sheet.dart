@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../data/import/file_import_parser.dart';
 import '../../data/import/playlist_import.dart';
 import '../../data/import/spotify_client.dart';
 import '../../data/import/track_matcher.dart';
@@ -31,9 +32,82 @@ Future<void> showSpotifyImportSheet(
     ),
     search: music.search,
     createPlaylist: (name, tracks) => library.createPlaylist(name, tracks),
+    seedTaste: library.seedTasteFromTracks,
   );
   unawaited(controller.startSpotify(link));
+  await _openImportModal(context, controller, onSaved);
+}
 
+/// Opens the playlist import & review sheet for a CSV/JSON/TXT file (B4).
+Future<bool> showFileImportSheet(
+  BuildContext context, {
+  required String fileName,
+  required String content,
+  required LibraryController library,
+  required void Function(int playlistId) onSaved,
+}) async {
+  final playlists = FileImportParser.parse(content, fileName: fileName);
+  if (playlists.isEmpty) return false;
+  var chosen = playlists.first;
+  if (playlists.length > 1) {
+    final picked = await showGlassSheet<ImportFilePlaylist>(
+      context: context,
+      useRootNavigator: true,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      sheetAnimationStyle: Motion.sheet(context),
+      builder: (ctx) => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(S.choosePlaylistToImport, style: Theme.of(ctx).textTheme.titleMedium),
+            const SizedBox(height: 8),
+            Flexible(
+              child: ListView(
+                shrinkWrap: true,
+                children: [
+                  for (final pl in playlists)
+                    ListTile(
+                      title: Text(pl.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+                      subtitle: Text(S.songCount(pl.tracks.length)),
+                      onTap: () => Navigator.of(ctx).pop(pl),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (picked == null || !context.mounted) return true;
+    chosen = picked;
+  }
+  final room = AppScope.roomOf(context);
+  final music = AppScope.of(context).music;
+  final controller = PlaylistImportController(
+    spotify: SpotifyClient(
+      serverUrl: room.serverAddress,
+      roomKey: room.roomKeyForProxy,
+    ),
+    search: music.search,
+    createPlaylist: (name, tracks) => library.createPlaylist(name, tracks),
+    seedTaste: library.seedTasteFromTracks,
+  );
+  unawaited(controller.startTracks(chosen.name, chosen.tracks));
+  await _openImportModal(context, controller, onSaved);
+  return true;
+}
+
+Future<void> _openImportModal(
+  BuildContext context,
+  PlaylistImportController controller,
+  void Function(int playlistId) onSaved,
+) async {
+  final room = AppScope.roomOf(context);
+  final music = AppScope.of(context).music;
   await showGlassSheet<void>(
     context: context,
     useRootNavigator: true,

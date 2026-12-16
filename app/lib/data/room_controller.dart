@@ -1097,6 +1097,25 @@ class RoomController extends ChangeNotifier {
   String get serverAddress => _profile.server;
   String? get roomKeyForProxy => _groupKey;
 
+  /// Opens the system file picker for a CSV/JSON/TXT playlist file (B4).
+  Future<({String name, String text})?> pickTextFile() => _backend.pickTextFile();
+
+  /// Starts a personal radio from a playlist or album's tracks (C2).
+  Future<void> playContextRadio(List<Track> tracks) => _run(() => _backend.playContextRadio(tracks));
+
+  /// Current autoplay context region and radio filter chips for Up Next (C1).
+  Future<AutoplayContextInfo> autoplayContext() async {
+    try {
+      return await _backend.autoplayContext();
+    } on Object {
+      return AutoplayContextInfo.empty;
+    }
+  }
+
+  /// Replaces upcoming autoplay songs with the radio of a chosen filter chip (C1).
+  Future<void> filterAutoplay(String playlistId, {String? params, String label = ''}) =>
+      _run(() => _backend.filterAutoplay(playlistId, params: params, label: label));
+
   Future<void> _readGroupKey() async {
     try {
       final link = await _backend.setupLink();

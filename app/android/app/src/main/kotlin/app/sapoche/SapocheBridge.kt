@@ -988,6 +988,43 @@ class SapocheBridge(
                 kickOffline()
                 return restored.toMap()
             }
+            "pickTextFile" -> {
+                val picked = backupFiles.pickTextFile() ?: return null
+                return mapOf("name" to picked.first, "text" to picked.second)
+            }
+            "playContextRadio" -> {
+                val list = call.argument<List<Map<String, Any?>>>("tracks").orEmpty().map(::trackRef)
+                if (list.isEmpty()) return null
+                val more = SapocheApp.suggestions.contextRadio(list, count = 20)
+                if (more.isNotEmpty()) {
+                    ensureService()
+                    SapocheApp.group.value?.local?.playList(more, 0)
+                }
+                return null
+            }
+            "autoplayContext" -> return SapocheApp.suggestions.contextInfo()
+            "filterAutoplay" -> {
+                val playlistId = call.argument<String>("playlistId").orEmpty()
+                val params = call.argument<String>("params")
+                val label = call.argument<String>("label").orEmpty()
+                ensureService()
+                val g = SapocheApp.group.value ?: return null
+                val snap = g.local.snapshot.value
+                val ahead = snap.queue.drop(snap.index + 1).filter { it.auto }
+                val exclude = snap.queue.take(snap.index + 1).map { it.videoId }.toSet()
+                val more = if (playlistId.isEmpty()) {
+                    val trail = app.sapoche.sync.Queues.carryOn(snap.queue.take(snap.index + 1)) ?: return null
+                    val ctx = app.sapoche.sync.Queues.contextTracks(snap.queue.take(snap.index + 1)) { it.id in snap.queued }
+                    SapocheApp.suggestions.carryOn(trail.first, trail.second, exclude, 5, contextTracks = ctx)
+                } else {
+                    SapocheApp.suggestions.filterByChip(playlistId, params, label, exclude, 5)
+                }
+                if (more.isNotEmpty()) {
+                    for (item in ahead) g.local.remove(item.id)
+                    g.local.add(more, next = false, queued = false, auto = true)
+                }
+                return null
+            }
             "librarySnapshot" -> return LibraryBackup.snapshotJson(SapocheApp.library.snapshot())
             "libraryMerge" -> {
                 val restored = try {

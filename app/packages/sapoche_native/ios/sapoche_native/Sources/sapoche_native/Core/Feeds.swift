@@ -35,12 +35,65 @@ actor SuggestionFeed {
     private var cachedTasteAt: Int64 = 0
     private static let tasteTtlMs: Int64 = 60 * 1000
 
-    // Session-level context feedback (A4/A7)
+    // Session-level context feedback (A4/A7/C1)
     private var lastProfile: MusicRegion.ContextProfile = .empty
     private var lastArtistRegions: [String: String] = [:]
     private var lastTrackRegions: [String: String] = [:]
+    private var lastChips: [RadioChip] = []
+    private var activeChipLabel: String?
     private var strictOffContextNext = false
     private var contextRound = 0
+
+    /// Current autoplay context region and radio filter chips for the Up Next header (C1).
+    func contextInfo() -> [String: Any] {
+        var out: [String: Any] = [
+            "region": lastProfile.dominant,
+            "pure": lastProfile.pure,
+            "chips": lastChips.map { c -> [String: Any] in
+                var m: [String: Any] = ["label": c.label, "playlistId": c.playlistId]
+                if let p = c.params { m["params"] = p }
+                return m
+            },
+        ]
+        if let activeChipLabel { out["activeChip"] = activeChipLabel }
+        return out
+    }
+
+    /// Generates a radio directly from a playlist/album's [contextTracks] (C2).
+    func contextRadio(_ contextTracks: [TrackRef], count: Int = 20) async throws -> [TrackRef] {
+        if contextTracks.isEmpty { return [] }
+        strictOffContextNext = false
+        activeChipLabel = nil
+        let anchor = contextTracks[0].videoId
+        let listens = try await store.listens().map(\.track)
+        let liked = try await store.liked().map(\.track)
+        let artistRegions = MusicRegion.buildArtistRegions(contextTracks + listens + liked)
+        let prelim = MusicRegion.profile(contextTracks, artistRegions: artistRegions)
+        let reps = MusicRegion.representativeSeeds(contextTracks, anchor: anchor, profile: prelim, artistRegions: artistRegions, round: 0, maxExtra: 2)
+        var seeds = [anchor]
+        for rep in reps where !seeds.contains(rep) { seeds.append(rep) }
+        let weights = seeds.indices.map { $0 == 0 ? 1.0 : 0.8 }
+        let picked = try await afterMany(seeds, exclude: [], count: count, weights: weights, contextTracks: contextTracks, repCount: reps.count)
+        EventLog.k("suggest", "playlist radio: \(picked.count) songs from \(contextTracks.count) context tracks")
+        return picked
+    }
+
+    /// Fetches songs from a user-selected radio filter chip (C1).
+    func filterByChip(_ playlistId: String, params: String?, label: String, exclude: Set<String>, count: Int) async throws -> [TrackRef] {
+        if playlistId.isEmpty {
+            activeChipLabel = nil
+            return []
+        }
+        let tracks = try await music.watchNextChip(playlistId, params: params).tracks.map(\.ref)
+        if tracks.isEmpty { return [] }
+        activeChipLabel = label.isEmpty ? nil : label
+        let taste = try await loadTaste()
+        let block = try await blocklist()
+        let pool = Suggestions.mix([tracks], exclude: exclude, limit: count * Self.poolFactor, allow: { Suggestions.welcome($0, taste: taste, block: block) })
+        let picked = Array(Suggestions.rank(pool, taste: taste, strangerEvery: cachedAim.every).prefix(count))
+        EventLog.k("suggest", "autoplay filtered by chip: \(picked.count) songs")
+        return picked
+    }
 
     /// Notes a song skipped during autoplay (A7): if off-context in a pure context, next batch drops the off-context slot.
     func noteSkipped(_ track: TrackRef) {
@@ -469,6 +522,9 @@ actor SuggestionFeed {
         lastProfile = profile
         lastArtistRegions = artistRegions
         lastTrackRegions = finalTrackRegions
+        if let firstRadio, !firstRadio.chips.isEmpty {
+            lastChips = firstRadio.chips
+        }
         let rejected = pool.filter { taste.rejects($0.videoId) }.count
         let multiRadio = picked.filter { (radioCounts[Suggestions.songKey($0)] ?? 0) > 1 }.count
         let offCount = profile.hasProfile ? picked.filter { profile.fit(regionFn($0)) < 0.5 }.count : 0

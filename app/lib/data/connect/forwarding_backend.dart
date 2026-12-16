@@ -369,6 +369,19 @@ class ForwardingBackend implements Backend {
   Future<void> warm(List<String> videoIds) => inner.warm(videoIds);
 
   @override
+  Future<({String name, String text})?> pickTextFile() => inner.pickTextFile();
+
+  @override
+  Future<void> playContextRadio(List<Track> tracks) => inner.playContextRadio(tracks);
+
+  @override
+  Future<AutoplayContextInfo> autoplayContext() => inner.autoplayContext();
+
+  @override
+  Future<void> filterAutoplay(String playlistId, {String? params, String label = ''}) =>
+      inner.filterAutoplay(playlistId, params: params, label: label);
+
+  @override
   Future<void> setAutoplay(bool on) => inner.setAutoplay(on);
 
   @override

@@ -58,6 +58,24 @@ class BackupFiles(private val activity: Activity, private val library: LibrarySt
         return library.restore(backup).copy(recap = backup.recap)
     }
 
+    /** Lets the person pick a plain-text playlist export file (CSV, JSON, TXT) and returns its display name and UTF-8 text (B4). */
+    suspend fun pickTextFile(): Pair<String, String>? {
+        val uri = choose(
+            Intent(Intent.ACTION_OPEN_DOCUMENT)
+                .addCategory(Intent.CATEGORY_OPENABLE)
+                .setType("*/*"),
+        ) ?: return null
+        return withContext(Dispatchers.IO) {
+            val name = activity.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                if (c.moveToFirst()) c.getString(0) else null
+            } ?: ""
+            val input = activity.contentResolver.openInputStream(uri) ?: error("Could not read the file")
+            val bytes = input.use { it.readUpTo(MAX_BYTES + 1) }
+            if (bytes.size > MAX_BYTES) throw IllegalArgumentException("File too large")
+            name to String(bytes, Charsets.UTF_8)
+        }
+    }
+
     /** The file picker closed; called by the activity. */
     fun onResult(resultCode: Int, data: Intent?) {
         waiting?.complete(data?.data.takeIf { resultCode == Activity.RESULT_OK })

@@ -19,6 +19,7 @@ class PlaylistImportController extends ChangeNotifier {
     required this.spotify,
     required this.search,
     required this.createPlaylist,
+    this.seedTaste,
     this.gap = const Duration(milliseconds: 900),
     Future<void> Function(Duration)? wait,
     DateTime Function()? now,
@@ -28,6 +29,8 @@ class PlaylistImportController extends ChangeNotifier {
   final SpotifyClient spotify;
   final MusicSearchFn search;
   final Future<int?> Function(String name, List<Track> tracks) createPlaylist;
+  /// Optional B5 callback: seeds up to 30 imported tracks as `TasteMarks.starter`.
+  final Future<void> Function(List<Track> tracks)? seedTaste;
   final Duration gap;
   final Future<void> Function(Duration) _wait;
   final DateTime Function() _now;
@@ -101,8 +104,25 @@ class PlaylistImportController extends ChangeNotifier {
     _title = col.title.isEmpty ? 'Spotify playlist' : col.title;
     _totalInSource = col.totalCount;
     _moreUnreadable = col.moreUnreadable;
-    _totalToMatch = col.tracks.length;
-    if (col.tracks.isEmpty) {
+    await _matchSeeds(token, col.tracks);
+  }
+
+  /// Matches an already-parsed list of tracks (e.g. from a CSV/JSON/TXT file in B4).
+  Future<void> startTracks(String playlistName, List<ImportSeedTrack> tracks) async {
+    final token = ++_runToken;
+    _title = playlistName.trim().isEmpty ? 'Imported playlist' : playlistName.trim();
+    _totalInSource = tracks.length;
+    _moreUnreadable = 0;
+    _error = null;
+    _savedPlaylistId = null;
+    _results = const [];
+    _processed = 0;
+    await _matchSeeds(token, tracks);
+  }
+
+  Future<void> _matchSeeds(int token, List<ImportSeedTrack> tracks) async {
+    _totalToMatch = tracks.length;
+    if (tracks.isEmpty) {
       _phase = ImportPhase.failed;
       _error = 'empty';
       notifyListeners();
@@ -117,9 +137,9 @@ class PlaylistImportController extends ChangeNotifier {
     final matched = <ImportMatchResult>[];
     var cacheDirty = false;
 
-    for (var i = 0; i < col.tracks.length; i++) {
+    for (var i = 0; i < tracks.length; i++) {
       if (token != _runToken) return;
-      final seed = col.tracks[i];
+      final seed = tracks[i];
       final cached = seed.uri != null ? cache[seed.uri!] : null;
       if (cached != null) {
         matched.add(
@@ -204,6 +224,15 @@ class PlaylistImportController extends ChangeNotifier {
     final id = await createPlaylist(name, tracks);
     if (id != null) {
       AppLog.k('import', 'import saved a playlist of ${tracks.length} songs');
+      if (seedTaste != null && tracks.isNotEmpty) {
+        final toSeed = tracks.take(30).toList();
+        try {
+          await seedTaste!(toSeed);
+          AppLog.k('import', 'import seeded taste with ${toSeed.length} songs');
+        } on Object {
+          // Best-effort taste seeding
+        }
+      }
       _savedPlaylistId = id;
       _phase = ImportPhase.done;
     } else {

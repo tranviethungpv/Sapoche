@@ -346,6 +346,8 @@ class _ContentState extends State<_Content> {
     setState(() => _working = PlayWorking.none);
     if (songs.isEmpty) return;
     switch (action) {
+      case 'radio':
+        await AppScope.roomOf(context).playContextRadio(songs);
       case 'next':
         await queueTracks(context, songs, playNext: true);
       case 'queue':
@@ -403,6 +405,7 @@ class _ContentState extends State<_Content> {
                 : null,
             onSelected: _menu,
             lines: [
+              MenuLine('radio', Icons.radio_rounded, S.playlistRadio),
               MenuLine('next', Icons.playlist_play_rounded, S.playNext),
               MenuLine('queue', CupertinoIcons.list_bullet, S.addToQueue),
               MenuLine('save', Icons.library_add_outlined, S.saveAsPlaylist),

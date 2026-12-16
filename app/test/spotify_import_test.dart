@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:sapoche/data/app_log.dart';
+import 'package:sapoche/data/import/file_import_parser.dart';
 import 'package:sapoche/data/import/playlist_import.dart';
 import 'package:sapoche/data/import/spotify_client.dart';
 import 'package:sapoche/data/import/track_matcher.dart';
@@ -181,6 +182,71 @@ void main() {
       // Second run hits 30d SharedPreferences cache without calling search again
       await controller.startSpotify(const SpotifyLink(type: 'playlist', id: '37i9dQZF1DX3rxVfibe1L0'));
       expect(searchCalls, 1);
+      controller.dispose();
+    });
+  });
+
+  group('B4 & B5: FileImportParser and taste seeding', () {
+    test('parses Exportify CSV, Spotify Playlist1.json, YourLibrary.json, and TXT', () {
+      const csv = 'Track Name,Artist Name(s),Album Name,Duration (ms),ISRC\n'
+          '"晴天","Jay Chou, 周杰倫","葉惠美",269000,TW001\n'
+          'Blinding Lights,The Weeknd,After Hours,200000,US001\n';
+      final csvRes = FileImportParser.parse(csv, fileName: 'my_favs.csv');
+      expect(csvRes, hasLength(1));
+      expect(csvRes.first.name, 'my_favs');
+      expect(csvRes.first.tracks, hasLength(2));
+      expect(csvRes.first.tracks.first.artists, ['Jay Chou', '周杰倫']);
+      expect(csvRes.first.tracks.first.durMs, 269000);
+
+      const playlistJson = '''
+      {
+        "playlists": [
+          {
+            "name": "Nhạc Hoa",
+            "items": [
+              {"track": {"trackName": "Mojito", "artistName": "Jay Chou", "albumName": "Mojito", "trackUri": "spotify:track:1"}}
+            ]
+          }
+        ]
+      }
+      ''';
+      final plRes = FileImportParser.parse(playlistJson, fileName: 'Playlist1.json');
+      expect(plRes, hasLength(1));
+      expect(plRes.first.name, 'Nhạc Hoa');
+      expect(plRes.first.tracks.single.title, 'Mojito');
+
+      const libJson = '{"tracks": [{"artist": "Đen", "album": "Single", "track": "Lối Nhỏ", "uri": "spotify:track:2"}]}';
+      final libRes = FileImportParser.parse(libJson, fileName: 'YourLibrary.json');
+      expect(libRes.single.tracks.single.title, 'Lối Nhỏ');
+
+      const txt = '# comment\nSơn Tùng M-TP - Lạc Trôi\nYOASOBI – 夜に駆ける\n';
+      final txtRes = FileImportParser.parse(txt, fileName: 'songs.txt');
+      expect(txtRes.single.tracks, hasLength(2));
+      expect(txtRes.single.tracks.first.artists, ['Sơn Tùng M-TP']);
+      expect(txtRes.single.tracks.first.title, 'Lạc Trôi');
+    });
+
+    test('B5: seeds up to 30 imported tracks into taste on savePlaylist', () async {
+      final logs = <String>[];
+      AppLog.attach((line, {tag = '', level}) async => logs.add('$tag: $line'));
+      List<Track>? seeded;
+      final controller = PlaylistImportController(
+        spotify: SpotifyClient(useProxy: false, client: MockClient((_) async => http.Response('', 200))),
+        search: (q, {required songs}) async => [
+          MusicTrack(videoId: 'id_${q.hashCode}', title: q, artist: 'Artist', durMs: 200000, isSong: true),
+        ],
+        createPlaylist: (name, tracks) async => 99,
+        seedTaste: (tracks) async => seeded = tracks,
+        gap: Duration.zero,
+      );
+      final seeds = [
+        for (var i = 0; i < 35; i++) ImportSeedTrack(title: 'Song $i', artists: const ['Artist'], durMs: 200000),
+      ];
+      await controller.startTracks('Big List', seeds);
+      final id = await controller.savePlaylist();
+      expect(id, 99);
+      expect(seeded, hasLength(30));
+      expect(logs.any((l) => l.contains('import: import seeded taste with 30 songs')), isTrue);
       controller.dispose();
     });
   });

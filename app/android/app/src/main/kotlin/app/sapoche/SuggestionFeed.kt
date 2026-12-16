@@ -38,13 +38,68 @@ class SuggestionFeed(
     private var cachedTasteVersion = -1L
     private var cachedTasteAt = 0L
 
-    // Session-level context feedback (A4/A7)
+    // Session-level context feedback (A4/A7/C1)
     private val contextLock = Any()
     private var lastProfile: MusicRegion.ContextProfile = MusicRegion.ContextProfile.EMPTY
     private var lastArtistRegions: Map<String, String> = emptyMap()
     private var lastTrackRegions: Map<String, String> = emptyMap()
+    private var lastChips: List<RadioChip> = emptyList()
+    private var activeChipLabel: String? = null
     private var strictOffContextNext: Boolean = false
     private var contextRound: Int = 0
+
+    /** Current autoplay context region and radio filter chips for the Up Next header (C1). */
+    fun contextInfo(): Map<String, Any?> = synchronized(contextLock) {
+        mapOf(
+            "region" to lastProfile.dominant,
+            "pure" to lastProfile.pure,
+            "chips" to lastChips.map { c ->
+                buildMap<String, Any?> {
+                    put("label", c.label)
+                    put("playlistId", c.playlistId)
+                    if (c.params != null) put("params", c.params)
+                }
+            },
+            "activeChip" to activeChipLabel,
+        )
+    }
+
+    /** Generates a radio directly from a playlist/album's [contextTracks] (C2). */
+    suspend fun contextRadio(contextTracks: List<TrackRef>, count: Int = 20): List<TrackRef> {
+        if (contextTracks.isEmpty()) return emptyList()
+        synchronized(contextLock) {
+            strictOffContextNext = false
+            activeChipLabel = null
+        }
+        val anchor = contextTracks.first().videoId
+        val artistRegions = MusicRegion.buildArtistRegions(contextTracks + store.listens().map { it.track } + store.liked().map { it.track })
+        val prelim = MusicRegion.profile(contextTracks, artistRegions)
+        val reps = MusicRegion.representativeSeeds(contextTracks, anchor, prelim, artistRegions, round = 0, maxExtra = 2)
+        val seeds = (listOf(anchor) + reps).distinct()
+        val weights = seeds.indices.map { if (it == 0) 1.0 else 0.8 }
+        val picked = afterMany(seeds, emptySet(), count, weights = weights, contextTracks = contextTracks, repCount = reps.size)
+        EventLog.k("suggest", "playlist radio: ${picked.size} songs from ${contextTracks.size} context tracks")
+        return picked
+    }
+
+    /** Fetches songs from a user-selected radio filter chip (C1). */
+    suspend fun filterByChip(playlistId: String, params: String?, label: String, exclude: Set<String>, count: Int): List<TrackRef> = work {
+        if (playlistId.isEmpty()) {
+            synchronized(contextLock) { activeChipLabel = null }
+            return@work emptyList()
+        }
+        val tracks = music.watchNextChip(playlistId, params).tracks
+            .map { TrackRef(it.videoId, it.title, it.artist, it.thumbUrl, it.durationSec * 1000, it.explicit, it.year) }
+        if (tracks.isEmpty()) return@work emptyList()
+        synchronized(contextLock) { activeChipLabel = label.ifEmpty { null } }
+        val taste = taste()
+        val block = blocklist()
+        val pool = Suggestions.mix(listOf(tracks), exclude, count * POOL_FACTOR, allow = { Suggestions.welcome(it, taste, block) })
+        val aim = synchronized(tasteLock) { cachedAim.every }
+        val picked = Suggestions.rank(pool, taste, strangerEvery = aim).take(count)
+        EventLog.k("suggest", "autoplay filtered by chip: ${picked.size} songs")
+        picked
+    }
 
     /** Notes a song skipped during autoplay (A7): if off-context in a pure context, next batch drops the off-context slot. */
     fun noteSkipped(track: TrackRef) {
@@ -557,6 +612,9 @@ class SuggestionFeed(
             lastProfile = profile
             lastArtistRegions = artistRegions
             lastTrackRegions = trackRegions
+            if (firstRadio != null && firstRadio.chips.isNotEmpty()) {
+                lastChips = firstRadio.chips
+            }
         }
         val rejected = pool.count { taste.rejects(it.videoId) }
         val multiRadio = picked.count { (radioCounts[Suggestions.songKey(it)] ?: 0) > 1 }

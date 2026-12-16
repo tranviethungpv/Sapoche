@@ -289,6 +289,10 @@ class UpNextView extends StatelessWidget {
             );
           },
         ),
+        if (!inRoom && current != null)
+          SliverToBoxAdapter(
+            child: _AutoplayContextBar(controller: controller, currentId: current.videoId),
+          ),
         if (current != null)
           SliverToBoxAdapter(
             child: _Suggestions(controller: controller, current: current),
@@ -675,6 +679,106 @@ class _SuggestionsState extends State<_Suggestions> {
           ],
         );
       },
+    );
+  }
+}
+
+/// Shows the current autoplay context (e.g. "Autoplay · Chinese music") and horizontal radio filter chips (C1).
+class _AutoplayContextBar extends StatefulWidget {
+  const _AutoplayContextBar({
+    required this.controller,
+    required this.currentId,
+  });
+
+  final RoomController controller;
+  final String currentId;
+
+  @override
+  State<_AutoplayContextBar> createState() => _AutoplayContextBarState();
+}
+
+class _AutoplayContextBarState extends State<_AutoplayContextBar> {
+  AutoplayContextInfo _info = AutoplayContextInfo.empty;
+  var _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void didUpdateWidget(covariant _AutoplayContextBar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.currentId != widget.currentId) _load();
+  }
+
+  Future<void> _load() async {
+    final info = await widget.controller.autoplayContext();
+    if (mounted) setState(() => _info = info);
+  }
+
+  Future<void> _select(String playlistId, String? params, String label) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      await widget.controller.filterAutoplay(playlistId, params: params, label: label);
+      await _load();
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final region = S.regionLabel(_info.region);
+    final chips = [
+      for (final c in _info.chips)
+        if (c.label.toLowerCase() != 'all') c,
+    ].take(6).toList();
+    if (region == null && chips.isEmpty) return const SizedBox.shrink();
+
+    final tt = Theme.of(context).textTheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 8, 20, 4),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            S.autoplayContextHeader(region),
+            style: tt.labelLarge?.copyWith(color: context.palette.textSecondary),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+          if (chips.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: ChoiceChip(
+                      label: Text(S.autoplayAll),
+                      selected: _info.activeChip == null,
+                      onSelected: _busy ? null : (_) => _select('', null, ''),
+                    ),
+                  ),
+                  for (final chip in chips)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: ChoiceChip(
+                        label: Text(chip.label),
+                        selected: _info.activeChip == chip.label,
+                        onSelected: _busy ? null : (_) => _select(chip.playlistId, chip.params, chip.label),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ],
+      ),
     );
   }
 }
