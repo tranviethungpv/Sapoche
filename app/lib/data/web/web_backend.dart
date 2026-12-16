@@ -848,8 +848,13 @@ class WebBackend extends BackendDefaults {
   }
 
   @override
-  Future<void> next() async =>
-      _act(outside: _local.next, alone: (s) => s.soloNext(), inRoom: () => Wire.next(from: _roomItemId));
+  Future<void> next() async {
+    // A song of autoplay that is left in its first seconds is a skip for this session, though the history does not write it
+    final current = _session == null ? _local.snapshot.current : null;
+    final left = current != null && _fromAutoplay(current) && player.positionMs() < ListenTracker.skippedMs ? current.videoId : null;
+    _act(outside: _local.next, alone: (s) => s.soloNext(), inRoom: () => Wire.next(from: _roomItemId));
+    if (left != null) unawaited(_turnBack(left));
+  }
 
   @override
   Future<void> prev() async =>
@@ -917,8 +922,14 @@ class WebBackend extends BackendDefaults {
       _onQueue(outside: () => _local.setRepeat(mode.name), inRoom: () => Wire.repeat(mode.name));
 
   @override
-  Future<void> remove(String itemId) async =>
-      _onQueue(outside: () => _local.remove(itemId), inRoom: () => Wire.queueRemove(itemId));
+  Future<void> remove(String itemId) async {
+    final snap = _local.snapshot;
+    final gone = _session == null ? snap.queue.skip(snap.index + 1).where((e) => e.id == itemId && _fromAutoplay(e)).firstOrNull : null;
+    if (gone != null) {
+      _suggestions.noteRemoved(TrackRef(gone.videoId, gone.title, gone.artist, gone.thumb, gone.durMs, explicit: gone.explicit, year: gone.year));
+    }
+    _onQueue(outside: () => _local.remove(itemId), inRoom: () => Wire.queueRemove(itemId));
+  }
 
   @override
   Future<void> swap(String itemId, Track track) async => _onQueue(
@@ -1738,7 +1749,11 @@ class WebBackend extends BackendDefaults {
   Future<List<HistoryEntry>> listens({int limit = 600}) async => _library.listens(limit: limit);
 
   @override
-  Future<void> setLiked(Track track, bool liked) async => _library.setLiked(track, liked);
+  Future<void> setLiked(Track track, bool liked) async {
+    _library.setLiked(track, liked);
+    // A song of autoplay that was liked seeds the next batch (G5)
+    if (liked && _session == null && _sources.of(track.videoId) == ListenSource.auto) _suggestions.noteLiked(TrackRef.of(track));
+  }
 
   @override
   Future<void> clearHistory() async => _library.clearHistory();

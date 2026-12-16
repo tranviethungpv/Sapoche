@@ -1803,6 +1803,23 @@ final class FeedsTests: XCTestCase {
         XCTAssertEqual(after.map(\.videoId), ["rel00000001"])
     }
 
+    func testWhatTheSessionLeftOrTookOffDoesNotComeBackAndALikedSongSeedsTheBatch() async throws {
+        let store = try LibraryStore(path: ":memory:")
+        let resolver = FakeResolver()
+        resolver.results = (1...14).map { TrackInfo(videoId: String(format: "s%010d", $0), title: "Song \($0)", artist: "Artist \($0)", thumbUrl: nil, durationSec: 200) }
+        let music = MusicFeed(music: MusicClient { _, _ in JSON.parse("{}")! }, lyricsClient: LyricsClient { _ in nil },
+                              lyricsStore: LyricsStore(dir: FileManager.default.temporaryDirectory.appendingPathComponent("l-\(UUID().uuidString)")))
+        let feed = SuggestionFeed(store: store, resolver: resolver, music: music, now: { 5_000 })
+        let first = try await feed.carryOn("anchor0001", played: [], exclude: [], count: 5)
+        XCTAssertEqual(first.count, 5)
+        await feed.noteRemoved(first[0])
+        await feed.noteSkipped(first[1])
+        await feed.noteLiked(first[2])
+        let second = try await feed.carryOn("anchor0001", played: [], exclude: [], count: 5)
+        XCTAssertFalse(second.map(\.videoId).contains(first[0].videoId))
+        XCTAssertFalse(second.map(\.videoId).contains(first[1].videoId))
+    }
+
     func testOfflineAutoplayFallsBackToDownloadedSongs() async throws {
         let store = try LibraryStore(path: ":memory:")
         let anchor = TrackRef(videoId: "anc00000001", title: "Anchor", artist: "Band A", thumb: nil, durMs: 200_000)

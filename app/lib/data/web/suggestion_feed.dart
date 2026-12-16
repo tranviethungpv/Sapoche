@@ -4,6 +4,7 @@ import '../models.dart';
 import 'library_store.dart';
 import 'music_parser.dart';
 import 'music_region.dart';
+import 'session_memory.dart';
 import 'taste.dart';
 import 'wire.dart';
 
@@ -106,6 +107,7 @@ class SuggestionFeed {
 
   /// Notes a song skipped during autoplay (A7): if off-context in a pure context, next batch drops the off-context slot.
   void noteSkipped(TrackRef track) {
+    _session.left(track, _now(), rests: true);
     if (!_lastProfile.pure) return;
     final reg = MusicRegion.classify(track, artistRegions: _lastArtistRegions, trackRegions: _lastTrackRegions);
     if (_lastProfile.fit(reg) < 0.5) {
@@ -113,6 +115,15 @@ class SuggestionFeed {
       _log('left a song off the context, next batch keeps to ${_lastProfile.dominant}');
     }
   }
+
+  /// A song of autoplay was taken off the queue before it played: it does not come back in this session (G5).
+  void noteRemoved(TrackRef track) => _session.left(track, _now(), rests: false);
+
+  /// A song of autoplay was liked: the next batch looks for songs like it as well (G5).
+  void noteLiked(TrackRef track) => _session.liked(track, _now());
+
+  /// What this session left, took off or liked among autoplay's songs (G5); in memory only.
+  final _session = SessionMemory();
 
   Future<bool>? _renewing;
   Taste? _cachedTaste;
@@ -334,6 +345,13 @@ class SuggestionFeed {
       seeds.add(baseSeeds[1]);
       weights.add(0.7);
     }
+    // A song of autoplay that was liked says more than a guess does: the next songs are looked for like it too
+    for (final id in _session.likedSeeds(_now())) {
+      if (!seeds.contains(id)) {
+        seeds.add(id);
+        weights.add(1.0);
+      }
+    }
     _log(switch (streak) {
       _ when streak >= Suggestions.goBackAfterSkips => 'autoplay goes back to the chosen song after $streak songs left in a row',
       _ when baseSeeds.length > 1 => 'autoplay carries on from the chosen song and the last song heard',
@@ -347,6 +365,7 @@ class SuggestionFeed {
       contextTracks: contextTracks,
       strictOffContext: strict,
       repCount: repSeeds.length,
+      useSession: true,
     );
   }
 
@@ -375,7 +394,7 @@ class SuggestionFeed {
     }
     final seeds = <String>[anchor, for (final r in repSeeds) if (r != anchor) r];
     final weights = [for (var i = 0; i < seeds.length; i++) i == 0 ? 1.0 : 0.8];
-    return afterMany(seeds, exclude, count, weights: weights, contextTracks: contextTracks, repCount: repSeeds.length);
+    return afterMany(seeds, exclude, count, weights: weights, contextTracks: contextTracks, repCount: repSeeds.length, useSession: true);
   }
 
   /// Up to [count] songs for a room that ran out, other than [exclude]: from the radios of [seeds] (the last song first),
@@ -417,6 +436,8 @@ class SuggestionFeed {
     List<TrackRef> contextTracks = const [],
     bool strictOffContext = false,
     int repCount = 0,
+    // Leave out what this session left or took off, rest the artists it left, and count this as a batch (G5).
+    bool useSession = false,
   }) async {
     final taste = _taste();
     final block = _blocklist();
@@ -464,6 +485,13 @@ class SuggestionFeed {
       trackRegions: trackRegions,
       singleSeedRegion: effectiveContext.length <= 1 ? singleSeedRegion : null,
     );
+    final contextArtists = {
+      for (final t in effectiveContext)
+        if (Taste.artistKey(t.artist).isNotEmpty) Taste.artistKey(t.artist),
+    };
+    // What the person chose and what the context is about is never rested: only what autoplay added on its own
+    final out = useSession ? _session.songsOut(_now()) : (ids: <String>{}, keys: <String>{});
+    final resting = useSession ? _session.resting(contextArtists) : <String>{};
     if (profile.totalCount > 0 || profile.hasProfile) {
       _log(
         'autoplay context: ${profile.totalCount} songs, ${profile.dominant} ${profile.dominantPct}% of ${profile.labelledCount} labelled, '
@@ -505,9 +533,9 @@ class SuggestionFeed {
         if (!familiar.contains(e.track.videoId)) Suggestions.songKey(TrackRef.of(e.track)),
     }..removeAll(familiarKeys);
     var versions = 0;
-    var activeExclude = {...exclude, ...seeds, ...thisWeek.difference(familiar)};
-    var activeExcludeKeys = weekKeys;
-    bool Function(TrackRef) activeAllow = (t) => Suggestions.welcome(t, taste, block);
+    var activeExclude = {...exclude, ...seeds, ...thisWeek.difference(familiar), ...out.ids};
+    var activeExcludeKeys = {...weekKeys, ...out.keys};
+    bool Function(TrackRef) activeAllow = (t) => Suggestions.welcome(t, taste, block) && (resting.isEmpty || !resting.contains(Taste.artistKey(t.artist)));
     var pool = Suggestions.mix(
       lists,
       activeExclude,
@@ -554,8 +582,8 @@ class SuggestionFeed {
       _log('nothing new in the radios of ${seeds.length} seeds, taking what was not heard in the last hour');
       final tiredCut = _now() - _tiredMs;
       final tiredListens = [for (final e in listens) if (e.at.millisecondsSinceEpoch >= tiredCut) e];
-      activeExclude = {...exclude, ...seeds, for (final e in tiredListens) e.track.videoId};
-      activeExcludeKeys = {for (final e in tiredListens) Suggestions.songKey(TrackRef.of(e.track))};
+      activeExclude = {...exclude, ...seeds, for (final e in tiredListens) e.track.videoId, ...out.ids};
+      activeExcludeKeys = {for (final e in tiredListens) Suggestions.songKey(TrackRef.of(e.track)), ...out.keys};
       activeAllow = (t) => Suggestions.isSong(t) && block.allows(t);
       versions = 0;
       pool = Suggestions.mix(
@@ -585,10 +613,6 @@ class SuggestionFeed {
     String regionFn(TrackRef t) => MusicRegion.classify(t, artistRegions: artistRegions, trackRegions: trackRegions);
     final activeProfile = profile.hasProfile ? profile : null;
     final unknownFit = profile.pure && chipIds.isNotEmpty ? 0.35 : 0.5;
-    final contextArtists = {
-      for (final t in effectiveContext)
-        if (Taste.artistKey(t.artist).isNotEmpty) Taste.artistKey(t.artist),
-    };
     if (profile.pure) {
       final fittingPool = pool.where((t) => !taste.rejects(t.videoId) && profile.fit(regionFn(t), unknownFit: unknownFit) >= 0.5).length;
       if (fittingPool < count) {
@@ -613,6 +637,13 @@ class SuggestionFeed {
     _lastTrackRegions = trackRegions;
     if (firstRadio != null && firstRadio.chips.isNotEmpty) {
       _lastChips = firstRadio.chips;
+    }
+    if (useSession) {
+      final likedSeeds = _session.likedSeeds(_now()).where(seeds.contains).length;
+      if (out.ids.isNotEmpty || resting.isNotEmpty || likedSeeds > 0) {
+        _log('autoplay session memory: ${out.ids.length} songs and ${resting.length} artists left out, $likedSeeds liked songs as seeds');
+      }
+      _session.batchDone();
     }
     final rejected = pool.where((t) => taste.rejects(t.videoId)).length;
     final multiRadio = picked.where((t) => (radioCounts[Suggestions.songKey(t)] ?? 0) > 1).length;

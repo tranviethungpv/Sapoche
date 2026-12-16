@@ -153,6 +153,8 @@ class PlaybackService : MediaLibraryService() {
             turnBack = { anchor, played, exclude, count, ctx -> SapocheApp.suggestions.turnBack(anchor, played, exclude, count, contextTracks = ctx) },
             forRoom = { seeds, played, exclude, count, ctx -> SapocheApp.suggestions.forRoom(seeds, played, exclude, count, contextTracks = ctx) },
             noteSkipped = { track -> SapocheApp.suggestions.noteSkipped(track) },
+            noteRemoved = { track -> SapocheApp.suggestions.noteRemoved(track) },
+            noteLiked = { track -> SapocheApp.suggestions.noteLiked(track) },
             tasteOffer = { SapocheApp.suggestions.offer() },
         )
         SapocheApp.setGroup(group)
@@ -625,6 +627,7 @@ class PlaybackService : MediaLibraryService() {
         val liked = !likedNow
         scope.launch {
             SapocheApp.library.setLiked(track, liked)
+            if (liked) SapocheApp.group.value?.liked(track)
             // As in the app, a song liked is downloaded when that is switched on
             if (liked && getSharedPreferences("sapoche", MODE_PRIVATE).getBoolean(DownloadWorker.KEY_AUTO, false)) {
                 DownloadWorker.enqueue(this@PlaybackService, waiting = true)

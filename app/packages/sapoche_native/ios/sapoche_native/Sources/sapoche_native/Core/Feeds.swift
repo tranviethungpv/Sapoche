@@ -4,6 +4,9 @@ import Foundation
 /// loves most (the seeds, chosen by [Taste] from what they heard, liked and left after a few seconds). The lists are
 /// kept for [freshMs], so opening the app shows them at once, even offline, and the network is only used to renew them.
 actor SuggestionFeed {
+    /// What this session left, took off or liked among autoplay's songs (G5); in memory only.
+    private let session = SessionMemory()
+
     static let offerCount = 5
     static let forYouCount = 30
     static let discoverCount = 20
@@ -114,6 +117,7 @@ actor SuggestionFeed {
 
     /// Notes a song skipped during autoplay (A7): if off-context in a pure context, next batch drops the off-context slot.
     func noteSkipped(_ track: TrackRef) {
+        session.left(track, now: now(), rests: true)
         guard lastProfile.pure else { return }
         let reg = MusicRegion.classify(track, artistRegions: lastArtistRegions, trackRegions: lastTrackRegions)
         if lastProfile.fit(reg) < 0.5 {
@@ -121,6 +125,12 @@ actor SuggestionFeed {
             EventLog.k("suggest", "left a song off the context, next batch keeps to \(lastProfile.dominant)")
         }
     }
+
+    /// A song of autoplay was taken off the queue before it played: it does not come back in this session (G5).
+    func noteRemoved(_ track: TrackRef) { session.left(track, now: now(), rests: false) }
+
+    /// A song of autoplay was liked: the next batch looks for songs like it as well (G5).
+    func noteLiked(_ track: TrackRef) { session.liked(track, now: now()) }
 
     init(store: LibraryStore, resolver: StreamResolver, music: MusicFeed,
          now: @escaping @Sendable () -> Int64 = { Int64(Date().timeIntervalSince1970 * 1000) },
@@ -323,12 +333,17 @@ actor SuggestionFeed {
             seeds.append(baseSeeds[1])
             weights.append(0.7)
         }
+        // A song of autoplay that was liked says more than a guess does: the next songs are looked for like it too
+        for id in session.likedSeeds(now: now()) where !seeds.contains(id) {
+            seeds.append(id)
+            weights.append(1.0)
+        }
         if streak >= Suggestions.goBackAfterSkips {
             log("autoplay goes back to the chosen song after \(streak) songs left in a row")
         } else {
             log(baseSeeds.count > 1 ? "autoplay carries on from the chosen song and the last song heard" : "autoplay carries on from the chosen song")
         }
-        return try await afterMany(seeds, exclude: exclude, count: count, weights: weights, contextTracks: contextTracks, strictOffContext: strict, repCount: repSeeds.count)
+        return try await afterMany(seeds, exclude: exclude, count: count, weights: weights, contextTracks: contextTracks, strictOffContext: strict, repCount: repSeeds.count, useSession: true)
     }
 
     /// Songs to put in place of autoplay's songs still to come, like [anchor] and [contextTracks], once they left
@@ -350,7 +365,7 @@ actor SuggestionFeed {
         var seeds = [anchor]
         for rep in repSeeds where !seeds.contains(rep) { seeds.append(rep) }
         let weights = seeds.indices.map { $0 == 0 ? 1.0 : 0.8 }
-        return try await afterMany(seeds, exclude: exclude, count: count, weights: weights, contextTracks: contextTracks, repCount: repSeeds.count)
+        return try await afterMany(seeds, exclude: exclude, count: count, weights: weights, contextTracks: contextTracks, repCount: repSeeds.count, useSession: true)
     }
 
     /// Up to [count] songs for a room that ran out, other than [exclude]: from the radios of [seeds] (the last song
@@ -375,7 +390,9 @@ actor SuggestionFeed {
     /// taken in turns so no seed crowds out the others. A seed whose radio cannot be had is left out, so the others still
     /// count.
     func afterMany(_ seeds: [String], exclude: Set<String>, count: Int, weights: [Double]? = nil,
-                   contextTracks: [TrackRef] = [], strictOffContext: Bool = false, repCount: Int = 0) async throws -> [TrackRef] {
+                   contextTracks: [TrackRef] = [], strictOffContext: Bool = false, repCount: Int = 0,
+                   /// Leave out what this session left or took off, rest the artists it left, and count this as a batch (G5).
+                   useSession: Bool = false) async throws -> [TrackRef] {
         let taste = try await loadTaste()
         let block = try await blocklist()
         let seedWeights = weights ?? seeds.map { _ in 1.0 }
@@ -436,6 +453,10 @@ actor SuggestionFeed {
             trackRegions: trackRegions,
             singleSeedRegion: effectiveContext.count <= 1 ? singleSeedRegion : nil
         )
+        let contextArtists = Set(effectiveContext.map { Taste.artistKey($0.artist) }.filter { !$0.isEmpty })
+        // What the person chose and what the context is about is never rested: only what autoplay added on its own
+        let out = useSession ? session.songsOut(now: now()) : (ids: Set<String>(), keys: Set<String>())
+        let resting = useSession ? session.resting(except: contextArtists) : Set<String>()
         if profile.totalCount > 0 || profile.hasProfile {
             EventLog.k("suggest", "autoplay context: \(profile.totalCount) songs, \(profile.dominant) \(profile.dominantPct)% of \(profile.labelledCount) labelled, \(profile.pure ? "pure" : "mixed"), \(seeds.count) seeds (\(repCount) standing for it)")
         }
@@ -471,9 +492,9 @@ actor SuggestionFeed {
         }
 
         var versions = 0
-        var activeExclude = exclude.union(seeds).union(thisWeek.subtracting(familiar))
-        var activeExcludeKeys = weekKeys
-        var activeAllow: (TrackRef) -> Bool = { Suggestions.welcome($0, taste: taste, block: block) }
+        var activeExclude = exclude.union(seeds).union(thisWeek.subtracting(familiar)).union(out.ids)
+        var activeExcludeKeys = weekKeys.union(out.keys)
+        var activeAllow: (TrackRef) -> Bool = { Suggestions.welcome($0, taste: taste, block: block) && (resting.isEmpty || !resting.contains(Taste.artistKey($0.artist))) }
         var pool = Suggestions.mix(lists, exclude: activeExclude, limit: count * Self.poolFactor,
                                    version: { versions += 1 }, excludeKeys: activeExcludeKeys, allow: activeAllow)
 
@@ -507,8 +528,8 @@ actor SuggestionFeed {
             let tiredCut = now() - Self.tiredMs
             let tiredListens = listens.filter { $0.at >= tiredCut }
             let tired = Set(tiredListens.map(\.track.videoId))
-            activeExclude = exclude.union(seeds).union(tired)
-            activeExcludeKeys = Set(tiredListens.map { Suggestions.songKey($0.track) })
+            activeExclude = exclude.union(seeds).union(tired).union(out.ids)
+            activeExcludeKeys = Set(tiredListens.map { Suggestions.songKey($0.track) }).union(out.keys)
             activeAllow = { Suggestions.isSong($0) && block.allows($0) }
             versions = 0
             pool = Suggestions.mix(lists, exclude: activeExclude, limit: count * Self.poolFactor,
@@ -522,7 +543,6 @@ actor SuggestionFeed {
         let regionFn: (TrackRef) -> String = { MusicRegion.classify($0, artistRegions: artistRegions, trackRegions: finalTrackRegions) }
         let activeProfile: MusicRegion.ContextProfile? = profile.hasProfile ? profile : nil
         let unknownFit = (profile.pure && !chipIds.isEmpty) ? 0.35 : 0.5
-        let contextArtists = Set(effectiveContext.map { Taste.artistKey($0.artist) }.filter { !$0.isEmpty })
         if profile.pure {
             let fittingPool = pool.filter { !taste.rejects($0.videoId) && profile.fit(regionFn($0), unknownFit: unknownFit) >= 0.5 }.count
             if fittingPool < count {
@@ -547,6 +567,13 @@ actor SuggestionFeed {
         lastTrackRegions = finalTrackRegions
         if let firstRadio, !firstRadio.chips.isEmpty {
             lastChips = firstRadio.chips
+        }
+        if useSession {
+            let likedSeeds = session.likedSeeds(now: now()).filter { seeds.contains($0) }.count
+            if !out.ids.isEmpty || !resting.isEmpty || likedSeeds > 0 {
+                EventLog.k("suggest", "autoplay session memory: \(out.ids.count) songs and \(resting.count) artists left out, \(likedSeeds) liked songs as seeds")
+            }
+            session.batchDone()
         }
         let rejected = pool.filter { taste.rejects($0.videoId) }.count
         let multiRadio = picked.filter { (radioCounts[Suggestions.songKey($0)] ?? 0) > 1 }.count

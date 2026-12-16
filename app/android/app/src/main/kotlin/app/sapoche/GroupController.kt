@@ -24,6 +24,7 @@ import app.sapoche.sync.Connection
 import app.sapoche.sync.GroupSession
 import app.sapoche.sync.ListenSource
 import app.sapoche.sync.ListenSources
+import app.sapoche.sync.ListenTracker
 import app.sapoche.sync.LoadFailure
 import app.sapoche.sync.LocalSession
 import app.sapoche.sync.QueueItem
@@ -89,6 +90,10 @@ class GroupController(
     private val forRoom: suspend (List<String>, List<String>, Set<String>, Int, List<TrackRef>) -> List<TrackRef> = { seeds, _, exclude, count, ctx -> moreLike(seeds, exclude, count, ctx) },
     /** Notifies suggestions when an autoplay song is skipped (A7). */
     private val noteSkipped: (TrackRef) -> Unit = {},
+    /** Notifies suggestions that a song of autoplay was taken off the queue before it played (G5). */
+    private val noteRemoved: (TrackRef) -> Unit = {},
+    /** Notifies suggestions that a song of autoplay was liked (G5). */
+    private val noteLiked: (TrackRef) -> Unit = {},
     /** The songs this person offers a room's autoplay to start from: a few they love, never songs of files. */
     private val tasteOffer: suspend () -> List<TrackRef> = { emptyList() },
 ) {
@@ -1313,7 +1318,13 @@ class GroupController(
     }
     fun requestPause(): Boolean = act({ it.pause() }, { it.soloPause() }) { send(Protocol.pause()) }
     // Each names the song it was pressed on, so that it does nothing once somebody else already skipped it
-    fun requestNext(): Boolean = act({ it.next() }, { it.soloNext() }) { send(Protocol.next(roomItemId())) }
+    fun requestNext(): Boolean {
+        // A song of autoplay that is left in its first seconds is a skip for this session, though the history does not write it
+        val left = if (session == null) local.snapshot.value.current?.takeIf { fromAutoplay(it) && exo.currentPosition < ListenTracker.SKIPPED_MS }?.videoId else null
+        val done = act({ it.next() }, { it.soloNext() }) { send(Protocol.next(roomItemId())) }
+        if (left != null) skipped(left)
+        return done
+    }
     fun requestPrev(): Boolean = act({ it.prev() }, { it.soloPrev() }) { send(Protocol.prev(roomItemId())) }
     private fun roomItemId(): String? = session?.snapshot?.value?.state?.current?.id
     fun requestSeek(positionMs: Long): Boolean = act({ it.seek(positionMs) }, { it.soloSeek(positionMs) }) { send(Protocol.seek(positionMs)) }
@@ -1389,7 +1400,17 @@ class GroupController(
         SapocheApp.mediaData.warm(track.videoId, videoMode)
         return onQueue({ it.swap(itemId, track) }) { send(Protocol.queueSwap(itemId, track)) }
     }
-    fun requestRemove(itemId: String) = onQueue({ it.remove(itemId) }) { send(Protocol.queueRemove(itemId)) }
+    fun requestRemove(itemId: String): Boolean {
+        val snap = local.snapshot.value
+        val gone = if (session == null) snap.queue.drop(snap.index + 1).firstOrNull { it.id == itemId && fromAutoplay(it) } else null
+        if (gone != null) noteRemoved(TrackRef(gone.videoId, gone.title, gone.artist, gone.thumb, gone.durMs, gone.explicit, gone.year))
+        return onQueue({ it.remove(itemId) }) { send(Protocol.queueRemove(itemId)) }
+    }
+
+    /** The song was liked: when it is one autoplay chose, the next songs are looked for like it as well (G5). */
+    fun liked(track: TrackRef) {
+        if (session == null && sources.of(track.videoId) == ListenSource.AUTO) noteLiked(track)
+    }
     fun requestMove(itemId: String, toIndex: Int, queued: Boolean? = null) = onQueue({ it.move(itemId, toIndex, queued) }) { send(Protocol.queueMove(itemId, toIndex)) }
 
     // Only meaningful in a room

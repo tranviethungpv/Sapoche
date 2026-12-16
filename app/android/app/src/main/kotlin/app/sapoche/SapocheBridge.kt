@@ -780,7 +780,9 @@ class SapocheBridge(
             "localCover" -> return SapocheApp.deviceMusic.cover(call.argument<String>("videoId").orEmpty())
             "libraryLike" -> {
                 val on = call.argument<Boolean>("on") == true
-                SapocheApp.library.setLiked(trackRef(call.arguments()!!), on)
+                val liked = trackRef(call.arguments()!!)
+                SapocheApp.library.setLiked(liked, on)
+                if (on) SapocheApp.group.value?.liked(liked)
                 if (on && autoDownload) DownloadWorker.enqueue(activity, waiting = true)
                 return null
             }

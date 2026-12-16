@@ -178,6 +178,8 @@ final class SapocheRuntime {
             turnBackContext: { anchor, played, exclude, count, ctx in try await suggestions.turnBack(anchor, played: played, exclude: exclude, count: count, contextTracks: ctx) },
             forRoomContext: { seeds, played, exclude, count, ctx in try await suggestions.forRoom(seeds, played: played, exclude: exclude, count: count, contextTracks: ctx) },
             noteSkipped: { track in Task { await suggestions.noteSkipped(track) } },
+            noteRemoved: { track in Task { await suggestions.noteRemoved(track) } },
+            noteLiked: { track in Task { await suggestions.noteLiked(track) } },
             tasteOffer: { try await suggestions.offer() },
             secrets: KeychainSecrets(),
             scrobbler: scrobbler, lastFm: lastFm, lastFmService: lastFmService,

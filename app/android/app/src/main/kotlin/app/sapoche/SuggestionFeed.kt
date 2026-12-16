@@ -7,6 +7,7 @@ import app.sapoche.sync.ArtistScore
 import app.sapoche.sync.Blocklist
 import app.sapoche.sync.ListenSource
 import app.sapoche.sync.MusicRegion
+import app.sapoche.sync.SessionMemory
 import app.sapoche.sync.Stamped
 import app.sapoche.sync.Suggestions
 import app.sapoche.sync.Taste
@@ -37,6 +38,9 @@ class SuggestionFeed(
     private var cachedAim = Suggestions.NewArtistAim(5, 0, 0, 0, enough = false)
     private var cachedTasteVersion = -1L
     private var cachedTasteAt = 0L
+
+    /** What this session left, took off or liked among autoplay's songs (G5); in memory only. */
+    private val session = SessionMemory()
 
     // Session-level context feedback (A4/A7/C1)
     private val contextLock = Any()
@@ -123,6 +127,7 @@ class SuggestionFeed(
 
     /** Notes a song skipped during autoplay (A7): if off-context in a pure context, next batch drops the off-context slot. */
     fun noteSkipped(track: TrackRef) {
+        session.left(track, now(), rests = true)
         val region: String? = synchronized(contextLock) {
             if (!lastProfile.pure) return@synchronized null
             val reg = MusicRegion.classify(track, lastArtistRegions, lastTrackRegions)
@@ -137,6 +142,12 @@ class SuggestionFeed(
             EventLog.k("suggest", "left a song off the context, next batch keeps to $region")
         }
     }
+
+    /** A song of autoplay was taken off the queue before it played: it does not come back in this session (G5). */
+    fun noteRemoved(track: TrackRef) = session.left(track, now(), rests = false)
+
+    /** A song of autoplay was liked: the next batch looks for songs like it as well (G5). */
+    fun noteLiked(track: TrackRef) = session.liked(track, now())
 
     /** Weighing everything the person heard is work for the CPU: never on the caller's thread, which may draw the UI. */
     private suspend fun <T> work(block: suspend () -> T): T = withContext(Dispatchers.Default) { block() }
@@ -363,6 +374,13 @@ class SuggestionFeed(
             seeds += baseSeeds[1]
             weights += 0.7
         }
+        // A song of autoplay that was liked says more than a guess does: the next songs are looked for like it too
+        for (id in session.likedSeeds(now())) {
+            if (id !in seeds) {
+                seeds += id
+                weights += 1.0
+            }
+        }
         log(
             when {
                 streak >= Suggestions.SKIP_STREAK -> "autoplay goes back to the chosen song after $streak songs left in a row"
@@ -370,7 +388,7 @@ class SuggestionFeed(
                 else -> "autoplay carries on from the chosen song"
             },
         )
-        return afterMany(seeds, exclude, count, weights = weights, contextTracks = contextTracks, strictOffContext = strict, repCount = repSeeds.size)
+        return afterMany(seeds, exclude, count, weights = weights, contextTracks = contextTracks, strictOffContext = strict, repCount = repSeeds.size, useSession = true)
     }
 
     /**
@@ -398,7 +416,7 @@ class SuggestionFeed(
         }
         val seeds = (listOf(anchor) + repSeeds).distinct()
         val weights = seeds.indices.map { if (it == 0) 1.0 else 0.8 }
-        return afterMany(seeds, exclude, count, weights = weights, contextTracks = contextTracks, repCount = repSeeds.size)
+        return afterMany(seeds, exclude, count, weights = weights, contextTracks = contextTracks, repCount = repSeeds.size, useSession = true)
     }
 
     /**
@@ -440,6 +458,8 @@ class SuggestionFeed(
         contextTracks: List<TrackRef> = emptyList(),
         strictOffContext: Boolean = false,
         repCount: Int = 0,
+        /** Leave out what this session left or took off, rest the artists it left, and count this as a batch (G5). */
+        useSession: Boolean = false,
     ): List<TrackRef> = work {
         val taste = taste()
         val block = blocklist()
@@ -493,6 +513,10 @@ class SuggestionFeed(
             trackRegions,
             singleSeedRegion = if (effectiveContext.size <= 1) singleSeedRegion else null,
         )
+        val contextArtists = effectiveContext.mapTo(HashSet()) { Taste.artistKey(it.artist) }.apply { remove("") }
+        // What the person chose and what the context is about is never rested: only what autoplay added on its own
+        val (outIds, outKeys) = if (useSession) session.songsOut(now()) else emptySet<String>() to emptySet<String>()
+        val resting = if (useSession) session.resting(contextArtists) else emptySet()
         if (profile.totalCount > 0 || profile.hasProfile) {
             EventLog.k(
                 "suggest",
@@ -543,9 +567,9 @@ class SuggestionFeed(
         val familiarKeys = weekListens.filter { it.track.videoId in familiar }.mapTo(HashSet()) { Suggestions.songKey(it.track) }
         val weekKeys = weekListens.filter { it.track.videoId !in familiar }.mapTo(HashSet()) { Suggestions.songKey(it.track) }.apply { removeAll(familiarKeys) }
         var versions = 0
-        var activeExclude = exclude + seeds + (thisWeek - familiar)
-        var activeExcludeKeys: Set<String> = weekKeys
-        var activeAllow: (TrackRef) -> Boolean = { Suggestions.welcome(it, taste, block) }
+        var activeExclude = exclude + seeds + (thisWeek - familiar) + outIds
+        var activeExcludeKeys: Set<String> = weekKeys + outKeys
+        var activeAllow: (TrackRef) -> Boolean = { Suggestions.welcome(it, taste, block) && (resting.isEmpty() || Taste.artistKey(it.artist) !in resting) }
         var pool = Suggestions.mix(
             lists,
             activeExclude,
@@ -594,8 +618,8 @@ class SuggestionFeed(
             log("nothing new in the radios of ${seeds.size} seeds, taking what was not heard in the last hour")
             val tiredCut = now() - TIRED_MS
             val tiredListens = listens.filter { it.at >= tiredCut }
-            activeExclude = exclude + seeds + tiredListens.mapTo(HashSet()) { it.track.videoId }
-            activeExcludeKeys = tiredListens.mapTo(HashSet()) { Suggestions.songKey(it.track) }
+            activeExclude = exclude + seeds + tiredListens.mapTo(HashSet()) { it.track.videoId } + outIds
+            activeExcludeKeys = tiredListens.mapTo(HashSet()) { Suggestions.songKey(it.track) } + outKeys
             activeAllow = { Suggestions.isSong(it) && block.allows(it) }
             versions = 0
             pool = Suggestions.mix(
@@ -614,7 +638,6 @@ class SuggestionFeed(
         val regionFn: (TrackRef) -> String = { MusicRegion.classify(it, artistRegions, trackRegions) }
         val activeProfile = if (profile.hasProfile) profile else null
         val unknownFit = if (profile.pure && chipIds.isNotEmpty()) 0.35 else 0.5
-        val contextArtists = effectiveContext.mapTo(HashSet()) { Taste.artistKey(it.artist) }.apply { remove("") }
         if (profile.pure) {
             val fittingPool = pool.count { !taste.rejects(it.videoId) && profile.fit(regionFn(it), unknownFit) >= 0.5 }
             if (fittingPool < count) {
@@ -641,6 +664,13 @@ class SuggestionFeed(
             if (firstRadio != null && firstRadio.chips.isNotEmpty()) {
                 lastChips = firstRadio.chips
             }
+        }
+        if (useSession) {
+            val likedSeeds = session.likedSeeds(now()).count { it in seeds }
+            if (outIds.isNotEmpty() || resting.isNotEmpty() || likedSeeds > 0) {
+                EventLog.k("suggest", "autoplay session memory: ${outIds.size} songs and ${resting.size} artists left out, $likedSeeds liked songs as seeds")
+            }
+            session.batchDone()
         }
         val rejected = pool.count { taste.rejects(it.videoId) }
         val multiRadio = picked.count { (radioCounts[Suggestions.songKey(it)] ?: 0) > 1 }

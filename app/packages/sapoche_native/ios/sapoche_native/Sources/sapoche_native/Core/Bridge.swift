@@ -839,7 +839,9 @@ final class Bridge {
             return copied
         case "libraryLike":
             let on = bool("on")
-            try await store.setLiked(try track(args), on)
+            let liked = try track(args)
+            try await store.setLiked(liked, on)
+            if on { controller.liked(liked) }
             if on && autoDownload { kickDownloads(waiting: true) }
             return nil
         case "libraryClearHistory":

@@ -137,6 +137,9 @@ final class GroupController {
     private let turnBackContext: ((_ anchor: String, _ played: [String], Set<String>, Int, [TrackRef]) async throws -> [TrackRef])?
     private let forRoomContext: ((_ seeds: [String], _ played: [String], Set<String>, Int, [TrackRef]) async throws -> [TrackRef])?
     private let noteSkipped: ((TrackRef) -> Void)?
+    /// A song of autoplay was taken off the queue before it played, or liked (G5).
+    private let noteRemoved: ((TrackRef) -> Void)?
+    private let noteLiked: ((TrackRef) -> Void)?
     private let tasteOffer: () async throws -> [TrackRef]
     /// Runs the work it is given in a way that lets it finish when the app goes to the background (on iPhone, in a
     /// background task), so the song after the last is not left unfetched. Plain runs the work, where there is no need.
@@ -495,6 +498,8 @@ final class GroupController {
          turnBackContext: ((String, [String], Set<String>, Int, [TrackRef]) async throws -> [TrackRef])? = nil,
          forRoomContext: (([String], [String], Set<String>, Int, [TrackRef]) async throws -> [TrackRef])? = nil,
          noteSkipped: ((TrackRef) -> Void)? = nil,
+        noteRemoved: ((TrackRef) -> Void)? = nil,
+        noteLiked: ((TrackRef) -> Void)? = nil,
          tasteOffer: @escaping () async throws -> [TrackRef] = { [] },
          secrets: RoomSecretStore = MemorySecrets(),
          scrobbler: Scrobbler? = nil, lastFm: Scrobbler? = nil, lastFmService: LastFmService? = nil,
@@ -518,6 +523,8 @@ final class GroupController {
         self.turnBackContext = turnBackContext
         self.forRoomContext = forRoomContext
         self.noteSkipped = noteSkipped
+        self.noteRemoved = noteRemoved
+        self.noteLiked = noteLiked
         self.tasteOffer = tasteOffer
         self.awake = awake
         trimMs = prefs.int64(Self.keyTrimMs) ?? 0
@@ -1413,7 +1420,14 @@ final class GroupController {
     // Outside a room the buttons drive the personal queue; in a room they act on the room, or on this device alone
     @discardableResult func requestPause() -> Bool { act({ $0.pause() }, { $0.soloPause() }) { send(Wire.pause()) } }
     // Each names the song it was pressed on, so that it does nothing once somebody else already skipped it
-    @discardableResult func requestNext() -> Bool { act({ $0.next() }, { $0.soloNext() }) { send(Wire.next(from: roomItemId())) } }
+    @discardableResult func requestNext() -> Bool {
+        // A song of autoplay that is left in its first seconds is a skip for this session, though the history does not write it
+        var left: String?
+        if session == nil, let current = local.snapshot.value.current, fromAutoplay(current), engine.playerInfo().positionMs < ListenTracker.skippedMs { left = current.videoId }
+        let done = act({ $0.next() }, { $0.soloNext() }) { send(Wire.next(from: roomItemId())) }
+        if let left { skipped(left) }
+        return done
+    }
     @discardableResult func requestPrev() -> Bool { act({ $0.prev() }, { $0.soloPrev() }) { send(Wire.prev(from: roomItemId())) } }
     private func roomItemId() -> String? { session?.snapshot.value.state?.current?.id }
     @discardableResult func requestSeek(_ positionMs: Int64) -> Bool { act({ $0.seek(positionMs) }, { $0.soloSeek(positionMs) }) { send(Wire.seek(positionMs)) } }
@@ -1483,7 +1497,18 @@ final class GroupController {
         }
         return true
     }
-    @discardableResult func requestRemove(_ itemId: String) -> Bool { onQueue({ $0.remove(itemId) }) { send(Wire.queueRemove(itemId)) } }
+    @discardableResult func requestRemove(_ itemId: String) -> Bool {
+        let snap = local.snapshot.value
+        if session == nil, let gone = snap.queue.dropFirst(snap.index + 1).first(where: { $0.id == itemId && fromAutoplay($0) }) {
+            noteRemoved?(TrackRef(videoId: gone.videoId, title: gone.title, artist: gone.artist, thumb: gone.thumb, durMs: gone.durMs, explicit: gone.explicit, year: gone.year))
+        }
+        return onQueue({ $0.remove(itemId) }) { send(Wire.queueRemove(itemId)) }
+    }
+
+    /// The song was liked: when it is one autoplay chose, the next songs are looked for like it as well (G5).
+    func liked(_ track: TrackRef) {
+        if session == nil, sources.of(track.videoId) == ListenSource.auto { noteLiked?(track) }
+    }
     @discardableResult func requestMove(_ itemId: String, _ toIndex: Int, queued: Bool? = nil) -> Bool { onQueue({ $0.move(itemId, toIndex: toIndex, queued: queued) }) { send(Wire.queueMove(itemId, toIndex: toIndex)) } }
 
     // Only meaningful in a room

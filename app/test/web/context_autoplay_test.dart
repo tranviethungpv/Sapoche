@@ -198,4 +198,29 @@ void main() {
     expect(picked.take(3).any((t) => t.artist == 'Sơn Tùng M-TP'), isTrue);
     expect(picked.where((t) => t.videoId.startsWith('us')).length, lessThanOrEqualTo(1));
   });
+
+  test('G5: what the session left or took off does not come back, its artist rests, a liked song seeds the batch', () async {
+    final logs = <String>[];
+    final asked = <String>[];
+    final feed = SuggestionFeed(
+      store: LibraryStore(),
+      radio: (vid) async {
+        asked.add(vid);
+        return [for (var i = 1; i <= 14; i++) song('s$i', 'Song $i', 'Artist $i')];
+      },
+      log: logs.add,
+    );
+    final first = await feed.carryOn('anchor', const [], const {}, 5);
+    expect(first, hasLength(5));
+    final removed = first[0];
+    final left = first[1];
+    feed.noteRemoved(removed);
+    feed.noteSkipped(left);
+    feed.noteLiked(first[2]);
+    final second = await feed.carryOn('anchor', const [], const {}, 5);
+    expect(second.map((t) => t.videoId), isNot(contains(removed.videoId)));
+    expect(second.map((t) => t.videoId), isNot(contains(left.videoId)));
+    expect(asked, contains(first[2].videoId), reason: 'the liked song is a seed');
+    expect(logs.any((l) => l.startsWith('autoplay session memory: 2 songs and 1 artists left out, 1 liked songs as seeds')), isTrue);
+  });
 }
