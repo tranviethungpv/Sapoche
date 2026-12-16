@@ -65,6 +65,8 @@ const DROP_CHECK_MS = 5 * 60 * 1000;
 const FILL_RETRY_MS = 12_000;
 /** How many devices one run-out of the queue is put to in all, the first included. */
 const FILL_ASKS_MAX = 3;
+/** The room asks early for songs when a song starts and this many or fewer follow it (protocol 23). */
+const EARLY_LEFT_MAX = 1;
 /**
  * How many such rounds of questions one run-out of the queue gets in all. A round that ends unanswered is put again
  * when a device comes in (see [askAgainIfOwed]): this keeps a flapping connection from asking for songs without end.
@@ -189,6 +191,8 @@ interface Attachment {
   app?: string;
   /** The device said its network is weak. */
   weak?: boolean;
+  /** The app can answer an early question of autoplay (it said "ahead" when joining). Protocol 23. */
+  ahead?: boolean;
 }
 
 /** What only the owner may do once the owner has restricted guests to adding songs. */
@@ -442,6 +446,7 @@ export class Room extends DurableObject<Env> {
     }
     const e2ee = Array.isArray(msg.caps) && msg.caps.includes("e2ee");
     const bgseal = Array.isArray(msg.caps) && msg.caps.includes("bgseal");
+    const ahead = Array.isArray(msg.caps) && msg.caps.includes("ahead");
     if (this.s.enc && !e2ee) {
       this.fail(ws, "needs_update", "This room is end-to-end encrypted: update the app to be in it");
       ws.close(CLOSE_NEEDS_UPDATE, "needs update");
@@ -457,7 +462,7 @@ export class Room extends DurableObject<Env> {
     // Shown to the other members, so only something that looks like a version is kept
     const app = typeof msg.app === "string" && /^\d{1,4}(\.\d{1,4}){0,3}$/.test(msg.app) ? msg.app : undefined;
     ws.serializeAttachment(
-      { clientId, id, name, lastSeen: now, solo: before?.solo ?? false, joinedAt: before?.joinedAt ?? now, av, e2ee, bgseal, app } satisfies Attachment,
+      { clientId, id, name, lastSeen: now, solo: before?.solo ?? false, joinedAt: before?.joinedAt ?? now, av, e2ee, bgseal, app, ahead } satisfies Attachment,
     );
 
     // The first to arrive owns a room that has no owner; the room now exists and someone is in it
@@ -1138,11 +1143,18 @@ export class Room extends DurableObject<Env> {
 
   /**
    * Puts valid tracks on the queue in the given order, at the end or right after the current item. A member's songs go
-   * before what autoplay put at the end; [auto] songs are those autoplay found, taken only while the room is idle
-   * (it asks only then, so anything else is an answer to a question the room has moved past).
+   * before what autoplay put at the end; [auto] songs are those autoplay found, taken while the room is idle (the
+   * question when the queue ran out) or, from protocol 23, while it plays and an early question is waiting for its
+   * answer; anything else is an answer to a question the room has moved past.
    */
   private async addTracks(me: Attachment, tracks: TrackInput[], playNext: boolean, auto: boolean): Promise<void> {
-    if (auto) {
+    if (auto && this.s.autoplay && this.s.phase !== "idle") {
+      // The early answer goes behind the last song, which stays: nothing is dropped, and only what fits is taken
+      if (!this.takeEarlyAnswer()) return logEvent("autoplay.early.dropped", { phase: this.s.phase });
+      tracks = tracks.slice(0, Math.max(0, MAX_QUEUE - this.s.queue.length));
+      if (tracks.length === 0) return;
+      playNext = false;
+    } else if (auto) {
       if (this.s.phase !== "idle" || !this.s.autoplay) return;
       this.dropAutoplayed();
       playNext = false;
@@ -1385,6 +1397,7 @@ export class Room extends DurableObject<Env> {
     delete this.s.alarms.barrier;
     await this.scheduleEnd();
     this.broadcast({ t: "start", epoch: this.s.epoch, startAt, positionMs: this.s.positionMs, by, ...(why ? { why } : {}) });
+    await this.maybeAskEarly();
   }
 
   private async onPlay(by: string): Promise<void> {
@@ -1559,9 +1572,12 @@ export class Room extends DurableObject<Env> {
       this.s.queue = this.s.queue.filter((q, i) => !q.auto || i <= this.s.index);
       delete this.s.fill;
       delete this.s.alarms.fill;
+      delete this.s.early;
+      delete this.s.alarms.early;
     }
     await this.save();
     this.broadcastState();
+    if (on) await this.maybeAskEarly();
     // Turned on when the room had already run out of songs (idle with a queue means it played all of it): ask now
     if (on && this.s.phase === "idle" && this.s.queue.length > 0) {
       delete this.s.fill;
@@ -1578,22 +1594,13 @@ export class Room extends DurableObject<Env> {
    */
   private async askForMoreSongs(last: { videoId: string; title: string }): Promise<void> {
     if (!this.s.autoplay) return;
+    // The room went idle: this question takes the place of an early one that was not answered
+    delete this.s.early;
+    delete this.s.alarms.early;
     const limit = Number(this.env.STALE_MS) || AWAY_AFTER_MS;
     const now = Date.now();
     const before = this.s.fill?.asked ?? [];
-    const rank = (att: Attachment) => (att.solo ? 2 : 0) + (att.id === this.s.ownerId ? 0 : 1);
-    const asked = this.ctx
-      .getWebSockets()
-      .filter((ws) => ws.readyState === WebSocket.OPEN)
-      .map((ws) => ({ ws, att: ws.deserializeAttachment() as Attachment | null }))
-      .filter((c): c is { ws: WebSocket; att: Attachment } => c.att !== null)
-      .sort(
-        (x, y) =>
-          Number(now - x.att.lastSeen > limit) - Number(now - y.att.lastSeen > limit) ||
-          Number(before.includes(x.att.id)) - Number(before.includes(y.att.id)) ||
-          rank(x.att) - rank(y.att) ||
-          (x.att.joinedAt ?? 0) - (y.att.joinedAt ?? 0),
-      )[0];
+    const asked = this.deviceToAsk(before);
     if (!asked) {
       logEvent("autoplay.nobody", { rounds: this.s.fill?.rounds ?? 1 });
       return this.stopAsking();
@@ -1619,6 +1626,94 @@ export class Room extends DurableObject<Env> {
       title: last.title,
       ...(tastes.length ? { tastes } : {}),
     });
+  }
+
+  /**
+   * The device autoplay puts its question to: the owner's if it is a device following the room, else whoever has been
+   * here longest; one that has been quiet for long, or was asked already in this round ([before]), only when no other
+   * is here. With [ahead] only a device that can answer an early question (protocol 23).
+   */
+  private deviceToAsk(before: string[], ahead = false): { ws: WebSocket; att: Attachment } | undefined {
+    const limit = Number(this.env.STALE_MS) || AWAY_AFTER_MS;
+    const now = Date.now();
+    const rank = (att: Attachment) => (att.solo ? 2 : 0) + (att.id === this.s.ownerId ? 0 : 1);
+    return this.ctx
+      .getWebSockets()
+      .filter((ws) => ws.readyState === WebSocket.OPEN)
+      .map((ws) => ({ ws, att: ws.deserializeAttachment() as Attachment | null }))
+      .filter((c): c is { ws: WebSocket; att: Attachment } => c.att !== null && (!ahead || c.att.ahead === true))
+      .sort(
+        (x, y) =>
+          Number(now - x.att.lastSeen > limit) - Number(now - y.att.lastSeen > limit) ||
+          Number(before.includes(x.att.id)) - Number(before.includes(y.att.id)) ||
+          rank(x.att) - rank(y.att) ||
+          (x.att.joinedAt ?? 0) - (y.att.joinedAt ?? 0),
+      )[0];
+  }
+
+  /**
+   * A song started (or the room moved on to it by itself) and few songs follow: ask a device that said "ahead" for songs
+   * now, so the next batch is on the queue before the last song ends and the room does not fall silent (protocol 23).
+   * Not with autoplay off or repeat on, nor while the same last song has been asked about already. Songs come back as
+   * `queue.addMany` with `auto`, taken by [takeEarlyAnswer]. Unanswered in [FILL_RETRY_MS], the next device is asked, up
+   * to [FILL_ASKS_MAX]; the question when the room goes idle stays as the fallback.
+   */
+  private async maybeAskEarly(): Promise<void> {
+    const s = this.s;
+    if (!s.autoplay || s.repeat !== "off" || s.phase === "idle" || s.queue.length === 0) return;
+    if (s.queue.length - s.index - 1 > EARLY_LEFT_MAX) return;
+    const last = s.queue[s.queue.length - 1];
+    if (s.early?.itemId === last.id) return;
+    delete s.alarms.early;
+    s.early = { itemId: last.id, videoId: last.videoId, title: last.title, asked: [] };
+    await this.askEarly();
+  }
+
+  /** Puts the early question to the next device that can answer it, or ends it when three were asked or none is here. */
+  private async askEarly(): Promise<void> {
+    const early = this.s.early;
+    if (!early) return;
+    const asked = early.asked.length < FILL_ASKS_MAX ? this.deviceToAsk(early.asked, true) : undefined;
+    if (!asked || early.asked.includes(asked.att.id)) {
+      logEvent("autoplay.early.over", { asked: early.asked.length });
+      delete this.s.alarms.early;
+      await this.armAlarm();
+      return; // kept, so the same last song is not asked about again; the question at the end stays as the fallback
+    }
+    early.asked.push(asked.att.id);
+    logEvent("autoplay.ask", { early: true, nth: early.asked.length, owner: asked.att.id === this.s.ownerId, solo: !!asked.att.solo, here: this.ctx.getWebSockets().length });
+    if (early.asked.length < FILL_ASKS_MAX) this.s.alarms.early = Date.now() + millis(this.env.FILL_MS, FILL_RETRY_MS);
+    else delete this.s.alarms.early;
+    await this.armAlarm();
+    const tastes = await this.tastesOf(asked.att.id);
+    this.send(asked.ws, {
+      t: "autoplay.fill",
+      epoch: this.s.epoch,
+      videoId: early.videoId,
+      title: early.title,
+      ...(tastes.length ? { tastes } : {}),
+      early: true,
+    });
+  }
+
+  /** The early question was not answered in time: the next device is asked, while the room still plays and the last song is the one asked about. */
+  private async askEarlyAgain(): Promise<void> {
+    const early = this.s.early;
+    const last = this.s.queue[this.s.queue.length - 1];
+    if (!early || !this.s.autoplay || this.s.phase === "idle" || last?.id !== early.itemId) return;
+    logEvent("autoplay.early.timeout", { asked: early.asked.length });
+    await this.askEarly();
+  }
+
+  /** Whether an answer with `auto` songs may be taken while the room plays: an early question is waiting and its song is still the last. It is answered then. */
+  private takeEarlyAnswer(): boolean {
+    const early = this.s.early;
+    const last = this.s.queue[this.s.queue.length - 1];
+    if (!early || early.asked.length === 0 || last?.id !== early.itemId) return false;
+    logEvent("autoplay.early.accepted", { asked: early.asked.length });
+    delete this.s.early; // answered: the question is over
+    delete this.s.alarms.early;
+    return true;
   }
 
   /** The device asked for songs did not send any in time: the room is still idle, so it is put to the next. */
@@ -1696,6 +1791,7 @@ export class Room extends DurableObject<Env> {
     this.s.startedAt = startedAt;
     await this.scheduleEnd();
     this.broadcast({ t: "advance", epoch: this.s.epoch, index: this.s.index, startedAt });
+    await this.maybeAskEarly();
   }
 
   private async goIdle(): Promise<void> {
@@ -1735,6 +1831,7 @@ export class Room extends DurableObject<Env> {
     }
     if (due.includes("wait") && this.s.waiting) await this.resumeFromWait();
     if (due.includes("fill")) await this.askAgainForMoreSongs();
+    if (due.includes("early")) await this.askEarlyAgain();
     if (due.includes("end") && this.s.phase === "playing") await this.onFinished();
     if (due.includes("gc") && this.members().length === 0) {
       this.pruneChat(true);
@@ -1884,7 +1981,7 @@ export class Room extends DurableObject<Env> {
   }
 
   private publicState(): PublicState {
-    const { readyIds: _r, failedIds: _f, alarms: _a, shuffleOrder: _o, bgSealed: _s, fill: _fill, unplayableRun: _u, ...rest } = this.s;
+    const { readyIds: _r, failedIds: _f, alarms: _a, shuffleOrder: _o, bgSealed: _s, fill: _fill, early: _e, unplayableRun: _u, ...rest } = this.s;
     return { ...rest, theme: rest.theme ?? "default" };
   }
 

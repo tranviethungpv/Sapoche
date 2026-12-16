@@ -52,9 +52,9 @@ class Client {
   }
 
   /** [create] is what the device expects: true for a code it made up, false for one it was given; left out is an older app. */
-  async join(create, app) {
+  async join(create, app, caps) {
     await this.opened;
-    this.send({ t: "join", clientId: this.clientId, name: this.name, ...(create === undefined ? {} : { create }), ...(app === undefined ? {} : { app }) });
+    this.send({ t: "join", clientId: this.clientId, name: this.name, ...(create === undefined ? {} : { create }), ...(app === undefined ? {} : { app }), ...(caps === undefined ? {} : { caps }) });
     return this.waitFor((m) => m.t === "state");
   }
 
@@ -105,6 +105,7 @@ const all = (clients, fn) => Promise.all(clients.map(fn));
 const VIDEO_A = "bNp9pn0ni3I";
 const VIDEO_B = "UoXllQoqEBY";
 const VIDEO_C = "cnHHCR7EW10";
+const VIDEO_D = "kJQP7kiw5Fk";
 
 async function main() {
   if (process.env.SIM_ONLY === "lifetime") {
@@ -287,6 +288,7 @@ async function main() {
   await playlistAndRepeatSection();
   await autoplaySection();
   await autoplayFullQueueSection();
+  await autoplayEarlySection(Number(process.env.SIM_FILL_MS) || 0);
   await weakNetworkSection();
   await tasteSection();
   if (process.env.SIM_FILL_MS) await autoplayRetrySection(Number(process.env.SIM_FILL_MS));
@@ -1617,6 +1619,117 @@ async function autoplayFullQueueSection() {
 }
 
 /** A device asked for songs that sends none (offline, in the background, nothing found) must not leave the room at a stop. */
+/**
+ * The room asks early for songs (protocol 23): when a song starts with one or none after it, a device that said "ahead" is
+ * asked, and what it answers is taken while the room plays. Apps that did not say it are never asked early. With [fillMs]
+ * (the server's FILL_MS) the question that nobody answers goes to the next device.
+ */
+async function autoplayEarlySection(fillMs) {
+  console.log("Autoplay: asking early (protocol 23)");
+  const track = (videoId, title) => ({ videoId, title, artist: "x", durMs: 200000 });
+  const isFill = (m) => m.t === "autoplay.fill";
+  const room = async (devices) => {
+    const { code } = await (await fetch(`${BASE}/rooms`, { method: "POST", headers: keyHeaders })).json();
+    const clients = devices.map(([name]) => new Client(code, `${name}-id`, name));
+    for (const [i, c] of clients.entries()) await c.join(undefined, undefined, devices[i][1]); // one after the other: the first owns the room, and is the longest here
+    return clients;
+  };
+  const playing = async (followers) => {
+    const p = await all(followers, (x) => x.waitFor((m) => m.t === "prepare"));
+    await all(followers, (x) => x.send({ t: "ready", epoch: p[0].epoch }));
+    await all(followers, (x) => x.waitFor((m) => m.t === "start"));
+    return p[0];
+  };
+
+  // A device that said "ahead" is asked at the song before the last one, and an old app is not
+  const [a, b] = await room([["Ea", ["ahead"]], ["Eb", []]]);
+  const beat = setInterval(() => [a, b].forEach((x) => x.send({ t: "ping", c0: Date.now() })), 500);
+  a.send({ t: "queue.addMany", tracks: [track(VIDEO_A, "One"), track(VIDEO_B, "Two")] });
+  await playing([a, b]);
+  const ask = await a.waitFor(isFill);
+  check("a device that said ahead is asked while the room plays, with the last song", ask.early === true && ask.videoId === VIDEO_B && ask.title === "Two");
+  check("an app that did not say it is not asked", await b.stays(isFill, 400));
+
+  // The answer is taken while the room plays, behind the songs there, and once
+  a.inbox.length = 0;
+  a.send({ t: "queue.addMany", tracks: [track(VIDEO_C, "Three"), track(VIDEO_D, "Four")], auto: true });
+  const taken = await a.waitFor((m) => m.t === "state" && m.state.queue.length === 4);
+  check("it is taken while the room plays", taken.state.phase === "playing" && taken.state.index === 0);
+  check("behind the songs that were there, marked as autoplay's", taken.state.queue.map((q) => q.title).join(",") === "One,Two,Three,Four" && taken.state.queue.slice(2).every((q) => q.auto === true) && taken.state.queue.slice(0, 2).every((q) => !q.auto));
+  check("the question is not in the state the members see", !("early" in taken.state));
+  a.inbox.length = 0;
+  a.send({ t: "queue.addMany", tracks: [track(VIDEO_A, "Again")], auto: true });
+  check("a second answer is not taken: the question is over", await a.stays((m) => m.t === "state" && m.state.queue.length > 4, 500));
+  clearInterval(beat);
+
+  // An answer nobody asked for is not taken either, and neither is one for a last song that is no more
+  const [c, d] = await room([["Fa", ["ahead"]], ["Fb", ["ahead"]]]);
+  const beat2 = setInterval(() => [c, d].forEach((x) => x.send({ t: "ping", c0: Date.now() })), 500);
+  c.send({ t: "queue.addMany", tracks: [track(VIDEO_A, "One"), track(VIDEO_B, "Two"), track(VIDEO_C, "Three")] });
+  await playing([c, d]);
+  check("with two songs still to come nobody is asked", await c.stays(isFill, 400) && await d.stays(isFill, 100));
+  c.send({ t: "queue.addMany", tracks: [track(VIDEO_D, "Spare")], auto: true });
+  check("songs nobody asked for are not taken while the room plays", await c.stays((m) => m.t === "state" && m.state.queue.length > 3, 500));
+  c.send({ t: "next" });
+  await playing([c, d]);
+  const second = await c.waitFor(isFill);
+  check("one song from the last it is asked, and the owner's device first", second.early === true && second.videoId === VIDEO_C);
+  // A member adds a song: the last song is another now, and the question is about a song that is not the last
+  d.send({ t: "queue.add", videoId: VIDEO_D, title: "Added", artist: "x", durMs: 200000 });
+  await c.waitFor((m) => m.t === "state" && m.state.queue.length === 4);
+  c.inbox.length = 0;
+  c.send({ t: "queue.addMany", tracks: [track(VIDEO_A, "Late")], auto: true });
+  check("an answer for a song that is not the last any more is not taken", await c.stays((m) => m.t === "state" && m.state.queue.length > 4, 500));
+  clearInterval(beat2);
+
+  // Repeat on: the room goes round, so it never runs out and is not asked early
+  const [e, f] = await room([["Ga", ["ahead"]], ["Gb", ["ahead"]]]);
+  e.send({ t: "repeat", mode: "all" });
+  await e.waitFor((m) => m.t === "state" && m.state.repeat === "all");
+  e.send({ t: "queue.addMany", tracks: [track(VIDEO_A, "One")] });
+  await playing([e, f]);
+  check("with repeat on nobody is asked early", await e.stays(isFill, 500) && await f.stays(isFill, 100));
+  [a, b, c, d, e, f].forEach((x) => x.close());
+
+  // The question when the queue runs out stays, for an app that did not say ahead and when the early one was not answered
+  const [g, h] = await room([["Ha", ["ahead"]], ["Hb", []]]);
+  const beat3 = setInterval(() => [g, h].forEach((x) => x.send({ t: "ping", c0: Date.now() })), 500);
+  g.send({ t: "queue.addMany", tracks: [track(VIDEO_A, "One")] });
+  await playing([g, h]);
+  await g.waitFor(isFill);
+  g.inbox.length = 0;
+  h.send({ t: "next" });
+  await g.waitFor((m) => m.t === "state" && m.state.phase === "idle");
+  const late = await g.waitFor(isFill);
+  check("when the queue runs out and the early question was not answered, the usual one is asked", late.early !== true && late.videoId === VIDEO_A);
+  g.send({ t: "queue.addMany", tracks: [track(VIDEO_B, "Two")], auto: true });
+  const resumed = await playing([g, h]);
+  check("and its answer starts the room as before", resumed.item.title === "Two");
+  clearInterval(beat3);
+  [g, h].forEach((x) => x.close());
+
+  if (!fillMs) return;
+  // Nobody answers: the next device that said ahead is asked, three at most
+  const [i, j, k] = await room([["Ia", ["ahead"]], ["Ib", ["ahead"]], ["Ic", ["ahead"]]]);
+  const beat4 = setInterval(() => [i, j, k].forEach((x) => x.send({ t: "ping", c0: Date.now() })), 500);
+  i.send({ t: "queue.addMany", tracks: [track(VIDEO_A, "One")] });
+  await playing([i, j, k]);
+  await i.waitFor(isFill);
+  const got = (x) => x.inbox.some(isFill);
+  await sleep(fillMs + 800);
+  check("when it does not answer the next device is asked about the same song", got(j) !== got(k));
+  await sleep(fillMs);
+  check("and then the one not asked yet", got(j) && got(k) && j.inbox.find(isFill).videoId === VIDEO_A && j.inbox.find(isFill).early === true);
+  j.inbox.length = 0;
+  k.inbox.length = 0;
+  check("three devices are asked at most", (await all([i, j, k], (x) => x.stays(isFill, fillMs * 2))).every(Boolean));
+  i.send({ t: "queue.addMany", tracks: [track(VIDEO_B, "Late two")], auto: true });
+  const lateAnswer = await i.waitFor((m) => m.t === "state" && m.state.queue.length === 2);
+  check("an answer that comes late is still taken while that song is the last", lateAnswer.state.queue[1].auto === true);
+  clearInterval(beat4);
+  [i, j, k].forEach((x) => x.close());
+}
+
 async function autoplayRetrySection(fillMs) {
   console.log("Autoplay: when nobody answers");
   const [a, b, c] = await freshRoom(["Ra", "Rb", "Rc"]); // Ra came first, so it owns the room, then Rb, then Rc
@@ -3055,7 +3168,7 @@ async function trackMetadataSection() {
   const code = await newCode();
   const a = new Client(code, "meta-a", "Ann");
   const joined = await a.join(true);
-  check("server speaks protocol 22", joined.protocol === 22, `got ${joined.protocol}`);
+  check("server speaks protocol 23", joined.protocol === 23, `got ${joined.protocol}`);
   const b = new Client(code, "meta-b", "Bob");
   await b.join(false);
 

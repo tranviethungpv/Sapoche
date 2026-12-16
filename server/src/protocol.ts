@@ -1,7 +1,7 @@
 // Wire protocol between clients and the room Durable Object. See docs/PROTOCOL.md.
 
 /** Bumped when the set of messages grows or changes. Reported by /health and in every state message. */
-export const PROTOCOL_VERSION = 22;
+export const PROTOCOL_VERSION = 23;
 
 export interface QueueItem {
   id: string;
@@ -35,7 +35,7 @@ export type Repeat = "off" | "all" | "one";
 export type GuestControl = "all" | "add";
 
 /** The jobs a room can have pending. The Durable Object has one alarm, always set to the earliest of them. */
-export type AlarmKind = "barrier" | "end" | "gc" | "sweep" | "wait" | "fill";
+export type AlarmKind = "barrier" | "end" | "gc" | "sweep" | "wait" | "fill" | "early";
 
 /** A song as clients send it; the server adds the id and who added it. */
 export interface TrackInput {
@@ -86,6 +86,8 @@ export interface RoomState {
   waits?: { itemId: string; total: number; per: Record<string, number> };
   /** The question autoplay asked while the room is idle, and the devices it went to, so an unanswered one is asked of the next; kept apart from the clients' view. */
   fill?: { videoId: string; title: string; asked: string[]; rounds?: number };
+  /** The early question autoplay put while the room plays its last songs (protocol 23): the last song, the devices asked, kept apart from the clients' view. */
+  early?: { itemId: string; videoId: string; title: string; asked: string[] };
   /** How many songs in a row nobody could load since one last played, so a run of broken songs ends autoplay; kept apart from the clients' view. */
   unplayableRun?: number;
   /** Whether the songs still to come are mixed up and stay mixed as songs are added. Protocol 11. */
@@ -313,7 +315,7 @@ export type ServerMessage =
    * like [videoId]. Protocol 9. [tastes] (protocol 19) are the songs the other members here offered with `taste.set`, to start from as well; each
    * is [by] a public id, with `seeds` or, in a sealed room, `s`.
    */
-  | { t: "autoplay.fill"; epoch: number; videoId: string; title: string; tastes?: { by: string; seeds?: TasteSeed[]; s?: string }[] }
+  | { t: "autoplay.fill"; epoch: number; videoId: string; title: string; tastes?: { by: string; seeds?: TasteSeed[]; s?: string }[]; early?: true }
   /** The picture of [id] ([av] is its fingerprint); both are absent when that member has none. */
   | { t: "avatar"; id: string; av?: string; data?: string; sealed?: true }
   /** One ticket per file asked for, in the same order: put the file at [url] (a path of this server) with [token] added as `token`. Protocol 18. */
