@@ -2013,6 +2013,52 @@ final class GroupControllerTests: XCTestCase {
         room.release()
     }
 
+    func testAnEarlyQuestionWhileTheRoomPlaysIsAnsweredBehindTheLastSongAndDroppedWhenTheLastSongChanges() async throws {
+        let sockets = FakeSockets()
+        let more = TrackRef(videoId: "more0000001", title: "More", artist: "A", thumb: nil, durMs: 200_000)
+        let room = GroupController(
+            engine: FakePlayer(time: time), prefs: MemoryStore(), queueFile: QueueFile(url: dir.appendingPathComponent("early.json")),
+            config: { ServerConfig(server: "https://x") }, time: time, sockets: sockets,
+            moreLike: { [unowned self] ids, _, _ in
+                self.asked.append(contentsOf: ids)
+                try await self.time.sleep(ms: 50)
+                return [more]
+            }
+        )
+        room.join(code: "ABC234", name: "Me", create: false)
+        await time.advance(10)
+        let socket = try XCTUnwrap(sockets.opened.last)
+        socket.open()
+        XCTAssertTrue(socket.sent.contains { $0.contains("\"ahead\"") }, "the join says this device answers early questions")
+        func playing(_ last: String, repeatMode: String = "off") -> String {
+            #"{"t":"state","serverNow":1,"you":"me","protocol":23,"state":{"queue":[{"id":"q1","videoId":"video000001","title":"Song 1","artist":"A","durMs":9,"addedBy":"me"},{"id":"q2","videoId":"\#(last)","title":"Song 2","artist":"A","durMs":9,"addedBy":"me"}],"index":0,"phase":"playing","startedAt":0,"positionMs":0,"epoch":4,"repeat":"\#(repeatMode)","autoplay":true},"members":[]}"#
+        }
+        socket.receive(playing("video000002"))
+        await time.advance(10)
+        socket.sent.removeAll()
+
+        socket.receive(#"{"t":"autoplay.fill","epoch":4,"videoId":"video000002","title":"Song 2","early":true}"#)
+        await time.advance(100)
+        XCTAssertEqual(asked, ["video000002"])
+        let many = try XCTUnwrap(socket.sent.compactMap { JSON.parse($0)?.object }.first { $0["t"] as? String == "queue.addMany" })
+        XCTAssertEqual(many["auto"] as? Bool, true)
+        XCTAssertEqual((many["tracks"] as? [[String: Any]])?.first?["videoId"] as? String, "more0000001")
+
+        // A member added a song while the songs were being found: the question is about a song that is not the last any more
+        socket.sent.removeAll()
+        socket.receive(#"{"t":"autoplay.fill","epoch":4,"videoId":"video000002","title":"Song 2","early":true}"#)
+        socket.receive(playing("video000009"))
+        await time.advance(100)
+        XCTAssertFalse(socket.sent.contains { $0.contains("queue.addMany") })
+
+        // With repeat on the room never runs out
+        socket.receive(playing("video000002", repeatMode: "all"))
+        socket.receive(#"{"t":"autoplay.fill","epoch":4,"videoId":"video000002","title":"Song 2","early":true}"#)
+        await time.advance(100)
+        XCTAssertFalse(socket.sent.contains { $0.contains("queue.addMany") })
+        room.release()
+    }
+
     func testTheSearchForSongsAfterTheLastOneIsTriedAgainWhenItFindsNothing() async {
         var calls = 0
         let player = FakePlayer(time: time)

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -1344,7 +1345,7 @@ class WebBackend extends BackendDefaults {
 
   /// Songs found for the room that could not be sent because the connection was down; sent when it is back and the room
   /// is still waiting for them.
-  ({int epoch, List<TrackRef> songs, String title})? _owedFill;
+  ({int epoch, List<TrackRef> songs, String title, String videoId, bool early})? _owedFill;
 
   /// The room's queue ran out and the server asked this device for songs like the last one, as [_autoplay] does for the
   /// personal queue. The search is tried again when it finds nothing, and the same question twice (the server puts it
@@ -1358,7 +1359,7 @@ class WebBackend extends BackendDefaults {
     if (_owedFill?.epoch == ask.epoch && _deliverOwedFill(_session?.snapshot.state)) return;
     _owedFill = null;
     _fillEpoch = ask.epoch;
-    bool wanted() => _roomWaits(ask.epoch, _session?.snapshot.state);
+    bool wanted() => roomWaits(ask.epoch, ask.videoId, ask.early, _session?.snapshot.state);
     try {
       final entries = _session?.snapshot.state?.queue ?? const <QueueEntry>[];
       // The songs of the queue, and a song of each member who offered some, going round with each time the room runs out
@@ -1383,16 +1384,20 @@ class WebBackend extends BackendDefaults {
         _note(wanted()
             ? 'sync: autoplay found nothing for the room, the room asks another device'
             : 'sync: autoplay found nothing and the room had moved on');
+        if (ask.early && !wanted()) AppLog.w('sync', 'dropped an early ask: the room moved on');
         return;
       }
       if (!wanted()) {
         _note('sync: autoplay found ${more.length} songs but the room had moved on');
+        if (ask.early) AppLog.w('sync', 'dropped an early ask: the room moved on');
         return;
       }
       _note("sync: autoplay found ${more.length} songs like '${ask.title}' and ${seeds.length - 1} more for the room");
       if (!_sendFill(more)) {
-        _owedFill = (epoch: ask.epoch, songs: more, title: ask.title);
+        _owedFill = (epoch: ask.epoch, songs: more, title: ask.title, videoId: ask.videoId, early: ask.early);
         _note('sync: fill owed: the room cannot be reached, the songs are kept until it can');
+      } else if (ask.early) {
+        AppLog.k('sync', "answered the room's early ask with ${more.length} songs");
       }
     } on Object catch (e) {
       _note('sync: autoplay found nothing for the room: $e');
@@ -1404,21 +1409,29 @@ class WebBackend extends BackendDefaults {
   /// Marked as autoplay's, so the room keeps them apart from the songs its members chose. Whether it could be sent.
   bool _sendFill(List<TrackRef> songs) => _send(Wire.queueAddMany(songs, auto: true));
 
-  /// The room is idle at [epoch] and still asks for songs: the answer to its question can still be used.
-  static bool _roomWaits(int epoch, RoomState? state) =>
-      state != null && state.epoch == epoch && state.phase == 'idle' && state.autoplay != false;
+  /// The room is idle at [epoch] and still asks for songs: the answer to its question can still be used. An [early]
+  /// question is asked while the room plays, and its answer can be used as long as [videoId] is still the last song of the
+  /// queue and the room neither repeats nor has autoplay off (protocol 23).
+  @visibleForTesting
+  static bool roomWaits(int epoch, String videoId, bool early, RoomState? state) {
+    if (state == null || state.autoplay == false) return false;
+    if (early) return state.phase != 'idle' && state.repeat == 'off' && state.queue.isNotEmpty && state.queue.last.videoId == videoId;
+    return state.epoch == epoch && state.phase == 'idle';
+  }
 
   /// A [state] of the room came: songs [_owedFill] kept are sent if the room still waits for them. Whether anything was sent.
   bool _deliverOwedFill(RoomState? state) {
     final owed = _owedFill;
     if (owed == null) return false;
     _owedFill = null; // sent or not, an answer is given once
-    if (!_roomWaits(owed.epoch, state)) {
+    if (!roomWaits(owed.epoch, owed.videoId, owed.early, state)) {
       _note('sync: fill owed: the room had moved on, the songs are dropped');
+      if (owed.early) AppLog.w('sync', 'dropped an early ask: the room moved on');
       return false;
     }
     final sent = _sendFill(owed.songs);
     _note("sync: fill owed: ${owed.songs.length} songs like '${owed.title}' ${sent ? 'sent now' : 'could not be sent'}");
+    if (sent && owed.early) AppLog.k('sync', "answered the room's early ask with ${owed.songs.length} songs");
     return sent;
   }
 

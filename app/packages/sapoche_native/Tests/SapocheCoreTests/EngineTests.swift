@@ -761,6 +761,7 @@ final class WireTests: XCTestCase {
         XCTAssertEqual(state.autoplay, true)
         XCTAssertEqual(Wire.parse(#"{"t":"autoplay.fill","epoch":5,"videoId":"v","title":"Song"}"#), .autoplayFill(epoch: 5, videoId: "v", title: "Song", tastes: []))
         XCTAssertNil(Wire.parse(#"{"t":"autoplay.fill","epoch":5}"#))
+        XCTAssertEqual(Wire.parse(#"{"t":"autoplay.fill","epoch":5,"videoId":"v","title":"Song","early":true}"#), .autoplayFill(epoch: 5, videoId: "v", title: "Song", tastes: [], early: true))
         let sent = try XCTUnwrap(JSON.parse(Wire.autoplay(false))?.object)
         XCTAssertEqual(sent["t"] as? String, "autoplay")
         XCTAssertEqual(sent["on"] as? Bool, false)
@@ -824,7 +825,7 @@ final class WireTests: XCTestCase {
 
     func testWhatAMessageCarriesPicturesAndTheSealedBackgroundAreSentAndRead() {
         func object(_ text: String) -> [String: Any] { JSON.parse(text)?.object ?? [:] }
-        XCTAssertEqual(object(Wire.join(clientId: "me", name: "Me"))["caps"] as? [String], ["e2ee", "bgseal", "login"])
+        XCTAssertEqual(object(Wire.join(clientId: "me", name: "Me"))["caps"] as? [String], ["e2ee", "bgseal", "login", "ahead"])
         XCTAssertNil(object(Wire.join(clientId: "me", name: "Me"))["session"])
         XCTAssertEqual(object(Wire.join(clientId: "me", name: "Me", session: "s1.x.y"))["session"] as? String, "s1.x.y")
         let song: [String: Any] = ["k": "song", "v": "bNp9pn0ni3I"]

@@ -1,6 +1,8 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sapoche/data/models.dart';
+import 'package:sapoche/data/web/web_backend.dart';
 import 'package:sapoche/data/web/wire.dart';
 
 void main() {
@@ -27,6 +29,9 @@ void main() {
     expect(ask.tastes[1].seeds, isNull);
     final old = parseServerMessage('{"t":"autoplay.fill","epoch":4,"videoId":"bNp9pn0ni3I","title":"One"}') as AutoplayFillMessage;
     expect(old.tastes, isEmpty);
+    expect(old.early, isFalse, reason: 'an older server never asks early');
+    final early = parseServerMessage('{"t":"autoplay.fill","epoch":4,"videoId":"bNp9pn0ni3I","title":"One","early":true}') as AutoplayFillMessage;
+    expect(early.early, isTrue);
   });
 
   test('explicit and year travel in queue messages and default when omitted', () {
@@ -48,5 +53,41 @@ void main() {
     ) as PrepareMessage;
     expect(oldPrep.item.explicit, isFalse);
     expect(oldPrep.item.year, isNull);
+  });
+
+  group('the early question of autoplay (protocol 23)', () {
+    RoomState room(String last, {String phase = 'playing', String repeat = 'off', bool? autoplay = true, int epoch = 4}) => RoomState(
+      queue: [
+        const QueueEntry(id: 'q1', videoId: 'video000001', title: 'One', artist: 'A', durMs: 9, addedBy: 'me'),
+        QueueEntry(id: 'q2', videoId: last, title: 'Two', artist: 'A', durMs: 9, addedBy: 'me'),
+      ],
+      index: 0,
+      phase: phase,
+      startedAt: 0,
+      positionMs: 0,
+      epoch: epoch,
+      repeat: repeat,
+      autoplay: autoplay,
+    );
+
+    test('its answer is wanted while the room plays and its song is still the last, and not otherwise', () {
+      expect(WebBackend.roomWaits(4, 'video000002', true, room('video000002')), isTrue);
+      expect(WebBackend.roomWaits(4, 'video000002', true, room('video000002', phase: 'paused')), isTrue);
+      expect(WebBackend.roomWaits(4, 'video000002', true, room('video000009')), isFalse, reason: 'a member added a song');
+      expect(WebBackend.roomWaits(4, 'video000002', true, room('video000002', repeat: 'all')), isFalse);
+      expect(WebBackend.roomWaits(4, 'video000002', true, room('video000002', autoplay: false)), isFalse);
+      expect(WebBackend.roomWaits(4, 'video000002', true, room('video000002', phase: 'idle')), isFalse, reason: 'the question at the end takes over');
+      expect(WebBackend.roomWaits(4, 'video000002', true, null), isFalse);
+    });
+
+    test('the question when the room is idle is wanted as before', () {
+      expect(WebBackend.roomWaits(4, 'video000002', false, room('video000002', phase: 'idle')), isTrue);
+      expect(WebBackend.roomWaits(5, 'video000002', false, room('video000002', phase: 'idle')), isFalse);
+      expect(WebBackend.roomWaits(4, 'video000002', false, room('video000002')), isFalse);
+    });
+
+    test('the join says this app answers it', () {
+      expect((jsonDecode(Wire.join('c', 'N')) as Map<String, dynamic>)['caps'], contains('ahead'));
+    });
   });
 }

@@ -228,11 +228,15 @@ class AutoplayFillMessage extends ServerMessage {
     required this.videoId,
     required this.title,
     this.tastes = const [],
+    this.early = false,
   });
   final int epoch;
   final String videoId;
   final String title;
   final List<MemberTaste> tastes;
+
+  /// The room still plays: [videoId] is its last song, and the songs found go behind it (protocol 23).
+  final bool early;
 }
 
 class AvatarMessage extends ServerMessage {
@@ -356,6 +360,7 @@ ServerMessage? parseServerMessage(String text) {
         epoch: n('epoch'),
         videoId: obj['videoId'] as String,
         title: obj['title'] as String,
+        early: obj['early'] == true,
         tastes: [
           for (final e in obj['tastes'] as List<dynamic>? ?? const [])
             MemberTaste(
@@ -460,7 +465,8 @@ abstract final class Wire {
       // The version is shown to the other members in this person's profile. Protocol 17
       // "bgseal": it opens the sealed picture behind a sealed chat. Protocol 18
       // "login": it can sign in; a server that requires it asks for the session (PROTOCOL.md 5p). Protocol 22
-      _msg('join', {'clientId': clientId, 'name': name, 'create': ?create, 'caps': ['e2ee', 'bgseal', 'login'], 'app': ?app, 'session': ?session});
+      // "ahead": it answers the early question of autoplay, while the room still plays its last songs. Protocol 23
+      _msg('join', {'clientId': clientId, 'name': name, 'create': ?create, 'caps': ['e2ee', 'bgseal', 'login', 'ahead'], 'app': ?app, 'session': ?session});
 
   /// Owner only: turns on end-to-end encryption of the chat, for good; the chat so far is deleted. Protocol 15.
   static String roomEncrypt() => _msg('room.encrypt');

@@ -194,7 +194,7 @@ class GroupController(
     /** Songs found for the room that could not be sent because the connection was down; sent when it is back and the room is still waiting for them. */
     private var owedFill: OwedFill? = null
 
-    private class OwedFill(val epoch: Long, val songs: List<TrackRef>, val title: String)
+    private class OwedFill(val epoch: Long, val songs: List<TrackRef>, val title: String, val videoId: String, val early: Boolean)
 
     /** Songs of different loudness are played at one level, unless the person turned that off. */
     private val balance = VolumeBalance(
@@ -733,7 +733,7 @@ class GroupController(
         owedFill = null
         fillEpoch = ask.epoch
         fillJob = scope.launch {
-            val wanted = { roomWaitsFor(ask.epoch, session?.snapshot?.value?.state) }
+            val wanted = { roomWaitsFor(ask.epoch, ask.videoId, ask.early, session?.snapshot?.value?.state) }
             var answered = false
             try {
                 // The songs of the queue, and a song of each member who offered some, going round with each time the room runs out
@@ -749,16 +749,20 @@ class GroupController(
                 }
                 if (more.isEmpty()) {
                     EventLog.d("sync", if (wanted()) "autoplay found nothing for the room, the room asks another device" else "autoplay found nothing and the room had moved on")
+                    if (ask.early && !wanted()) EventLog.w("sync", "dropped an early ask: the room moved on")
                     return@launch
                 }
                 if (!wanted()) {
                     EventLog.d("sync", "autoplay found ${more.size} songs but the room had moved on")
+                    if (ask.early) EventLog.w("sync", "dropped an early ask: the room moved on")
                     return@launch
                 }
                 EventLog.d("sync", "autoplay found ${more.size} songs like '${ask.title}' and ${seeds.size - 1} more for the room")
                 if (!sendFill(more)) {
-                    owedFill = OwedFill(ask.epoch, more, ask.title)
+                    owedFill = OwedFill(ask.epoch, more, ask.title, ask.videoId, ask.early)
                     EventLog.d("sync", "fill owed: the room cannot be reached, the songs are kept until it can")
+                } else if (ask.early) {
+                    EventLog.k("sync", "answered the room's early ask with ${more.size} songs")
                 }
                 answered = true // the room starts the song and sends it to prepare: the hold goes when it plays
             } catch (e: CancellationException) {
@@ -774,20 +778,29 @@ class GroupController(
     /** Marked as autoplay's, so the room keeps them apart from the songs its members chose. Whether it could be sent. */
     private fun sendFill(songs: List<TrackRef>): Boolean = send(Protocol.queueAddMany(songs, auto = true))
 
-    /** The room is idle at [epoch] and still asks for songs: the answer to its question can still be used. */
-    private fun roomWaitsFor(epoch: Long, state: RoomState?): Boolean =
-        state != null && state.epoch == epoch && state.phase == "idle" && state.autoplay != false
+    /**
+     * The room is idle at [epoch] and still asks for songs: the answer to its question can still be used. An [early] question
+     * is asked while the room plays, and its answer can be used as long as [videoId] is still the last song of the queue and
+     * the room neither repeats nor has autoplay off (protocol 23).
+     */
+    private fun roomWaitsFor(epoch: Long, videoId: String, early: Boolean, state: RoomState?): Boolean {
+        if (state == null || state.autoplay == false) return false
+        if (early) return state.phase != "idle" && state.repeat == "off" && state.queue.lastOrNull()?.videoId == videoId
+        return state.epoch == epoch && state.phase == "idle"
+    }
 
     /** A [state] of the room came: songs [owedFill] kept are sent if the room still waits for them. Whether anything was sent. */
     private fun deliverOwedFill(state: RoomState?): Boolean {
         val owed = owedFill ?: return false
         owedFill = null // sent or not, an answer is given once
-        if (!roomWaitsFor(owed.epoch, state)) {
+        if (!roomWaitsFor(owed.epoch, owed.videoId, owed.early, state)) {
             EventLog.d("sync", "fill owed: the room had moved on, the songs are dropped")
+            if (owed.early) EventLog.w("sync", "dropped an early ask: the room moved on")
             return false
         }
         val sent = sendFill(owed.songs)
         EventLog.d("sync", "fill owed: ${owed.songs.size} songs like '${owed.title}' ${if (sent) "sent now" else "could not be sent"}")
+        if (sent && owed.early) EventLog.k("sync", "answered the room's early ask with ${owed.songs.size} songs")
         return sent
     }
 

@@ -347,7 +347,7 @@ enum ServerMessage: Equatable {
     case pong(c0: Int64, s1: Int64)
     /// The room's queue ran out and this device is asked to find songs like [videoId] and send them with `Wire.queueAddMany`.
     /// [tastes] are the songs the other members offered to start from as well (protocol 19).
-    case autoplayFill(epoch: Int64, videoId: String, title: String, tastes: [MemberTaste])
+    case autoplayFill(epoch: Int64, videoId: String, title: String, tastes: [MemberTaste], early: Bool = false)
     /// The picture of member [id] as base64, with its fingerprint [av]; both are nil when the member has none.
     case avatar(id: String, av: String?, data: String?, sealed: Bool)
     /// The answer to `Wire.mediaPut`: one ticket per file, in order, and the [id] the request had. Protocol 18.
@@ -409,7 +409,7 @@ enum Wire {
                 }
                 return MemberTaste(by: by, seeds: seeds, s: member["s"].string)
             }
-            return .autoplayFill(epoch: epoch, videoId: videoId, title: title, tastes: tastes)
+            return .autoplayFill(epoch: epoch, videoId: videoId, title: title, tastes: tastes, early: json["early"].bool == true)
         case "avatar":
             guard let id = json["id"].string else { return nil }
             return .avatar(id: id, av: json["av"].string, data: json["data"].string, sealed: json["sealed"].bool ?? false)
@@ -455,7 +455,8 @@ enum Wire {
         if let session { optional["session"] = session }
         // This app reads and writes sealed chat; a room that is sealed refuses one that does not say so. Protocol 15
         // "bgseal": it opens the sealed picture behind a sealed chat. Protocol 18
-        return msg("join", ["clientId": clientId, "name": name, "caps": ["e2ee", "bgseal", "login"]], optional: optional)
+        // "ahead": it answers the early question of autoplay, while the room still plays its last songs. Protocol 23
+        return msg("join", ["clientId": clientId, "name": name, "caps": ["e2ee", "bgseal", "login", "ahead"]], optional: optional)
     }
 
     /// Owner only: turns on end-to-end encryption of the chat, for good; the chat so far is deleted. Protocol 15.

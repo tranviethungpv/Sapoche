@@ -169,10 +169,17 @@ sealed interface ServerMessage {
 
     /**
      * The room's queue ran out and this device is asked to find songs like [videoId] and send them with [Protocol.queueAddMany].
-     * [tastes] are the songs the other members offered to start from as well (protocol 19).
+     * [tastes] are the songs the other members offered to start from as well (protocol 19). [early] says the room still plays:
+     * [videoId] is its last song, and the songs found go behind it (protocol 23).
      */
     @Serializable
-    data class AutoplayFill(val epoch: Long, val videoId: String, val title: String, val tastes: List<MemberTaste> = emptyList()) : ServerMessage
+    data class AutoplayFill(
+        val epoch: Long,
+        val videoId: String,
+        val title: String,
+        val tastes: List<MemberTaste> = emptyList(),
+        val early: Boolean = false,
+    ) : ServerMessage
 
     /** What member [by] (a public id) offered for autoplay to start from: [seeds], or in a room with sealed chat [s], the sealed envelope of them. */
     @Serializable
@@ -272,7 +279,8 @@ object Protocol {
         // This app reads and writes sealed chat; a room that is sealed refuses one that does not say so. Protocol 15
         // "bgseal": it opens the sealed picture behind a sealed chat. Protocol 18
         // "login": it can sign in; a server that requires it asks for the [session] (PROTOCOL.md 5p). Protocol 22
-        put("caps", buildJsonArray { add("e2ee"); add("bgseal"); add("login") })
+        // "ahead": it answers the early question of autoplay, while the room still plays its last songs. Protocol 23
+        put("caps", buildJsonArray { add("e2ee"); add("bgseal"); add("login"); add("ahead") })
         if (session != null) put("session", session)
         // Shown to the other members in this person's profile. Protocol 17
         if (app != null) put("app", app)

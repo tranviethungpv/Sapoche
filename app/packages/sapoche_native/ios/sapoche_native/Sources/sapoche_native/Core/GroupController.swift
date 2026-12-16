@@ -231,6 +231,8 @@ final class GroupController {
         let epoch: Int64
         let songs: [TrackRef]
         let title: String
+        let videoId: String
+        let early: Bool
     }
 
     /// Holds the app awake in the background while the room, run out of songs, waits for the next to start.
@@ -847,7 +849,7 @@ final class GroupController {
     /// personal queue. The search is tried again when it finds nothing, and the same question twice (the server puts it
     /// again when a device comes in) does not start a second search. Nothing is sent when the room has moved on by the
     /// time the songs arrive; songs found while the connection was down are sent when it is back (see `deliverOwedFill`).
-    private func fillRoom(epoch: Int64, videoId: String, title: String, tastes: [MemberTaste]) {
+    private func fillRoom(epoch: Int64, videoId: String, title: String, tastes: [MemberTaste], early: Bool = false) {
         if fillJob?.isActive == true {
             if fillEpoch == epoch {
                 EventLog.d("sync", "autoplay is asked again for epoch \(epoch), it is already looking")
@@ -862,7 +864,7 @@ final class GroupController {
             guard let self else { return }
             let wanted = { [weak self] () -> Bool in
                 guard let self else { return false }
-                return Self.roomWaits(for: epoch, self.session?.snapshot.value.state)
+                return Self.roomWaits(for: epoch, videoId: videoId, early: early, self.session?.snapshot.value.state)
             }
             await self.awake { [weak self] in
                 guard let self else { return }
@@ -884,16 +886,20 @@ final class GroupController {
                     }
                     if more.isEmpty {
                         EventLog.d("sync", wanted() ? "autoplay found nothing for the room, the room asks another device" : "autoplay found nothing and the room had moved on")
+                        if early && !wanted() { EventLog.w("sync", "dropped an early ask: the room moved on") }
                         return
                     }
                     if !wanted() {
                         EventLog.d("sync", "autoplay found \(more.count) songs but the room had moved on")
+                        if early { EventLog.w("sync", "dropped an early ask: the room moved on") }
                         return
                     }
                     EventLog.d("sync", "autoplay found \(more.count) songs like '\(title)' and \(seeds.count - 1) more for the room")
                     if !self.sendFill(more) {
-                        self.owedFill = OwedFill(epoch: epoch, songs: more, title: title)
+                        self.owedFill = OwedFill(epoch: epoch, songs: more, title: title, videoId: videoId, early: early)
                         EventLog.d("sync", "fill owed: the room cannot be reached, the songs are kept until it can")
+                    } else if early {
+                        EventLog.k("sync", "answered the room's early ask with \(more.count) songs")
                     }
                 } catch is CancellationError {
                     return
@@ -907,10 +913,13 @@ final class GroupController {
     /// Marked as autoplay's, so the room keeps them apart from the songs its members chose. Whether it could be sent.
     private func sendFill(_ songs: [TrackRef]) -> Bool { send(Wire.queueAddMany(songs, auto: true)) }
 
-    /// The room is idle at [epoch] and still asks for songs: the answer to its question can still be used.
-    private static func roomWaits(for epoch: Int64, _ state: RoomState?) -> Bool {
-        guard let state else { return false }
-        return state.epoch == epoch && state.phase == "idle" && state.autoplay != false
+    /// The room is idle at [epoch] and still asks for songs: the answer to its question can still be used. An `early` question
+    /// is asked while the room plays, and its answer can be used as long as `videoId` is still the last song of the queue and
+    /// the room neither repeats nor has autoplay off (protocol 23).
+    private static func roomWaits(for epoch: Int64, videoId: String, early: Bool, _ state: RoomState?) -> Bool {
+        guard let state, state.autoplay != false else { return false }
+        if early { return state.phase != "idle" && state.repeatMode == "off" && state.queue.last?.videoId == videoId }
+        return state.epoch == epoch && state.phase == "idle"
     }
 
     /// A [state] of the room came: songs `owedFill` kept are sent if the room still waits for them. Whether anything was sent.
@@ -918,12 +927,14 @@ final class GroupController {
     private func deliverOwedFill(_ state: RoomState?) -> Bool {
         guard let owed = owedFill else { return false }
         owedFill = nil // sent or not, an answer is given once
-        if !Self.roomWaits(for: owed.epoch, state) {
+        if !Self.roomWaits(for: owed.epoch, videoId: owed.videoId, early: owed.early, state) {
             EventLog.d("sync", "fill owed: the room had moved on, the songs are dropped")
+            if owed.early { EventLog.w("sync", "dropped an early ask: the room moved on") }
             return false
         }
         let sent = sendFill(owed.songs)
         EventLog.d("sync", "fill owed: \(owed.songs.count) songs like '\(owed.title)' \(sent ? "sent now" : "could not be sent")")
+        if sent && owed.early { EventLog.k("sync", "answered the room's early ask with \(owed.songs.count) songs") }
         return sent
     }
 
@@ -1132,7 +1143,7 @@ final class GroupController {
                                    session: { [weak self] in self?.secrets.secret(for: GroupController.accountSessionAccount).flatMap { $0.isEmpty ? nil : String(data: $0, encoding: .utf8) } })
         newClient.onMessage = { [weak self] message in
             if case let .error(code, text) = message { self?.errors.emit(ControllerError(code: code, message: text)) }
-            if case let .autoplayFill(epoch, videoId, title, tastes) = message { self?.fillRoom(epoch: epoch, videoId: videoId, title: title, tastes: tastes) }
+            if case let .autoplayFill(epoch, videoId, title, tastes, early) = message { self?.fillRoom(epoch: epoch, videoId: videoId, title: title, tastes: tastes, early: early) }
             if case let .state(_, _, state, _, _) = message { self?.roomStateCame(state) }
             if case let .mediaTicket(id, tickets) = message, let id {
                 self?.answerTickets(id, ["tickets": tickets.map { ["m": $0.m, "url": $0.url, "token": $0.token] }])

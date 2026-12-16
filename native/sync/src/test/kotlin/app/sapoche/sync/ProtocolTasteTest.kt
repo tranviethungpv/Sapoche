@@ -2,6 +2,7 @@ package app.sapoche.sync
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.serialization.json.Json
@@ -36,6 +37,9 @@ class ProtocolTasteTest {
         assertNull(ask.tastes[1].seeds)
         val old = Protocol.parse("""{"t":"autoplay.fill","epoch":4,"videoId":"bNp9pn0ni3I","title":"One"}""") as ServerMessage.AutoplayFill
         assertTrue(old.tastes.isEmpty())
+        assertFalse(old.early, "an older server never asks early")
+        val early = Protocol.parse("""{"t":"autoplay.fill","epoch":4,"videoId":"bNp9pn0ni3I","title":"One","early":true}""") as ServerMessage.AutoplayFill
+        assertTrue(early.early)
     }
 
     @Test
