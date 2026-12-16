@@ -18,6 +18,7 @@ import 'clocks.dart';
 import 'crossfade.dart';
 import 'group_session.dart';
 import 'library_store.dart';
+import 'autoplay_run.dart';
 import 'listen_tracker.dart';
 import 'play_clock.dart';
 import 'together.dart';
@@ -228,6 +229,14 @@ class WebBackend extends BackendDefaults {
     heard: (id, durationMs) => _heard(id, durationMs),
   );
   QueueEntry? _listened;
+
+  /// The stretches of listening in which autoplay chose the songs, told in the log when each ends (G13).
+  late final _autoplayRun = AutoplayRun(
+    (heard, skipped, minutes, by) => _note('local: autoplay run ended: $heard heard, $skipped skipped, $minutes min, by $by', LogLevel.main),
+  );
+
+  /// When the music stopped because the queue ran out and autoplay began to look for more; null while it plays (G13).
+  int? _silentSince;
 
   /// The time the browser really plays, for the listening statistics (Recap).
   late final _playClock = PlayClock(
@@ -1071,6 +1080,7 @@ class WebBackend extends BackendDefaults {
   void _autoplay(QueueEntry last, {bool retryOfDebt = false}) {
     _owedAutoplay = null;
     if (!_autoplayOn || _session != null || _autoplaying) return;
+    _silentSince ??= _now();
     _autoplaying = true;
     () async {
       // Still wanted: the person did not turn it off, join a room or ask for something else while the songs are looked for
@@ -1089,6 +1099,7 @@ class WebBackend extends BackendDefaults {
           },
         );
         if (more.isEmpty || !wanted()) {
+          _silentSince = null;
           // Nothing found though still wanted: one more round when the network comes back, if that is soon
           if (more.isEmpty && wanted() && !retryOfDebt) {
             _owedAutoplay = (like: last, since: _now());
@@ -1102,11 +1113,20 @@ class WebBackend extends BackendDefaults {
         _sources.mark([for (final t in more) t.videoId], ListenSource.auto);
         _local.add(more, next: false, queued: false, auto: true);
       } on Object catch (e) {
+        _silentSince = null;
         _note('local: autoplay found nothing: $e');
       } finally {
         _autoplaying = false;
       }
     }();
+  }
+
+  /// Sound began again after the queue ran out: how long the person had none, when autoplay's song is what plays.
+  void _endSilence(QueueEntry? item, bool playing, int now) {
+    final since = _silentSince;
+    if (since == null || item == null || !playing || _sources.of(item.videoId) != ListenSource.auto) return;
+    _silentSince = null;
+    if (now - since < _autoplayOwedMs) _note('local: autoplay at the end of the queue: ${now - since} ms without music', LogLevel.main);
   }
 
   /// Autoplay or a radio put [e] on the personal queue; it says so itself only until it plays.
@@ -2275,7 +2295,10 @@ class WebBackend extends BackendDefaults {
       _playClock.begin(item?.videoId, now);
       _listened = item;
       _listenSource = item == null ? ListenSource.chosen : _sources.of(item.videoId, item: _session == null ? null : item, you: _session?.snapshot.you);
+      if (item != null) _autoplayRun.began(fromAutoplay: _listenSource == ListenSource.auto, inRoom: _session != null, now: now);
     }
+    _autoplayRun.playing(item != null && playing, now);
+    _endSilence(item, playing, now);
     if (item != null) {
       _listens.setDuration(player.durationMs());
       _listens.setPlaying(playing, now);
@@ -2400,6 +2423,7 @@ class WebBackend extends BackendDefaults {
       _note("library: '${item.title}' was skipped by another member: not counted");
       return;
     }
+    if (_listenSource == ListenSource.auto) _autoplayRun.skipped();
     _library.recordSkip(
       Track(
         videoId: id,
@@ -2474,6 +2498,7 @@ class WebBackend extends BackendDefaults {
   void _heard(String id, int durationMs) {
     final item = _listened;
     if (item == null || item.videoId != id) return;
+    if (_listenSource == ListenSource.auto) _autoplayRun.heard();
     final added = _adderOf(item);
     if (added != null) _library.addRoomAdded(added.$1, added.$2, DateTime.now().millisecondsSinceEpoch);
     _library.recordListen(

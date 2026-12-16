@@ -463,7 +463,10 @@ class GroupController(
 
             // From here ExoPlayer holds the CPU and the Wi-Fi itself
             override fun onIsPlayingChanged(isPlaying: Boolean) {
-                if (isPlaying) awake.release("the music plays")
+                if (isPlaying) {
+                    awake.release("the music plays")
+                    endSilence(exo.currentMediaItem?.mediaId)
+                }
             }
         })
         ownScope.launch { local.snapshot.collect { publish() } }
@@ -477,6 +480,7 @@ class GroupController(
     private fun autoplay(last: QueueItem, retryOfDebt: Boolean = false) {
         forgetOwedAutoplay("autoplay starts")
         if (!autoplayOn || session != null || autoplayJob?.isActive == true || sleep.state.value == Sleep.SongEnd) return
+        if (silentSince == null) silentSince = SystemClock.elapsedRealtime()
         // A song from a file on this phone has no radio: the last song from YouTube in the queue stands in for it
         val like = if (!LocalMusic.isLocal(last.videoId)) last else local.snapshot.value.queue.lastOrNull { !LocalMusic.isLocal(it.videoId) } ?: return
         autoplayJob = ownScope.launch {
@@ -512,9 +516,24 @@ class GroupController(
             } catch (e: Exception) {
                 EventLog.d("local", "autoplay found nothing: ${e.javaClass.simpleName}: ${e.message}")
             } finally {
-                if (!added) awake.release("autoplay gave up")
+                if (!added) {
+                    silentSince = null
+                    awake.release("autoplay gave up")
+                }
             }
         }
+    }
+
+    /** When the music stopped because the queue ran out and autoplay began to look for more; null while it plays (G13). */
+    private var silentSince: Long? = null
+
+    /** Sound began again after the queue ran out: how long the person had none, when autoplay's song is what plays. */
+    private fun endSilence(playingId: String?) {
+        val since = silentSince ?: return
+        if (playingId == null || sources.of(playingId) != ListenSource.AUTO) return
+        silentSince = null
+        val ms = SystemClock.elapsedRealtime() - since
+        if (ms < AUTOPLAY_OWED_MS) EventLog.k("local", "autoplay at the end of the queue: $ms ms without music")
     }
 
     private var turnJob: Job? = null

@@ -5,6 +5,7 @@ import android.os.Looper
 import android.os.SystemClock
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
+import app.sapoche.sync.AutoplayRun
 import app.sapoche.sync.ListenSource
 import app.sapoche.sync.ListenTracker
 import app.sapoche.sync.PlayClock
@@ -45,6 +46,10 @@ class ListenHistory(
 
     private val handler = Handler(Looper.getMainLooper())
     private val tracker = ListenTracker(skipped = ::skip, left = ::left) { id, durationMs -> record(id, durationMs) }
+    /** The stretches of listening in which autoplay chose the songs, told in the diary when each ends (G13). */
+    private val run = AutoplayRun { heard, skipped, minutes, by ->
+        EventLog.k("local", "autoplay run ended: $heard heard, $skipped skipped, $minutes min, by $by")
+    }
     private val clock = PlayClock(wall = System::currentTimeMillis, room = inRoom, log = { EventLog.w("recap", it) }, commit = ::played)
 
     /** The key of the room whose time with others was last written, so that the first time in each is told once. */
@@ -75,6 +80,7 @@ class ListenHistory(
         player.removeListener(this)
         handler.removeCallbacks(due)
         handler.removeCallbacks(tick)
+        run.stop(now())
         // What played since the last minute is not lost
         clock.begin(null, now())
     }
@@ -89,6 +95,7 @@ class ListenHistory(
             clock.begin(next?.mediaId, now())
             item = next
             source = next?.let { sourceOf(it.mediaId) } ?: ListenSource.CHOSEN
+            if (next != null) run.began(source == ListenSource.AUTO, inRoom(), now())
         }
         val duration = player.duration.coerceAtLeast(0)
         if (item != null) {
@@ -96,6 +103,9 @@ class ListenHistory(
             tracker.setPlaying(player.isPlaying, now())
             if (duration > 0) durationMs = duration
             clock.setPlaying(player.isPlaying, now())
+            run.playing(player.isPlaying, now())
+        } else {
+            run.playing(false, now())
         }
         schedule()
         scheduleTick()
@@ -164,6 +174,7 @@ class ListenHistory(
             return
         }
         val source = source
+        if (source == ListenSource.AUTO) run.skipped()
         log("skipped '${track.title}' ($source)")
         skipped(id)
         scope.launch {
@@ -192,6 +203,7 @@ class ListenHistory(
         val track = trackOf(id, durationMs) ?: return
         val source = source
         val added = adder(id)
+        if (source == ListenSource.AUTO) run.heard()
         log("heard '${track.title}' ($source)")
         scope.launch {
             try {

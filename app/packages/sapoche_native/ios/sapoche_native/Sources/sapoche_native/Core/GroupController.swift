@@ -589,6 +589,7 @@ final class GroupController {
             guard let self else { return }
             self.applyVolume()
             self.recorder?.changed()
+            self.endSilence()
             self.playerChanged.emit(())
             self.updateIdle()
         }
@@ -635,6 +636,7 @@ final class GroupController {
         // A song from a file on this phone has no radio: the last song from YouTube in the queue stands in for it
         let like = LocalMusic.isLocal(last.videoId) ? local.snapshot.value.queue.last { !LocalMusic.isLocal($0.videoId) } : last
         guard let like else { return }
+        if silentSince == nil { silentSince = time.nowMs() }
         autoplayJob = ownScope.launch { [weak self] in
             guard let self else { return }
             // Still wanted: the person did not turn it off, join a room or ask for something else while the songs are looked for
@@ -661,6 +663,7 @@ final class GroupController {
                         return try await self.moreLike([trail.anchor], queued, Self.autoplayCount)
                     }
                     if more.isEmpty || !wanted() {
+                        self.silentSince = nil
                         // Nothing found though still wanted: one more round when the network comes back, if that is soon
                         if more.isEmpty, wanted(), !retryOfDebt {
                             self.owedAutoplay = (like, self.time.nowMs())
@@ -676,10 +679,23 @@ final class GroupController {
                 } catch is CancellationError {
                     return
                 } catch {
+                    self.silentSince = nil
                     EventLog.d("local", "autoplay found nothing: \(error.localizedDescription)")
                 }
             }
         }
+    }
+
+    /// When the music stopped because the queue ran out and autoplay began to look for more; nil while it plays (G13).
+    private var silentSince: Int64?
+
+    /// Sound began again after the queue ran out: how long the person had none, when autoplay's song is what plays.
+    private func endSilence() {
+        guard let since = silentSince, engine.playerInfo().playing, let id = engine.loadedItem?.videoId,
+              sources.of(id) == ListenSource.auto else { return }
+        silentSince = nil
+        let ms = time.nowMs() - since
+        if ms < Self.autoplayOwedMs { EventLog.k("local", "autoplay at the end of the queue: \(ms) ms without music") }
     }
 
     private var turnJob: Job?
@@ -1725,6 +1741,12 @@ final class ListenRecorder {
     private let recordAdded: (String, Together.Person, Int64) -> Void
     private let together: () -> Together.Here?
     private let adder: (QueueItem) -> (String, Together.Person)?
+    private let inRoom: () -> Bool
+
+    /// The stretches of listening in which autoplay chose the songs, told in the diary when each ends (G13).
+    private let run = AutoplayRun { heard, skipped, minutes, by in
+        EventLog.k("local", "autoplay run ended: \(heard) heard, \(skipped) skipped, \(minutes) min, by \(by)")
+    }
 
     /// The key of the room whose time with others was last written, so that the first time in each is told once.
     private var togetherKey: String?
@@ -1767,6 +1789,7 @@ final class ListenRecorder {
         self.recordAdded = recordAdded
         self.together = together
         self.adder = adder
+        self.inRoom = inRoom
         clock = PlayClock(wall: { Int64(Date().timeIntervalSince1970 * 1000) }, room: inRoom, log: { EventLog.w("recap", $0) }) { [weak self] id, endAt, ms, room in
             self?.played(id, endAt, ms, room)
         }
@@ -1788,7 +1811,9 @@ final class ListenRecorder {
             clock.begin(songId: next?.videoId, now: time.nowMs())
             item = next
             source = next.map(sourceOf) ?? ListenSource.chosen
+            if next != nil { run.began(fromAutoplay: source == ListenSource.auto, inRoom: inRoom(), now: time.nowMs()) }
         }
+        run.playing(item != nil && info.playing, now: time.nowMs())
         if item != nil {
             tracker.setDuration(info.durationMs)
             tracker.setPlaying(info.playing, now: time.nowMs())
@@ -1847,6 +1872,7 @@ final class ListenRecorder {
             EventLog.d("library", "'\(item.title)' was skipped by another member: not counted")
             return
         }
+        if source == ListenSource.auto { run.skipped() }
         EventLog.d("library", "skipped '\(item.title)' (\(source))")
         recordSkip(TrackRef(videoId: id, title: item.title, artist: item.artist, thumb: item.thumb, durMs: durationMs,
                             explicit: item.explicit, year: item.year), source)
@@ -1861,6 +1887,7 @@ final class ListenRecorder {
 
     private func heard(_ id: String, _ durationMs: Int64) {
         guard let item, item.videoId == id else { return }
+        if source == ListenSource.auto { run.heard() }
         EventLog.d("library", "heard '\(item.title)' (\(source))")
         if let added = adder(item) { recordAdded(added.0, added.1, Int64(Date().timeIntervalSince1970 * 1000)) }
         record(TrackRef(videoId: id, title: item.title, artist: item.artist, thumb: item.thumb, durMs: durationMs,
