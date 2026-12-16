@@ -1104,6 +1104,16 @@ class RoomController extends ChangeNotifier {
   Future<void> playContextRadio(List<Track> tracks) => _run(() => _backend.playContextRadio(tracks));
 
   /// Current autoplay context region and radio filter chips for Up Next (C1).
+  /// Has autoplay line its songs up after the queue now, when none are there yet, so Up Next shows what will play. True when
+  /// songs of autoplay are queued after the one playing; false when none could be had (no network, nothing found).
+  Future<bool> prepareAutoplay() async {
+    try {
+      return await _backend.prepareAutoplay();
+    } on Object {
+      return false;
+    }
+  }
+
   Future<AutoplayContextInfo> autoplayContext() async {
     try {
       return await _backend.autoplayContext();

@@ -28,7 +28,13 @@ void main() {
           MusicTrack(videoId: 'radio${i}xxxxx', title: 'Radio $i', artist: 'Artist $i', durMs: 200000, isSong: true),
       ],
     );
-    backend.emit(StateEvent(sampleRoom(local: !inRoom, songs: 1, roomAutoplay: inRoom ? true : null)));
+    // Outside a room autoplay has lined its songs up after the one playing; in a room it has not yet: the radio is offered
+    final lined = [
+      for (var i = 0; i < 10; i++)
+        QueueEntry(id: 'auto$i', videoId: 'auto${i}xxxxxxx', title: 'Lined $i', artist: 'Artist $i', durMs: 200000, addedBy: '', auto: true),
+    ];
+    final alone = sampleRoom(local: true, songs: 1);
+    backend.emit(StateEvent(inRoom ? sampleRoom(songs: 1, roomAutoplay: true) : sampleRoom(local: true, queue: [...alone.queue, ...lined])));
     backend.emit(const PositionEvent(PlayerPosition(playing: true, positionMs: 4000, durationMs: 200000)));
     await tester.pump(const Duration(milliseconds: 500));
     await tester.pump(const Duration(milliseconds: 500));
@@ -43,16 +49,16 @@ void main() {
   }
 
   group('the queue with only autoplay in it', () {
-    testWidgets('has one line for what autoplay is, and no "Up next" and "nothing queued" over it', (tester) async {
+    testWidgets('has one heading for autoplay, and no "Up next" and "nothing queued" over it', (tester) async {
       await openQueue(tester);
-      expect(find.textContaining(S.autoplayShort, findRichText: true), findsOneWidget);
+      expect(find.textContaining(S.autoplay), findsOneWidget);
       expect(find.text(S.nothingAfter), findsNothing);
       expect(find.text(S.upNext), findsNothing, reason: 'only the button of the panel has that name');
     });
 
-    testWidgets('in a room it is the room that plays after the queue', (tester) async {
+    testWidgets('in a room that has lined nothing up the radio is only a suggestion', (tester) async {
       await openQueue(tester, inRoom: true);
-      expect(find.textContaining(S.roomAutoplayShort, findRichText: true), findsOneWidget);
+      expect(find.text(S.suggested), findsOneWidget);
     });
 
     testWidgets('fades its last row with a mask: a veil of the plain background shows as a pale band on the cover\'s tint', (tester) async {

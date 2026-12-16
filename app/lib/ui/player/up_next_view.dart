@@ -289,7 +289,7 @@ class UpNextView extends StatelessWidget {
             );
           },
         ),
-        if (!inRoom && current != null)
+        if (!inRoom && current != null && controller.autoplay)
           SliverToBoxAdapter(
             child: _AutoplayContextBar(
               controller: controller,
@@ -586,34 +586,51 @@ class _Suggestions extends StatefulWidget {
 class _SuggestionsState extends State<_Suggestions> {
   static const _shown = 15;
 
+  /// In a room that has no songs of autoplay lined up yet: the radio of the song playing, to pick from.
   Future<SongRadio>? _radio;
   String? _for;
+
+  /// Outside a room: autoplay lining up its songs after the queue, so what is shown is what will play.
+  Future<bool>? _lining;
+  String? _liningFor;
 
   void _load() {
     _for = widget.current.videoId;
     _radio = AppScope.of(context).music.radio(widget.current.videoId);
   }
 
+  void _prepare() {
+    _liningFor = widget.current.videoId;
+    _lining = widget.controller.prepareAutoplay();
+  }
+
+  bool get _needsLining {
+    final c = widget.controller;
+    final snapshot = c.snapshot;
+    return !snapshot.inRoom && c.autoplay && snapshot.repeat == Repeat.off && snapshot.autoUpNext.isEmpty;
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (_radio == null) _load();
+    if (_lining == null && _needsLining) _prepare();
   }
 
   @override
   void didUpdateWidget(_Suggestions old) {
     super.didUpdateWidget(old);
     if (widget.current.videoId != _for) _load();
+    if (widget.current.videoId != _liningFor && _needsLining) _prepare();
   }
 
   @override
   Widget build(BuildContext context) {
     final c = widget.controller;
     final snapshot = c.snapshot;
-    final p = context.palette;
     final alone = !snapshot.inRoom;
-    final roomAutoplay = snapshot.roomAutoplay;
     final lined = snapshot.autoUpNext;
+    if (alone) return _alone(context, c, snapshot, lined);
     // Songs the room already lined up are what plays next once the queue ends: they stand where the suggestions would
     if (lined.isNotEmpty) {
       return Column(
@@ -624,6 +641,7 @@ class _SuggestionsState extends State<_Suggestions> {
         ],
       );
     }
+    // The room has not lined songs up yet (it does when the queue is nearly done): these are only suggestions
     return FutureBuilder<SongRadio>(
       key: ValueKey(_for),
       future: _radio,
@@ -653,34 +671,45 @@ class _SuggestionsState extends State<_Suggestions> {
         }
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (alone || roomAutoplay != null)
-              // The heading and what it is, in one line: the explanation at length is in Settings
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 18, 20, 6),
-                child: Text.rich(
-                  TextSpan(
-                    children: [
-                      TextSpan(
-                        text: S.autoplay,
-                        style: Theme.of(context).textTheme.titleLarge,
-                      ),
-                      TextSpan(
-                        text:
-                            ' · ${alone ? S.autoplayShort : S.roomAutoplayShort}',
-                        style: Theme.of(context).textTheme.bodySmall
-                            ?.copyWith(color: p.textSecondary),
-                      ),
-                    ],
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              )
-            else
-              SectionHeading(S.suggested),
-            body,
-          ],
+          children: [SectionHeading(S.suggested), body],
+        );
+      },
+    );
+  }
+
+  /// The songs autoplay will play after this queue, under the heading of the context bar above. Nothing when it is off.
+  Widget _alone(BuildContext context, RoomController c, RoomSnapshot snapshot, List<QueueEntry> lined) {
+    if (!c.autoplay) return const SizedBox.shrink();
+    if (snapshot.repeat != Repeat.off) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
+        child: Text(
+          S.autoplayAfterRepeat,
+          style: Theme.of(context).textTheme.bodySmall?.copyWith(color: context.palette.textSecondary),
+        ),
+      );
+    }
+    if (lined.isNotEmpty) return QueuedAutoplay(controller: c, entries: lined);
+    return FutureBuilder<bool>(
+      key: ValueKey(_liningFor),
+      future: _lining,
+      builder: (context, async) {
+        if (async.connectionState != ConnectionState.done) {
+          return const Padding(
+            padding: EdgeInsets.all(24),
+            child: Center(child: Spinner()),
+          );
+        }
+        // Found: the queue changes and the songs stand here in a moment
+        if (async.data == true) return const SizedBox.shrink();
+        return SizedBox(
+          height: 200,
+          child: PlayerMessage(
+            icon: Icons.cloud_off_rounded,
+            text: S.autoplayNothing,
+            action: S.tryAgain,
+            onAction: () => setState(_prepare),
+          ),
         );
       },
     );
@@ -767,27 +796,18 @@ class _AutoplayContextBarState extends State<_AutoplayContextBar> {
       for (final c in _info.chips)
         if (c.label.toLowerCase() != 'all') c,
     ].take(6).toList();
-    if (region == null && chips.isEmpty) return const SizedBox.shrink();
+    final list = widget.controller.snapshot.label;
 
-    final p = context.palette;
-    final tt = Theme.of(context).textTheme;
     final on = _picked ?? _info.activeChip ?? '';
     return Padding(
-      padding: const EdgeInsets.only(top: 6, bottom: 4),
+      padding: const EdgeInsets.only(bottom: 4),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20),
-            child: Text(
-              S.autoplayContextHeader(region),
-              style: tt.labelMedium?.copyWith(
-                color: p.textSecondary,
-                letterSpacing: 0.2,
-              ),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
+          // The one heading of autoplay: where its songs are from and what they follow, with the filters under it
+          SectionHeading(
+            [S.autoplayContextHeader(region), if (list != null && list.isNotEmpty) S.autoplayLike(list)].join(' · '),
+            icon: CupertinoIcons.sparkles,
           ),
           if (chips.isNotEmpty) ...[
             const SizedBox(height: 6),

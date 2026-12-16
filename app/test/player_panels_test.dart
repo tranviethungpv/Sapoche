@@ -519,9 +519,9 @@ void main() {
         backend.radioResult = const SongRadio(tracks: [song]);
         await openPanel(tester, 'Up next');
 
-        // One line says what autoplay is, in place of "Up next", "nothing is queued" and the heading; the button has the
-        // icon alone here, as the three words do not fit side by side in the test's wide font
-        expect(find.textContaining('Autoplay · plays after your queue', findRichText: true), findsOneWidget);
+        // One heading says what autoplay is, in place of "Up next", "nothing is queued"; the button has the icon alone
+        // here, as the three words do not fit side by side in the test's wide font
+        expect(find.text('Autoplay'), findsOneWidget);
         expect(find.text('Nothing is queued after this song.'), findsNothing);
         await tester.tap(find.byTooltip('Autoplay'));
         await tester.pump();
@@ -539,12 +539,9 @@ void main() {
         backend.radioResult = const SongRadio(tracks: [song]);
         await openPanel(tester, 'Up next');
 
-        // The heading and what it is, in one line; the button has the icon alone here, as the three words do not fit side
-        // by side in the test's wide font
-        expect(
-          find.textContaining("Autoplay · plays after the room's queue", findRichText: true),
-          findsOneWidget,
-        );
+        // The room has lined nothing up yet: the radio is only offered, under "Suggested"; the button has the icon alone
+        // here, as the three words do not fit side by side in the test's wide font
+        expect(find.text('Suggested'), findsOneWidget);
         await tester.tap(find.byTooltip('Autoplay'));
         await tester.pump();
         expect(backend.calls.last, 'roomAutoplay false');

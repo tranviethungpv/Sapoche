@@ -2590,6 +2590,11 @@ abstract final class S {
     'Phát sau hàng đợi; bài bạn thêm vẫn được phát trước.',
   );
   // One line beside the heading, where the full explanation (`autoplayHelp`) is in Settings
+  static String get autoplayAfterRepeat =>
+      _t('Autoplay starts once repeat is off.', 'Tự động phát chạy khi tắt lặp.');
+  static String get autoplayNothing =>
+      _t('Couldn’t find songs yet', 'Chưa tìm được bài');
+  static String autoplayLike(String label) => _t('like $label', 'giống $label');
   static String get autoplayShort =>
       _t('plays after your queue', 'phát sau hàng đợi của bạn');
   static String get roomAutoplayShort =>
