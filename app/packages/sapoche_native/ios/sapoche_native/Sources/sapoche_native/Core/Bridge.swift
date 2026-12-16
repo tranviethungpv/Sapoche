@@ -1247,7 +1247,12 @@ final class Bridge {
         case "clear": controller.requestClearQueue()
         case "clearQueued": controller.requestClearQueued()
         case "shuffle": controller.requestShuffle()
-        case "setShuffle": controller.requestShuffleMode(bool("on"))
+        case "setShuffle":
+            if bool("on") && bool("smart") {
+                await controller.requestSmartShuffle { try await self.suggestions.contextRadio($0, count: $1) }
+            } else {
+                controller.requestShuffleMode(bool("on"))
+            }
         case "radio": controller.requestRadio(string("videoId"))
         case "repeat": controller.requestRepeat(string("mode"))
         case "addMany": controller.requestAddMany(tracks(), playNext: bool("next"), source: sourceArg(), queued: args["queued"] as? Bool ?? true)

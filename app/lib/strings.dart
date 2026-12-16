@@ -85,6 +85,14 @@ abstract final class S {
   static String get repeat => _t('Repeat', 'Lặp lại');
   static String get shuffleOn => _t('Shuffle on', 'Đang bật trộn bài');
   static String get shuffleOff => _t('Shuffle off', 'Đang tắt trộn bài');
+  static String get shuffleSmart => _t('Smart shuffle', 'Trộn thông minh');
+  static String get shuffleSmartOn =>
+      _t('Smart shuffle on', 'Đang bật trộn thông minh');
+
+  /// The line under a song smart shuffle put among the list's own: who sings it, and that it was suggested.
+  static String smartRow(String artist) => artist.isEmpty
+      ? _t('✦ Suggested', '✦ Gợi ý')
+      : _t('$artist · ✦ Suggested', '$artist · ✦ Gợi ý');
   static String get upNextShuffled =>
       _t('Up next shuffled', 'Đã trộn các bài tiếp theo');
   static String get noVideoVersion => _t(

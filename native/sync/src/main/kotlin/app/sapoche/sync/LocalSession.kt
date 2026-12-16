@@ -33,6 +33,9 @@ data class SavedQueue(
     val queued: List<String> = emptyList(),
     /** Name of the list playing (album, playlist), shown above the songs still to come from it. */
     val label: String? = null,
+    /** Smart shuffle is on, and the ids of the songs it put among the list's own (G11). */
+    val smartShuffle: Boolean = false,
+    val smart: List<String> = emptyList(),
 )
 
 /** [SavedQueue] as one JSON file. A write goes to a temporary file first, so a crash never leaves half a queue. */
@@ -74,6 +77,8 @@ class LocalSession(
     /** Something the person should be told, e.g. a song that would not load. */
     private val problem: (Problem) -> Unit = {},
     private val log: (String) -> Unit = {},
+    /** A main step worth keeping in the diary at its usual level, which [log] is not (G11). */
+    private val key: (String) -> Unit = {},
     /** The queue ran out of songs after [QueueItem] (it played through, or next was pressed on the last one). */
     private val onQueueEnd: (QueueItem) -> Unit = {},
     /**
@@ -103,6 +108,9 @@ class LocalSession(
         val queued: Set<String> = emptySet(),
         /** Name of the list playing, or null when there is none. */
         val label: String? = null,
+        /** Smart shuffle is on: the songs it put among the list's own are [smart] (G11). */
+        val smartShuffle: Boolean = false,
+        val smart: Set<String> = emptySet(),
     ) {
         val current: QueueItem? get() = queue.getOrNull(index)
     }
@@ -396,7 +404,8 @@ class LocalSession(
         skippedInARow = 0 // a new list is a new start
         val cleanLabel = label?.trim()?.takeIf { it.isNotEmpty() }
         // What plays carries on until the new song is ready, as when a song of the queue is chosen
-        _snapshot.update { it.copy(queue = queue, index = newIndex, queued = newQueued, label = cleanLabel, finished = false) }
+        // Songs smart shuffle put in the list before are not in this one: it is mixed again, without them
+        _snapshot.update { it.copy(queue = queue, index = newIndex, queued = newQueued, label = cleanLabel, finished = false, smartShuffle = false, smart = emptySet()) }
         load(chosen, 0, play = true)
         save()
     }
@@ -420,8 +429,8 @@ class LocalSession(
         playedQueued -= id
         if (shuffleOrder.isNotEmpty()) shuffleOrder = shuffleOrder.filterNot { it == id }
         when {
-            at < s.index -> _snapshot.update { it.copy(queue = queue, index = s.index - 1, queued = newQueued) }
-            at > s.index -> _snapshot.update { it.copy(queue = queue, queued = newQueued) }
+            at < s.index -> _snapshot.update { it.copy(queue = queue, index = s.index - 1, queued = newQueued, smart = it.smart - id) }
+            at > s.index -> _snapshot.update { it.copy(queue = queue, queued = newQueued, smart = it.smart - id) }
             queue.isEmpty() -> {
                 stopPlayer()
                 playedQueued.clear()
@@ -561,6 +570,7 @@ class LocalSession(
      * (leaving songs added by hand in the order they were added); off puts the list's songs back in that order.
      */
     fun setShuffle(on: Boolean) {
+        if (!on && snapshot.value.smartShuffle) dropSmart()
         val s = snapshot.value
         if (on == s.shuffle) return
         val queue = if (s.finished) {
@@ -587,6 +597,55 @@ class LocalSession(
         save()
     }
 
+    /** Takes smart shuffle's songs that were not played out of the queue, and turns it off (G11). */
+    private fun dropSmart() {
+        val s = snapshot.value
+        val queue = s.queue.filterIndexed { i, item -> i <= s.index || item.id !in s.smart }
+        key("smart shuffle off: removed ${s.queue.size - queue.size} songs")
+        _snapshot.update { it.copy(queue = queue, smartShuffle = false, smart = emptySet()) }
+        // Not the list's own: the order it had when shuffle went on has none of them
+        val ids = queue.mapTo(HashSet()) { it.id }
+        shuffleOrder = shuffleOrder.filter { it in ids }
+    }
+
+    /**
+     * Smart shuffle (G11): shuffle, and after every [SMART_EVERY] songs of the list one of [songs], which the caller found
+     * like the list. They are put among the list's songs still to come, after the songs added by hand and before autoplay's,
+     * and taken out again when this or shuffle is turned off. Nothing happens when it is on already.
+     */
+    fun setSmartShuffle(on: Boolean, songs: List<TrackRef> = emptyList()) {
+        if (!on) {
+            setShuffle(false)
+            save()
+            return
+        }
+        if (snapshot.value.smartShuffle) return
+        if (!snapshot.value.shuffle) setShuffle(true)
+        val s = snapshot.value
+        val room = (MAX_QUEUE - s.queue.size).coerceAtLeast(0)
+        val items = songs.take(room).map {
+            QueueItem(newId(), it.videoId, it.title, it.artist, it.thumb, it.durMs, addedBy = "", explicit = it.explicit, year = it.year)
+        }
+        val before = s.queue.take(s.index + 1)
+        val after = s.queue.drop(s.index + 1)
+        val waiting = after.filter { it.id in s.queued }
+        val list = after.filter { it.id !in s.queued && !it.auto }
+        val auto = after.filter { it.auto }
+        val mixed = ArrayList<QueueItem>(list.size + items.size)
+        val pending = ArrayDeque(items)
+        for ((i, item) in list.withIndex()) {
+            mixed += item
+            if ((i + 1) % SMART_EVERY == 0 && pending.isNotEmpty()) mixed += pending.removeFirst()
+        }
+        // A short list still gets one: the suggestions are for the end of it
+        if (pending.isNotEmpty() && list.size < SMART_EVERY) mixed += pending.removeFirst()
+        val used = items.filter { it !in pending }
+        key("smart shuffle adds ${used.size} songs to a list of ${list.size}")
+        _snapshot.update { it.copy(queue = before + waiting + mixed + auto, smartShuffle = true, smart = used.mapTo(LinkedHashSet()) { item -> item.id }) }
+        preload()
+        save()
+    }
+
     fun setRepeat(mode: String) {
         if (mode != "off" && mode != "all" && mode != "one") return
         if (mode == snapshot.value.repeat) return
@@ -600,7 +659,7 @@ class LocalSession(
         val s = snapshot.value
         val position = if (loadedId != null) player.positionMs() else pendingPositionMs
         val orderedQueued = s.queue.drop(s.index + 1).mapNotNull { it.id.takeIf(s.queued::contains) }
-        persist(SavedQueue(s.queue, s.index, s.repeat, position, s.finished, s.shuffle, shuffleOrder, orderedQueued, s.label))
+        persist(SavedQueue(s.queue, s.index, s.repeat, position, s.finished, s.shuffle, shuffleOrder, orderedQueued, s.label, s.smartShuffle, s.smart.toList()))
     }
 
     /** The queue as another device can take it over (Connect), and how many songs were left out because only this device has them. */
@@ -615,7 +674,7 @@ class LocalSession(
         val s = snapshot.value
         val position = if (loadedId != null) player.positionMs() else pendingPositionMs
         val orderedQueued = s.queue.drop(s.index + 1).mapNotNull { it.id.takeIf(s.queued::contains) }
-        val whole = SavedQueue(s.queue, s.index, s.repeat, position, s.finished, s.shuffle, shuffleOrder, orderedQueued, s.label)
+        val whole = SavedQueue(s.queue, s.index, s.repeat, position, s.finished, s.shuffle, shuffleOrder, orderedQueued, s.label, s.smartShuffle, s.smart.toList())
         val kept = s.queue.filterNot { LocalMusic.isLocal(it.videoId) }
         if (kept.size == s.queue.size) return Handover(whole, 0)
         val keptIds = kept.mapTo(HashSet()) { it.id }
@@ -636,6 +695,7 @@ class LocalSession(
                 finished = s.finished && kept.isNotEmpty(),
                 shuffleOrder = shuffleOrder.filter { it in keptIds },
                 queued = orderedQueued.filter { it in keptIds },
+                smart = s.smart.filter { it in keptIds },
             ),
             s.queue.size - kept.size,
         )
@@ -905,6 +965,8 @@ class LocalSession(
             shuffle = saved.shuffle,
             queued = queued,
             label = saved.label?.trim()?.takeIf { it.isNotEmpty() && queue.isNotEmpty() },
+            smartShuffle = saved.smartShuffle && saved.shuffle,
+            smart = saved.smart.filterTo(LinkedHashSet()) { id -> queue.any { it.id == id } },
         )
     }
 
@@ -913,6 +975,9 @@ class LocalSession(
         const val MAX_QUEUE = 1000
         /** Autoplay lines up more songs when this many or fewer are left after the one playing. */
         const val AHEAD_LOW = 2
+
+        /** Smart shuffle puts one song of its own after this many of the list's (G11). */
+        const val SMART_EVERY = 3
         private const val MAX_RECOVERIES = 3
         private const val MAX_SKIPPED_IN_A_ROW = 3
 

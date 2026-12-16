@@ -1376,7 +1376,7 @@ class RoomController extends ChangeNotifier {
   Future<void> clearQueued() => _run(_backend.clearQueued);
   Future<void> shuffle() => _run(_backend.shuffle);
 
-  Future<void> setShuffle(bool on) => _run(() => _backend.setShuffle(on));
+  Future<void> setShuffle(bool on, {bool smart = false}) => _run(() => _backend.setShuffle(on, smart: smart));
 
   /// Puts [tracks] on the queue and says how many went on: those that were there already, those from files in a room
   /// and those past what the queue holds are left out.

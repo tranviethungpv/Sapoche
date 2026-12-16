@@ -18,6 +18,8 @@ class SavedQueue {
     this.shuffleOrder = const [],
     this.queued = const [],
     this.label,
+    this.smartShuffle = false,
+    this.smart = const [],
   });
 
   final List<QueueEntry> queue;
@@ -37,6 +39,10 @@ class SavedQueue {
 
   /// Name of the list playing (album, playlist), shown above the songs still to come from it.
   final String? label;
+
+  /// Smart shuffle is on, and the ids of the songs it put among the list's own (G11).
+  final bool smartShuffle;
+  final List<String> smart;
 
   Map<String, Object?> toJson() => {
     'queue': [
@@ -62,6 +68,8 @@ class SavedQueue {
     'shuffleOrder': shuffleOrder,
     'queued': queued,
     if (label != null) 'label': label,
+    if (smartShuffle) 'smartShuffle': true,
+    if (smart.isNotEmpty) 'smart': smart,
   };
 
   /// What was written down, or null when it is no queue this app wrote.
@@ -78,6 +86,8 @@ class SavedQueue {
         shuffleOrder: [for (final id in json['shuffleOrder'] as List<dynamic>? ?? const []) id as String],
         queued: [for (final id in json['queued'] as List<dynamic>? ?? const []) id as String],
         label: json['label'] as String?,
+        smartShuffle: json['smartShuffle'] as bool? ?? false,
+        smart: [for (final id in json['smart'] as List<dynamic>? ?? const []) id as String],
       );
     } on Object {
       return null;
@@ -104,6 +114,8 @@ class LocalSnapshot {
     this.loading = false,
     this.queued = const {},
     this.label,
+    this.smartShuffle = false,
+    this.smart = const {},
   });
 
   final List<QueueEntry> queue;
@@ -127,6 +139,10 @@ class LocalSnapshot {
   /// Name of the list playing, or null when there is none.
   final String? label;
 
+  /// Smart shuffle is on: the songs it put among the list's own are [smart] (G11).
+  final bool smartShuffle;
+  final Set<String> smart;
+
   QueueEntry? get current => index >= 0 && index < queue.length ? queue[index] : null;
 
   LocalSnapshot copyWith({
@@ -138,6 +154,8 @@ class LocalSnapshot {
     bool? loading,
     Set<String>? queued,
     Object? label = _keepLabel,
+    bool? smartShuffle,
+    Set<String>? smart,
   }) => LocalSnapshot(
     queue: queue ?? this.queue,
     index: index ?? this.index,
@@ -147,6 +165,8 @@ class LocalSnapshot {
     loading: loading ?? this.loading,
     queued: queued ?? this.queued,
     label: identical(label, _keepLabel) ? this.label : label as String?,
+    smartShuffle: smartShuffle ?? this.smartShuffle,
+    smart: smart ?? this.smart,
   );
 }
 
@@ -208,6 +228,7 @@ class LocalSession {
     required this.persist,
     this.problem = _ignoreProblem,
     this.log = _ignore,
+    this.key = _ignore,
     this.onQueueEnd = _ignoreEnd,
     this.onRunningLow = _ignoreEnd,
     String Function()? newId,
@@ -233,6 +254,9 @@ class LocalSession {
   /// Something the person should be told, e.g. a song that would not load.
   final void Function(Problem problem) problem;
   final void Function(String line) log;
+
+  /// A main step worth keeping in the diary at its usual level, which [log] is not (G11).
+  final void Function(String line) key;
 
   /// The queue ran out of songs after the item (it played through, or next was pressed on the last one).
   final void Function(QueueEntry last) onQueueEnd;
@@ -535,7 +559,8 @@ class LocalSession {
     final trimmed = label?.trim();
     final cleanLabel = trimmed != null && trimmed.isNotEmpty ? trimmed : null;
     // What plays carries on until the new song is ready, as when a song of the queue is chosen
-    _update((s) => s.copyWith(queue: queue, index: newIndex, queued: newQueued, label: cleanLabel, finished: false));
+    // Songs smart shuffle put in the list before are not in this one: it is mixed again, without them
+    _update((s) => s.copyWith(queue: queue, index: newIndex, queued: newQueued, label: cleanLabel, finished: false, smartShuffle: false, smart: const {}));
     _load(chosen, 0, play: true);
     save();
   }
@@ -562,9 +587,9 @@ class LocalSession {
     _playedQueued.remove(id);
     if (_shuffleOrder.isNotEmpty) _shuffleOrder = [for (final e in _shuffleOrder) if (e != id) e];
     if (at < s.index) {
-      _update((s) => s.copyWith(queue: queue, index: s.index - 1, queued: newQueued));
+      _update((s) => s.copyWith(queue: queue, index: s.index - 1, queued: newQueued, smart: {...s.smart}..remove(id)));
     } else if (at > s.index) {
-      _update((s) => s.copyWith(queue: queue, queued: newQueued));
+      _update((s) => s.copyWith(queue: queue, queued: newQueued, smart: {...s.smart}..remove(id)));
     } else if (queue.isEmpty) {
       _stopPlayer();
       _playedQueued.clear();
@@ -705,6 +730,7 @@ class LocalSession {
   /// Shuffle as a mode, like the room's: on remembers the order of the list and mixes what is still to come of it
   /// (leaving songs added by hand in the order they were added); off puts the list's songs back in that order.
   void setShuffle(bool on) {
+    if (!on && _snapshot.smartShuffle) _dropSmart();
     final s = _snapshot;
     if (on == s.shuffle) return;
     final List<QueueEntry> queue;
@@ -731,6 +757,73 @@ class LocalSession {
       queue = [...before, ...waiting, ...mixed, ...auto];
     }
     _update((s) => s.copyWith(shuffle: on, queue: queue));
+    _preload();
+    save();
+  }
+
+  /// Takes smart shuffle's songs that were not played out of the queue, and turns it off (G11).
+  void _dropSmart() {
+    final s = _snapshot;
+    final queue = [
+      for (final (i, e) in s.queue.indexed)
+        if (i <= s.index || !s.smart.contains(e.id)) e,
+    ];
+    key('smart shuffle off: removed ${s.queue.length - queue.length} songs');
+    _update((s) => s.copyWith(queue: queue, smartShuffle: false, smart: const {}));
+    // Not the list's own: the order it had when shuffle went on has none of them
+    final ids = {for (final e in queue) e.id};
+    _shuffleOrder = [for (final id in _shuffleOrder) if (ids.contains(id)) id];
+  }
+
+  /// Smart shuffle (G11): shuffle, and after every [smartEvery] songs of the list one of [songs], which the caller found
+  /// like the list. They are put among the list's songs still to come, after the songs added by hand and before autoplay's,
+  /// and taken out again when this or shuffle is turned off. Nothing happens when it is on already.
+  void setSmartShuffle(bool on, [List<TrackRef> songs = const []]) {
+    if (!on) {
+      setShuffle(false);
+      save();
+      return;
+    }
+    if (_snapshot.smartShuffle) return;
+    if (!_snapshot.shuffle) setShuffle(true);
+    final s = _snapshot;
+    final room = max(maxQueue - s.queue.length, 0);
+    final pending = [
+      for (final t in songs.take(room))
+        QueueEntry(
+          id: _newId(),
+          videoId: t.videoId,
+          title: t.title,
+          artist: t.artist,
+          thumb: t.thumb,
+          durMs: t.durMs,
+          explicit: t.explicit,
+          year: t.year,
+          addedBy: '',
+        ),
+    ];
+    final before = s.queue.sublist(0, min(s.index + 1, s.queue.length));
+    final after = s.queue.sublist(before.length);
+    final waiting = [for (final e in after) if (s.queued.contains(e.id)) e];
+    final list = [for (final e in after) if (!s.queued.contains(e.id) && !e.auto) e];
+    final auto = [for (final e in after) if (e.auto) e];
+    final mixed = <QueueEntry>[];
+    final used = <QueueEntry>[];
+    var next = 0;
+    for (final (i, e) in list.indexed) {
+      mixed.add(e);
+      if ((i + 1) % smartEvery == 0 && next < pending.length) {
+        mixed.add(pending[next]);
+        used.add(pending[next++]);
+      }
+    }
+    // A short list still gets one: the suggestions are for the end of it
+    if (list.length < smartEvery && next < pending.length) {
+      mixed.add(pending[next]);
+      used.add(pending[next++]);
+    }
+    key('smart shuffle adds ${used.length} songs to a list of ${list.length}');
+    _update((s) => s.copyWith(queue: [...before, ...waiting, ...mixed, ...auto], smartShuffle: true, smart: {for (final e in used) e.id}));
     _preload();
     save();
   }
@@ -762,6 +855,8 @@ class LocalSession {
         shuffleOrder: _shuffleOrder,
         queued: orderedQueued,
         label: s.label,
+        smartShuffle: s.smartShuffle,
+        smart: [for (final e in s.queue) if (s.smart.contains(e.id)) e.id],
       ),
     );
   }
@@ -788,6 +883,8 @@ class LocalSession {
       shuffleOrder: order,
       queued: queued,
       label: s.label,
+      smartShuffle: s.smartShuffle,
+      smart: [for (final e in queue) if (s.smart.contains(e.id)) e.id],
     );
     if (kept.length == s.queue.length) return Handover(of(s.queue, s.index, position, s.finished, _shuffleOrder, orderedQueued), 0);
     final keptIds = {for (final e in kept) e.id};
@@ -1105,6 +1202,11 @@ class LocalSession {
       shuffle: saved.shuffle,
       queued: queued,
       label: label,
+      smartShuffle: saved.smartShuffle && saved.shuffle,
+      smart: {
+        for (final id in saved.smart)
+          if (queue.any((e) => e.id == id)) id,
+      },
     );
   }
 
@@ -1114,6 +1216,9 @@ class LocalSession {
 
   /// Autoplay lines up more songs when this many or fewer are left after the one playing.
   static const aheadLow = 2;
+
+  /// Smart shuffle puts one song of its own after this many of the list's (G11).
+  static const smartEvery = 3;
   static const _maxRecoveries = 3;
   static const _maxSkippedInARow = 3;
   static const _prevRestartsAfterMs = 3000;

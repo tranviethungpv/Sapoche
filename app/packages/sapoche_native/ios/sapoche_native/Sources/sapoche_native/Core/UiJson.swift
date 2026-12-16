@@ -36,6 +36,8 @@ enum UiJson {
             "encryptionKey": inRoom && view.sealedKey,
             // Outside a room this device's own; in one the room's, or null on a server too old to have it
             "shuffle": (inRoom ? state?.shuffle : Optional(local.shuffle)) ?? NSNull(),
+            // Smart shuffle (G11) of this device's own queue: a room has none
+            "smartShuffle": !inRoom && local.smartShuffle,
             "trimMs": trimMs,
             "video": video,
             "videoHeight": videoHeight,
@@ -58,7 +60,7 @@ enum UiJson {
             },
         ]
         if includeQueue {
-            object["queue"] = queue.map { item($0, queued: !inRoom && local.queued.contains($0.id)) }
+            object["queue"] = queue.map { item($0, queued: !inRoom && local.queued.contains($0.id), smart: !inRoom && local.smart.contains($0.id)) }
         }
         return JSONText.encode(object)
     }
@@ -170,12 +172,14 @@ enum UiJson {
         JSONText.encode(["type": "error", "code": code, "message": message])
     }
 
-    static func item(_ item: QueueItem, queued: Bool = false) -> [String: Any] {
-        [
+    static func item(_ item: QueueItem, queued: Bool = false, smart: Bool = false) -> [String: Any] {
+        var object: [String: Any] = [
             "id": item.id, "videoId": item.videoId, "title": item.title, "artist": item.artist,
             "thumb": item.thumb ?? NSNull(), "durMs": item.durMs, "addedBy": item.addedBy, "auto": item.auto, "queued": queued,
             "explicit": item.explicit, "year": item.year ?? NSNull(),
         ]
+        if smart { object["smart"] = true }
+        return object
     }
 
     private static func connectionName(_ view: GroupController.View) -> String {

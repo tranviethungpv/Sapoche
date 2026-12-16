@@ -143,6 +143,7 @@ class RemoteState {
     this.index = 0,
     this.repeat = 'off',
     this.shuffle = false,
+    this.smartShuffle = false,
     this.label,
     this.loading = false,
     this.playing = false,
@@ -166,6 +167,7 @@ class RemoteState {
   final int index;
   final String repeat;
   final bool shuffle;
+  final bool smartShuffle;
   final String? label;
   final bool loading;
   final bool playing;
@@ -194,6 +196,7 @@ class RemoteState {
     'index': index,
     'repeat': repeat,
     'shuffle': shuffle,
+    if (smartShuffle) 'smartShuffle': true,
     if (label != null) 'label': label,
     'loading': loading,
     'playing': playing,
@@ -219,6 +222,7 @@ class RemoteState {
         index: (json['index'] as num?)?.toInt() ?? 0,
         repeat: json['repeat'] as String? ?? 'off',
         shuffle: json['shuffle'] == true,
+        smartShuffle: json['smartShuffle'] == true,
         label: json['label'] as String?,
         loading: json['loading'] == true,
         playing: json['playing'] == true,
@@ -252,7 +256,7 @@ class RemoteState {
 
   /// This state with what a command of the person is sure to change, so that a screen can show it before the playing device
   /// answers: the answer (a state with a higher [rev]) takes its place.
-  RemoteState guessed({bool? playing, int? positionMs, int? at, String? repeat, bool? shuffle, bool? video}) => RemoteState(
+  RemoteState guessed({bool? playing, int? positionMs, int? at, String? repeat, bool? shuffle, bool? smartShuffle, bool? video}) => RemoteState(
     rev: rev,
     itemId: itemId,
     current: current,
@@ -260,6 +264,7 @@ class RemoteState {
     index: index,
     repeat: repeat ?? this.repeat,
     shuffle: shuffle ?? this.shuffle,
+    smartShuffle: smartShuffle ?? this.smartShuffle,
     label: label,
     loading: loading,
     playing: playing ?? this.playing,
@@ -287,6 +292,7 @@ class RemoteState {
       index: index,
       repeat: repeat,
       shuffle: shuffle,
+      smartShuffle: smartShuffle,
       label: label,
       loading: loading,
       playing: playing,
@@ -386,7 +392,7 @@ class RemoteCommand {
       case 'shuffle':
         return backend.shuffle();
       case 'setShuffle':
-        return backend.setShuffle(args['on'] == true);
+        return backend.setShuffle(args['on'] == true, smart: args['smart'] == true);
       case 'volume':
         return backend.setVolume((args['level'] as num).toDouble());
       case 'sleep':

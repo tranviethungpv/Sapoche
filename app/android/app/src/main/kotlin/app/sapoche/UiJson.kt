@@ -51,6 +51,8 @@ object UiJson {
             .put("encryptionKey", inRoom && view.sealedKey)
             // Outside a room this device's own; in one the room's, or null on a server too old to have it
             .put("shuffle", if (inRoom) state?.shuffle ?: JSONObject.NULL else local.shuffle)
+            // Smart shuffle (G11) of this device's own queue: a room has none
+            .put("smartShuffle", !inRoom && local.smartShuffle)
             .put("trimMs", trimMs)
             .put("video", video)
             .put("videoHeight", videoHeight)
@@ -89,7 +91,7 @@ object UiJson {
                 },
             )
         if (includeQueue) {
-            json.put("queue", JSONArray().also { array -> (if (inRoom) state?.queue else local.queue)?.forEach { array.put(item(it, !inRoom && it.id in local.queued)) } })
+            json.put("queue", JSONArray().also { array -> (if (inRoom) state?.queue else local.queue)?.forEach { array.put(item(it, !inRoom && it.id in local.queued, !inRoom && it.id in local.smart)) } })
         }
         return json.toString()
     }
@@ -268,7 +270,7 @@ object UiJson {
     fun error(code: String, message: String): String =
         JSONObject().put("type", "error").put("code", code).put("message", message).toString()
 
-    fun item(item: QueueItem, queued: Boolean = false): JSONObject = JSONObject()
+    fun item(item: QueueItem, queued: Boolean = false, smart: Boolean = false): JSONObject = JSONObject()
         .put("id", item.id)
         .put("videoId", item.videoId)
         .put("title", item.title)
@@ -278,6 +280,7 @@ object UiJson {
         .put("addedBy", item.addedBy)
         .put("auto", item.auto)
         .put("queued", queued)
+        .apply { if (smart) put("smart", true) }
         .put("explicit", item.explicit)
         .put("year", item.year ?: JSONObject.NULL)
 

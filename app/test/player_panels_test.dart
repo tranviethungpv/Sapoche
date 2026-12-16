@@ -352,6 +352,56 @@ void main() {
       expect(backend.calls.last, 'setShuffle false');
     });
 
+    testWidgets('a list of the device\'s own has a third state, smart shuffle, before off (G11)', (tester) async {
+      final backend = await openPlayer(
+        tester,
+        snapshot: sampleRoom(songs: 4, local: true, shuffle: true, label: 'Mine'),
+      );
+      await openPanel(tester, 'Up next');
+      await tester.tap(find.byTooltip('Shuffle on'));
+      await tester.pump();
+      expect(backend.calls.last, 'setShuffle true smart');
+
+      backend.emit(StateEvent(sampleRoom(songs: 4, local: true, shuffle: true, smartShuffle: true, label: 'Mine')));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.byTooltip('Smart shuffle on'), findsOneWidget);
+      await tester.tap(find.byTooltip('Smart shuffle on'));
+      await tester.pump();
+      expect(backend.calls.last, 'setShuffle false');
+    });
+
+    testWidgets('a song smart shuffle put in is marked and has a button for a playlist (G11)', (tester) async {
+      await openPlayer(
+        tester,
+        snapshot: sampleRoom(
+          local: true,
+          shuffle: true,
+          smartShuffle: true,
+          label: 'Mine',
+          queue: const [
+            QueueEntry(id: 'a', videoId: 'videoAAAAAAA', title: 'Own', artist: 'Band', durMs: 200000, addedBy: ''),
+            QueueEntry(id: 'b', videoId: 'videoBBBBBBB', title: 'Own two', artist: 'Band', durMs: 200000, addedBy: ''),
+            QueueEntry(id: 'c', videoId: 'videoCCCCCCC', title: 'Suggested', artist: 'Other', durMs: 200000, addedBy: '', smart: true),
+          ],
+        ),
+      );
+      await openPanel(tester, 'Up next');
+      expect(find.textContaining('✦'), findsOneWidget);
+      expect(find.byKey(const ValueKey('smart-add-c')), findsOneWidget);
+      expect(find.byKey(const ValueKey('smart-add-b')), findsNothing);
+    });
+
+    testWidgets('without a list, or in a room, shuffle has no smart state', (tester) async {
+      final backend = await openPlayer(
+        tester,
+        snapshot: sampleRoom(songs: 4, local: true, shuffle: true),
+      );
+      await openPanel(tester, 'Up next');
+      await tester.tap(find.byTooltip('Shuffle on'));
+      await tester.pump();
+      expect(backend.calls.last, 'setShuffle false');
+    });
+
     testWidgets('it can be turned on with nothing to mix yet', (tester) async {
       final backend = await openPlayer(
         tester,

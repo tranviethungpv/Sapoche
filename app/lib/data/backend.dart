@@ -314,7 +314,8 @@ abstract class Backend {
   Future<void> shuffle();
 
   /// Shuffle as a mode: on mixes what is to come and keeps mixing what is added, off puts the songs back in their order.
-  Future<void> setShuffle(bool on);
+  /// With [smart] (G11), outside a room and with a list playing, one song like the list also goes in after every three of it.
+  Future<void> setShuffle(bool on, {bool smart = false});
 
   /// Fills the personal queue, where [videoId] plays alone, with songs like it. Does nothing in a room, with
   /// autoplay off, or once the queue was changed.
@@ -1088,7 +1089,7 @@ class NativeBackend implements Backend {
   Future<void> shuffle() => _call('shuffle');
 
   @override
-  Future<void> setShuffle(bool on) => _call('setShuffle', {'on': on});
+  Future<void> setShuffle(bool on, {bool smart = false}) => _call('setShuffle', {'on': on, if (smart) 'smart': true});
 
   @override
   Future<void> fillRadio(String videoId) =>

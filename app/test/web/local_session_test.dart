@@ -691,6 +691,85 @@ void main() {
     });
   });
 
+  group('smart shuffle (G11)', () {
+    List<TrackRef> suggestions(int n) => [for (var i = 1; i <= n; i++) song('s$i')];
+
+    test('puts a suggested song after every third song of the list and takes exactly those out when off', () {
+      run(() {
+        session.playList([for (var i = 1; i <= 10; i++) song('$i')], 0, label: 'Mine');
+        async.elapse(const Duration(milliseconds: 10));
+        session.add([song('50')], next: false);
+        session.setSmartShuffle(true, suggestions(5));
+        final s = session.snapshot;
+        expect(s.shuffle && s.smartShuffle, isTrue);
+        expect(s.smart.length, 3, reason: '9 songs of the list still to come: one after each three');
+        final after = s.queue.skip(1).toList();
+        expect(after.first.title, 'Song 50', reason: 'the song added by hand stays first');
+        final list = after.skip(1).toList();
+        expect(list.every((e) => !e.auto), isTrue, reason: 'smart songs are of the list, not autoplay\'s');
+        for (final (i, e) in list.indexed) {
+          expect(s.smart.contains(e.id), (i + 1) % 4 == 0, reason: 'one in four, after three of the list');
+        }
+        session.setSmartShuffle(false);
+        expect(session.snapshot.shuffle || session.snapshot.smartShuffle, isFalse);
+        expect(session.snapshot.smart, isEmpty);
+        expect(titles(), ['Song 1', 'Song 50', for (var i = 2; i <= 10; i++) 'Song $i'], reason: 'the list is back in its order');
+      });
+    });
+
+    test('a smart song removed by hand stays removed, and shuffle off takes the rest out', () {
+      run(() {
+        session.playList([for (var i = 1; i <= 7; i++) song('$i')], 0);
+        async.elapse(const Duration(milliseconds: 10));
+        session.setSmartShuffle(true, suggestions(2));
+        final smart = session.snapshot.smart.toList();
+        expect(smart.length, 2);
+        session.remove(smart[0]);
+        expect(session.snapshot.smart, {smart[1]});
+        session.setShuffle(false);
+        expect(session.snapshot.smartShuffle, isFalse);
+        expect(session.snapshot.queue.every((e) => !smart.contains(e.id)), isTrue);
+        expect(session.snapshot.queue.length, 7);
+      });
+    });
+
+    test('is saved and read back, and old files read without it', () {
+      run(() {
+        session.playList([for (var i = 1; i <= 7; i++) song('$i')], 0);
+        async.elapse(const Duration(milliseconds: 10));
+        session.setSmartShuffle(true, suggestions(2));
+        final last = saved.last;
+        expect(last.smartShuffle, isTrue);
+        expect(last.smart.length, 2);
+        final back = SavedQueue.fromJson(jsonDecode(jsonEncode(last.toJson())));
+        expect(back!.smart, last.smart);
+        final old = SavedQueue.fromJson({'queue': <Object>[], 'index': 0});
+        expect(old!.smartShuffle, isFalse);
+        expect(old.smart, isEmpty);
+      });
+      run(() {
+        expect(session.snapshot.smartShuffle, isTrue, reason: 'read back by a session that starts from the file');
+        expect(session.snapshot.smart.length, 2);
+      }, from: SavedQueue.fromJson(jsonDecode(jsonEncode(saved.last.toJson()))));
+    });
+
+    test('does not mix with autoplay\'s songs, and a new list starts without it', () {
+      run(() {
+        session.playList([for (var i = 1; i <= 6; i++) song('$i')], 0);
+        async.elapse(const Duration(milliseconds: 10));
+        session.add([song('90')], next: false, queued: false, auto: true);
+        session.setSmartShuffle(true, suggestions(1));
+        final s = session.snapshot;
+        expect(s.queue.last.title, 'Song 90');
+        expect(s.queue.last.auto, isTrue);
+        expect(s.queue.every((e) => !(e.auto && s.smart.contains(e.id))), isTrue);
+        session.playList([for (var i = 1; i <= 3; i++) song('$i')], 0);
+        expect(session.snapshot.smartShuffle, isFalse);
+        expect(session.snapshot.smart, isEmpty);
+      });
+    });
+  });
+
   test('saved queue remembers the queued group and the list label and reads old files without them', () {
     run(() {
       session.playList([song('1'), song('2'), song('3')], 0, label: 'My List');

@@ -1541,4 +1541,85 @@ class LocalSessionTest {
         assertTrue(seen.single().queue === beforeQueue)
         collectJob.cancel()
     }
+
+    // ---------------------------------------------------------------- smart shuffle (G11)
+
+    private fun smartSongs(n: Int) = (1..n).map { track(100 + it) }
+
+    @Test
+    fun `smart shuffle puts a suggested song after every third song of the list and takes exactly those out when off`() = runTest {
+        val h = harness()
+        h.session.playList((1..10).map(::track), start = 0, label = "Mine")
+        step()
+        h.session.add(listOf(track(50)), next = false)
+        h.session.setSmartShuffle(true, smartSongs(5))
+        val s = h.session.snapshot.value
+        assertTrue(s.shuffle && s.smartShuffle)
+        assertEquals(3, s.smart.size, "9 songs of the list still to come: one after each three")
+        val after = s.queue.drop(1)
+        assertEquals("Song 50", after.first().title, "the song added by hand stays first")
+        val list = after.drop(1)
+        assertTrue(list.all { !it.auto }, "smart songs are of the list, not autoplay's")
+        assertTrue(list.withIndex().all { (i, item) -> (item.id in s.smart) == ((i + 1) % 4 == 0) }, "one in four, after three of the list")
+        checkInvariant(s)
+
+        h.session.setSmartShuffle(false)
+        val off = h.session.snapshot.value
+        assertFalse(off.shuffle || off.smartShuffle)
+        assertTrue(off.smart.isEmpty())
+        assertEquals(listOf("Song 1", "Song 50") + (2..10).map { "Song $it" }, h.titles(), "the list is back in its order, without the suggestions")
+    }
+
+    @Test
+    fun `smart shuffle keeps a smart song that was played and one removed by hand stays removed`() = runTest {
+        val h = harness()
+        h.session.playList((1..7).map(::track), start = 0)
+        step()
+        h.session.setSmartShuffle(true, smartSongs(2))
+        val smart = h.session.snapshot.value.smart.toList()
+        assertEquals(2, smart.size)
+        val gone = h.session.snapshot.value.queue.first { it.id == smart[0] }
+        h.session.remove(gone.id)
+        assertEquals(setOf(smart[1]), h.session.snapshot.value.smart)
+        h.session.setShuffle(false)
+        assertFalse(h.session.snapshot.value.smartShuffle)
+        assertTrue(h.session.snapshot.value.queue.none { it.id in smart })
+        assertEquals(7, h.session.snapshot.value.queue.size)
+    }
+
+    @Test
+    fun `smart shuffle is saved and read back, and old files read without it`() = runTest {
+        val h = harness()
+        h.session.playList((1..7).map(::track), start = 0)
+        step()
+        h.session.setSmartShuffle(true, smartSongs(2))
+        val last = h.saved.last()
+        assertTrue(last.smartShuffle)
+        assertEquals(2, last.smart.size)
+        val json = Protocol.json.decodeFromString<SavedQueue>(Protocol.json.encodeToString(SavedQueue.serializer(), last))
+        val back = harness(json)
+        assertTrue(back.session.snapshot.value.smartShuffle)
+        assertEquals(last.smart.toSet(), back.session.snapshot.value.smart)
+        checkInvariant(back.session.snapshot.value)
+
+        val old = Protocol.json.decodeFromString<SavedQueue>("""{"queue":[{"id":"q1","videoId":"aaaaaaaaaaa","title":"One","artist":"x","durMs":1000,"addedBy":""}],"index":0,"repeat":"off","positionMs":0,"finished":false}""")
+        assertFalse(old.smartShuffle)
+        assertTrue(old.smart.isEmpty())
+    }
+
+    @Test
+    fun `smart shuffle does not mix with autoplay's songs and a new list starts without it`() = runTest {
+        val h = harness()
+        h.session.playList((1..6).map(::track), start = 0)
+        step()
+        h.session.add(listOf(track(90)), next = false, auto = true)
+        h.session.setSmartShuffle(true, smartSongs(1))
+        val s = h.session.snapshot.value
+        assertEquals("Song 90", s.queue.last().title, "autoplay's song stays at the end")
+        assertTrue(s.queue.last().auto)
+        assertTrue(s.queue.none { it.auto && it.id in s.smart })
+        h.session.playList((1..3).map(::track), start = 0)
+        assertFalse(h.session.snapshot.value.smartShuffle)
+        assertTrue(h.session.snapshot.value.smart.isEmpty())
+    }
 }

@@ -331,6 +331,7 @@ class QueueEntry extends Track {
     super.year,
     this.auto = false,
     this.queued = false,
+    this.smart = false,
   });
 
   final String id;
@@ -342,7 +343,10 @@ class QueueEntry extends Track {
   /// Added to the personal queue by hand ("Play next", "Add to queue"): plays before the rest of the active list.
   final bool queued;
 
-  QueueEntry copyWith({bool? auto, bool? queued}) => QueueEntry(
+  /// Put among the list's songs by smart shuffle, not by the list: it can be added to a playlist or taken off (G11).
+  final bool smart;
+
+  QueueEntry copyWith({bool? auto, bool? queued, bool? smart}) => QueueEntry(
     id: id,
     videoId: videoId,
     title: title,
@@ -354,6 +358,7 @@ class QueueEntry extends Track {
     addedBy: addedBy,
     auto: auto ?? this.auto,
     queued: queued ?? this.queued,
+    smart: smart ?? this.smart,
   );
 
   factory QueueEntry.fromJson(Map<String, dynamic> json) => QueueEntry(
@@ -368,6 +373,7 @@ class QueueEntry extends Track {
     addedBy: json['addedBy'] as String? ?? '',
     auto: json['auto'] == true,
     queued: json['queued'] == true,
+    smart: json['smart'] == true,
   );
 }
 
@@ -532,6 +538,7 @@ class RoomSnapshot {
     this.roomAutoplay,
     this.roomWaitWeak,
     this.shuffle,
+    this.smartShuffle = false,
     this.encrypted = false,
     this.encryptionKey = false,
     this.label,
@@ -609,6 +616,9 @@ class RoomSnapshot {
   /// What is still to come is mixed, and stays mixed as songs are added: this device's own outside a room, the room's
   /// in one. Null in a room whose server is too old to say, where shuffle is only a one-time mix.
   final bool? shuffle;
+
+  /// Shuffle also puts songs like the list among its own (smart shuffle, G11): this device's own queue only, never a room's.
+  final bool smartShuffle;
 
   /// The room's chat is end-to-end encrypted: the server keeps and passes on sealed messages it cannot read.
   final bool encrypted;
@@ -783,6 +793,7 @@ class RoomSnapshot {
     roomAutoplay: json['roomAutoplay'] as bool?,
     roomWaitWeak: json['roomWaitWeak'] as bool?,
     shuffle: json['shuffle'] as bool?,
+    smartShuffle: json['smartShuffle'] == true,
     encrypted: json['encrypted'] as bool? ?? false,
     encryptionKey: json['encryptionKey'] as bool? ?? false,
     label: json['label'] as String?,

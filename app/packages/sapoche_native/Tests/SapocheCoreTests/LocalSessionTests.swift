@@ -1416,6 +1416,84 @@ final class LocalSessionTests: XCTestCase {
         XCTAssertEqual(only.session.exportQueue().saved, SavedQueue())
         XCTAssertEqual(only.session.exportQueue().dropped, 1)
     }
+
+    // MARK: smart shuffle (G11)
+
+    private func smartSongs(_ n: Int) -> [TrackRef] { (1...n).map { track(100 + $0) } }
+
+    func testSmartShufflePutsASuggestedSongAfterEveryThirdSongOfTheListAndTakesExactlyThoseOutWhenOff() async {
+        let h = harness()
+        h.session.playList((1...10).map(track), start: 0, label: "Mine")
+        await h.step()
+        h.session.add([track(50)], next: false)
+        h.session.setSmartShuffle(true, songs: smartSongs(5))
+        let s = h.session.snapshot.value
+        XCTAssertTrue(s.shuffle && s.smartShuffle)
+        XCTAssertEqual(s.smart.count, 3, "9 songs of the list still to come: one after each three")
+        let after = Array(s.queue.dropFirst())
+        XCTAssertEqual(after.first?.title, "Song 50", "the song added by hand stays first")
+        let list = Array(after.dropFirst())
+        XCTAssertTrue(list.allSatisfy { !$0.auto }, "smart songs are of the list, not autoplay's")
+        for (i, item) in list.enumerated() {
+            XCTAssertEqual(s.smart.contains(item.id), (i + 1) % 4 == 0, "one in four, after three of the list")
+        }
+        checkInvariant(s)
+
+        h.session.setSmartShuffle(false)
+        let off = h.session.snapshot.value
+        XCTAssertFalse(off.shuffle || off.smartShuffle)
+        XCTAssertTrue(off.smart.isEmpty)
+        XCTAssertEqual(h.titles(), ["Song 1", "Song 50"] + (2...10).map { "Song \($0)" }, "the list is back in its order, without the suggestions")
+    }
+
+    func testARemovedSmartSongStaysRemovedAndShuffleOffTakesTheRestOut() async {
+        let h = harness()
+        h.session.playList((1...7).map(track), start: 0)
+        await h.step()
+        h.session.setSmartShuffle(true, songs: smartSongs(2))
+        let smart = h.session.snapshot.value.queue.filter { h.session.snapshot.value.smart.contains($0.id) }.map(\.id)
+        XCTAssertEqual(smart.count, 2)
+        h.session.remove(smart[0])
+        XCTAssertEqual(h.session.snapshot.value.smart, [smart[1]])
+        h.session.setShuffle(false)
+        XCTAssertFalse(h.session.snapshot.value.smartShuffle)
+        XCTAssertTrue(h.session.snapshot.value.queue.allSatisfy { !smart.contains($0.id) })
+        XCTAssertEqual(h.session.snapshot.value.queue.count, 7)
+    }
+
+    func testSmartShuffleIsSavedAndReadBackAndOldFilesReadWithoutIt() async throws {
+        let h = harness()
+        h.session.playList((1...7).map(track), start: 0)
+        await h.step()
+        h.session.setSmartShuffle(true, songs: smartSongs(2))
+        let last = try XCTUnwrap(h.saved.last)
+        XCTAssertTrue(last.smartShuffle)
+        XCTAssertEqual(last.smart.count, 2)
+        let back = harness(try JSONDecoder().decode(SavedQueue.self, from: JSONEncoder().encode(last)))
+        XCTAssertTrue(back.session.snapshot.value.smartShuffle)
+        XCTAssertEqual(back.session.snapshot.value.smart, Set(last.smart))
+        checkInvariant(back.session.snapshot.value)
+
+        let old = #"{"queue":[{"id":"q1","videoId":"aaaaaaaaaaa","title":"One","artist":"x","durMs":1000,"addedBy":""}],"index":0,"repeat":"off","positionMs":0,"finished":false}"#
+        let decoded = try JSONDecoder().decode(SavedQueue.self, from: Data(old.utf8))
+        XCTAssertFalse(decoded.smartShuffle)
+        XCTAssertTrue(decoded.smart.isEmpty)
+    }
+
+    func testSmartShuffleDoesNotMixWithAutoplaysSongsAndANewListStartsWithoutIt() async {
+        let h = harness()
+        h.session.playList((1...6).map(track), start: 0)
+        await h.step()
+        h.session.add([track(90)], next: false, queued: false, auto: true)
+        h.session.setSmartShuffle(true, songs: smartSongs(1))
+        let s = h.session.snapshot.value
+        XCTAssertEqual(s.queue.last?.title, "Song 90", "autoplay's song stays at the end")
+        XCTAssertTrue(s.queue.last?.auto ?? false)
+        XCTAssertTrue(s.queue.allSatisfy { !($0.auto && s.smart.contains($0.id)) })
+        h.session.playList((1...3).map(track), start: 0)
+        XCTAssertFalse(h.session.snapshot.value.smartShuffle)
+        XCTAssertTrue(h.session.snapshot.value.smart.isEmpty)
+    }
 }
 
 /// A random source that always gives the same numbers.

@@ -15,14 +15,18 @@ struct SavedQueue: Equatable, Codable {
     var queued: [String] = []
     /// Name of the list playing (album, playlist), shown above the songs still to come from it.
     var label: String?
+    /// Smart shuffle is on, and the ids of the songs it put among the list's own (G11).
+    var smartShuffle = false
+    var smart: [String] = []
 
     enum CodingKeys: String, CodingKey {
-        case queue, index, positionMs, finished, shuffle, shuffleOrder, queued, label
+        case queue, index, positionMs, finished, shuffle, shuffleOrder, queued, label, smartShuffle, smart
         case repeatMode = "repeat"
     }
 
     init(queue: [QueueItem] = [], index: Int = 0, repeatMode: String = "off", positionMs: Int64 = 0, finished: Bool = false,
-         shuffle: Bool = false, shuffleOrder: [String] = [], queued: [String] = [], label: String? = nil) {
+         shuffle: Bool = false, shuffleOrder: [String] = [], queued: [String] = [], label: String? = nil,
+         smartShuffle: Bool = false, smart: [String] = []) {
         self.queue = queue
         self.index = index
         self.repeatMode = repeatMode
@@ -32,6 +36,8 @@ struct SavedQueue: Equatable, Codable {
         self.shuffleOrder = shuffleOrder
         self.queued = queued
         self.label = label
+        self.smartShuffle = smartShuffle
+        self.smart = smart
     }
 
     init(from decoder: Decoder) throws {
@@ -45,6 +51,8 @@ struct SavedQueue: Equatable, Codable {
         shuffleOrder = try values.decodeIfPresent([String].self, forKey: .shuffleOrder) ?? []
         queued = try values.decodeIfPresent([String].self, forKey: .queued) ?? []
         label = try values.decodeIfPresent(String.self, forKey: .label)
+        smartShuffle = try values.decodeIfPresent(Bool.self, forKey: .smartShuffle) ?? false
+        smart = try values.decodeIfPresent([String].self, forKey: .smart) ?? []
     }
 }
 
@@ -99,6 +107,9 @@ final class LocalSession {
         var queued: Set<String> = []
         /// Name of the list playing, or nil when there is none.
         var label: String?
+        /// Smart shuffle is on: the songs it put among the list's own are `smart` (G11).
+        var smartShuffle = false
+        var smart: Set<String> = []
 
         var current: QueueItem? { queue.indices.contains(index) ? queue[index] : nil }
     }
@@ -138,6 +149,8 @@ final class LocalSession {
     /// Something the person should be told, e.g. a song that would not load.
     private let problem: (Problem) -> Void
     private let log: (String) -> Void
+    /// A main step worth keeping in the diary at its usual level, which `log` is not (G11).
+    private let key: (String) -> Void
     /// The queue ran out of songs after the item given (it played through, or next was pressed on the last one).
     private let onQueueEnd: (QueueItem) -> Void
     /// Few songs are left after the one playing (`aheadLow` or fewer) and the queue does not repeat: autoplay can line up
@@ -186,6 +199,7 @@ final class LocalSession {
 
     init(scope: Scope, player: PlayerPort, saved: SavedQueue?, persist: @escaping (SavedQueue) -> Void,
          problem: @escaping (Problem) -> Void = { _ in }, log: @escaping (String) -> Void = { _ in },
+         key: @escaping (String) -> Void = { _ in },
          onQueueEnd: @escaping (QueueItem) -> Void = { _ in }, onRunningLow: @escaping (QueueItem) -> Void = { _ in },
          newId: @escaping () -> String = { UUID().uuidString },
          random: AnyRandom = AnyRandom(), time: TimeSource? = nil, health: NetworkHealth = NetworkHealth()) {
@@ -196,6 +210,7 @@ final class LocalSession {
         self.persist = persist
         self.problem = problem
         self.log = log
+        self.key = key
         self.onQueueEnd = onQueueEnd
         self.onRunningLow = onRunningLow
         self.newId = newId
@@ -452,7 +467,11 @@ final class LocalSession {
         let trimmed = label?.trimmingCharacters(in: .whitespacesAndNewlines)
         let cleanLabel = (trimmed?.isEmpty == false) ? trimmed : nil
         // What plays carries on until the new song is ready, as when a song of the queue is chosen
-        snapshot.update { $0.queue = queue; $0.index = newIndex; $0.queued = newQueued; $0.label = cleanLabel; $0.finished = false }
+        // Songs smart shuffle put in the list before are not in this one: it is mixed again, without them
+        snapshot.update {
+            $0.queue = queue; $0.index = newIndex; $0.queued = newQueued; $0.label = cleanLabel; $0.finished = false
+            $0.smartShuffle = false; $0.smart = []
+        }
         load(chosen, 0, play: true)
         save()
     }
@@ -477,9 +496,9 @@ final class LocalSession {
         playedQueued.remove(id)
         if !shuffleOrder.isEmpty { shuffleOrder.removeAll { $0 == id } }
         if at < s.index {
-            snapshot.update { $0.queue = queue; $0.index = s.index - 1; $0.queued = newQueued }
+            snapshot.update { $0.queue = queue; $0.index = s.index - 1; $0.queued = newQueued; $0.smart.remove(id) }
         } else if at > s.index {
-            snapshot.update { $0.queue = queue; $0.queued = newQueued }
+            snapshot.update { $0.queue = queue; $0.queued = newQueued; $0.smart.remove(id) }
         } else if queue.isEmpty {
             stopPlayer()
             playedQueued.removeAll()
@@ -609,6 +628,7 @@ final class LocalSession {
     /// Shuffle as a mode, like the room's: on remembers the order of the list and mixes what is still to come of it
     /// (leaving songs added by hand in the order they were added); off puts the list's songs back in that order.
     func setShuffle(_ on: Bool) {
+        if !on && snapshot.value.smartShuffle { dropSmart() }
         let s = snapshot.value
         if on == s.shuffle { return }
         let queue: [QueueItem]
@@ -643,6 +663,57 @@ final class LocalSession {
         save()
     }
 
+    /// Takes smart shuffle's songs that were not played out of the queue, and turns it off (G11).
+    private func dropSmart() {
+        let s = snapshot.value
+        let queue = s.queue.enumerated().filter { $0.offset <= s.index || !s.smart.contains($0.element.id) }.map(\.element)
+        key("smart shuffle off: removed \(s.queue.count - queue.count) songs")
+        snapshot.update { $0.queue = queue; $0.smartShuffle = false; $0.smart = [] }
+        // Not the list's own: the order it had when shuffle went on has none of them
+        let ids = Set(queue.map(\.id))
+        shuffleOrder = shuffleOrder.filter { ids.contains($0) }
+    }
+
+    /// Smart shuffle (G11): shuffle, and after every `smartEvery` songs of the list one of `songs`, which the caller found
+    /// like the list. They are put among the list's songs still to come, after the songs added by hand and before autoplay's,
+    /// and taken out again when this or shuffle is turned off. Nothing happens when it is on already.
+    func setSmartShuffle(_ on: Bool, songs: [TrackRef] = []) {
+        if !on {
+            setShuffle(false)
+            save()
+            return
+        }
+        if snapshot.value.smartShuffle { return }
+        if !snapshot.value.shuffle { setShuffle(true) }
+        let s = snapshot.value
+        let room = max(Self.maxQueue - s.queue.count, 0)
+        var pending = songs.prefix(room).map {
+            QueueItem(id: newId(), videoId: $0.videoId, title: $0.title, artist: $0.artist, thumb: $0.thumb, durMs: $0.durMs,
+                      addedBy: "", explicit: $0.explicit, year: $0.year)
+        }[...]
+        let before = Array(s.queue.prefix(s.index + 1))
+        let after = Array(s.queue.dropFirst(s.index + 1))
+        let waiting = after.filter { s.queued.contains($0.id) }
+        let list = after.filter { !s.queued.contains($0.id) && !$0.auto }
+        let auto = after.filter(\.auto)
+        var mixed: [QueueItem] = []
+        var used: [QueueItem] = []
+        for (i, item) in list.enumerated() {
+            mixed.append(item)
+            if (i + 1) % Self.smartEvery == 0, let next = pending.popFirst() { mixed.append(next); used.append(next) }
+        }
+        // A short list still gets one: the suggestions are for the end of it
+        if list.count < Self.smartEvery, let next = pending.popFirst() { mixed.append(next); used.append(next) }
+        key("smart shuffle adds \(used.count) songs to a list of \(list.count)")
+        snapshot.update {
+            $0.queue = before + waiting + mixed + auto
+            $0.smartShuffle = true
+            $0.smart = Set(used.map(\.id))
+        }
+        preload()
+        save()
+    }
+
     func setRepeat(_ mode: String) {
         if mode != "off" && mode != "all" && mode != "one" { return }
         if mode == snapshot.value.repeatMode { return }
@@ -657,7 +728,8 @@ final class LocalSession {
         let position = loadedId != nil ? player.positionMs() : pendingPositionMs
         let orderedQueued = s.queue.dropFirst(s.index + 1).compactMap { s.queued.contains($0.id) ? $0.id : nil }
         persist(SavedQueue(queue: s.queue, index: s.index, repeatMode: s.repeatMode, positionMs: position, finished: s.finished,
-                           shuffle: s.shuffle, shuffleOrder: shuffleOrder, queued: orderedQueued, label: s.label))
+                           shuffle: s.shuffle, shuffleOrder: shuffleOrder, queued: orderedQueued, label: s.label,
+                           smartShuffle: s.smartShuffle, smart: s.queue.map(\.id).filter { s.smart.contains($0) }))
     }
 
     /// The queue as another device can take it over (Connect), and how many songs were left out because only this device has them.
@@ -674,7 +746,8 @@ final class LocalSession {
         let position = loadedId != nil ? player.positionMs() : pendingPositionMs
         let orderedQueued = s.queue.dropFirst(s.index + 1).compactMap { s.queued.contains($0.id) ? $0.id : nil }
         let whole = SavedQueue(queue: s.queue, index: s.index, repeatMode: s.repeatMode, positionMs: position, finished: s.finished,
-                               shuffle: s.shuffle, shuffleOrder: shuffleOrder, queued: orderedQueued, label: s.label)
+                               shuffle: s.shuffle, shuffleOrder: shuffleOrder, queued: orderedQueued, label: s.label,
+                               smartShuffle: s.smartShuffle, smart: s.queue.map(\.id).filter { s.smart.contains($0) })
         let kept = s.queue.filter { !LocalMusic.isLocal($0.videoId) }
         if kept.count == s.queue.count { return Handover(saved: whole, dropped: 0) }
         let keptIds = Set(kept.map(\.id))
@@ -696,6 +769,7 @@ final class LocalSession {
         out.finished = s.finished && !kept.isEmpty
         out.shuffleOrder = shuffleOrder.filter { keptIds.contains($0) }
         out.queued = orderedQueued.filter { keptIds.contains($0) }
+        out.smart = whole.smart.filter { keptIds.contains($0) }
         return Handover(saved: out, dropped: s.queue.count - kept.count)
     }
 
@@ -994,12 +1068,16 @@ final class LocalSession {
             shuffle: saved.shuffle,
             finished: finished,
             queued: queued,
-            label: label
+            label: label,
+            smartShuffle: saved.smartShuffle && saved.shuffle,
+            smart: Set(saved.smart.filter { id in queue.contains { $0.id == id } })
         )
     }
 
     /// What the queue outside a room holds. A room's holds 200 (`MAX_QUEUE` in `server/src/room.ts`); `queueMax` in `room_controller.dart` says both.
     static let maxQueue = 1000
+    /// Smart shuffle puts one song of its own after this many of the list's (G11).
+    static let smartEvery = 3
     /// Autoplay lines up more songs when this many or fewer are left after the one playing.
     static let aheadLow = 2
     private static let maxRecoveries = 3

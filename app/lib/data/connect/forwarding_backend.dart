@@ -157,7 +157,7 @@ class ForwardingBackend implements Backend {
   Future<void> shuffle() => inner.shuffle();
 
   @override
-  Future<void> setShuffle(bool on) => inner.setShuffle(on);
+  Future<void> setShuffle(bool on, {bool smart = false}) => inner.setShuffle(on, smart: smart);
 
   @override
   Future<void> fillRadio(String videoId) => inner.fillRadio(videoId);

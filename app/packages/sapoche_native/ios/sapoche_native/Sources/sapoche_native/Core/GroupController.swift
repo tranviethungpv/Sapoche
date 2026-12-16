@@ -559,6 +559,7 @@ final class GroupController {
                 self?.errors.emit(ControllerError(code: problem.kind.rawValue, message: text))
             },
             log: { EventLog.d("local", $0) },
+            key: { EventLog.k("local", $0) },
             onQueueEnd: { [weak self] last in self?.autoplay(after: last) },
             onRunningLow: { [weak self] last in self?.runningLow(last) },
             time: self.time,
@@ -1459,6 +1460,31 @@ final class GroupController {
             return send(Wire.shuffle(on))
         }
     }
+    /// Smart shuffle (G11) of the list playing: shuffle, with one song like the list after every three of it. `radio` finds
+    /// them from the list's songs. Only outside a room (a room's queue is shared): in one it is the plain shuffle mode.
+    @discardableResult func requestSmartShuffle(radio: ([TrackRef], Int) async throws -> [TrackRef]) async -> Bool {
+        if session != nil { return requestShuffleMode(true) }
+        let s = local.snapshot.value
+        let list = s.queue.filter { !s.queued.contains($0.id) && !$0.auto }
+        if list.isEmpty { return requestShuffleMode(true) }
+        let have = Set(s.queue.map(\.videoId))
+        let wanted = min(max(list.count / LocalSession.smartEvery + 2, 3), 30)
+        let context = list.prefix(Self.smartContext).map {
+            TrackRef(videoId: $0.videoId, title: $0.title, artist: $0.artist, thumb: $0.thumb, durMs: $0.durMs, explicit: $0.explicit, year: $0.year)
+        }
+        var songs: [TrackRef] = []
+        do {
+            songs = try await radio(Array(context), wanted + 5).filter { !have.contains($0.videoId) }
+            songs = Array(songs.prefix(wanted))
+        } catch {
+            EventLog.w("local", "smart shuffle found no songs: \(type(of: error))")
+        }
+        if songs.isEmpty { EventLog.w("local", "smart shuffle found no songs to add") }
+        local.setSmartShuffle(true, songs: songs)
+        return true
+    }
+    /// Songs of the list the radio of smart shuffle starts from (G11).
+    private static let smartContext = 40
     @discardableResult func requestRepeat(_ mode: String) -> Bool { onQueue({ $0.setRepeat(mode) }) { send(Wire.repeatMode(mode)) } }
     @discardableResult func requestAddMany(_ tracks: [TrackRef], playNext: Bool, source: String = ListenSource.chosen, queued: Bool = true) -> Bool {
         sources.mark(tracks.map(\.videoId), source: source)

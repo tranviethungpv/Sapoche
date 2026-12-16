@@ -1266,7 +1266,11 @@ class SapocheBridge(
                     "clear" -> group.requestClearQueue()
                     "clearQueued" -> group.requestClearQueued()
                     "shuffle" -> group.requestShuffle()
-                    "setShuffle" -> group.requestShuffleMode(call.argument<Boolean>("on") == true)
+                    "setShuffle" -> {
+                        val on = call.argument<Boolean>("on") == true
+                        if (on && call.argument<Boolean>("smart") == true) group.requestSmartShuffle(SapocheApp.suggestions::contextRadio)
+                        else group.requestShuffleMode(on)
+                    }
                     "radio" -> group.requestRadio(call.argument<String>("videoId").orEmpty())
                     "repeat" -> group.requestRepeat(call.argument<String>("mode").orEmpty())
                     "addMany" -> group.requestAddMany(

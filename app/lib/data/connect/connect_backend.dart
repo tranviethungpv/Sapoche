@@ -81,7 +81,8 @@ class ConnectBackend extends ForwardingBackend {
   Future<void> shuffle() => _steer(const RemoteCommand('shuffle'), inner.shuffle);
 
   @override
-  Future<void> setShuffle(bool on) => _steer(RemoteCommand('setShuffle', {'on': on}), () => inner.setShuffle(on));
+  Future<void> setShuffle(bool on, {bool smart = false}) =>
+      _steer(RemoteCommand('setShuffle', {'on': on, if (smart) 'smart': true}), () => inner.setShuffle(on, smart: smart));
 
   @override
   Future<void> fillRadio(String videoId) => _steer(RemoteCommand('radio', {'videoId': videoId}), () => inner.fillRadio(videoId));

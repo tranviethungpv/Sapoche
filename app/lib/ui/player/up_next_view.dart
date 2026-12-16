@@ -27,6 +27,7 @@ import 'track_section.dart';
 import '../widgets/motion.dart';
 import '../widgets/spinner.dart';
 import '../widgets/queue_handle.dart';
+import '../widgets/playlist_picker.dart';
 
 /// What plays after this song: the queue, which can be put in another order or thinned out, then what would
 /// play once it runs out, as Apple Music's Up Next does with its Autoplay.
@@ -280,8 +281,23 @@ class UpNextView extends StatelessWidget {
                     index: i,
                     child: TrackTile(
                       track: entry,
+                      // Put here by smart shuffle, not by the list: marked, and one touch from a playlist (G11)
+                      subtitle: entry.smart ? S.smartRow(entry.artist) : null,
                       onTap: () => controller.jump(entry),
-                      trailing: QueueHandle(index: i),
+                      trailing: entry.smart
+                          ? Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                IconButton(
+                                  key: ValueKey('smart-add-${entry.id}'),
+                                  onPressed: () => showAddToPlaylist(context, [entry]),
+                                  tooltip: S.addToPlaylist,
+                                  icon: const Icon(CupertinoIcons.text_badge_plus, size: 22),
+                                ),
+                                QueueHandle(index: i),
+                              ],
+                            )
+                          : QueueHandle(index: i),
                     ),
                   ),
                 ),
@@ -356,7 +372,12 @@ class _ShuffleButtonState extends State<ShuffleButton> {
   void _press(bool? shuffle) {
     HapticFeedback.selectionClick();
     final c = widget.controller;
-    if (shuffle != null) return unawaited(c.setShuffle(!shuffle));
+    if (shuffle != null) {
+      final snapshot = c.snapshot;
+      // Off, then shuffle, then smart shuffle when a list of this device's own is playing (G11), then off
+      if (shuffle && !snapshot.smartShuffle && _smartAvailable(snapshot)) return unawaited(c.setShuffle(true, smart: true));
+      return unawaited(c.setShuffle(!shuffle));
+    }
     setState(() => _turns++);
     c.shuffle();
     ScaffoldMessenger.of(context)
@@ -375,6 +396,7 @@ class _ShuffleButtonState extends State<ShuffleButton> {
     final snapshot = widget.controller.snapshot;
     final shuffle = snapshot.shuffle;
     final on = shuffle ?? false;
+    final smart = on && snapshot.smartShuffle;
     // A room that only lets its owner steer: nothing to press for a guest. Without the mode, nothing to mix below two
     final enabled =
         snapshot.canControl && (shuffle != null || snapshot.upNext.length > 1);
@@ -388,10 +410,12 @@ class _ShuffleButtonState extends State<ShuffleButton> {
       onPressed: enabled ? () => _press(shuffle) : null,
       tooltip: shuffle == null
           ? S.shuffle
+          : smart
+          ? S.shuffleSmartOn
           : on
           ? S.shuffleOn
           : S.shuffleOff,
-      label: S.shuffle,
+      label: smart ? S.shuffleSmart : S.shuffle,
       words: widget.words,
       color: color,
       on: on,
@@ -399,11 +423,26 @@ class _ShuffleButtonState extends State<ShuffleButton> {
         turns: _turns.toDouble(),
         duration: Motion.of(context, 420),
         curve: Curves.easeOutCubic,
-        child: Icon(CupertinoIcons.shuffle, color: color),
+        child: smart
+            ? Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Icon(CupertinoIcons.shuffle, color: color),
+                  Positioned(
+                    top: -4,
+                    right: -5,
+                    child: Icon(CupertinoIcons.sparkles, size: 12, color: color),
+                  ),
+                ],
+              )
+            : Icon(CupertinoIcons.shuffle, color: color),
       ),
     );
   }
 }
+
+/// Smart shuffle has a list of this device's own to work from: outside a room, with a named list (playlist, album, liked) playing.
+bool _smartAvailable(RoomSnapshot snapshot) => snapshot.room == null && (snapshot.label?.isNotEmpty ?? false);
 
 /// Cycles off, repeat all, repeat this song. Lit up while repeating.
 class RepeatButton extends StatelessWidget {

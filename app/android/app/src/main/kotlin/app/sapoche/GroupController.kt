@@ -120,6 +120,7 @@ class GroupController(
         persist = { saved -> writer.execute { runCatching { queueFile.write(saved) } } },
         problem = { problem -> _errors.tryEmit(ServerMessage.Error(problem.kind.code, problem.title)) },
         log = { EventLog.d("local", it) },
+        key = { EventLog.k("local", it) },
         onQueueEnd = ::autoplay,
         onRunningLow = ::runningLow,
         health = health,
@@ -1351,6 +1352,27 @@ class GroupController(
             send(Protocol.shuffle(on))
         }
     }
+    /**
+     * Smart shuffle (G11) of the list playing: shuffle, with one song like the list after every three of it. [radio] finds
+     * them from the list's songs. Only outside a room (a room's queue is shared): in one it is the plain shuffle mode.
+     */
+    suspend fun requestSmartShuffle(radio: suspend (List<TrackRef>, Int) -> List<TrackRef>): Boolean {
+        if (session != null) return requestShuffleMode(true)
+        val s = local.snapshot.value
+        val list = s.queue.filter { it.id !in s.queued && !it.auto }
+        if (list.isEmpty()) return requestShuffleMode(true)
+        val have = s.queue.mapTo(HashSet()) { it.videoId }
+        val wanted = (list.size / LocalSession.SMART_EVERY + 2).coerceIn(3, 30)
+        val songs = try {
+            radio(list.take(SMART_CONTEXT).map { TrackRef(it.videoId, it.title, it.artist, it.thumb, it.durMs, it.explicit, it.year) }, wanted + 5)
+        } catch (e: Exception) {
+            EventLog.w("local", "smart shuffle found no songs: ${e.javaClass.simpleName}")
+            emptyList()
+        }.filter { it.videoId !in have }.take(wanted)
+        if (songs.isEmpty()) EventLog.w("local", "smart shuffle found no songs to add")
+        local.setSmartShuffle(true, songs)
+        return true
+    }
     fun requestRepeat(mode: String) = onQueue({ it.setRepeat(mode) }) { send(Protocol.repeat(mode)) }
     fun requestAddMany(tracks: List<TrackRef>, playNext: Boolean, source: String = ListenSource.CHOSEN, queued: Boolean = true): Boolean {
         sources.mark(tracks.map { it.videoId }, source)
@@ -1598,6 +1620,8 @@ class GroupController(
     }
 
     private companion object {
+        /** Songs of the list the radio of smart shuffle starts from (G11). */
+        const val SMART_CONTEXT = 40
         const val KEY_DEVICE_ID = "device_id"
         const val KEY_ROOM_CODE = "room_code"
         const val KEY_ROOM_NAME = "room_name"

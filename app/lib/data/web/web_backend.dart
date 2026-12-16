@@ -158,6 +158,7 @@ class WebBackend extends BackendDefaults {
       persist: _persistQueue,
       problem: (p) => _events.add(ErrorEvent(ServerError(p.kind.code, p.title))),
       log: (m) => _note('local: $m'),
+      key: (m) => AppLog.k('local', m),
       onQueueEnd: _autoplay,
       onRunningLow: _runningLow,
     )..attach();
@@ -957,14 +958,36 @@ class WebBackend extends BackendDefaults {
 
   /// Shuffle as a mode. A server older than protocol 11 has none, so there it mixes the queue once, as it always did.
   @override
-  Future<void> setShuffle(bool on) async {
+  Future<void> setShuffle(bool on, {bool smart = false}) async {
     if (_session == null) {
-      _local.setShuffle(on);
+      if (on && smart) {
+        await _smartShuffle();
+      } else {
+        _local.setShuffle(on);
+      }
     } else if (_session?.snapshot.state?.shuffle == null) {
       if (on) _send(Wire.queueShuffle());
     } else {
       _send(Wire.shuffle(on));
     }
+  }
+
+  /// Smart shuffle (G11) of the list playing: its radio finds the songs that go in among the list's own.
+  Future<void> _smartShuffle() async {
+    final s = _local.snapshot;
+    final list = [for (final e in s.queue) if (!s.queued.contains(e.id) && !e.auto) e];
+    if (list.isEmpty) return _local.setShuffle(true);
+    final have = {for (final e in s.queue) e.videoId};
+    final wanted = (list.length ~/ LocalSession.smartEvery + 2).clamp(3, 30);
+    var songs = <TrackRef>[];
+    try {
+      final context = [for (final e in list.take(40)) TrackRef(e.videoId, e.title, e.artist, e.thumb, e.durMs, explicit: e.explicit, year: e.year)];
+      songs = [for (final t in await _suggestions.contextRadio(context, count: wanted + 5)) if (!have.contains(t.videoId)) t].take(wanted).toList();
+    } on Object catch (e) {
+      _note('local: smart shuffle found no songs: ${e.runtimeType}', LogLevel.warn);
+    }
+    if (songs.isEmpty) _note('local: smart shuffle found no songs to add', LogLevel.warn);
+    _local.setSmartShuffle(true, songs);
   }
 
   /// Faster or slower than normal, outside a room only: in one the speed keeps the phones in step.
@@ -2319,7 +2342,11 @@ class WebBackend extends BackendDefaults {
       phase: inRoom ? state?.phase ?? 'idle' : (local.queue.isEmpty || local.finished ? 'idle' : 'paused'),
       index: inRoom ? state?.index ?? 0 : local.index,
       repeat: Repeat.parse(inRoom ? state?.repeat : local.repeat),
-      queue: inRoom ? state?.queue ?? const [] : local.queue,
+      queue: inRoom
+          ? state?.queue ?? const []
+          : local.smart.isEmpty
+          ? local.queue
+          : [for (final e in local.queue) local.smart.contains(e.id) ? e.copyWith(smart: true) : e],
       members: group?.members ?? const [],
       trimMs: prefs.getInt(_keyTrim) ?? 0,
       solo: group?.solo ?? false,
@@ -2342,6 +2369,7 @@ class WebBackend extends BackendDefaults {
       encryptionKey: inRoom && _secrets.containsKey(_roomCode),
       // Outside a room this device's own; in one the room's, or null on a server too old to have it
       shuffle: inRoom ? state?.shuffle : local.shuffle,
+      smartShuffle: !inRoom && local.smartShuffle,
       label: inRoom ? null : local.label,
     );
   }
@@ -2357,7 +2385,7 @@ class WebBackend extends BackendDefaults {
       snapshot.index,
       snapshot.repeat,
       snapshot.label,
-      snapshot.queue.map((e) => '${e.id}:${e.queued}:${e.auto}').join(','),
+      snapshot.queue.map((e) => '${e.id}:${e.queued}:${e.auto}:${e.smart}').join(','),
       snapshot.members.map((m) => '${m.id}${m.name}${m.ready}${m.solo}${m.away}${m.owner}${m.weak}').join(','),
       snapshot.solo,
       snapshot.soloItemId,
@@ -2369,6 +2397,7 @@ class WebBackend extends BackendDefaults {
       snapshot.roomAutoplay,
       snapshot.roomWaitWeak,
       snapshot.shuffle,
+      snapshot.smartShuffle,
       snapshot.encrypted,
       snapshot.encryptionKey,
       snapshot.trimMs,

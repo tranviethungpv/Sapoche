@@ -189,7 +189,7 @@ class FakeBackend implements Backend {
   Future<void> shuffle() => _record('shuffle');
 
   @override
-  Future<void> setShuffle(bool on) => _record('setShuffle $on');
+  Future<void> setShuffle(bool on, {bool smart = false}) => _record(smart ? 'setShuffle $on smart' : 'setShuffle $on');
 
   @override
   Future<void> swap(String itemId, Track track) =>
@@ -1427,6 +1427,10 @@ RoomSnapshot sampleRoom({
   bool? roomAutoplay,
   bool? roomWaitWeak,
   bool? shuffle,
+  bool smartShuffle = false,
+
+  /// Outside a room: the name of the list playing.
+  String? label,
   bool encrypted = false,
   bool encryptionKey = false,
   int videoHeight = 720,
@@ -1462,6 +1466,8 @@ RoomSnapshot sampleRoom({
   roomAutoplay: roomAutoplay,
   roomWaitWeak: roomWaitWeak,
   shuffle: shuffle,
+  smartShuffle: smartShuffle,
+  label: label,
   encrypted: encrypted,
   encryptionKey: encryptionKey,
   videoHeight: videoHeight,
