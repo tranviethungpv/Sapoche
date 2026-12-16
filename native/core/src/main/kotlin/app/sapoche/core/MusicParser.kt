@@ -19,14 +19,25 @@ object MusicParser {
         val tabs = root.at("contents", "singleColumnMusicWatchNextResultsRenderer", "tabbedRenderer", "watchNextTabbedResultsRenderer", "tabs")
             .elements()
             .map { it.at("tabRenderer") }
-        val queue = tabs.firstOrNull()
-            .at("content", "musicQueueRenderer", "content", "playlistPanelRenderer", "contents")
-            .elements()
-            .mapNotNull { panelTrack(it) }
+        val panel = tabs.firstOrNull().at("content", "musicQueueRenderer", "content", "playlistPanelRenderer")
+            ?: root.at("continuationContents", "playlistPanelContinuation")
+        val queue = panel.at("contents").elements().mapNotNull { panelTrack(it) }
+        val continuation = panel.at("continuations").elements().firstNotNullOfOrNull {
+            it.at("nextRadioContinuationData", "continuation").string()
+                ?: it.at("nextContinuationData", "continuation").string()
+        }
+        val chips = root.findAll("chipCloudChipRenderer").mapNotNull { chip ->
+            val label = chip.at("text").text() ?: return@mapNotNull null
+            val ep = chip.at("navigationEndpoint", "queueUpdateCommand", "fetchContentsCommand", "watchEndpoint")
+                ?: chip.at("navigationEndpoint", "watchPlaylistEndpoint")
+                ?: return@mapNotNull null
+            val playlistId = ep.at("playlistId").string() ?: return@mapNotNull null
+            RadioChip(label, playlistId, ep.at("params").string())
+        }
         // A tab is only there to open when it has a page to go to
         fun pageOf(title: String) = tabs.firstOrNull { it.at("title").string() == title }
             .at("endpoint", "browseEndpoint", "browseId").string()
-        return WatchNext(queue, lyricsId = pageOf("Lyrics"), relatedId = pageOf("Related"))
+        return WatchNext(queue, lyricsId = pageOf("Lyrics"), relatedId = pageOf("Related"), chips = chips, continuation = continuation)
     }
 
     fun related(root: JsonElement): Related {

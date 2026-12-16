@@ -46,6 +46,16 @@ struct MusicClient: MusicSource {
         return MusicParser.watchNext(try await ask("next", fields))
     }
 
+    func watchNextChip(_ playlistId: String, params: String?) async throws -> WatchNext {
+        var fields: [String: Any] = ["playlistId": playlistId, "isAudioOnly": true]
+        if let params { fields["params"] = params }
+        return MusicParser.watchNext(try await ask("next", fields))
+    }
+
+    func watchNextMore(_ continuation: String) async throws -> WatchNext {
+        MusicParser.watchNext(try await ask("next", ["continuation": continuation, "isAudioOnly": true]))
+    }
+
     // The "player" answer of this client says nothing of how to play (it is turned down), but does say how many watched
     func views(_ videoId: String) async throws -> Int64? {
         MusicParser.views(try await ask("player", ["videoId": videoId]))

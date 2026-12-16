@@ -2,6 +2,8 @@ import 'dart:async';
 
 import '../models.dart';
 import 'library_store.dart';
+import 'music_parser.dart';
+import 'music_region.dart';
 import 'taste.dart';
 import 'wire.dart';
 
@@ -13,6 +15,9 @@ class SuggestionFeed {
   SuggestionFeed({
     required this.store,
     required this.radio,
+    this.watchNext,
+    this.watchNextChip,
+    this.watchNextMore,
     int Function()? now,
     void Function(String line)? log,
   }) : _now = now ?? (() => DateTime.now().millisecondsSinceEpoch),
@@ -22,8 +27,28 @@ class SuggestionFeed {
 
   /// The radio YouTube Music makes of a song: the songs to carry on with after it.
   final Future<List<TrackRef>> Function(String videoId) radio;
+  final Future<WatchNext> Function(String videoId)? watchNext;
+  final Future<WatchNext> Function(String playlistId, String? params)? watchNextChip;
+  final Future<WatchNext> Function(String continuation)? watchNextMore;
   final int Function() _now;
   final void Function(String line) _log;
+
+  // Session-level context feedback (A4/A7)
+  ContextProfile _lastProfile = ContextProfile.empty;
+  Map<String, String> _lastArtistRegions = const {};
+  Map<String, String> _lastTrackRegions = const {};
+  var _strictOffContextNext = false;
+  var _contextRound = 0;
+
+  /// Notes a song skipped during autoplay (A7): if off-context in a pure context, next batch drops the off-context slot.
+  void noteSkipped(TrackRef track) {
+    if (!_lastProfile.pure) return;
+    final reg = MusicRegion.classify(track, artistRegions: _lastArtistRegions, trackRegions: _lastTrackRegions);
+    if (_lastProfile.fit(reg) < 0.5) {
+      _strictOffContextNext = true;
+      _log('left a song off the context, next batch keeps to ${_lastProfile.dominant}');
+    }
+  }
 
   Future<bool>? _renewing;
   Taste? _cachedTaste;
@@ -194,42 +219,125 @@ class SuggestionFeed {
 
   /// Up to [count] songs to carry on with after [videoId], other than [exclude], what was heard lately and what the
   /// person does not want: the radio YouTube Music makes of the song. Needs the network.
-  Future<List<TrackRef>> after(String videoId, Set<String> exclude, int count) => afterMany([videoId], exclude, count);
-
-  /// Up to [count] songs to carry the personal queue on with, other than [exclude]: from the radio of [anchor], the song
-  /// the person chose, and of the last song autoplay gave that they heard ([played] are autoplay's songs after [anchor],
-  /// the latest first); from [anchor] alone when they left the last few (see [Suggestions.carryOnSeeds]). Needs the network.
-  Future<List<TrackRef>> carryOn(String anchor, List<String> played, Set<String> exclude, int count) {
-    final heard = store.heardSince(_now() - _sessionMs);
-    final streak = Suggestions.skipStreak(played, heard);
-    final seeds = Suggestions.carryOnSeeds(anchor, played, heard);
-    _log(switch (streak) {
-      _ when streak >= Suggestions.goBackAfterSkips => 'autoplay goes back to the chosen song after $streak songs left in a row',
-      _ when seeds.length > 1 => 'autoplay carries on from the chosen song and the last song heard',
-      _ => 'autoplay carries on from the chosen song',
-    });
-    return afterMany(seeds, exclude, count, weights: const [1.0, 0.7]);
+  Future<List<TrackRef>> after(String videoId, Set<String> exclude, int count, {List<TrackRef> contextTracks = const []}) {
+    _strictOffContextNext = false;
+    _contextRound = 0;
+    return afterMany([videoId], exclude, count, contextTracks: contextTracks);
   }
 
-  /// Songs to put in place of autoplay's songs still to come, like [anchor], the song the person chose, once they left
-  /// [Suggestions.goBackAfterSkips] of autoplay's songs in a row ([played], the latest first); nothing while they did not,
-  /// so the queue stays as it is. Needs the network.
-  Future<List<TrackRef>> turnBack(String anchor, List<String> played, Set<String> exclude, int count) async {
+  /// Up to [count] songs to carry the personal queue on with, other than [exclude]: from the radio of [anchor],
+  /// representative songs of [contextTracks] (A4), and of the last song autoplay gave that they heard. Needs the network.
+  Future<List<TrackRef>> carryOn(
+    String anchor,
+    List<String> played,
+    Set<String> exclude,
+    int count, {
+    List<TrackRef> contextTracks = const [],
+  }) {
+    final heard = store.heardSince(_now() - _sessionMs);
+    final streak = Suggestions.skipStreak(played, heard);
+    final baseSeeds = Suggestions.carryOnSeeds(anchor, played, heard);
+    if (played.isEmpty) {
+      _strictOffContextNext = false;
+      _contextRound = 0;
+    }
+    final round = _contextRound;
+    final strict = _strictOffContextNext;
+    _strictOffContextNext = false;
+    _contextRound = round + 1;
+
+    var repSeeds = const <String>[];
+    if (contextTracks.length > 1) {
+      final artistRegions = MusicRegion.buildArtistRegions([
+        ...contextTracks,
+        for (final e in store.listens()) TrackRef.of(e.track),
+        for (final e in store.likedEntries()) TrackRef.of(e.track),
+      ]);
+      final prelim = MusicRegion.profile(contextTracks, artistRegions: artistRegions);
+      repSeeds = MusicRegion.representativeSeeds(contextTracks, anchor, prelim, artistRegions: artistRegions, round: round, maxExtra: 2);
+    }
+    final seeds = <String>[anchor];
+    final weights = <double>[1.0];
+    for (final rep in repSeeds) {
+      if (!seeds.contains(rep)) {
+        seeds.add(rep);
+        weights.add(0.8);
+      }
+    }
+    if (baseSeeds.length > 1 && !seeds.contains(baseSeeds[1])) {
+      seeds.add(baseSeeds[1]);
+      weights.add(0.7);
+    }
+    _log(switch (streak) {
+      _ when streak >= Suggestions.goBackAfterSkips => 'autoplay goes back to the chosen song after $streak songs left in a row',
+      _ when baseSeeds.length > 1 => 'autoplay carries on from the chosen song and the last song heard',
+      _ => 'autoplay carries on from the chosen song',
+    });
+    return afterMany(
+      seeds,
+      exclude,
+      count,
+      weights: weights,
+      contextTracks: contextTracks,
+      strictOffContext: strict,
+      repCount: repSeeds.length,
+    );
+  }
+
+  /// Songs to put in place of autoplay's songs still to come, like [anchor] and [contextTracks], once they left
+  /// [Suggestions.goBackAfterSkips] of autoplay's songs in a row ([played], the latest first). Needs the network.
+  Future<List<TrackRef>> turnBack(
+    String anchor,
+    List<String> played,
+    Set<String> exclude,
+    int count, {
+    List<TrackRef> contextTracks = const [],
+  }) async {
     final streak = Suggestions.skipStreak(played, store.heardSince(_now() - _sessionMs));
     if (streak < Suggestions.goBackAfterSkips) return const [];
     _log("autoplay's next songs make way for songs like the chosen song after $streak songs left in a row");
-    return afterMany([anchor], exclude, count);
+    final round = _contextRound++;
+    var repSeeds = const <String>[];
+    if (contextTracks.length > 1) {
+      final artistRegions = MusicRegion.buildArtistRegions([
+        ...contextTracks,
+        for (final e in store.listens()) TrackRef.of(e.track),
+        for (final e in store.likedEntries()) TrackRef.of(e.track),
+      ]);
+      final prelim = MusicRegion.profile(contextTracks, artistRegions: artistRegions);
+      repSeeds = MusicRegion.representativeSeeds(contextTracks, anchor, prelim, artistRegions: artistRegions, round: round, maxExtra: 2);
+    }
+    final seeds = <String>[anchor, for (final r in repSeeds) if (r != anchor) r];
+    final weights = [for (var i = 0; i < seeds.length; i++) i == 0 ? 1.0 : 0.8];
+    return afterMany(seeds, exclude, count, weights: weights, contextTracks: contextTracks, repCount: repSeeds.length);
   }
 
   /// Up to [count] songs for a room that ran out, other than [exclude]: from the radios of [seeds] (the last song first),
   /// without the last song when the room left the last few of autoplay's songs ([played], the latest first; see
   /// [Suggestions.roomSeeds]). Needs the network.
-  Future<List<TrackRef>> forRoom(List<String> seeds, List<String> played, Set<String> exclude, int count) {
+  Future<List<TrackRef>> forRoom(
+    List<String> seeds,
+    List<String> played,
+    Set<String> exclude,
+    int count, {
+    List<TrackRef> contextTracks = const [],
+  }) {
     final heard = store.heardSince(_now() - _sessionMs);
     final kept = Suggestions.roomSeeds(seeds, played, heard);
     if (kept.length < seeds.length) _log('room autoplay leaves the last song out after ${Suggestions.skipStreak(played, heard)} songs left in a row');
     final weights = [for (var i = 0; i < kept.length; i++) (1.0 - 0.15 * i).clamp(0.4, 1.0)];
-    return afterMany(kept, exclude, count, weights: weights);
+    return afterMany(kept, exclude, count, weights: weights, contextTracks: contextTracks);
+  }
+
+  Future<({List<TrackRef> tracks, List<RadioChip> chips, String? continuation})> _radioResultOf(String seed) async {
+    final wn = watchNext;
+    if (wn != null) {
+      final res = await wn(seed);
+      final regionChip = res.chips.where((c) => MusicRegion.fromChip(c.label) != null).firstOrNull?.label ?? 'none';
+      _log('radio of a seed has ${res.chips.length} chips, region chip $regionChip');
+      return (tracks: [for (final t in res.tracks) TrackRef.of(t)], chips: res.chips, continuation: res.continuation);
+    }
+    return (tracks: await radio(seed), chips: const <RadioChip>[], continuation: null);
   }
 
   /// Up to [count] songs to carry on with after the [seeds] together, as [after] does for one: the radio of each seed,
@@ -240,15 +348,21 @@ class SuggestionFeed {
     Set<String> exclude,
     int count, {
     List<double>? weights,
+    List<TrackRef> contextTracks = const [],
+    bool strictOffContext = false,
+    int repCount = 0,
   }) async {
     final taste = _taste();
     final block = _blocklist();
     final seedWeights = weights ?? [for (final _ in seeds) 1.0];
+    final radios = <({List<TrackRef> tracks, List<RadioChip> chips, String? continuation})>[];
     final lists = <List<TrackRef>>[];
     final listWeights = <double>[];
     for (final (i, seed) in seeds.indexed) {
       try {
-        lists.add(await radio(seed));
+        final res = await _radioResultOf(seed);
+        radios.add(res);
+        lists.add(res.tracks);
         listWeights.add(i < seedWeights.length ? seedWeights[i] : 1.0);
       } on Object catch (e) {
         // The first seed is the one asked for: with nothing for it the caller says so
@@ -258,6 +372,63 @@ class SuggestionFeed {
     }
     // Songs heard this week are left out (including other versions of them), but for a few loved ones not heard for days
     final listens = store.listens();
+    // Build in-memory artist-region table and context profile (A2/A4)
+    final allKnown = <TrackRef>[
+      for (final e in listens) TrackRef.of(e.track),
+      for (final e in store.likedEntries()) TrackRef.of(e.track),
+      ...contextTracks,
+      for (final l in lists) ...l,
+    ];
+    final artistRegions = MusicRegion.buildArtistRegions(allKnown);
+    final trackRegions = <String, String>{};
+    final firstRadio = radios.firstOrNull;
+    final firstRegionChip = firstRadio?.chips.where((c) => MusicRegion.fromChip(c.label) != null).firstOrNull;
+    final singleSeedRegion = firstRegionChip != null ? MusicRegion.fromChip(firstRegionChip.label) : null;
+    if (singleSeedRegion != null && seeds.isNotEmpty) {
+      trackRegions[seeds.first] = singleSeedRegion;
+    }
+    final effectiveContext = contextTracks.isNotEmpty
+        ? contextTracks
+        : (seeds.isNotEmpty
+            ? [?firstRadio?.tracks.where((t) => t.videoId == seeds.first).firstOrNull]
+            : const <TrackRef>[]);
+    final profile = MusicRegion.profile(
+      effectiveContext,
+      artistRegions: artistRegions,
+      trackRegions: trackRegions,
+      singleSeedRegion: effectiveContext.length <= 1 ? singleSeedRegion : null,
+    );
+    if (profile.totalCount > 0 || profile.hasProfile) {
+      _log(
+        'autoplay context: ${profile.totalCount} songs, ${profile.dominant} ${profile.dominantPct}% of ${profile.labelledCount} labelled, '
+        '${profile.pure ? 'pure' : 'mixed'}, ${seeds.length} seeds ($repCount standing for it)',
+      );
+    }
+
+    // A6: pure context with matching region chip -> fetch chip-filtered radio (weight 0.9)
+    String? chipLabel;
+    final chipIds = <String>{};
+    if (profile.pure && firstRadio != null && watchNextChip != null) {
+      final matchingChip = firstRadio.chips.where((c) => MusicRegion.fromChip(c.label) == profile.dominant).firstOrNull;
+      if (matchingChip != null) {
+        try {
+          final chipRes = await watchNextChip!(matchingChip.playlistId, matchingChip.params);
+          final chipTracks = [for (final t in chipRes.tracks) TrackRef.of(t)];
+          if (chipTracks.isNotEmpty) {
+            chipLabel = matchingChip.label;
+            for (final t in chipTracks) {
+              chipIds.add(t.videoId);
+              trackRegions[t.videoId] = profile.dominant;
+            }
+            lists.add(chipTracks);
+            listWeights.add(0.9);
+          }
+        } on Object catch (e) {
+          _log('no ${matchingChip.label} radio: $e');
+        }
+      }
+    }
+
     final recentCut = _now() - _recentMs;
     final weekListens = [for (final e in listens) if (e.at.millisecondsSinceEpoch >= recentCut) e];
     final thisWeek = {for (final e in weekListens) e.track.videoId};
@@ -279,6 +450,38 @@ class SuggestionFeed {
       () => versions++,
       activeExcludeKeys,
     );
+
+    // A6: if fitting candidates < 2 * count, fetch page 2 of the first seed's radio
+    final page2Ids = <String>{};
+    final fitCountBeforePage2 = profile.hasProfile
+        ? pool.where((t) => profile.fit(MusicRegion.classify(t, artistRegions: artistRegions, trackRegions: trackRegions)) >= 0.5).length
+        : pool.length;
+    final contToken = firstRadio?.continuation;
+    if (fitCountBeforePage2 < count * 2 && contToken != null && watchNextMore != null) {
+      try {
+        final page2Res = await watchNextMore!(contToken);
+        final page2 = [for (final t in page2Res.tracks) TrackRef.of(t)];
+        if (page2.isNotEmpty) {
+          for (final t in page2) {
+            page2Ids.add(t.videoId);
+          }
+          lists.add(page2);
+          listWeights.add(0.85);
+          versions = 0;
+          pool = Suggestions.mix(
+            lists,
+            activeExclude,
+            count * _poolFactor,
+            activeAllow,
+            () => versions++,
+            activeExcludeKeys,
+          );
+        }
+      } on Object catch (e) {
+        _log('no second page for radio: $e');
+      }
+    }
+
     if (pool.isEmpty && lists.any((l) => l.isNotEmpty)) {
       // Radios that give nothing new this week would leave the music at a stop: what was not heard in the last hour
       // will do, by any artist but those the person blocked
@@ -298,7 +501,7 @@ class SuggestionFeed {
         activeExcludeKeys,
       );
     }
-    // Combine votes across radios, then put in the order that suits this person
+    // Combine votes and earliest radio positions, then rank with context profile (A1/A5)
     final (votes, radioCounts) = Suggestions.vote(
       lists,
       listWeights,
@@ -306,15 +509,47 @@ class SuggestionFeed {
       excludeKeys: activeExcludeKeys,
       allow: activeAllow,
     );
+    final bestPos = Suggestions.bestPositions(
+      lists,
+      exclude: activeExclude,
+      excludeKeys: activeExcludeKeys,
+      allow: activeAllow,
+    );
     final aim = _cachedAim.every;
-    final picked = Suggestions.rank(pool, taste, familiar, votes, aim).take(count).toList();
+    String regionFn(TrackRef t) => MusicRegion.classify(t, artistRegions: artistRegions, trackRegions: trackRegions);
+    final activeProfile = profile.hasProfile ? profile : null;
+    if (profile.pure) {
+      final fittingPool = pool.where((t) => !taste.rejects(t.videoId) && profile.fit(regionFn(t)) >= 0.5).length;
+      if (fittingPool < count) {
+        _log('context is pure ${profile.dominant} but only $fittingPool songs fit, taking others');
+      }
+    }
+    final picked = Suggestions.rank(
+      pool,
+      taste,
+      familiar,
+      votes,
+      aim,
+      bestPos,
+      activeProfile,
+      regionFn,
+      strictOffContext,
+    ).take(count).toList();
+    _lastProfile = profile;
+    _lastArtistRegions = artistRegions;
+    _lastTrackRegions = trackRegions;
     final rejected = pool.where((t) => taste.rejects(t.videoId)).length;
     final multiRadio = picked.where((t) => (radioCounts[Suggestions.songKey(t)] ?? 0) > 1).length;
+    final offCount = profile.hasProfile ? picked.where((t) => profile.fit(regionFn(t)) < 0.5).length : 0;
+    final liftedCount = picked.where((t) => (bestPos[Suggestions.songKey(t)] ?? 0) >= Suggestions.affinityReachStart && taste.knows(t.artist)).length;
+    final chipSuffix = chipLabel != null ? ', ${picked.where((t) => chipIds.contains(t.videoId)).length} from the $chipLabel radio' : '';
+    final page2Suffix = page2Ids.isNotEmpty ? ", ${picked.where((t) => page2Ids.contains(t.videoId)).length} from the radio's second page" : '';
     _log(
       'picked ${picked.length} of ${pool.length} from ${lists.length} radios: '
       '${picked.where((t) => familiar.contains(t.videoId)).length} loved and heard this week, '
       '${picked.where((t) => !taste.knows(t.artist)).length} by new artists, $versions other versions left out, '
-      '$rejected left more than heard, $multiRadio in more than one radio, aim $aim',
+      '$rejected left more than heard, $multiRadio in more than one radio, aim $aim, '
+      '$offCount off the context, $liftedCount lifted by fondness from far down$chipSuffix$page2Suffix',
     );
     return picked;
   }

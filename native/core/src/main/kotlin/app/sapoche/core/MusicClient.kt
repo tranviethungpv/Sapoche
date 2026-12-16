@@ -39,6 +39,25 @@ class MusicClient(
         )
     }
 
+    override suspend fun watchNextChip(playlistId: String, params: String?): WatchNext = read {
+        MusicParser.watchNext(
+            ask("next") {
+                put("playlistId", playlistId)
+                put("isAudioOnly", true)
+                if (params != null) put("params", params)
+            },
+        )
+    }
+
+    override suspend fun watchNextMore(continuation: String): WatchNext = read {
+        MusicParser.watchNext(
+            ask("next") {
+                put("continuation", continuation)
+                put("isAudioOnly", true)
+            },
+        )
+    }
+
     // The "player" answer of this client says nothing of how to play (it is turned down), but does say how many watched
     override suspend fun views(videoId: String): Long? = read { MusicParser.views(ask("player") { put("videoId", videoId) }) }
 

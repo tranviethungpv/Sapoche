@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import '../models.dart';
+import 'wire.dart';
 
 /// What a room's queue says about what to play next. Dart counterpart of `Queues.kt` (the part that fresh songs are
 /// picked by lives in `RoomSnapshot.fresh`).
@@ -14,6 +15,21 @@ abstract final class Queues {
     final at = queue.lastIndexWhere((e) => !auto(e));
     if (at < 0) return queue.isEmpty ? null : (anchor: queue.last.videoId, played: const <String>[]);
     return (anchor: queue[at].videoId, played: [for (final e in queue.skip(at + 1)) e.videoId].reversed.toList());
+  }
+
+  /// The songs the person chose in [queue] that define the listening context (A4): not from autoplay and not one-off
+  /// "Play next" insertions ([isQueued]).
+  static List<TrackRef> contextTracks(
+    List<QueueEntry> queue, {
+    bool Function(QueueEntry e)? fromAutoplay,
+    bool Function(QueueEntry e)? isQueued,
+  }) {
+    final auto = fromAutoplay ?? (e) => e.auto;
+    final queued = isQueued ?? (_) => false;
+    return [
+      for (final e in queue)
+        if (!auto(e) && !queued(e)) TrackRef(e.videoId, e.title, e.artist, e.thumb, e.durMs, explicit: e.explicit, year: e.year),
+    ];
   }
 
   /// The most songs autoplay asks a radio for at once: more would be many requests for a room that has run dry.

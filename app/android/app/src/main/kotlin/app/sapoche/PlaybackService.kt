@@ -148,10 +148,11 @@ class PlaybackService : MediaLibraryService() {
             player,
             getSharedPreferences("sapoche", MODE_PRIVATE),
             QueueFile(File(filesDir, "local_queue.json")),
-            moreLike = { seeds, exclude, count -> SapocheApp.suggestions.afterMany(seeds, exclude, count) },
-            carryOn = { anchor, played, exclude, count -> SapocheApp.suggestions.carryOn(anchor, played, exclude, count) },
-            turnBack = { anchor, played, exclude, count -> SapocheApp.suggestions.turnBack(anchor, played, exclude, count) },
-            forRoom = { seeds, played, exclude, count -> SapocheApp.suggestions.forRoom(seeds, played, exclude, count) },
+            moreLike = { seeds, exclude, count, ctx -> SapocheApp.suggestions.afterMany(seeds, exclude, count, contextTracks = ctx) },
+            carryOn = { anchor, played, exclude, count, ctx -> SapocheApp.suggestions.carryOn(anchor, played, exclude, count, contextTracks = ctx) },
+            turnBack = { anchor, played, exclude, count, ctx -> SapocheApp.suggestions.turnBack(anchor, played, exclude, count, contextTracks = ctx) },
+            forRoom = { seeds, played, exclude, count, ctx -> SapocheApp.suggestions.forRoom(seeds, played, exclude, count, contextTracks = ctx) },
+            noteSkipped = { track -> SapocheApp.suggestions.noteSkipped(track) },
             tasteOffer = { SapocheApp.suggestions.offer() },
         )
         SapocheApp.setGroup(group)

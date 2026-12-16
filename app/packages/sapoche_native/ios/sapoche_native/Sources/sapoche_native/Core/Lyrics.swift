@@ -304,6 +304,24 @@ actor MusicFeed {
         return found
     }
 
+    /// A radio filtered by one of its filter chips, cached in memory.
+    func watchNextChip(_ playlistId: String, params: String? = nil) async throws -> WatchNext {
+        let key = "chip:\(playlistId):\(params ?? "")"
+        if let kept = nextKept[key] { return kept }
+        let found = try await music.watchNextChip(playlistId, params: params)
+        nextKept[key] = found
+        return found
+    }
+
+    /// The next page of a radio, cached in memory.
+    func watchNextMore(_ continuation: String) async throws -> WatchNext {
+        let key = "more:\(continuation)"
+        if let kept = nextKept[key] { return kept }
+        let found = try await music.watchNextMore(continuation)
+        nextKept[key] = found
+        return found
+    }
+
     /// How many times the video was watched or the song played; nil when YouTube does not say (and asked again then).
     func views(_ videoId: String) async throws -> Int64? {
         if let kept = viewsKept[videoId] { return kept }

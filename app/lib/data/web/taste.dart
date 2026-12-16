@@ -2,6 +2,7 @@ import 'dart:collection' show Queue;
 import 'dart:math';
 
 import '../models.dart';
+import 'music_region.dart';
 import 'wire.dart';
 
 /// A song with the moment something happened to it: it was heard, liked or left after a few seconds. [weight] is how
@@ -449,6 +450,20 @@ abstract final class Suggestions {
   /// How much knowing the artist adds to a song's score, as a share of the artist loved most.
   static const _affinityWeight = 0.35;
 
+  /// How much fitting the listening context's music region adds to a song's score (A5).
+  static const contextWeight = 0.45;
+
+  /// Radio positions before this get full artist affinity; from [affinityReachEnd] onward, none (A1).
+  static const affinityReachStart = 16;
+  static const affinityReachEnd = 28;
+
+  /// Weight of artist affinity by radio position: 1 before [affinityReachStart], tapering linearly to 0 at [affinityReachEnd].
+  static double affinityReach(int pos) {
+    if (pos < affinityReachStart) return 1.0;
+    if (pos >= affinityReachEnd) return 0.0;
+    return (affinityReachEnd - pos) / (affinityReachEnd - affinityReachStart);
+  }
+
   /// Of every five songs autoplay gives, at most one is a song the person heard this week ([familiar]), and never the first.
   static const _familiarEvery = 5;
 
@@ -513,6 +528,30 @@ abstract final class Suggestions {
     return (votes, counts);
   }
 
+  /// The earliest position of each song (by [songKey]) across [lists], for position-capped affinity (A1).
+  static Map<String, int> bestPositions(
+    List<List<TrackRef>> lists, {
+    Set<String> exclude = const {},
+    Set<String> excludeKeys = const {},
+    bool Function(TrackRef track)? allow,
+  }) {
+    final blockedKeys = {..._keysOf(lists, exclude), ...excludeKeys};
+    final best = <String, int>{};
+    for (final list in lists) {
+      final seenInRadio = <String>{};
+      var pos = 0;
+      for (final track in list) {
+        if (!isSong(track) || !(allow?.call(track) ?? true) || exclude.contains(track.videoId)) continue;
+        final key = songKey(track);
+        if (blockedKeys.contains(key) || !seenInRadio.add(key)) continue;
+        final prev = best[key];
+        if (prev == null || pos < prev) best[key] = pos;
+        pos++;
+      }
+    }
+    return best;
+  }
+
   /// [list], a radio's songs in the order YouTube gives them, put in the order that suits this person: the nearer the top
   /// the better (or the combined [votes] across several radios), plus a little for songs by artists they love. A song
   /// below [Taste.dropBelow] is dropped, every fifth place is kept for an artist they do not know yet if the list has
@@ -571,13 +610,30 @@ abstract final class Suggestions {
     Set<String> familiar = const {},
     Map<String, double> votes = const {},
     int strangerEvery = _strangerEvery,
+    Map<String, int> bestPos = const {},
+    ContextProfile? context,
+    String Function(TrackRef track)? regionOf,
+    bool strictOffContext = false,
   ]) {
     final strongest = taste.strongestArtist;
+    final hasContext = context != null && context.hasProfile && regionOf != null;
+    final isPure = hasContext && context.pure;
     double affinity(TrackRef t) => strongest <= 0 ? 0.0 : (taste.artistScore(t.artist) / strongest).clamp(0.0, 1.0);
     double base(int i, TrackRef t) => votes[songKey(t)] ?? (1 / (1 + i / _positionSpan));
+    int posOf(int i, TrackRef t) => bestPos[songKey(t)] ?? i;
+    double fitOf(TrackRef t) => hasContext ? context.fit(regionOf(t)) : 1.0;
     final ordered = [
       for (final (i, t) in list.indexed)
-        if (!taste.rejects(t.videoId)) (index: i, track: t, score: base(i, t) + _affinityWeight * affinity(t)),
+        if (!taste.rejects(t.videoId))
+          () {
+            final reach = affinityReach(posOf(i, t));
+            final fit = fitOf(t);
+            final aff = affinity(t);
+            final score = hasContext
+                ? base(i, t) + contextWeight * fit + _affinityWeight * aff * fit * reach
+                : base(i, t) + _affinityWeight * aff * reach;
+            return (index: i, track: t, score: score, reach: reach, fit: fit);
+          }(),
     ]..sort((a, b) {
         final byScore = b.score.compareTo(a.score);
         return byScore != 0 ? byScore : a.index.compareTo(b.index);
@@ -587,23 +643,34 @@ abstract final class Suggestions {
     final result = <TrackRef>[];
     var familiarTaken = 0;
     var strangersTaken = 0;
+    var offTaken = 0;
     // Past the share of familiar songs only when nothing else is left: a few songs are better than none
     bool fits(TrackRef t, {bool capped = true}) =>
         !taken.contains(t.videoId) &&
         (perArtist[Taste.artistKey(t.artist)] ?? 0) < maxPerArtist &&
         (!capped || !familiar.contains(t.videoId) || familiarTaken < (result.length + _familiarEvery - 1) ~/ _familiarEvery);
+    bool fitsContext(({int index, TrackRef track, double score, double reach, double fit}) c) {
+      if (!fits(c.track)) return false;
+      if (!isPure || c.fit >= 0.5) return true;
+      if (strictOffContext || result.length < 3) return false;
+      return offTaken < (result.length + 1) ~/ 10;
+    }
+
     while (true) {
       final wantStranger = result.length % strangerEvery == strangerEvery - 1;
       final overStranger = strongest > 0 && strangersTaken * strangerEvery > result.length + 1;
-      var next = (overStranger ? ordered.where((e) => fits(e.track) && taste.knows(e.track.artist)).firstOrNull : null) ??
-          (wantStranger ? ordered.where((e) => fits(e.track) && !taste.knows(e.track.artist) && !taste.isQuiet(e.track.artist)).firstOrNull : null);
-      next ??= ordered.where((e) => fits(e.track)).firstOrNull;
+      var next = (overStranger ? ordered.where((e) => fitsContext(e) && taste.knows(e.track.artist) && e.reach >= 1.0 && (!isPure || e.fit >= 0.5)).firstOrNull : null) ??
+          (wantStranger ? ordered.where((e) => fitsContext(e) && !taste.knows(e.track.artist) && !taste.isQuiet(e.track.artist) && (!isPure || e.fit >= 0.5)).firstOrNull : null);
+      next ??= ordered.where(fitsContext).firstOrNull;
+      if (isPure) next ??= ordered.where((e) => fits(e.track, capped: false) && e.fit >= 0.5).firstOrNull;
+      next ??= ordered.where((e) => fits(e.track, capped: true)).firstOrNull;
       next ??= ordered.where((e) => fits(e.track, capped: false)).firstOrNull;
       if (next == null) break;
       taken.add(next.track.videoId);
       perArtist.update(Taste.artistKey(next.track.artist), (n) => n + 1, ifAbsent: () => 1);
       if (familiar.contains(next.track.videoId)) familiarTaken++;
       if (!taste.knows(next.track.artist)) strangersTaken++;
+      if (isPure && next.fit < 0.5) offTaken++;
       result.add(next.track);
     }
     return result;

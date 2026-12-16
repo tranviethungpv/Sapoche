@@ -36,6 +36,14 @@ class MusicFeed {
   /// The radio of the song, with where its lyrics and related page are.
   Future<WatchNext> watchNext(String videoId) => _next.getOrPut(videoId, () => _music.watchNext(videoId));
 
+  /// A radio filtered by one of its filter chips, cached in memory.
+  Future<WatchNext> watchNextChip(String playlistId, [String? params]) =>
+      _next.getOrPut('chip:$playlistId:${params ?? ''}', () => _music.watchNextChip(playlistId, params));
+
+  /// The next page of a radio, cached in memory.
+  Future<WatchNext> watchNextMore(String continuation) =>
+      _next.getOrPut('more:$continuation', () => _music.watchNextMore(continuation));
+
   /// How many times the video was watched or the song played; null when YouTube does not say (and asked again then).
   Future<int?> views(String videoId) async {
     final kept = _views.peek(videoId);

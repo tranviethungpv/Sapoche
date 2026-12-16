@@ -125,6 +125,20 @@ object Suggestions {
     /** How much knowing the artist adds to a song's score, as a share of the artist loved most. */
     private const val AFFINITY_WEIGHT = 0.35
 
+    /** How much fitting the listening context's music region adds to a song's score (A5). */
+    const val CONTEXT_WEIGHT = 0.45
+
+    /** Radio positions before this get full artist affinity; from [AFFINITY_REACH_END] onward, none (A1). */
+    const val AFFINITY_REACH_START = 16
+    const val AFFINITY_REACH_END = 28
+
+    /** Weight of artist affinity by radio position: 1 before [AFFINITY_REACH_START], tapering linearly to 0 at [AFFINITY_REACH_END]. */
+    fun affinityReach(pos: Int): Double = when {
+        pos < AFFINITY_REACH_START -> 1.0
+        pos >= AFFINITY_REACH_END -> 0.0
+        else -> (AFFINITY_REACH_END - pos).toDouble() / (AFFINITY_REACH_END - AFFINITY_REACH_START)
+    }
+
     /** Of every five songs autoplay gives, at most one is a song the person heard this week ([familiar]), and never the first. */
     private const val FAMILIAR_EVERY = 5
 
@@ -196,6 +210,31 @@ object Suggestions {
         return votes to counts
     }
 
+    /** The earliest position of each song (by [songKey]) across [lists], for position-capped affinity (A1). */
+    fun bestPositions(
+        lists: List<List<TrackRef>>,
+        exclude: Set<String> = emptySet(),
+        excludeKeys: Set<String> = emptySet(),
+        allow: (TrackRef) -> Boolean = { true },
+    ): Map<String, Int> {
+        val blockedKeys = keysOf(lists, exclude).apply { addAll(excludeKeys) }
+        val best = HashMap<String, Int>()
+        for (list in lists) {
+            val seenInRadio = HashSet<String>()
+            var pos = 0
+            for (track in list) {
+                if (!isSong(track) || !allow(track)) continue
+                if (track.videoId in exclude) continue
+                val key = songKey(track)
+                if (key in blockedKeys || !seenInRadio.add(key)) continue
+                val prev = best[key]
+                if (prev == null || pos < prev) best[key] = pos
+                pos++
+            }
+        }
+        return best
+    }
+
     /**
      * [list], a radio's songs in the order YouTube gives them, put in the order that suits this person: the nearer the top
      * the better (or the combined [votes] across several radios), plus a little for songs by artists they love. A song
@@ -254,33 +293,65 @@ object Suggestions {
         familiar: Set<String> = emptySet(),
         votes: Map<String, Double> = emptyMap(),
         strangerEvery: Int = STRANGER_EVERY,
+        bestPos: Map<String, Int> = emptyMap(),
+        context: MusicRegion.ContextProfile? = null,
+        regionOf: ((TrackRef) -> String)? = null,
+        strictOffContext: Boolean = false,
     ): List<TrackRef> {
         val strongest = taste.strongestArtist
+        val hasContext = context != null && context.hasProfile && regionOf != null
+        val isPure = hasContext && context!!.pure
         fun affinity(track: TrackRef) = if (strongest <= 0) 0.0 else (taste.artistScore(track.artist) / strongest).coerceIn(0.0, 1.0)
         fun base(index: Int, track: TrackRef) = votes[songKey(track)] ?: (1.0 / (1 + index / POSITION_SPAN))
+        fun posOf(index: Int, track: TrackRef) = bestPos[songKey(track)] ?: index
+        fun fitOf(track: TrackRef) = if (hasContext) context!!.fit(regionOf!!(track)) else 1.0
+        data class Candidate(val index: Int, val track: TrackRef, val score: Double, val reach: Double, val fit: Double)
         val ordered = list.withIndex()
             .filter { !taste.rejects(it.value.videoId) }
-            .sortedWith(compareByDescending<IndexedValue<TrackRef>> { base(it.index, it.value) + AFFINITY_WEIGHT * affinity(it.value) }.thenBy { it.index })
-            .map { it.value }
+            .map { entry ->
+                val reach = affinityReach(posOf(entry.index, entry.value))
+                val fit = fitOf(entry.value)
+                val aff = affinity(entry.value)
+                val score = if (hasContext) {
+                    base(entry.index, entry.value) + CONTEXT_WEIGHT * fit + AFFINITY_WEIGHT * aff * fit * reach
+                } else {
+                    base(entry.index, entry.value) + AFFINITY_WEIGHT * aff * reach
+                }
+                Candidate(entry.index, entry.value, score, reach, fit)
+            }
+            .sortedWith(compareByDescending<Candidate> { it.score }.thenBy { it.index })
         val taken = HashSet<String>()
         val perArtist = HashMap<String, Int>()
         val result = ArrayList<TrackRef>()
         var familiarTaken = 0
         var strangersTaken = 0
+        var offTaken = 0
         // Past the share of familiar songs only when nothing else is left: a few songs are better than none
         fun fits(track: TrackRef, capped: Boolean = true) = track.videoId !in taken && (perArtist[Taste.artistKey(track.artist)] ?: 0) < MAX_PER_ARTIST &&
             (!capped || track.videoId !in familiar || familiarTaken < (result.size + FAMILIAR_EVERY - 1) / FAMILIAR_EVERY)
+        fun fitsContext(c: Candidate): Boolean {
+            if (!fits(c.track)) return false
+            if (!isPure || c.fit >= 0.5) return true
+            if (strictOffContext || result.size < 3) return false
+            return offTaken < (result.size + 1) / 10
+        }
         while (true) {
             val wantStranger = result.size % strangerEvery == strangerEvery - 1
             val overStranger = strongest > 0 && strangersTaken * strangerEvery > result.size + 1
-            val preferred = (if (overStranger) ordered.firstOrNull { fits(it) && taste.knows(it.artist) } else null)
-                ?: (if (wantStranger) ordered.firstOrNull { fits(it) && !taste.knows(it.artist) && !taste.isQuiet(it.artist) } else null)
-            val next = preferred ?: ordered.firstOrNull { fits(it) } ?: ordered.firstOrNull { fits(it, capped = false) } ?: break
-            taken += next.videoId
-            perArtist.merge(Taste.artistKey(next.artist), 1, Int::plus)
-            if (next.videoId in familiar) familiarTaken++
-            if (!taste.knows(next.artist)) strangersTaken++
-            result += next
+            val preferred = (if (overStranger) ordered.firstOrNull { fitsContext(it) && taste.knows(it.track.artist) && it.reach >= 1.0 && (!isPure || it.fit >= 0.5) } else null)
+                ?: (if (wantStranger) ordered.firstOrNull { fitsContext(it) && !taste.knows(it.track.artist) && !taste.isQuiet(it.track.artist) && (!isPure || it.fit >= 0.5) } else null)
+            val next = preferred
+                ?: ordered.firstOrNull { fitsContext(it) }
+                ?: (if (isPure) ordered.firstOrNull { fits(it.track, capped = false) && it.fit >= 0.5 } else null)
+                ?: ordered.firstOrNull { fits(it.track, capped = true) }
+                ?: ordered.firstOrNull { fits(it.track, capped = false) }
+                ?: break
+            taken += next.track.videoId
+            perArtist.merge(Taste.artistKey(next.track.artist), 1, Int::plus)
+            if (next.track.videoId in familiar) familiarTaken++
+            if (!taste.knows(next.track.artist)) strangersTaken++
+            if (isPure && next.fit < 0.5) offTaken++
+            result += next.track
         }
         return result
     }

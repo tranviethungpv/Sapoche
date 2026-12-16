@@ -77,16 +77,18 @@ class GroupController(
     private val prefs: SharedPreferences,
     private val queueFile: QueueFile,
     /** Up to [Int] songs to carry on with after the songs [List] (video ids) together, leaving out the ids given. */
-    private val moreLike: suspend (List<String>, Set<String>, Int) -> List<TrackRef> = { _, _, _ -> emptyList() },
+    private val moreLike: suspend (List<String>, Set<String>, Int, List<TrackRef>) -> List<TrackRef> = { _, _, _, _ -> emptyList() },
     /**
-     * Up to [Int] songs to carry the personal queue on with, from the song the person chose ([String]) and the songs
-     * autoplay put after it ([List], the latest first), leaving out the ids given. See `SuggestionFeed.carryOn`.
+     * Up to [Int] songs to carry the personal queue on with, from the song the person chose ([String]), the songs
+     * autoplay put after it ([List], the latest first), and the context tracks. See `SuggestionFeed.carryOn`.
      */
-    private val carryOn: suspend (String, List<String>, Set<String>, Int) -> List<TrackRef> = { anchor, _, exclude, count -> moreLike(listOf(anchor), exclude, count) },
+    private val carryOn: suspend (String, List<String>, Set<String>, Int, List<TrackRef>) -> List<TrackRef> = { anchor, _, exclude, count, ctx -> moreLike(listOf(anchor), exclude, count, ctx) },
     /** Songs to put in place of autoplay's songs still to come, as [carryOn] takes its songs; none to leave them. See `SuggestionFeed.turnBack`. */
-    private val turnBack: suspend (String, List<String>, Set<String>, Int) -> List<TrackRef> = { _, _, _, _ -> emptyList() },
-    /** Up to [Int] songs for a room that ran out, from the seeds ([List], the last song first) and autoplay's songs at the end of its queue (the latest first). See `SuggestionFeed.forRoom`. */
-    private val forRoom: suspend (List<String>, List<String>, Set<String>, Int) -> List<TrackRef> = { seeds, _, exclude, count -> moreLike(seeds, exclude, count) },
+    private val turnBack: suspend (String, List<String>, Set<String>, Int, List<TrackRef>) -> List<TrackRef> = { _, _, _, _, _ -> emptyList() },
+    /** Up to [Int] songs for a room that ran out, from the seeds, autoplay's songs, and the room's chosen tracks. See `SuggestionFeed.forRoom`. */
+    private val forRoom: suspend (List<String>, List<String>, Set<String>, Int, List<TrackRef>) -> List<TrackRef> = { seeds, _, exclude, count, ctx -> moreLike(seeds, exclude, count, ctx) },
+    /** Notifies suggestions when an autoplay song is skipped (A7). */
+    private val noteSkipped: (TrackRef) -> Unit = {},
     /** The songs this person offers a room's autoplay to start from: a few they love, never songs of files. */
     private val tasteOffer: suspend () -> List<TrackRef> = { emptyList() },
 ) {
@@ -487,10 +489,12 @@ class GroupController(
                     missed = { n, e -> EventLog.d("local", "autoplay try #$n found nothing${e?.let { ": ${it.javaClass.simpleName}: ${it.message}" } ?: ""}") },
                 ) {
                     awake.hold("autoplay")
-                    val queue = local.snapshot.value.queue
+                    val snap = local.snapshot.value
+                    val queue = snap.queue
                     // From the song the person chose rather than the last one, so the music does not drift away round by round
                     val (anchor, played) = Queues.carryOn(queue, ::fromAutoplay) ?: (like.videoId to emptyList())
-                    carryOn(anchor, played, queue.map { it.videoId }.toSet(), AUTOPLAY_COUNT)
+                    val ctx = Queues.contextTracks(queue, ::fromAutoplay) { it.id in snap.queued }
+                    carryOn(anchor, played, queue.map { it.videoId }.toSet(), AUTOPLAY_COUNT, ctx)
                 }
                 if (more.isEmpty() || !wanted()) {
                     // Nothing found though still wanted: one more round when the network comes back, if that is soon
@@ -521,14 +525,20 @@ class GroupController(
      * the song the person chose, rather than when the queue runs out. Nothing changes when the songs cannot be had.
      */
     fun skipped(videoId: String) {
-        if (!autoplayOn || session != null || turnJob?.isActive == true) return
+        if (!autoplayOn || session != null) return
         val snap = local.snapshot.value
+        val skippedItem = snap.queue.take(snap.index).lastOrNull { it.videoId == videoId }
+        if (skippedItem != null && fromAutoplay(skippedItem)) {
+            noteSkipped(TrackRef(skippedItem.videoId, skippedItem.title, skippedItem.artist, skippedItem.thumb, skippedItem.durMs, skippedItem.explicit, skippedItem.year))
+        }
+        if (turnJob?.isActive == true) return
         if (snap.finished || snap.queue.drop(snap.index + 1).none { it.auto }) return
         val (anchor, played) = Queues.carryOn(snap.queue.take(snap.index), ::fromAutoplay) ?: return
         if (played.firstOrNull() != videoId || played.size < Suggestions.SKIP_STREAK) return
+        val ctx = Queues.contextTracks(snap.queue.take(snap.index), ::fromAutoplay) { it.id in snap.queued }
         turnJob = ownScope.launch {
             try {
-                val more = turnBack(anchor, played, snap.queue.map { it.videoId }.toSet(), AUTOPLAY_COUNT)
+                val more = turnBack(anchor, played, snap.queue.map { it.videoId }.toSet(), AUTOPLAY_COUNT, ctx)
                 val now = local.snapshot.value
                 val ahead = now.queue.drop(now.index + 1).filter { it.auto }
                 if (more.isEmpty() || session != null || now.finished || ahead.isEmpty()) return@launch
@@ -633,7 +643,8 @@ class GroupController(
                     missed = { n, e -> EventLog.d("sync", "autoplay try #$n found nothing for the room${e?.let { ": ${it.javaClass.simpleName}: ${it.message}" } ?: ""}") },
                 ) {
                     awake.hold("autoplay for the room")
-                    forRoom(seeds, Queues.carryOn(queue())?.second.orEmpty(), queue().map { it.videoId }.toSet(), AUTOPLAY_COUNT)
+                    val q = queue()
+                    forRoom(seeds, Queues.carryOn(q)?.second.orEmpty(), q.map { it.videoId }.toSet(), AUTOPLAY_COUNT, Queues.contextTracks(q))
                 }
                 if (more.isEmpty()) {
                     EventLog.d("sync", if (wanted()) "autoplay found nothing for the room, the room asks another device" else "autoplay found nothing and the room had moved on")
@@ -760,7 +771,9 @@ class GroupController(
             try {
                 // The song that was tapped comes first: on a slow network the two would share it
                 local.snapshot.first { !it.loading }
-                val more = moreLike(listOf(videoId), setOf(videoId), RADIO_COUNT)
+                val seedTrack = local.snapshot.value.queue.firstOrNull { it.videoId == videoId }
+                    ?.let { TrackRef(it.videoId, it.title, it.artist, it.thumb, it.durMs, it.explicit, it.year) }
+                val more = moreLike(listOf(videoId), setOf(videoId), RADIO_COUNT, listOfNotNull(seedTrack))
                 val snap = local.snapshot.value
                 val contextOnly = snap.queue.filterNot { it.id in snap.queued }
                 if (more.isEmpty() || session != null || contextOnly.singleOrNull()?.videoId != videoId) return@launch

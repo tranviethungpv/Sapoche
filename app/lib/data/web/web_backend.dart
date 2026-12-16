@@ -1054,8 +1054,8 @@ class WebBackend extends BackendDefaults {
 
   /// Songs like [videoId] that are worth offering: what YouTube Music's radio lists, without the ones in [exclude] and
   /// without what is not music (mixes of hours, clips of seconds), up to [limit].
-  Future<List<TrackRef>> _moreLike(List<String> seeds, Set<String> exclude, int limit) =>
-      _suggestions.afterMany(seeds, exclude, limit);
+  Future<List<TrackRef>> _moreLike(List<String> seeds, Set<String> exclude, int limit, {List<TrackRef> contextTracks = const []}) =>
+      _suggestions.afterMany(seeds, exclude, limit, contextTracks: contextTracks);
 
   /// Songs added each time the queue runs out and the music carries on by itself.
   static const _autoplayCount = 5;
@@ -1079,10 +1079,12 @@ class WebBackend extends BackendDefaults {
           stillWanted: wanted,
           missed: (n, e) => _note('local: autoplay try #$n found nothing${e == null ? '' : ': $e'}'),
           attempt: () {
-            final queue = _local.snapshot.queue;
+            final snap = _local.snapshot;
+            final queue = snap.queue;
             // From the song the person chose rather than the last one, so the music does not drift away round by round
             final trail = Queues.carryOn(queue, _fromAutoplay) ?? (anchor: last.videoId, played: const <String>[]);
-            return _suggestions.carryOn(trail.anchor, trail.played, {for (final e in queue) e.videoId}, _autoplayCount);
+            final ctx = Queues.contextTracks(queue, fromAutoplay: _fromAutoplay, isQueued: (e) => snap.queued.contains(e.id));
+            return _suggestions.carryOn(trail.anchor, trail.played, {for (final e in queue) e.videoId}, _autoplayCount, contextTracks: ctx);
           },
         );
         if (more.isEmpty || !wanted()) {
@@ -1115,14 +1117,20 @@ class WebBackend extends BackendDefaults {
   /// before it ([Suggestions.goBackAfterSkips] in a row), autoplay's songs still to come are put aside at once for songs
   /// like the song the person chose, rather than when the queue runs out. Nothing changes when the songs cannot be had.
   Future<void> _turnBack(String videoId) async {
-    if (!_autoplayOn || _session != null || _turning) return;
+    if (!_autoplayOn || _session != null) return;
     final snap = _local.snapshot;
+    final skippedItem = snap.queue.take(snap.index).where((e) => e.videoId == videoId).lastOrNull;
+    if (skippedItem != null && _fromAutoplay(skippedItem)) {
+      _suggestions.noteSkipped(TrackRef(skippedItem.videoId, skippedItem.title, skippedItem.artist, skippedItem.thumb, skippedItem.durMs, explicit: skippedItem.explicit, year: skippedItem.year));
+    }
+    if (_turning) return;
     if (snap.finished || !snap.queue.skip(snap.index + 1).any((e) => e.auto)) return;
     final trail = Queues.carryOn(snap.queue.take(snap.index).toList(), _fromAutoplay);
     if (trail == null || trail.played.firstOrNull != videoId || trail.played.length < Suggestions.goBackAfterSkips) return;
+    final ctx = Queues.contextTracks(snap.queue.take(snap.index).toList(), fromAutoplay: _fromAutoplay, isQueued: (e) => snap.queued.contains(e.id));
     _turning = true;
     try {
-      final more = await _suggestions.turnBack(trail.anchor, trail.played, {for (final e in snap.queue) e.videoId}, _autoplayCount);
+      final more = await _suggestions.turnBack(trail.anchor, trail.played, {for (final e in snap.queue) e.videoId}, _autoplayCount, contextTracks: ctx);
       final now = _local.snapshot;
       final ahead = [for (final e in now.queue.skip(now.index + 1)) if (e.auto) e];
       if (more.isEmpty || _session != null || now.finished || ahead.isEmpty) return;
@@ -1175,7 +1183,11 @@ class WebBackend extends BackendDefaults {
       while (_local.snapshot.loading) {
         await _local.changes.firstWhere((s) => !s.loading).timeout(const Duration(seconds: 30));
       }
-      final more = await _moreLike([videoId], {videoId}, _radioCount);
+      final seedEntry = _local.snapshot.queue.where((e) => e.videoId == videoId).firstOrNull;
+      final seedCtx = seedEntry == null
+          ? const <TrackRef>[]
+          : [TrackRef(seedEntry.videoId, seedEntry.title, seedEntry.artist, seedEntry.thumb, seedEntry.durMs, explicit: seedEntry.explicit, year: seedEntry.year)];
+      final more = await _moreLike([videoId], {videoId}, _radioCount, contextTracks: seedCtx);
       final snap = _local.snapshot;
       final contextOnly = [for (final e in snap.queue) if (!snap.queued.contains(e.id)) e];
       if (turn != _radioFor || more.isEmpty || _session != null || contextOnly.length != 1 || contextOnly.first.videoId != videoId) return;
@@ -1216,7 +1228,13 @@ class WebBackend extends BackendDefaults {
         missed: (n, e) => _note('sync: autoplay try #$n found nothing for the room${e == null ? '' : ': $e'}'),
         attempt: () {
           final queue = _session?.snapshot.state?.queue ?? const <QueueEntry>[];
-          return _suggestions.forRoom(seeds, Queues.carryOn(queue)?.played ?? const [], {for (final e in queue) e.videoId}, _autoplayCount);
+          return _suggestions.forRoom(
+            seeds,
+            Queues.carryOn(queue)?.played ?? const [],
+            {for (final e in queue) e.videoId},
+            _autoplayCount,
+            contextTracks: Queues.contextTracks(queue),
+          );
         },
       );
       if (more.isEmpty) {
@@ -1719,6 +1737,9 @@ class WebBackend extends BackendDefaults {
   late final SuggestionFeed _suggestions = SuggestionFeed(
     store: _library,
     radio: (videoId) async => [for (final t in (await _feed.watchNext(videoId)).tracks) TrackRef.of(t)],
+    watchNext: _feed.watchNext,
+    watchNextChip: _feed.watchNextChip,
+    watchNextMore: _feed.watchNextMore,
     log: (line) => _note('suggestions: $line'),
   );
 

@@ -34,6 +34,21 @@ class MusicClient {
     }),
   );
 
+  Future<WatchNext> watchNextChip(String playlistId, [String? params]) async => MusicParser.watchNext(
+    await _ask('next', {
+      'playlistId': playlistId,
+      'isAudioOnly': true,
+      'params': ?params,
+    }),
+  );
+
+  Future<WatchNext> watchNextMore(String continuation) async => MusicParser.watchNext(
+    await _ask('next', {
+      'continuation': continuation,
+      'isAudioOnly': true,
+    }),
+  );
+
   // The "player" answer of this client says nothing of how to play (it is turned down), but does say how many watched
   Future<int?> views(String videoId) async => MusicParser.views(await _ask('player', {'videoId': videoId}));
 

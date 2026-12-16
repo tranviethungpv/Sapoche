@@ -132,6 +132,11 @@ final class GroupController {
     /// Up to [Int] songs for a room that ran out, from the seeds (the last song first) and autoplay's songs at the end of
     /// its queue (the latest first). See `SuggestionFeed.forRoom`; nil asks [moreLike] for the seeds.
     private let forRoom: ((_ seeds: [String], _ played: [String], Set<String>, Int) async throws -> [TrackRef])?
+    private let moreLikeContext: ((_ seeds: [String], Set<String>, Int, [TrackRef]) async throws -> [TrackRef])?
+    private let carryOnContext: ((_ anchor: String, _ played: [String], Set<String>, Int, [TrackRef]) async throws -> [TrackRef])?
+    private let turnBackContext: ((_ anchor: String, _ played: [String], Set<String>, Int, [TrackRef]) async throws -> [TrackRef])?
+    private let forRoomContext: ((_ seeds: [String], _ played: [String], Set<String>, Int, [TrackRef]) async throws -> [TrackRef])?
+    private let noteSkipped: ((TrackRef) -> Void)?
     private let tasteOffer: () async throws -> [TrackRef]
     /// Runs the work it is given in a way that lets it finish when the app goes to the background (on iPhone, in a
     /// background task), so the song after the last is not left unfetched. Plain runs the work, where there is no need.
@@ -485,6 +490,11 @@ final class GroupController {
          carryOn: ((String, [String], Set<String>, Int) async throws -> [TrackRef])? = nil,
          turnBack: ((String, [String], Set<String>, Int) async throws -> [TrackRef])? = nil,
          forRoom: (([String], [String], Set<String>, Int) async throws -> [TrackRef])? = nil,
+         moreLikeContext: (([String], Set<String>, Int, [TrackRef]) async throws -> [TrackRef])? = nil,
+         carryOnContext: ((String, [String], Set<String>, Int, [TrackRef]) async throws -> [TrackRef])? = nil,
+         turnBackContext: ((String, [String], Set<String>, Int, [TrackRef]) async throws -> [TrackRef])? = nil,
+         forRoomContext: (([String], [String], Set<String>, Int, [TrackRef]) async throws -> [TrackRef])? = nil,
+         noteSkipped: ((TrackRef) -> Void)? = nil,
          tasteOffer: @escaping () async throws -> [TrackRef] = { [] },
          secrets: RoomSecretStore = MemorySecrets(),
          scrobbler: Scrobbler? = nil, lastFm: Scrobbler? = nil, lastFmService: LastFmService? = nil,
@@ -503,6 +513,11 @@ final class GroupController {
         self.carryOn = carryOn
         self.turnBack = turnBack
         self.forRoom = forRoom
+        self.moreLikeContext = moreLikeContext
+        self.carryOnContext = carryOnContext
+        self.turnBackContext = turnBackContext
+        self.forRoomContext = forRoomContext
+        self.noteSkipped = noteSkipped
         self.tasteOffer = tasteOffer
         self.awake = awake
         trimMs = prefs.int64(Self.keyTrimMs) ?? 0
@@ -635,10 +650,13 @@ final class GroupController {
                         stillWanted: wanted,
                         missed: { n, error in EventLog.d("local", "autoplay try #\(n) found nothing\(error.map { ": \($0.localizedDescription)" } ?? "")") }
                     ) {
-                        let queue = self.local.snapshot.value.queue
+                        let snap = self.local.snapshot.value
+                        let queue = snap.queue
                         // From the song the person chose rather than the last one, so the music does not drift away round by round
                         let trail = Queues.carryOn(queue, fromAutoplay: self.fromAutoplay) ?? (anchor: like.videoId, played: [])
                         let queued = Set(queue.map(\.videoId))
+                        let ctx = Queues.contextTracks(queue, fromAutoplay: self.fromAutoplay) { snap.queued.contains($0.id) }
+                        if let carryOnContext = self.carryOnContext { return try await carryOnContext(trail.anchor, trail.played, queued, Self.autoplayCount, ctx) }
                         if let carryOn = self.carryOn { return try await carryOn(trail.anchor, trail.played, queued, Self.autoplayCount) }
                         return try await self.moreLike([trail.anchor], queued, Self.autoplayCount)
                     }
@@ -670,15 +688,27 @@ final class GroupController {
     /// before it (`Suggestions.goBackAfterSkips` in a row), autoplay's songs still to come are put aside at once for songs
     /// like the song the person chose, rather than when the queue runs out. Nothing changes when the songs cannot be had.
     private func skipped(_ videoId: String) {
-        guard let turnBack, autoplayOn, session == nil, turnJob?.isActive != true else { return }
+        guard autoplayOn, session == nil else { return }
         let snap = local.snapshot.value
+        if let skippedItem = snap.queue.prefix(snap.index).last(where: { $0.videoId == videoId }), fromAutoplay(skippedItem) {
+            noteSkipped?(TrackRef(videoId: skippedItem.videoId, title: skippedItem.title, artist: skippedItem.artist, thumb: skippedItem.thumb, durMs: skippedItem.durMs, explicit: skippedItem.explicit, year: skippedItem.year))
+        }
+        guard (turnBackContext != nil || turnBack != nil), turnJob?.isActive != true else { return }
         if snap.finished || !snap.queue.dropFirst(snap.index + 1).contains(where: \.auto) { return }
         guard let trail = Queues.carryOn(Array(snap.queue.prefix(snap.index)), fromAutoplay: fromAutoplay),
               trail.played.first == videoId, trail.played.count >= Suggestions.goBackAfterSkips else { return }
         let exclude = Set(snap.queue.map(\.videoId))
+        let ctx = Queues.contextTracks(Array(snap.queue.prefix(snap.index)), fromAutoplay: fromAutoplay) { snap.queued.contains($0.id) }
         turnJob = ownScope.launch { [weak self] in
             do {
-                let more = try await turnBack(trail.anchor, trail.played, exclude, Self.autoplayCount)
+                let more: [TrackRef]
+                if let turnBackContext = self?.turnBackContext {
+                    more = try await turnBackContext(trail.anchor, trail.played, exclude, Self.autoplayCount, ctx)
+                } else if let turnBack = self?.turnBack {
+                    more = try await turnBack(trail.anchor, trail.played, exclude, Self.autoplayCount)
+                } else {
+                    return
+                }
                 guard let self else { return }
                 let now = self.local.snapshot.value
                 let ahead = now.queue.dropFirst(now.index + 1).filter(\.auto)
@@ -744,6 +774,8 @@ final class GroupController {
                     ) {
                         let queue = self.queue()
                         let played = Queues.carryOn(queue)?.played ?? []
+                        let ctx = Queues.contextTracks(queue)
+                        if let forRoomContext = self.forRoomContext { return try await forRoomContext(seeds, played, Set(queue.map(\.videoId)), Self.autoplayCount, ctx) }
                         if let forRoom = self.forRoom { return try await forRoom(seeds, played, Set(queue.map(\.videoId)), Self.autoplayCount) }
                         return try await self.moreLike(seeds, Set(queue.map(\.videoId)), Self.autoplayCount)
                     }
@@ -891,7 +923,15 @@ final class GroupController {
                 while self.local.snapshot.value.loading {
                     try await self.time.sleep(ms: Self.radioWaitStepMs)
                 }
-                let more = try await self.moreLike([videoId], [videoId], Self.radioCount)
+                let seedTrack = self.local.snapshot.value.queue.first { $0.videoId == videoId }.map {
+                    TrackRef(videoId: $0.videoId, title: $0.title, artist: $0.artist, thumb: $0.thumb, durMs: $0.durMs, explicit: $0.explicit, year: $0.year)
+                }
+                let more: [TrackRef]
+                if let moreLikeContext = self.moreLikeContext {
+                    more = try await moreLikeContext([videoId], [videoId], Self.radioCount, seedTrack.map { [$0] } ?? [])
+                } else {
+                    more = try await self.moreLike([videoId], [videoId], Self.radioCount)
+                }
                 let snap = self.local.snapshot.value
                 let contextOnly = snap.queue.filter { !snap.queued.contains($0.id) }
                 if more.isEmpty || self.session != nil || contextOnly.count != 1 || contextOnly[0].videoId != videoId { return }

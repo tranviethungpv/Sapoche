@@ -69,12 +69,30 @@ struct PlaylistCard: Equatable {
     let thumbUrl: String?
 }
 
+/// A filter chip on a YouTube Music radio ("Mandopop", "V-pop", "Popular"…); `playlistId` and `params` ask for that radio.
+struct RadioChip: Equatable, Sendable {
+    let label: String
+    let playlistId: String
+    let params: String?
+}
+
 /// What plays after a song: [tracks] is the radio of the song, the song itself first. The other two are where the
-/// lyrics and the "related" page of this song are asked for, when it has them.
+/// lyrics and the "related" page of this song are asked for, when it has them; [chips] are the radio's filter chips
+/// and [continuation] asks for its next page.
 struct WatchNext {
     let tracks: [MusicTrack]
     let lyricsId: String?
     let relatedId: String?
+    let chips: [RadioChip]
+    let continuation: String?
+
+    init(tracks: [MusicTrack], lyricsId: String?, relatedId: String?, chips: [RadioChip] = [], continuation: String? = nil) {
+        self.tracks = tracks
+        self.lyricsId = lyricsId
+        self.relatedId = relatedId
+        self.chips = chips
+        self.continuation = continuation
+    }
 }
 
 /// The "related" page of a song.
@@ -184,6 +202,12 @@ protocol MusicSource {
     /// The radio of [videoId] (what plays after it), or only the song itself without [radio].
     func watchNext(_ videoId: String, radio: Bool) async throws -> WatchNext
 
+    /// A radio filtered by one of its `RadioChip`s (A6).
+    func watchNextChip(_ playlistId: String, params: String?) async throws -> WatchNext
+
+    /// The next page of a radio, using `WatchNext.continuation` (A6).
+    func watchNextMore(_ continuation: String) async throws -> WatchNext
+
     func related(_ relatedId: String) async throws -> Related
 
     /// How many times the video was watched, or the song played; nil when YouTube does not say.
@@ -225,5 +249,13 @@ protocol MusicSource {
 extension MusicSource {
     func watchNext(_ videoId: String) async throws -> WatchNext {
         try await watchNext(videoId, radio: true)
+    }
+
+    func watchNextChip(_ playlistId: String, params: String? = nil) async throws -> WatchNext {
+        WatchNext(tracks: [], lyricsId: nil, relatedId: nil)
+    }
+
+    func watchNextMore(_ continuation: String) async throws -> WatchNext {
+        WatchNext(tracks: [], lyricsId: nil, relatedId: nil)
     }
 }

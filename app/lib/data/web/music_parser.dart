@@ -4,12 +4,28 @@ import '../music_models.dart';
 // (native/core/src/test/resources/music). The shape of an answer is not promised to anybody, so every read goes through
 // [_at] and gives null or nothing for what is missing, and whatever is left after that is still shown.
 
+/// A filter chip on a YouTube Music radio ("Mandopop", "V-pop", "Popular"…); [playlistId] and [params] ask for that radio.
+class RadioChip {
+  const RadioChip(this.label, this.playlistId, [this.params]);
+  final String label;
+  final String playlistId;
+  final String? params;
+}
+
 /// What plays after a song, and where its lyrics and its related page are asked for, when it has them.
 class WatchNext {
-  const WatchNext(this.tracks, {this.lyricsId, this.relatedId});
+  const WatchNext(
+    this.tracks, {
+    this.lyricsId,
+    this.relatedId,
+    this.chips = const [],
+    this.continuation,
+  });
   final List<MusicTrack> tracks;
   final String? lyricsId;
   final String? relatedId;
+  final List<RadioChip> chips;
+  final String? continuation;
 }
 
 class Related {
@@ -29,10 +45,30 @@ abstract final class MusicParser {
     final tabs = _elements(
       _at(root, ['contents', 'singleColumnMusicWatchNextResultsRenderer', 'tabbedRenderer', 'watchNextTabbedResultsRenderer', 'tabs']),
     ).map((t) => _at(t, ['tabRenderer'])).toList();
+    final panel = _at(tabs.firstOrNull, ['content', 'musicQueueRenderer', 'content', 'playlistPanelRenderer']) ??
+        _at(root, ['continuationContents', 'playlistPanelContinuation']);
     final queue = [
-      for (final item in _elements(_at(tabs.firstOrNull, ['content', 'musicQueueRenderer', 'content', 'playlistPanelRenderer', 'contents'])))
-        ?_panelTrack(item),
+      for (final item in _elements(_at(panel, ['contents']))) ?_panelTrack(item),
     ];
+    String? continuation;
+    for (final c in _elements(_at(panel, ['continuations']))) {
+      final tok = _string(_at(c, ['nextRadioContinuationData', 'continuation'])) ??
+          _string(_at(c, ['nextContinuationData', 'continuation']));
+      if (tok != null) {
+        continuation = tok;
+        break;
+      }
+    }
+    final chips = <RadioChip>[];
+    for (final chip in _findAll(root, 'chipCloudChipRenderer')) {
+      final label = _text(_at(chip, ['text']));
+      if (label == null) continue;
+      final ep = _at(chip, ['navigationEndpoint', 'queueUpdateCommand', 'fetchContentsCommand', 'watchEndpoint']) ??
+          _at(chip, ['navigationEndpoint', 'watchPlaylistEndpoint']);
+      final playlistId = _string(_at(ep, ['playlistId']));
+      if (playlistId == null) continue;
+      chips.add(RadioChip(label, playlistId, _string(_at(ep, ['params']))));
+    }
     // A tab is only there to open when it has a page to go to
     String? pageOf(String title) {
       for (final t in tabs) {
@@ -41,7 +77,7 @@ abstract final class MusicParser {
       return null;
     }
 
-    return WatchNext(queue, lyricsId: pageOf('Lyrics'), relatedId: pageOf('Related'));
+    return WatchNext(queue, lyricsId: pageOf('Lyrics'), relatedId: pageOf('Related'), chips: chips, continuation: continuation);
   }
 
   /// What the search box of the website offers while a person types; the words that would be searched for.

@@ -27,6 +27,14 @@ class MusicFeed(
     /** The radio of the song, with where its lyrics and related page are. */
     suspend fun watchNext(videoId: String): WatchNext = next.getOrPut(videoId) { music.watchNext(videoId) }
 
+    /** A radio filtered by one of its filter chips, cached in memory. */
+    suspend fun watchNextChip(playlistId: String, params: String? = null): WatchNext =
+        next.getOrPut("chip:$playlistId:${params.orEmpty()}") { music.watchNextChip(playlistId, params) }
+
+    /** The next page of a radio, cached in memory. */
+    suspend fun watchNextMore(continuation: String): WatchNext =
+        next.getOrPut("more:$continuation") { music.watchNextMore(continuation) }
+
     /** How many times the video was watched or the song played; null when YouTube does not say (and asked again then). */
     suspend fun views(videoId: String): Long? =
         views.peek(videoId) ?: music.views(videoId)?.also { views.put(videoId, it) }

@@ -130,7 +130,7 @@ void main() {
     expect(asked, ['c', 'a2']);
     expect(more.map((t) => t.videoId), ['c1', 'c2', 'h1']);
     expect(lines.first, 'autoplay carries on from the chosen song and the last song heard');
-    expect(lines.last, 'picked 3 of 3 from 2 radios: 0 loved and heard this week, 3 by new artists, 0 other versions left out, 0 left more than heard, 0 in more than one radio, aim 5');
+    expect(lines.last, 'picked 3 of 3 from 2 radios: 0 loved and heard this week, 3 by new artists, 0 other versions left out, 0 left more than heard, 0 in more than one radio, aim 5, 0 off the context, 0 lifted by fondness from far down');
     asked.clear();
     lines.clear();
     await logged.carryOn('c', ['a4', 'a3', 'a2'], {'c'}, 5);

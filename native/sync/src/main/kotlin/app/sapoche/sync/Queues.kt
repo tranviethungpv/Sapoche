@@ -28,6 +28,18 @@ object Queues {
         return songs[at].videoId to songs.drop(at + 1).map { it.videoId }.asReversed()
     }
 
+    /**
+     * The songs the person chose in [queue] that define the listening context (A4): non-local, not from autoplay,
+     * and not one-off "Play next" insertions ([isQueued]).
+     */
+    fun contextTracks(
+        queue: List<QueueItem>,
+        fromAutoplay: (QueueItem) -> Boolean = { it.auto },
+        isQueued: (QueueItem) -> Boolean = { false },
+    ): List<TrackRef> = queue
+        .filter { !LocalMusic.isLocal(it.videoId) && !fromAutoplay(it) && !isQueued(it) }
+        .map { TrackRef(it.videoId, it.title, it.artist, it.thumb, it.durMs, it.explicit, it.year) }
+
     /** The most songs autoplay asks a radio for at once: more would be many requests for a room that has run dry. */
     const val MAX_SEEDS = 3
 

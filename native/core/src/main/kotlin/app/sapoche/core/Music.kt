@@ -29,11 +29,21 @@ data class AlbumCard(val id: String, val title: String, val subtitle: String?, v
 
 data class PlaylistCard(val id: String, val title: String, val subtitle: String?, val thumbUrl: String?)
 
+/** A filter chip on a YouTube Music radio ("Mandopop", "V-pop", "Popular"…); [playlistId] and [params] ask for that radio. */
+data class RadioChip(val label: String, val playlistId: String, val params: String? = null)
+
 /**
  * What plays after a song: [tracks] is the radio of the song, the song itself first. The other two are where
- * the lyrics and the "related" page of this song are asked for, when it has them.
+ * the lyrics and the "related" page of this song are asked for, when it has them; [chips] are the radio's filter
+ * chips and [continuation] asks for its next page.
  */
-data class WatchNext(val tracks: List<MusicTrack>, val lyricsId: String?, val relatedId: String?)
+data class WatchNext(
+    val tracks: List<MusicTrack>,
+    val lyricsId: String?,
+    val relatedId: String?,
+    val chips: List<RadioChip> = emptyList(),
+    val continuation: String? = null,
+)
 
 /** The "related" page of a song. */
 data class Related(
@@ -132,6 +142,12 @@ data class Continuation(val tracks: List<MusicTrack>, val more: String?)
 interface MusicSource {
     /** The radio of [videoId] (what plays after it), or only the song itself without [radio]. */
     suspend fun watchNext(videoId: String, radio: Boolean = true): WatchNext
+
+    /** A radio filtered by one of its [RadioChip]s (A6). */
+    suspend fun watchNextChip(playlistId: String, params: String? = null): WatchNext = WatchNext(emptyList(), null, null)
+
+    /** The next page of a radio, using [WatchNext.continuation] (A6). */
+    suspend fun watchNextMore(continuation: String): WatchNext = WatchNext(emptyList(), null, null)
 
     suspend fun related(relatedId: String): Related
 

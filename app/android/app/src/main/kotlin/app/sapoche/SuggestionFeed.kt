@@ -1,10 +1,12 @@
 package app.sapoche
 
 import app.sapoche.core.MusicFeed
+import app.sapoche.core.RadioChip
 import app.sapoche.core.StreamResolver
 import app.sapoche.sync.ArtistScore
 import app.sapoche.sync.Blocklist
 import app.sapoche.sync.ListenSource
+import app.sapoche.sync.MusicRegion
 import app.sapoche.sync.Stamped
 import app.sapoche.sync.Suggestions
 import app.sapoche.sync.Taste
@@ -35,6 +37,31 @@ class SuggestionFeed(
     private var cachedAim = Suggestions.NewArtistAim(5, 0, 0, 0, enough = false)
     private var cachedTasteVersion = -1L
     private var cachedTasteAt = 0L
+
+    // Session-level context feedback (A4/A7)
+    private val contextLock = Any()
+    private var lastProfile: MusicRegion.ContextProfile = MusicRegion.ContextProfile.EMPTY
+    private var lastArtistRegions: Map<String, String> = emptyMap()
+    private var lastTrackRegions: Map<String, String> = emptyMap()
+    private var strictOffContextNext: Boolean = false
+    private var contextRound: Int = 0
+
+    /** Notes a song skipped during autoplay (A7): if off-context in a pure context, next batch drops the off-context slot. */
+    fun noteSkipped(track: TrackRef) {
+        val region: String? = synchronized(contextLock) {
+            if (!lastProfile.pure) return@synchronized null
+            val reg = MusicRegion.classify(track, lastArtistRegions, lastTrackRegions)
+            if (lastProfile.fit(reg) < 0.5) {
+                strictOffContextNext = true
+                lastProfile.dominant
+            } else {
+                null
+            }
+        }
+        if (region != null) {
+            EventLog.k("suggest", "left a song off the context, next batch keeps to $region")
+        }
+    }
 
     /** Weighing everything the person heard is work for the CPU: never on the caller's thread, which may draw the UI. */
     private suspend fun <T> work(block: suspend () -> T): T = withContext(Dispatchers.Default) { block() }
@@ -204,37 +231,97 @@ class SuggestionFeed(
      * person does not want: the radio YouTube Music makes of the song, or what YouTube lists beside it when that
      * cannot be had. Needs the network.
      */
-    suspend fun after(videoId: String, exclude: Set<String>, count: Int): List<TrackRef> = afterMany(listOf(videoId), exclude, count)
-
-    /**
-     * Up to [count] songs to carry the personal queue on with, other than [exclude]: from the radio of [anchor], the song
-     * the person chose, and of the last song autoplay gave that they heard ([played] are autoplay's songs after [anchor],
-     * the latest first); from [anchor] alone when they left the last few (see [Suggestions.carryOnSeeds]). Needs the network.
-     */
-    suspend fun carryOn(anchor: String, played: List<String>, exclude: Set<String>, count: Int): List<TrackRef> {
-        val heard = store.heardSince(now() - SESSION_MS)
-        val streak = Suggestions.skipStreak(played, heard)
-        val seeds = Suggestions.carryOnSeeds(anchor, played, heard)
-        log(
-            when {
-                streak >= Suggestions.SKIP_STREAK -> "autoplay goes back to the chosen song after $streak songs left in a row"
-                seeds.size > 1 -> "autoplay carries on from the chosen song and the last song heard"
-                else -> "autoplay carries on from the chosen song"
-            },
-        )
-        return afterMany(seeds, exclude, count, weights = listOf(1.0, 0.7))
+    suspend fun after(videoId: String, exclude: Set<String>, count: Int, contextTracks: List<TrackRef> = emptyList()): List<TrackRef> {
+        synchronized(contextLock) {
+            strictOffContextNext = false
+            contextRound = 0
+        }
+        return afterMany(listOf(videoId), exclude, count, contextTracks = contextTracks)
     }
 
     /**
-     * Songs to put in place of autoplay's songs still to come, like [anchor], the song the person chose, once they left
+     * Up to [count] songs to carry the personal queue on with, other than [exclude]: from the radio of [anchor],
+     * representative songs of [contextTracks] (A4), and of the last song autoplay gave that they heard ([played] are
+     * autoplay's songs after [anchor], the latest first); from the context alone when they left the last few. Needs the network.
+     */
+    suspend fun carryOn(
+        anchor: String,
+        played: List<String>,
+        exclude: Set<String>,
+        count: Int,
+        contextTracks: List<TrackRef> = emptyList(),
+    ): List<TrackRef> {
+        val heard = store.heardSince(now() - SESSION_MS)
+        val streak = Suggestions.skipStreak(played, heard)
+        val baseSeeds = Suggestions.carryOnSeeds(anchor, played, heard)
+        val (round, strict) = synchronized(contextLock) {
+            if (played.isEmpty()) {
+                strictOffContextNext = false
+                contextRound = 0
+            }
+            val r = contextRound
+            val s = strictOffContextNext
+            strictOffContextNext = false
+            contextRound = r + 1
+            r to s
+        }
+        val repSeeds = if (contextTracks.size > 1) {
+            val artistRegions = MusicRegion.buildArtistRegions(contextTracks + store.listens().map { it.track } + store.liked().map { it.track })
+            val prelim = MusicRegion.profile(contextTracks, artistRegions)
+            MusicRegion.representativeSeeds(contextTracks, anchor, prelim, artistRegions, round = round, maxExtra = 2)
+        } else {
+            emptyList()
+        }
+        val seeds = ArrayList<String>()
+        val weights = ArrayList<Double>()
+        seeds += anchor
+        weights += 1.0
+        for (rep in repSeeds) {
+            if (rep !in seeds) {
+                seeds += rep
+                weights += 0.8
+            }
+        }
+        if (baseSeeds.size > 1 && baseSeeds[1] !in seeds) {
+            seeds += baseSeeds[1]
+            weights += 0.7
+        }
+        log(
+            when {
+                streak >= Suggestions.SKIP_STREAK -> "autoplay goes back to the chosen song after $streak songs left in a row"
+                baseSeeds.size > 1 -> "autoplay carries on from the chosen song and the last song heard"
+                else -> "autoplay carries on from the chosen song"
+            },
+        )
+        return afterMany(seeds, exclude, count, weights = weights, contextTracks = contextTracks, strictOffContext = strict, repCount = repSeeds.size)
+    }
+
+    /**
+     * Songs to put in place of autoplay's songs still to come, like [anchor] and [contextTracks], once they left
      * [Suggestions.SKIP_STREAK] of autoplay's songs in a row ([played], the latest first); nothing while they did not, so
      * the queue stays as it is. Needs the network.
      */
-    suspend fun turnBack(anchor: String, played: List<String>, exclude: Set<String>, count: Int): List<TrackRef> {
+    suspend fun turnBack(
+        anchor: String,
+        played: List<String>,
+        exclude: Set<String>,
+        count: Int,
+        contextTracks: List<TrackRef> = emptyList(),
+    ): List<TrackRef> {
         val streak = Suggestions.skipStreak(played, store.heardSince(now() - SESSION_MS))
         if (streak < Suggestions.SKIP_STREAK) return emptyList()
         log("autoplay's next songs make way for songs like the chosen song after $streak songs left in a row")
-        return afterMany(listOf(anchor), exclude, count)
+        val round = synchronized(contextLock) { contextRound++ }
+        val repSeeds = if (contextTracks.size > 1) {
+            val artistRegions = MusicRegion.buildArtistRegions(contextTracks + store.listens().map { it.track } + store.liked().map { it.track })
+            val prelim = MusicRegion.profile(contextTracks, artistRegions)
+            MusicRegion.representativeSeeds(contextTracks, anchor, prelim, artistRegions, round = round, maxExtra = 2)
+        } else {
+            emptyList()
+        }
+        val seeds = (listOf(anchor) + repSeeds).distinct()
+        val weights = seeds.indices.map { if (it == 0) 1.0 else 0.8 }
+        return afterMany(seeds, exclude, count, weights = weights, contextTracks = contextTracks, repCount = repSeeds.size)
     }
 
     /**
@@ -242,13 +329,26 @@ class SuggestionFeed(
      * without the last song when the room left the last few of autoplay's songs ([played], the latest first; see
      * [Suggestions.roomSeeds]). Needs the network.
      */
-    suspend fun forRoom(seeds: List<String>, played: List<String>, exclude: Set<String>, count: Int): List<TrackRef> {
+    suspend fun forRoom(
+        seeds: List<String>,
+        played: List<String>,
+        exclude: Set<String>,
+        count: Int,
+        contextTracks: List<TrackRef> = emptyList(),
+    ): List<TrackRef> {
         val heard = store.heardSince(now() - SESSION_MS)
         val kept = Suggestions.roomSeeds(seeds, played, heard)
         if (kept.size < seeds.size) log("room autoplay leaves the last song out after ${Suggestions.skipStreak(played, heard)} songs left in a row")
         val weights = kept.indices.map { (1.0 - 0.15 * it).coerceAtLeast(0.4) }
-        return afterMany(kept, exclude, count, weights = weights)
+        return afterMany(kept, exclude, count, weights = weights, contextTracks = contextTracks)
     }
+
+    private data class RadioResult(
+        val tracks: List<TrackRef>,
+        val chips: List<RadioChip> = emptyList(),
+        val continuation: String? = null,
+        val fromRelated: Boolean = false,
+    )
 
     /**
      * Up to [count] songs to carry on with after the [seeds] together, as [after] does for one: the radio of each seed,
@@ -260,15 +360,21 @@ class SuggestionFeed(
         exclude: Set<String>,
         count: Int,
         weights: List<Double> = seeds.map { 1.0 },
+        contextTracks: List<TrackRef> = emptyList(),
+        strictOffContext: Boolean = false,
+        repCount: Int = 0,
     ): List<TrackRef> = work {
         val taste = taste()
         val block = blocklist()
+        val radios = ArrayList<RadioResult>()
         val lists = ArrayList<List<TrackRef>>()
         val listWeights = ArrayList<Double>()
         var firstError: Exception? = null
         for ((i, seed) in seeds.withIndex()) {
             try {
-                lists += radioOf(seed)
+                val res = radioResultOf(seed)
+                radios += res
+                lists += res.tracks
                 listWeights += weights.getOrElse(i) { 1.0 }
             } catch (e: CancellationException) {
                 throw e
@@ -284,6 +390,74 @@ class SuggestionFeed(
             if (seeds.size == 1) throw firstError
             return@work emptyList()
         }
+        // Build in-memory artist-region table and context profile (A2/A4)
+        val likedTracks = store.liked().map { it.track }
+        val allKnownTracks = ArrayList<TrackRef>(listens.size + likedTracks.size + contextTracks.size + 64)
+        for (e in listens) allKnownTracks += e.track
+        allKnownTracks += likedTracks
+        allKnownTracks += contextTracks
+        for (l in lists) allKnownTracks += l
+        val artistRegions = MusicRegion.buildArtistRegions(allKnownTracks)
+        val trackRegions = HashMap<String, String>()
+        val firstRadio = radios.firstOrNull()
+        val firstRegionChip = firstRadio?.chips?.firstOrNull { MusicRegion.fromChip(it.label) != null }
+        val singleSeedRegion = firstRegionChip?.let { MusicRegion.fromChip(it.label) }
+        if (singleSeedRegion != null && seeds.isNotEmpty()) {
+            trackRegions[seeds.first()] = singleSeedRegion
+        }
+        val effectiveContext = when {
+            contextTracks.isNotEmpty() -> contextTracks
+            seeds.isNotEmpty() -> firstRadio?.tracks?.firstOrNull { it.videoId == seeds.first() }?.let { listOf(it) } ?: emptyList()
+            else -> emptyList()
+        }
+        val profile = MusicRegion.profile(
+            effectiveContext,
+            artistRegions,
+            trackRegions,
+            singleSeedRegion = if (effectiveContext.size <= 1) singleSeedRegion else null,
+        )
+        if (profile.totalCount > 0 || profile.hasProfile) {
+            EventLog.k(
+                "suggest",
+                "autoplay context: ${profile.totalCount} songs, ${profile.dominant} ${profile.dominantPct}% of ${profile.labelledCount} labelled, ${if (profile.pure) "pure" else "mixed"}, ${seeds.size} seeds ($repCount standing for it)",
+            )
+        }
+
+        // A6: pure context with matching region chip -> fetch chip-filtered radio (weight 0.9)
+        var chipLabel: String? = null
+        val chipIds = HashSet<String>()
+        if (profile.pure && firstRadio != null) {
+            val matchingChip = firstRadio.chips.firstOrNull { MusicRegion.fromChip(it.label) == profile.dominant }
+            if (matchingChip != null) {
+                try {
+                    val chipTracks = music.watchNextChip(matchingChip.playlistId, matchingChip.params).tracks
+                        .map { TrackRef(it.videoId, it.title, it.artist, it.thumbUrl, it.durationSec * 1000, it.explicit, it.year) }
+                    if (chipTracks.isNotEmpty()) {
+                        chipLabel = matchingChip.label
+                        for (t in chipTracks) {
+                            chipIds += t.videoId
+                            trackRegions[t.videoId] = profile.dominant
+                        }
+                        lists += chipTracks
+                        listWeights += 0.9
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    EventLog.w("suggest", "no ${matchingChip.label} radio: ${e.javaClass.simpleName}: ${e.message}")
+                }
+            }
+        }
+
+        // A6: related fallback in pure context keeps only fitting songs
+        if (profile.pure) {
+            for (i in radios.indices) {
+                if (radios[i].fromRelated) {
+                    lists[i] = lists[i].filter { profile.fit(MusicRegion.classify(it, artistRegions, trackRegions)) >= 0.5 }
+                }
+            }
+        }
+
         // Songs heard this week are left out (including other versions of them), but for a few loved ones not heard for days
         val recentCut = now() - RECENT_MS
         val weekListens = listens.filter { it.at >= recentCut }
@@ -303,6 +477,40 @@ class SuggestionFeed(
             excludeKeys = activeExcludeKeys,
             allow = activeAllow,
         )
+
+        // A6: if fitting candidates < 2 * count, fetch page 2 of the first seed's radio
+        val page2Ids = HashSet<String>()
+        val fitCountBeforePage2 = if (profile.hasProfile) {
+            pool.count { profile.fit(MusicRegion.classify(it, artistRegions, trackRegions)) >= 0.5 }
+        } else {
+            pool.size
+        }
+        val contToken = firstRadio?.continuation
+        if (fitCountBeforePage2 < count * 2 && contToken != null) {
+            try {
+                val page2 = music.watchNextMore(contToken).tracks
+                    .map { TrackRef(it.videoId, it.title, it.artist, it.thumbUrl, it.durationSec * 1000, it.explicit, it.year) }
+                if (page2.isNotEmpty()) {
+                    for (t in page2) page2Ids += t.videoId
+                    lists += page2
+                    listWeights += 0.85
+                    versions = 0
+                    pool = Suggestions.mix(
+                        lists,
+                        activeExclude,
+                        count * POOL_FACTOR,
+                        version = { versions++ },
+                        excludeKeys = activeExcludeKeys,
+                        allow = activeAllow,
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                log("no second page for radio: ${e.javaClass.simpleName}: ${e.message}")
+            }
+        }
+
         if (pool.isEmpty() && lists.any { it.isNotEmpty() }) {
             // Radios that give nothing new this week would leave the music at a stop: what was not heard in the last hour
             // will do, by any artist but those the person blocked
@@ -322,13 +530,41 @@ class SuggestionFeed(
                 allow = activeAllow,
             )
         }
-        // Combine votes across radios, then put in the order that suits this person
+        // Combine votes and earliest radio positions, then rank with context profile (A1/A5)
         val (votes, radioCounts) = Suggestions.vote(lists, listWeights, activeExclude, activeExcludeKeys, activeAllow)
+        val bestPos = Suggestions.bestPositions(lists, activeExclude, activeExcludeKeys, activeAllow)
         val aim = synchronized(tasteLock) { cachedAim.every }
-        val picked = Suggestions.rank(pool, taste, familiar, votes, strangerEvery = aim).take(count)
+        val regionFn: (TrackRef) -> String = { MusicRegion.classify(it, artistRegions, trackRegions) }
+        val activeProfile = if (profile.hasProfile) profile else null
+        if (profile.pure) {
+            val fittingPool = pool.count { !taste.rejects(it.videoId) && profile.fit(regionFn(it)) >= 0.5 }
+            if (fittingPool < count) {
+                EventLog.w("suggest", "context is pure ${profile.dominant} but only $fittingPool songs fit, taking others")
+            }
+        }
+        val picked = Suggestions.rank(
+            pool,
+            taste,
+            familiar,
+            votes,
+            strangerEvery = aim,
+            bestPos = bestPos,
+            context = activeProfile,
+            regionOf = regionFn,
+            strictOffContext = strictOffContext,
+        ).take(count)
+        synchronized(contextLock) {
+            lastProfile = profile
+            lastArtistRegions = artistRegions
+            lastTrackRegions = trackRegions
+        }
         val rejected = pool.count { taste.rejects(it.videoId) }
         val multiRadio = picked.count { (radioCounts[Suggestions.songKey(it)] ?: 0) > 1 }
-        log("picked ${picked.size} of ${pool.size} from ${lists.size} radios: ${picked.count { it.videoId in familiar }} loved and heard this week, ${picked.count { !taste.knows(it.artist) }} by new artists, $versions other versions left out, $rejected left more than heard, $multiRadio in more than one radio, aim $aim")
+        val offCount = if (profile.hasProfile) picked.count { profile.fit(regionFn(it)) < 0.5 } else 0
+        val liftedCount = picked.count { (bestPos[Suggestions.songKey(it)] ?: 0) >= Suggestions.AFFINITY_REACH_START && taste.knows(it.artist) }
+        val chipSuffix = if (chipLabel != null) ", ${picked.count { it.videoId in chipIds }} from the $chipLabel radio" else ""
+        val page2Suffix = if (page2Ids.isNotEmpty()) ", ${picked.count { it.videoId in page2Ids }} from the radio's second page" else ""
+        log("picked ${picked.size} of ${pool.size} from ${lists.size} radios: ${picked.count { it.videoId in familiar }} loved and heard this week, ${picked.count { !taste.knows(it.artist) }} by new artists, $versions other versions left out, $rejected left more than heard, $multiRadio in more than one radio, aim $aim, $offCount off the context, $liftedCount lifted by fondness from far down$chipSuffix$page2Suffix")
         picked
     }
 
@@ -382,20 +618,28 @@ class SuggestionFeed(
         return picked
     }
 
-    /** The radio YouTube Music makes of the song, or what YouTube lists beside it when that cannot be had. */
-    private suspend fun radioOf(videoId: String): List<TrackRef> {
-        val radio = try {
-            music.watchNext(videoId).tracks.map { TrackRef(it.videoId, it.title, it.artist, it.thumbUrl, it.durationSec * 1000, it.explicit, it.year) }
+    /** The radio YouTube Music makes of the song (with chips & continuation), or the related list when that cannot be had. */
+    private suspend fun radioResultOf(videoId: String): RadioResult {
+        val watch = try {
+            music.watchNext(videoId)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             log("no radio for $videoId, using the related list: ${e.javaClass.simpleName}: ${e.message}")
-            emptyList()
+            null
         }
-        return radio.ifEmpty {
-            resolver.related(videoId).map { TrackRef(it.videoId, it.title, it.artist, it.thumbUrl, it.durationSec * 1000) }
+        if (watch != null && watch.tracks.isNotEmpty()) {
+            val regionChip = watch.chips.firstOrNull { MusicRegion.fromChip(it.label) != null }?.label ?: "none"
+            log("radio of a seed has ${watch.chips.size} chips, region chip $regionChip")
+            val tracks = watch.tracks.map { TrackRef(it.videoId, it.title, it.artist, it.thumbUrl, it.durationSec * 1000, it.explicit, it.year) }
+            return RadioResult(tracks, watch.chips, watch.continuation, fromRelated = false)
         }
+        val related = resolver.related(videoId).map { TrackRef(it.videoId, it.title, it.artist, it.thumbUrl, it.durationSec * 1000) }
+        return RadioResult(related, fromRelated = true)
     }
+
+    /** The radio YouTube Music makes of the song, or what YouTube lists beside it when that cannot be had. */
+    private suspend fun radioOf(videoId: String): List<TrackRef> = radioResultOf(videoId).tracks
 
     /** Songs not worth offering: the seeds themselves, those liked and those heard this week. */
     private suspend fun known(seeds: List<String>): Set<String> = seeds.toSet() + store.likedIds() + store.heardSince(now() - RECENT_MS)

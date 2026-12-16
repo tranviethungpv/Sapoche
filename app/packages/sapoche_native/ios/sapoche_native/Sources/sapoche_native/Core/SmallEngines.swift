@@ -75,6 +75,18 @@ enum Queues {
         return (songs[at].videoId, songs[(at + 1)...].map(\.videoId).reversed())
     }
 
+    /// The songs the person chose in [queue] that define the listening context (A4): non-local, not from autoplay,
+    /// and not one-off "Play next" insertions ([isQueued]).
+    static func contextTracks(
+        _ queue: [QueueItem],
+        fromAutoplay: (QueueItem) -> Bool = { $0.auto },
+        isQueued: (QueueItem) -> Bool = { _ in false }
+    ) -> [TrackRef] {
+        queue
+            .filter { !LocalMusic.isLocal($0.videoId) && !fromAutoplay($0) && !isQueued($0) }
+            .map { TrackRef(videoId: $0.videoId, title: $0.title, artist: $0.artist, thumb: $0.thumb, durMs: $0.durMs, explicit: $0.explicit, year: $0.year) }
+    }
+
     /// The songs a room's autoplay looks for more of: [ask], the last song, then the songs of [queue] that members put
     /// there, the latest first, one for each member who has not a song among them yet. Songs autoplay itself put there
     /// are not a member's choice and are left out. A room where one member added everything gives [ask] alone, as it
@@ -254,6 +266,20 @@ enum Suggestions {
     /// How much knowing the artist adds to a song's score, as a share of the artist loved most.
     private static let affinityWeight = 0.35
 
+    /// How much fitting the listening context's music region adds to a song's score (A5).
+    static let contextWeight = 0.45
+
+    /// Radio positions before this get full artist affinity; from `affinityReachEnd` onward, none (A1).
+    static let affinityReachStart = 16
+    static let affinityReachEnd = 28
+
+    /// Weight of artist affinity by radio position: 1 before `affinityReachStart`, tapering linearly to 0 at `affinityReachEnd`.
+    static func affinityReach(_ pos: Int) -> Double {
+        if pos < affinityReachStart { return 1.0 }
+        if pos >= affinityReachEnd { return 0.0 }
+        return Double(affinityReachEnd - pos) / Double(affinityReachEnd - affinityReachStart)
+    }
+
     /// Of every five songs autoplay gives, at most one is a song the person heard this week (`familiar`), and never the first.
     private static let familiarEvery = 5
 
@@ -316,18 +342,53 @@ enum Suggestions {
         return (votes, counts)
     }
 
+    /// The earliest position of each song (by `songKey`) across [lists], for position-capped affinity (A1).
+    static func bestPositions(_ lists: [[TrackRef]], exclude: Set<String> = [], excludeKeys: Set<String> = [],
+                              allow: (TrackRef) -> Bool = { _ in true }) -> [String: Int] {
+        let blockedKeys = keysOf(lists, exclude: exclude).union(excludeKeys)
+        var best: [String: Int] = [:]
+        for list in lists {
+            var seenInRadio = Set<String>()
+            var pos = 0
+            for track in list {
+                if !isSong(track) || !allow(track) || exclude.contains(track.videoId) { continue }
+                let key = songKey(track)
+                if blockedKeys.contains(key) || !seenInRadio.insert(key).inserted { continue }
+                if let prev = best[key] {
+                    if pos < prev { best[key] = pos }
+                } else {
+                    best[key] = pos
+                }
+                pos += 1
+            }
+        }
+        return best
+    }
+
     /// [list], a radio's songs in the order YouTube gives them, put in the order that suits this person: the nearer the
     /// top the better (or the combined [votes] across several radios), plus a little for songs by artists they love.
     /// A song below `Taste.dropBelow` is dropped, every fifth place is kept for an artist they do not know yet if the
     /// list has one, no artist comes more than [maxPerArtist] times, and no more than one of five songs is one of
     /// [familiar]. The order is the same whenever the same list and the same taste are given.
     static func rank(_ list: [TrackRef], taste: Taste, familiar: Set<String> = [], votes: [String: Double] = [:],
-                     strangerEvery: Int = Suggestions.strangerEvery) -> [TrackRef] {
+                     strangerEvery: Int = Suggestions.strangerEvery, bestPos: [String: Int] = [:],
+                     context: MusicRegion.ContextProfile? = nil, regionOf: ((TrackRef) -> String)? = nil,
+                     strictOffContext: Bool = false) -> [TrackRef] {
         let strongest = taste.strongestArtist
+        let hasContext = context != nil && context!.hasProfile && regionOf != nil
+        let isPure = hasContext && context!.pure
         func affinity(_ track: TrackRef) -> Double { strongest <= 0 ? 0 : min(max(taste.artistScore(track.artist) / strongest, 0), 1) }
         func base(_ index: Int, _ track: TrackRef) -> Double { votes[songKey(track)] ?? (1 / (1 + Double(index) / positionSpan)) }
-        var ordered = Array(list.enumerated()).filter { !taste.rejects($0.element.videoId) }.map { entry in
-            (index: entry.offset, track: entry.element, score: base(entry.offset, entry.element) + affinityWeight * affinity(entry.element))
+        func posOf(_ index: Int, _ track: TrackRef) -> Int { bestPos[songKey(track)] ?? index }
+        func fitOf(_ track: TrackRef) -> Double { hasContext ? context!.fit(regionOf!(track)) : 1.0 }
+        var ordered = Array(list.enumerated()).filter { !taste.rejects($0.element.videoId) }.map { entry -> (index: Int, track: TrackRef, score: Double, reach: Double, fit: Double) in
+            let reach = affinityReach(posOf(entry.offset, entry.element))
+            let fit = fitOf(entry.element)
+            let aff = affinity(entry.element)
+            let score = hasContext
+                ? base(entry.offset, entry.element) + contextWeight * fit + affinityWeight * aff * fit * reach
+                : base(entry.offset, entry.element) + affinityWeight * aff * reach
+            return (index: entry.offset, track: entry.element, score: score, reach: reach, fit: fit)
         }
         ordered.sort { $0.score != $1.score ? $0.score > $1.score : $0.index < $1.index }
         var taken = Set<String>()
@@ -335,22 +396,34 @@ enum Suggestions {
         var result: [TrackRef] = []
         var familiarTaken = 0
         var strangersTaken = 0
+        var offTaken = 0
         // Past the share of familiar songs only when nothing else is left: a few songs are better than none
         func fits(_ track: TrackRef, capped: Bool = true) -> Bool {
             !taken.contains(track.videoId) && (perArtist[Taste.artistKey(track.artist)] ?? 0) < maxPerArtist &&
                 (!capped || !familiar.contains(track.videoId) || familiarTaken < (result.count + familiarEvery - 1) / familiarEvery)
         }
+        func fitsContext(_ c: (index: Int, track: TrackRef, score: Double, reach: Double, fit: Double)) -> Bool {
+            if !fits(c.track) { return false }
+            if !isPure || c.fit >= 0.5 { return true }
+            if strictOffContext || result.count < 3 { return false }
+            return offTaken < (result.count + 1) / 10
+        }
         while true {
             let wantStranger = result.count % strangerEvery == strangerEvery - 1
             let overStranger = strongest > 0 && strangersTaken * strangerEvery > result.count + 1
-            let preferred = (overStranger ? ordered.first { fits($0.track) && taste.knows($0.track.artist) } : nil)
-                ?? (wantStranger ? ordered.first { fits($0.track) && !taste.knows($0.track.artist) && !taste.isQuiet($0.track.artist) } : nil)
-            let next = preferred ?? ordered.first { fits($0.track) } ?? ordered.first { fits($0.track, capped: false) }
+            let preferred = (overStranger ? ordered.first { fitsContext($0) && taste.knows($0.track.artist) && $0.reach >= 1.0 && (!isPure || $0.fit >= 0.5) } : nil)
+                ?? (wantStranger ? ordered.first { fitsContext($0) && !taste.knows($0.track.artist) && !taste.isQuiet($0.track.artist) && (!isPure || $0.fit >= 0.5) } : nil)
+            let next = preferred
+                ?? ordered.first { fitsContext($0) }
+                ?? (isPure ? ordered.first { fits($0.track, capped: false) && $0.fit >= 0.5 } : nil)
+                ?? ordered.first { fits($0.track, capped: true) }
+                ?? ordered.first { fits($0.track, capped: false) }
             guard let pick = next else { break }
             taken.insert(pick.track.videoId)
             perArtist[Taste.artistKey(pick.track.artist), default: 0] += 1
             if familiar.contains(pick.track.videoId) { familiarTaken += 1 }
             if !taste.knows(pick.track.artist) { strangersTaken += 1 }
+            if isPure && pick.fit < 0.5 { offTaken += 1 }
             result.append(pick.track)
         }
         return result

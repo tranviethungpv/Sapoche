@@ -12,14 +12,29 @@ enum MusicParser {
     static func watchNext(_ root: JSON) -> WatchNext {
         let tabs = root.at("contents", "singleColumnMusicWatchNextResultsRenderer", "tabbedRenderer", "watchNextTabbedResultsRenderer", "tabs")
             .array.map { $0.at("tabRenderer") }
-        let queue = tabs.first.map {
-            $0.at("content", "musicQueueRenderer", "content", "playlistPanelRenderer", "contents").array.compactMap(panelTrack)
-        } ?? []
+        let firstPanel = tabs.first?.at("content", "musicQueueRenderer", "content", "playlistPanelRenderer")
+        let panel = (firstPanel != nil && !firstPanel!.isNull) ? firstPanel! : root.at("continuationContents", "playlistPanelContinuation")
+        let queue = panel.at("contents").array.compactMap(panelTrack)
+        var continuation: String?
+        for c in panel.at("continuations").array {
+            if let tok = c.at("nextRadioContinuationData", "continuation").string ?? c.at("nextContinuationData", "continuation").string {
+                continuation = tok
+                break
+            }
+        }
+        var chips: [RadioChip] = []
+        for chip in root.findAll("chipCloudChipRenderer") {
+            guard let label = chip.at("text").text else { continue }
+            let qEp = chip.at("navigationEndpoint", "queueUpdateCommand", "fetchContentsCommand", "watchEndpoint")
+            let ep = qEp.isNull ? chip.at("navigationEndpoint", "watchPlaylistEndpoint") : qEp
+            guard let playlistId = ep.at("playlistId").string else { continue }
+            chips.append(RadioChip(label: label, playlistId: playlistId, params: ep.at("params").string))
+        }
         // A tab is only there to open when it has a page to go to
         func pageOf(_ title: String) -> String? {
             tabs.first { $0.at("title").string == title }?.at("endpoint", "browseEndpoint", "browseId").string
         }
-        return WatchNext(tracks: queue, lyricsId: pageOf("Lyrics"), relatedId: pageOf("Related"))
+        return WatchNext(tracks: queue, lyricsId: pageOf("Lyrics"), relatedId: pageOf("Related"), chips: chips, continuation: continuation)
     }
 
     static func related(_ root: JSON) -> Related {

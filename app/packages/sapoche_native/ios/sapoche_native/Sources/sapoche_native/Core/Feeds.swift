@@ -35,6 +35,23 @@ actor SuggestionFeed {
     private var cachedTasteAt: Int64 = 0
     private static let tasteTtlMs: Int64 = 60 * 1000
 
+    // Session-level context feedback (A4/A7)
+    private var lastProfile: MusicRegion.ContextProfile = .empty
+    private var lastArtistRegions: [String: String] = [:]
+    private var lastTrackRegions: [String: String] = [:]
+    private var strictOffContextNext = false
+    private var contextRound = 0
+
+    /// Notes a song skipped during autoplay (A7): if off-context in a pure context, next batch drops the off-context slot.
+    func noteSkipped(_ track: TrackRef) {
+        guard lastProfile.pure else { return }
+        let reg = MusicRegion.classify(track, artistRegions: lastArtistRegions, trackRegions: lastTrackRegions)
+        if lastProfile.fit(reg) < 0.5 {
+            strictOffContextNext = true
+            EventLog.k("suggest", "left a song off the context, next batch keeps to \(lastProfile.dominant)")
+        }
+    }
+
     init(store: LibraryStore, resolver: StreamResolver, music: MusicFeed,
          now: @escaping @Sendable () -> Int64 = { Int64(Date().timeIntervalSince1970 * 1000) },
          log: @escaping @Sendable (String) -> Void = { _ in }) {
@@ -193,52 +210,100 @@ actor SuggestionFeed {
     }
 
     /// Up to [count] songs to carry on with after [videoId], other than [exclude], what was heard lately and what the
-    /// person does not want: the radio YouTube Music makes of the song, or what YouTube lists beside it when that cannot
-    /// be had. Needs the network.
-    func after(_ videoId: String, exclude: Set<String>, count: Int) async throws -> [TrackRef] {
-        try await afterMany([videoId], exclude: exclude, count: count)
+    /// person does not want: the radio YouTube Music makes of the song, or what YouTube lists beside it when that
+    /// cannot be had. Needs the network.
+    func after(_ videoId: String, exclude: Set<String>, count: Int, contextTracks: [TrackRef] = []) async throws -> [TrackRef] {
+        strictOffContextNext = false
+        contextRound = 0
+        return try await afterMany([videoId], exclude: exclude, count: count, contextTracks: contextTracks)
     }
 
-    /// Up to [count] songs to carry the personal queue on with, other than [exclude]: from the radio of [anchor], the song
-    /// the person chose, and of the last song autoplay gave that they heard ([played] are autoplay's songs after [anchor],
-    /// the latest first); from [anchor] alone when they left the last few (see `Suggestions.carryOnSeeds`). Needs the network.
-    func carryOn(_ anchor: String, played: [String], exclude: Set<String>, count: Int) async throws -> [TrackRef] {
+    /// Up to [count] songs to carry the personal queue on with, other than [exclude]: from the radio of [anchor],
+    /// representative songs of [contextTracks] (A4), and of the last song autoplay gave that they heard. Needs the network.
+    func carryOn(_ anchor: String, played: [String], exclude: Set<String>, count: Int, contextTracks: [TrackRef] = []) async throws -> [TrackRef] {
         let heard = try await store.heardSince(now() - Self.sessionMs)
         let streak = Suggestions.skipStreak(played, heard: heard)
-        let seeds = Suggestions.carryOnSeeds(anchor, played: played, heard: heard)
+        let baseSeeds = Suggestions.carryOnSeeds(anchor, played: played, heard: heard)
+        if played.isEmpty {
+            strictOffContextNext = false
+            contextRound = 0
+        }
+        let round = contextRound
+        let strict = strictOffContextNext
+        strictOffContextNext = false
+        contextRound = round + 1
+
+        var repSeeds: [String] = []
+        if contextTracks.count > 1 {
+            let listens = try await store.listens().map(\.track)
+            let liked = try await store.liked().map(\.track)
+            let artistRegions = MusicRegion.buildArtistRegions(contextTracks + listens + liked)
+            let prelim = MusicRegion.profile(contextTracks, artistRegions: artistRegions)
+            repSeeds = MusicRegion.representativeSeeds(contextTracks, anchor: anchor, profile: prelim, artistRegions: artistRegions, round: round, maxExtra: 2)
+        }
+        var seeds = [anchor]
+        var weights = [1.0]
+        for rep in repSeeds where !seeds.contains(rep) {
+            seeds.append(rep)
+            weights.append(0.8)
+        }
+        if baseSeeds.count > 1, !seeds.contains(baseSeeds[1]) {
+            seeds.append(baseSeeds[1])
+            weights.append(0.7)
+        }
         if streak >= Suggestions.goBackAfterSkips {
             log("autoplay goes back to the chosen song after \(streak) songs left in a row")
         } else {
-            log(seeds.count > 1 ? "autoplay carries on from the chosen song and the last song heard" : "autoplay carries on from the chosen song")
+            log(baseSeeds.count > 1 ? "autoplay carries on from the chosen song and the last song heard" : "autoplay carries on from the chosen song")
         }
-        return try await afterMany(seeds, exclude: exclude, count: count, weights: [1.0, 0.7])
+        return try await afterMany(seeds, exclude: exclude, count: count, weights: weights, contextTracks: contextTracks, strictOffContext: strict, repCount: repSeeds.count)
     }
 
-    /// Songs to put in place of autoplay's songs still to come, like [anchor], the song the person chose, once they left
-    /// `Suggestions.goBackAfterSkips` of autoplay's songs in a row ([played], the latest first); nothing while they did
-    /// not, so the queue stays as it is. Needs the network.
-    func turnBack(_ anchor: String, played: [String], exclude: Set<String>, count: Int) async throws -> [TrackRef] {
+    /// Songs to put in place of autoplay's songs still to come, like [anchor] and [contextTracks], once they left
+    /// `Suggestions.goBackAfterSkips` of autoplay's songs in a row ([played], the latest first). Needs the network.
+    func turnBack(_ anchor: String, played: [String], exclude: Set<String>, count: Int, contextTracks: [TrackRef] = []) async throws -> [TrackRef] {
         let streak = Suggestions.skipStreak(played, heard: try await store.heardSince(now() - Self.sessionMs))
         if streak < Suggestions.goBackAfterSkips { return [] }
         log("autoplay's next songs make way for songs like the chosen song after \(streak) songs left in a row")
-        return try await afterMany([anchor], exclude: exclude, count: count)
+        let round = contextRound
+        contextRound += 1
+        var repSeeds: [String] = []
+        if contextTracks.count > 1 {
+            let listens = try await store.listens().map(\.track)
+            let liked = try await store.liked().map(\.track)
+            let artistRegions = MusicRegion.buildArtistRegions(contextTracks + listens + liked)
+            let prelim = MusicRegion.profile(contextTracks, artistRegions: artistRegions)
+            repSeeds = MusicRegion.representativeSeeds(contextTracks, anchor: anchor, profile: prelim, artistRegions: artistRegions, round: round, maxExtra: 2)
+        }
+        var seeds = [anchor]
+        for rep in repSeeds where !seeds.contains(rep) { seeds.append(rep) }
+        let weights = seeds.indices.map { $0 == 0 ? 1.0 : 0.8 }
+        return try await afterMany(seeds, exclude: exclude, count: count, weights: weights, contextTracks: contextTracks, repCount: repSeeds.count)
     }
 
     /// Up to [count] songs for a room that ran out, other than [exclude]: from the radios of [seeds] (the last song
     /// first), without the last song when the room left the last few of autoplay's songs ([played], the latest first; see
     /// `Suggestions.roomSeeds`). Needs the network.
-    func forRoom(_ seeds: [String], played: [String], exclude: Set<String>, count: Int) async throws -> [TrackRef] {
+    func forRoom(_ seeds: [String], played: [String], exclude: Set<String>, count: Int, contextTracks: [TrackRef] = []) async throws -> [TrackRef] {
         let heard = try await store.heardSince(now() - Self.sessionMs)
         let kept = Suggestions.roomSeeds(seeds, played: played, heard: heard)
         if kept.count < seeds.count { log("room autoplay leaves the last song out after \(Suggestions.skipStreak(played, heard: heard)) songs left in a row") }
         let weights = kept.indices.map { max(0.4, 1.0 - 0.15 * Double($0)) }
-        return try await afterMany(kept, exclude: exclude, count: count, weights: weights)
+        return try await afterMany(kept, exclude: exclude, count: count, weights: weights, contextTracks: contextTracks)
+    }
+
+    private struct RadioResult {
+        let tracks: [TrackRef]
+        let chips: [RadioChip]
+        let continuation: String?
+        let fromRelated: Bool
     }
 
     /// Up to [count] songs to carry on with after the [seeds] together, as `after` does for one: the radio of each seed,
     /// taken in turns so no seed crowds out the others. A seed whose radio cannot be had is left out, so the others still
     /// count.
-    func afterMany(_ seeds: [String], exclude: Set<String>, count: Int, weights: [Double]? = nil) async throws -> [TrackRef] {
+    func afterMany(_ seeds: [String], exclude: Set<String>, count: Int, weights: [Double]? = nil,
+                   contextTracks: [TrackRef] = [], strictOffContext: Bool = false, repCount: Int = 0) async throws -> [TrackRef] {
         let taste = try await loadTaste()
         let block = try await blocklist()
         let seedWeights = weights ?? seeds.map { _ in 1.0 }
@@ -250,12 +315,15 @@ actor SuggestionFeed {
         let familiar = Suggestions.familiar(thisWeek, heardLately: try await store.heardSince(now() - Self.familiarRestMs), taste: taste)
         let familiarKeys = Set(weekListens.filter { familiar.contains($0.track.videoId) }.map { Suggestions.songKey($0.track) })
         let weekKeys = Set(weekListens.filter { !familiar.contains($0.track.videoId) }.map { Suggestions.songKey($0.track) }).subtracting(familiarKeys)
+        var radios: [RadioResult] = []
         var lists: [[TrackRef]] = []
         var listWeights: [Double] = []
         var firstError: Error?
         for (at, seed) in seeds.enumerated() {
             do {
-                lists.append(try await radioOf(seed))
+                let res = try await radioResultOf(seed)
+                radios.append(res)
+                lists.append(res.tracks)
                 listWeights.append(at < seedWeights.count ? seedWeights[at] : 1.0)
             } catch is CancellationError {
                 throw CancellationError()
@@ -270,12 +338,96 @@ actor SuggestionFeed {
             if seeds.count == 1 { throw error }
             return []
         }
+        // Build in-memory artist-region table and context profile (A2/A4)
+        let likedTracks = try await store.liked().map(\.track)
+        var allKnown: [TrackRef] = listens.map(\.track) + likedTracks + contextTracks
+        for l in lists { allKnown.append(contentsOf: l) }
+        let artistRegions = MusicRegion.buildArtistRegions(allKnown)
+        var trackRegions: [String: String] = [:]
+        let firstRadio = radios.first
+        let firstRegionChip = firstRadio?.chips.first { MusicRegion.fromChip($0.label) != nil }
+        let singleSeedRegion = firstRegionChip.flatMap { MusicRegion.fromChip($0.label) }
+        if let reg = singleSeedRegion, let firstSeed = seeds.first {
+            trackRegions[firstSeed] = reg
+        }
+        let effectiveContext: [TrackRef]
+        if !contextTracks.isEmpty {
+            effectiveContext = contextTracks
+        } else if let firstSeed = seeds.first, let seedTrack = firstRadio?.tracks.first(where: { $0.videoId == firstSeed }) {
+            effectiveContext = [seedTrack]
+        } else {
+            effectiveContext = []
+        }
+        let profile = MusicRegion.profile(
+            effectiveContext,
+            artistRegions: artistRegions,
+            trackRegions: trackRegions,
+            singleSeedRegion: effectiveContext.count <= 1 ? singleSeedRegion : nil
+        )
+        if profile.totalCount > 0 || profile.hasProfile {
+            EventLog.k("suggest", "autoplay context: \(profile.totalCount) songs, \(profile.dominant) \(profile.dominantPct)% of \(profile.labelledCount) labelled, \(profile.pure ? "pure" : "mixed"), \(seeds.count) seeds (\(repCount) standing for it)")
+        }
+
+        // A6: pure context with matching region chip -> fetch chip-filtered radio (weight 0.9)
+        var chipLabel: String?
+        var chipIds = Set<String>()
+        if profile.pure, let firstRadio,
+           let matchingChip = firstRadio.chips.first(where: { MusicRegion.fromChip($0.label) == profile.dominant }) {
+            do {
+                let chipTracks = try await music.watchNextChip(matchingChip.playlistId, params: matchingChip.params).tracks.map(\.ref)
+                if !chipTracks.isEmpty {
+                    chipLabel = matchingChip.label
+                    for t in chipTracks {
+                        chipIds.insert(t.videoId)
+                        trackRegions[t.videoId] = profile.dominant
+                    }
+                    lists.append(chipTracks)
+                    listWeights.append(0.9)
+                }
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                EventLog.w("suggest", "no \(matchingChip.label) radio: \(error.localizedDescription)")
+            }
+        }
+
+        // A6: related fallback in pure context keeps only fitting songs
+        if profile.pure {
+            for i in radios.indices where radios[i].fromRelated {
+                lists[i] = lists[i].filter { profile.fit(MusicRegion.classify($0, artistRegions: artistRegions, trackRegions: trackRegions)) >= 0.5 }
+            }
+        }
+
         var versions = 0
         var activeExclude = exclude.union(seeds).union(thisWeek.subtracting(familiar))
         var activeExcludeKeys = weekKeys
         var activeAllow: (TrackRef) -> Bool = { Suggestions.welcome($0, taste: taste, block: block) }
         var pool = Suggestions.mix(lists, exclude: activeExclude, limit: count * Self.poolFactor,
                                    version: { versions += 1 }, excludeKeys: activeExcludeKeys, allow: activeAllow)
+
+        // A6: if fitting candidates < 2 * count, fetch page 2 of the first seed's radio
+        var page2Ids = Set<String>()
+        let fitCountBeforePage2 = profile.hasProfile
+            ? pool.filter { profile.fit(MusicRegion.classify($0, artistRegions: artistRegions, trackRegions: trackRegions)) >= 0.5 }.count
+            : pool.count
+        if fitCountBeforePage2 < count * 2, let contToken = firstRadio?.continuation {
+            do {
+                let page2 = try await music.watchNextMore(contToken).tracks.map(\.ref)
+                if !page2.isEmpty {
+                    for t in page2 { page2Ids.insert(t.videoId) }
+                    lists.append(page2)
+                    listWeights.append(0.85)
+                    versions = 0
+                    pool = Suggestions.mix(lists, exclude: activeExclude, limit: count * Self.poolFactor,
+                                           version: { versions += 1 }, excludeKeys: activeExcludeKeys, allow: activeAllow)
+                }
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                log("no second page for radio: \(error.localizedDescription)")
+            }
+        }
+
         if pool.isEmpty && lists.contains(where: { !$0.isEmpty }) {
             // Radios that give nothing new this week would leave the music at a stop: what was not heard in the last hour
             // will do, by any artist but those the person blocked
@@ -290,13 +442,40 @@ actor SuggestionFeed {
             pool = Suggestions.mix(lists, exclude: activeExclude, limit: count * Self.poolFactor,
                                    version: { versions += 1 }, excludeKeys: activeExcludeKeys, allow: activeAllow)
         }
-        // Combine votes across radios, then put in the order that suits this person
+        // Combine votes and earliest radio positions, then rank with context profile (A1/A5)
         let (votes, radioCounts) = Suggestions.vote(lists, weights: listWeights, exclude: activeExclude, excludeKeys: activeExcludeKeys, allow: activeAllow)
+        let bestPos = Suggestions.bestPositions(lists, exclude: activeExclude, excludeKeys: activeExcludeKeys, allow: activeAllow)
         let aim = cachedAim.every
-        let picked = Array(Suggestions.rank(pool, taste: taste, familiar: familiar, votes: votes, strangerEvery: aim).prefix(count))
+        let finalTrackRegions = trackRegions
+        let regionFn: (TrackRef) -> String = { MusicRegion.classify($0, artistRegions: artistRegions, trackRegions: finalTrackRegions) }
+        let activeProfile: MusicRegion.ContextProfile? = profile.hasProfile ? profile : nil
+        if profile.pure {
+            let fittingPool = pool.filter { !taste.rejects($0.videoId) && profile.fit(regionFn($0)) >= 0.5 }.count
+            if fittingPool < count {
+                EventLog.w("suggest", "context is pure \(profile.dominant) but only \(fittingPool) songs fit, taking others")
+            }
+        }
+        let picked = Array(Suggestions.rank(
+            pool,
+            taste: taste,
+            familiar: familiar,
+            votes: votes,
+            strangerEvery: aim,
+            bestPos: bestPos,
+            context: activeProfile,
+            regionOf: regionFn,
+            strictOffContext: strictOffContext
+        ).prefix(count))
+        lastProfile = profile
+        lastArtistRegions = artistRegions
+        lastTrackRegions = finalTrackRegions
         let rejected = pool.filter { taste.rejects($0.videoId) }.count
         let multiRadio = picked.filter { (radioCounts[Suggestions.songKey($0)] ?? 0) > 1 }.count
-        log("picked \(picked.count) of \(pool.count) from \(lists.count) radios: \(picked.filter { familiar.contains($0.videoId) }.count) loved and heard this week, \(picked.filter { !taste.knows($0.artist) }.count) by new artists, \(versions) other versions left out, \(rejected) left more than heard, \(multiRadio) in more than one radio, aim \(aim)")
+        let offCount = profile.hasProfile ? picked.filter { profile.fit(regionFn($0)) < 0.5 }.count : 0
+        let liftedCount = picked.filter { (bestPos[Suggestions.songKey($0)] ?? 0) >= Suggestions.affinityReachStart && taste.knows($0.artist) }.count
+        let chipSuffix = chipLabel.map { ", \(picked.filter { chipIds.contains($0.videoId) }.count) from the \($0) radio" } ?? ""
+        let page2Suffix = !page2Ids.isEmpty ? ", \(picked.filter { page2Ids.contains($0.videoId) }.count) from the radio's second page" : ""
+        log("picked \(picked.count) of \(pool.count) from \(lists.count) radios: \(picked.filter { familiar.contains($0.videoId) }.count) loved and heard this week, \(picked.filter { !taste.knows($0.artist) }.count) by new artists, \(versions) other versions left out, \(rejected) left more than heard, \(multiRadio) in more than one radio, aim \(aim), \(offCount) off the context, \(liftedCount) lifted by fondness from far down\(chipSuffix)\(page2Suffix)")
         return picked
     }
 
@@ -361,18 +540,28 @@ actor SuggestionFeed {
         return (taste.artistScores(), taste.songScores(), try await store.tasteMarks(), try await sourceStats(), cachedAim.every)
     }
 
-    /// The radio YouTube Music makes of the song, or what YouTube lists beside it when that cannot be had.
-    private func radioOf(_ videoId: String) async throws -> [TrackRef] {
-        var radio: [TrackRef] = []
+    /// The radio YouTube Music makes of the song (with chips & continuation), or the related list when that cannot be had.
+    private func radioResultOf(_ videoId: String) async throws -> RadioResult {
+        var watch: WatchNext?
         do {
-            radio = try await music.watchNext(videoId).tracks.map(\.ref)
+            watch = try await music.watchNext(videoId)
         } catch is CancellationError {
             throw CancellationError()
         } catch {
             log("no radio for \(videoId), using the related list: \(error.localizedDescription)")
         }
-        if !radio.isEmpty { return radio }
-        return try await resolver.related(videoId, limit: 25).map(\.ref)
+        if let watch, !watch.tracks.isEmpty {
+            let regionChip = watch.chips.first { MusicRegion.fromChip($0.label) != nil }?.label ?? "none"
+            log("radio of a seed has \(watch.chips.count) chips, region chip \(regionChip)")
+            return RadioResult(tracks: watch.tracks.map(\.ref), chips: watch.chips, continuation: watch.continuation, fromRelated: false)
+        }
+        let related = try await resolver.related(videoId, limit: 25).map(\.ref)
+        return RadioResult(tracks: related, chips: [], continuation: nil, fromRelated: true)
+    }
+
+    /// The radio YouTube Music makes of the song, or what YouTube lists beside it when that cannot be had.
+    private func radioOf(_ videoId: String) async throws -> [TrackRef] {
+        try await radioResultOf(videoId).tracks
     }
 
     /// Songs not worth offering: the seeds themselves, those liked and those heard this week.
