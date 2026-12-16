@@ -40,6 +40,9 @@ class SuggestionFeed {
   Map<String, String> _lastTrackRegions = const {};
   List<RadioChip> _lastChips = const [];
   String? _activeChipLabel;
+
+  /// The radio of the chip the person chose, kept for the next batches while the song it was chosen for stays (G6).
+  _ChipHold? _chipHold;
   var _strictOffContextNext = false;
   var _contextRound = 0;
 
@@ -69,6 +72,7 @@ class SuggestionFeed {
     if (contextTracks.isEmpty) return const [];
     _strictOffContextNext = false;
     _activeChipLabel = null;
+    _chipHold = null;
     final anchor = contextTracks.first.videoId;
     final artistRegions = MusicRegion.buildArtistRegions([
       ...contextTracks,
@@ -84,10 +88,12 @@ class SuggestionFeed {
     return picked;
   }
 
-  /// Fetches songs from a user-selected radio filter chip (C1).
-  Future<List<TrackRef>> filterByChip(String playlistId, String? params, String label, Set<String> exclude, int count) async {
+  /// Fetches songs from a user-selected radio filter chip (C1). The chip is kept for [anchor], the song the person chose,
+  /// so the next batches carry on from its radio too (G6).
+  Future<List<TrackRef>> filterByChip(String playlistId, String? params, String label, String? anchor, Set<String> exclude, int count) async {
     if (playlistId.isEmpty || watchNextChip == null) {
       _activeChipLabel = null;
+      _chipHold = null;
       return const [];
     }
     final res = await watchNextChip!(playlistId, params);
@@ -96,12 +102,64 @@ class SuggestionFeed {
       _log('the radio of the chosen chip gave no songs');
       return const [];
     }
+    final hold = _ChipHold(label, anchor ?? '', tracks, res.continuation);
     _activeChipLabel = label.isEmpty ? null : label;
+    _chipHold = anchor != null && label.isNotEmpty ? hold : null;
+    final picked = _pickFromChip(hold, exclude, count);
+    hold.given += picked.length;
+    _log('autoplay filtered by chip: ${picked.length} songs');
+    return picked;
+  }
+
+  /// Up to [count] songs of the chip's radio that were not heard, queued or left, the way the first batch is made.
+  List<TrackRef> _pickFromChip(_ChipHold hold, Set<String> exclude, int count) {
     final taste = _taste();
     final block = _blocklist();
-    final pool = Suggestions.mix([tracks], exclude, count * _poolFactor, (t) => Suggestions.welcome(t, taste, block));
-    final picked = Suggestions.rank(pool, taste, const {}, const {}, _cachedAim.every).take(count).toList();
-    _log('autoplay filtered by chip: ${picked.length} songs');
+    final out = _session.songsOut(_now());
+    final resting = _session.resting(const {});
+    final pool = Suggestions.mix(
+      [hold.tracks],
+      {...exclude, ...out.ids},
+      count * _poolFactor,
+      (t) => Suggestions.welcome(t, taste, block) && (resting.isEmpty || !resting.contains(Taste.artistKey(t.artist))),
+      null,
+      out.keys,
+    );
+    return Suggestions.rank(pool, taste, const {}, const {}, _cachedAim.every).take(count).toList();
+  }
+
+  /// The next batch from the chip kept for [anchor], from what its radio still has and then its next page. Null when no
+  /// chip is kept for this song, or its radio ran out: autoplay then goes back to the radio of the song (G6).
+  Future<List<TrackRef>?> _chipBatch(String anchor, Set<String> exclude, int count) async {
+    // The person chose another song or list: the chip was for the one before
+    final kept = _chipHold;
+    if (kept != null && kept.anchor != anchor) {
+      _chipHold = null;
+      _activeChipLabel = null;
+    }
+    final hold = _chipHold;
+    if (hold == null) return null;
+    var picked = _pickFromChip(hold, exclude, count);
+    final next = hold.continuation;
+    if (picked.length < count && next != null && watchNextMore != null) {
+      try {
+        final page = await watchNextMore!(next);
+        hold.tracks = [...hold.tracks, for (final t in page.tracks) TrackRef.of(t)];
+        hold.continuation = page.continuation;
+        picked = _pickFromChip(hold, exclude, count);
+      } on Object catch (e) {
+        _log('no next page for the chip radio: ${e.runtimeType}');
+      }
+    }
+    if (picked.isEmpty) {
+      _chipHold = null;
+      _activeChipLabel = null;
+      _log("the chip radio ran out after ${hold.given} songs: back to the song's radio");
+      return null;
+    }
+    hold.given += picked.length;
+    _session.batchDone();
+    _log('autoplay keeps the chip ${hold.label} for ${picked.length} more songs');
     return picked;
   }
 
@@ -297,6 +355,8 @@ class SuggestionFeed {
   Future<List<TrackRef>> after(String videoId, Set<String> exclude, int count, {List<TrackRef> contextTracks = const []}) {
     _strictOffContextNext = false;
     _contextRound = 0;
+    _chipHold = null;
+    _activeChipLabel = null;
     return afterMany([videoId], exclude, count, contextTracks: contextTracks);
   }
 
@@ -308,11 +368,13 @@ class SuggestionFeed {
     Set<String> exclude,
     int count, {
     List<TrackRef> contextTracks = const [],
-  }) {
+  }) async {
+    final kept = await _chipBatch(anchor, exclude, count);
+    if (kept != null) return kept;
     final heard = store.heardSince(_now() - _sessionMs);
     final streak = Suggestions.skipStreak(played, heard);
     final baseSeeds = Suggestions.carryOnSeeds(anchor, played, heard);
-    // Carrying on is from the song, not from a chip's radio: the chip chosen before no longer shapes the queue
+    // No chip is kept for this song (or its radio ran out): carrying on is from the song's own radio
     _activeChipLabel = null;
     if (played.isEmpty) {
       _strictOffContextNext = false;
@@ -381,6 +443,9 @@ class SuggestionFeed {
     final streak = Suggestions.skipStreak(played, store.heardSince(_now() - _sessionMs));
     if (streak < Suggestions.goBackAfterSkips) return const [];
     _log("autoplay's next songs make way for songs like the chosen song after $streak songs left in a row");
+    // Songs left in a row: the chip's songs were not liked either
+    _chipHold = null;
+    _activeChipLabel = null;
     final round = _contextRound++;
     var repSeeds = const <String>[];
     if (contextTracks.length > 1) {
@@ -710,4 +775,14 @@ class SuggestionFeed {
   static const _sessionMs = 6 * 60 * 60 * 1000;
   /// When the radios hold nothing but songs heard this week, songs heard longer ago than this are given again.
   static const _tiredMs = 60 * 60 * 1000;
+}
+
+/// The radio of a chip, as far as it was read, and what was given from it (G6).
+class _ChipHold {
+  _ChipHold(this.label, this.anchor, this.tracks, this.continuation);
+  final String label;
+  final String anchor;
+  List<TrackRef> tracks;
+  String? continuation;
+  var given = 0;
 }

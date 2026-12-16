@@ -44,6 +44,19 @@ actor SuggestionFeed {
     private var lastTrackRegions: [String: String] = [:]
     private var lastChips: [RadioChip] = []
     private var activeChipLabel: String?
+
+    /// The radio of the chip the person chose, kept for the next batches while the song it was chosen for stays (G6).
+    private final class ChipHold {
+        let label: String
+        let anchor: String
+        var tracks: [TrackRef]
+        var continuation: String?
+        var given = 0
+        init(label: String, anchor: String, tracks: [TrackRef], continuation: String?) {
+            self.label = label; self.anchor = anchor; self.tracks = tracks; self.continuation = continuation
+        }
+    }
+    private var chipHold: ChipHold?
     private var strictOffContextNext = false
     private var contextRound = 0
 
@@ -81,6 +94,7 @@ actor SuggestionFeed {
         if contextTracks.isEmpty { return [] }
         strictOffContextNext = false
         activeChipLabel = nil
+        chipHold = nil
         let anchor = contextTracks[0].videoId
         let listens = try await store.listens().map(\.track)
         let liked = try await store.liked().map(\.track)
@@ -95,23 +109,68 @@ actor SuggestionFeed {
         return picked
     }
 
-    /// Fetches songs from a user-selected radio filter chip (C1).
-    func filterByChip(_ playlistId: String, params: String?, label: String, exclude: Set<String>, count: Int) async throws -> [TrackRef] {
+    /// Fetches songs from a user-selected radio filter chip (C1). The chip is kept for [anchor], the song the person chose,
+    /// so the next batches carry on from its radio too (G6).
+    func filterByChip(_ playlistId: String, params: String?, label: String, anchor: String?, exclude: Set<String>, count: Int) async throws -> [TrackRef] {
         if playlistId.isEmpty {
             activeChipLabel = nil
+            chipHold = nil
             return []
         }
-        let tracks = try await music.watchNextChip(playlistId, params: params).tracks.map(\.ref)
+        let res = try await music.watchNextChip(playlistId, params: params)
+        let tracks = res.tracks.map(\.ref)
         if tracks.isEmpty {
             EventLog.w("suggest", "the radio of the chosen chip gave no songs")
             return []
         }
+        let hold = ChipHold(label: label, anchor: anchor ?? "", tracks: tracks, continuation: res.continuation)
         activeChipLabel = label.isEmpty ? nil : label
+        chipHold = (anchor != nil && !label.isEmpty) ? hold : nil
+        let picked = try await pickFromChip(hold, exclude: exclude, count: count)
+        hold.given += picked.count
+        EventLog.k("suggest", "autoplay filtered by chip: \(picked.count) songs")
+        return picked
+    }
+
+    /// Up to [count] songs of the chip's radio that were not heard, queued or left, the way the first batch is made.
+    private func pickFromChip(_ hold: ChipHold, exclude: Set<String>, count: Int) async throws -> [TrackRef] {
         let taste = try await loadTaste()
         let block = try await blocklist()
-        let pool = Suggestions.mix([tracks], exclude: exclude, limit: count * Self.poolFactor, allow: { Suggestions.welcome($0, taste: taste, block: block) })
-        let picked = Array(Suggestions.rank(pool, taste: taste, strangerEvery: cachedAim.every).prefix(count))
-        EventLog.k("suggest", "autoplay filtered by chip: \(picked.count) songs")
+        let out = session.songsOut(now: now())
+        let resting = session.resting(except: [])
+        let pool = Suggestions.mix([hold.tracks], exclude: exclude.union(out.ids), limit: count * Self.poolFactor, excludeKeys: out.keys,
+                                   allow: { Suggestions.welcome($0, taste: taste, block: block) && (resting.isEmpty || !resting.contains(Taste.artistKey($0.artist))) })
+        return Array(Suggestions.rank(pool, taste: taste, strangerEvery: cachedAim.every).prefix(count))
+    }
+
+    /// The next batch from the chip kept for [anchor], from what its radio still has and then its next page. Nil when no
+    /// chip is kept for this song, or its radio ran out: autoplay then goes back to the radio of the song (G6).
+    private func chipBatch(_ anchor: String, exclude: Set<String>, count: Int) async throws -> [TrackRef]? {
+        // The person chose another song or list: the chip was for the one before
+        if let kept = chipHold, kept.anchor != anchor { chipHold = nil; activeChipLabel = nil }
+        guard let hold = chipHold else { return nil }
+        var picked = try await pickFromChip(hold, exclude: exclude, count: count)
+        if picked.count < count, let next = hold.continuation {
+            do {
+                let page = try await music.watchNextMore(next)
+                hold.tracks += page.tracks.map(\.ref)
+                hold.continuation = page.continuation
+                picked = try await pickFromChip(hold, exclude: exclude, count: count)
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                EventLog.w("suggest", "no next page for the chip radio: \(type(of: error))")
+            }
+        }
+        if picked.isEmpty {
+            chipHold = nil
+            activeChipLabel = nil
+            EventLog.w("suggest", "the chip radio ran out after \(hold.given) songs: back to the song's radio")
+            return nil
+        }
+        hold.given += picked.count
+        session.batchDone()
+        EventLog.k("suggest", "autoplay keeps the chip \(hold.label) for \(picked.count) more songs")
         return picked
     }
 
@@ -295,16 +354,19 @@ actor SuggestionFeed {
     func after(_ videoId: String, exclude: Set<String>, count: Int, contextTracks: [TrackRef] = []) async throws -> [TrackRef] {
         strictOffContextNext = false
         contextRound = 0
+        chipHold = nil
+        activeChipLabel = nil
         return try await afterMany([videoId], exclude: exclude, count: count, contextTracks: contextTracks)
     }
 
     /// Up to [count] songs to carry the personal queue on with, other than [exclude]: from the radio of [anchor],
     /// representative songs of [contextTracks] (A4), and of the last song autoplay gave that they heard. Needs the network.
     func carryOn(_ anchor: String, played: [String], exclude: Set<String>, count: Int, contextTracks: [TrackRef] = []) async throws -> [TrackRef] {
+        if let kept = try await chipBatch(anchor, exclude: exclude, count: count) { return kept }
         let heard = try await store.heardSince(now() - Self.sessionMs)
         let streak = Suggestions.skipStreak(played, heard: heard)
         let baseSeeds = Suggestions.carryOnSeeds(anchor, played: played, heard: heard)
-        // Carrying on is from the song, not from a chip's radio: the chip chosen before no longer shapes the queue
+        // No chip is kept for this song (or its radio ran out): carrying on is from the song's own radio
         activeChipLabel = nil
         if played.isEmpty {
             strictOffContextNext = false
@@ -352,6 +414,9 @@ actor SuggestionFeed {
         let streak = Suggestions.skipStreak(played, heard: try await store.heardSince(now() - Self.sessionMs))
         if streak < Suggestions.goBackAfterSkips { return [] }
         log("autoplay's next songs make way for songs like the chosen song after \(streak) songs left in a row")
+        // Songs left in a row: the chip's songs were not liked either
+        chipHold = nil
+        activeChipLabel = nil
         let round = contextRound
         contextRound += 1
         var repSeeds: [String] = []

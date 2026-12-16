@@ -49,6 +49,18 @@ class SuggestionFeed(
     private var lastTrackRegions: Map<String, String> = emptyMap()
     private var lastChips: List<RadioChip> = emptyList()
     private var activeChipLabel: String? = null
+
+    /** The radio of the chip the person chose, kept for the next batches while the song it was chosen for stays (G6). */
+    private class ChipHold(
+        val playlistId: String,
+        val params: String?,
+        val label: String,
+        val anchor: String,
+        var tracks: List<TrackRef>,
+        var continuation: String?,
+        var given: Int = 0,
+    )
+    private var chipHold: ChipHold? = null
     private var strictOffContextNext: Boolean = false
     private var contextRound: Int = 0
 
@@ -91,6 +103,7 @@ class SuggestionFeed(
         synchronized(contextLock) {
             strictOffContextNext = false
             activeChipLabel = null
+            chipHold = null
         }
         val anchor = contextTracks.first().videoId
         val artistRegions = MusicRegion.buildArtistRegions(contextTracks + store.listens().map { it.track } + store.liked().map { it.track })
@@ -103,26 +116,80 @@ class SuggestionFeed(
         return picked
     }
 
-    /** Fetches songs from a user-selected radio filter chip (C1). */
-    suspend fun filterByChip(playlistId: String, params: String?, label: String, exclude: Set<String>, count: Int): List<TrackRef> = work {
+    /**
+     * Fetches songs from a user-selected radio filter chip (C1). The chip is kept for [anchor], the song the person chose,
+     * so the next batches carry on from its radio too (G6).
+     */
+    suspend fun filterByChip(playlistId: String, params: String?, label: String, anchor: String?, exclude: Set<String>, count: Int): List<TrackRef> = work {
         if (playlistId.isEmpty()) {
-            synchronized(contextLock) { activeChipLabel = null }
+            synchronized(contextLock) { activeChipLabel = null; chipHold = null }
             return@work emptyList()
         }
-        val tracks = music.watchNextChip(playlistId, params).tracks
-            .map { TrackRef(it.videoId, it.title, it.artist, it.thumbUrl, it.durationSec * 1000, it.explicit, it.year) }
+        val res = music.watchNextChip(playlistId, params)
+        val tracks = res.tracks.map { TrackRef(it.videoId, it.title, it.artist, it.thumbUrl, it.durationSec * 1000, it.explicit, it.year) }
         if (tracks.isEmpty()) {
             EventLog.w("suggest", "the radio of the chosen chip gave no songs")
             return@work emptyList()
         }
-        synchronized(contextLock) { activeChipLabel = label.ifEmpty { null } }
-        val taste = taste()
-        val block = blocklist()
-        val pool = Suggestions.mix(listOf(tracks), exclude, count * POOL_FACTOR, allow = { Suggestions.welcome(it, taste, block) })
-        val aim = synchronized(tasteLock) { cachedAim.every }
-        val picked = Suggestions.rank(pool, taste, strangerEvery = aim).take(count)
+        val hold = ChipHold(playlistId, params, label, anchor.orEmpty(), tracks, res.continuation)
+        synchronized(contextLock) {
+            activeChipLabel = label.ifEmpty { null }
+            chipHold = if (anchor != null && label.isNotEmpty()) hold else null
+        }
+        val picked = pickFromChip(hold, exclude, count)
+        hold.given += picked.size
         EventLog.k("suggest", "autoplay filtered by chip: ${picked.size} songs")
         picked
+    }
+
+    /** Up to [count] songs of the chip's radio that were not heard, queued or left, the way the first batch is made. */
+    private suspend fun pickFromChip(hold: ChipHold, exclude: Set<String>, count: Int): List<TrackRef> {
+        val taste = taste()
+        val block = blocklist()
+        val out = session.songsOut(now())
+        val resting = session.resting(emptySet())
+        val pool = Suggestions.mix(
+            listOf(hold.tracks), exclude + out.first, count * POOL_FACTOR, excludeKeys = out.second,
+            allow = { Suggestions.welcome(it, taste, block) && (resting.isEmpty() || Taste.artistKey(it.artist) !in resting) },
+        )
+        val aim = synchronized(tasteLock) { cachedAim.every }
+        return Suggestions.rank(pool, taste, strangerEvery = aim).take(count)
+    }
+
+    /**
+     * The next batch from the chip kept for [anchor], from what its radio still has and then its next page. Null when no
+     * chip is kept for this song, or its radio ran out: autoplay then goes back to the radio of the song (G6).
+     */
+    private suspend fun chipBatch(anchor: String, exclude: Set<String>, count: Int): List<TrackRef>? {
+        val hold = synchronized(contextLock) {
+            val kept = chipHold
+            // The person chose another song or list: the chip was for the one before
+            if (kept != null && kept.anchor != anchor) { chipHold = null; activeChipLabel = null }
+            chipHold
+        } ?: return null
+        var picked = pickFromChip(hold, exclude, count)
+        val next = hold.continuation
+        if (picked.size < count && next != null) {
+            try {
+                val page = music.watchNextMore(next)
+                val more = page.tracks.map { TrackRef(it.videoId, it.title, it.artist, it.thumbUrl, it.durationSec * 1000, it.explicit, it.year) }
+                synchronized(contextLock) { hold.tracks = hold.tracks + more; hold.continuation = page.continuation }
+                picked = pickFromChip(hold, exclude, count)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                EventLog.w("suggest", "no next page for the chip radio: ${e.javaClass.simpleName}")
+            }
+        }
+        if (picked.isEmpty()) {
+            synchronized(contextLock) { chipHold = null; activeChipLabel = null }
+            EventLog.w("suggest", "the chip radio ran out after ${hold.given} songs: back to the song's radio")
+            return null
+        }
+        hold.given += picked.size
+        session.batchDone()
+        EventLog.k("suggest", "autoplay keeps the chip ${hold.label} for ${picked.size} more songs")
+        return picked
     }
 
     /** Notes a song skipped during autoplay (A7): if off-context in a pure context, next batch drops the off-context slot. */
@@ -321,6 +388,8 @@ class SuggestionFeed(
         synchronized(contextLock) {
             strictOffContextNext = false
             contextRound = 0
+            chipHold = null
+            activeChipLabel = null
         }
         return afterMany(listOf(videoId), exclude, count, contextTracks = contextTracks)
     }
@@ -337,11 +406,12 @@ class SuggestionFeed(
         count: Int,
         contextTracks: List<TrackRef> = emptyList(),
     ): List<TrackRef> {
+        chipBatch(anchor, exclude, count)?.let { return it }
         val heard = store.heardSince(now() - SESSION_MS)
         val streak = Suggestions.skipStreak(played, heard)
         val baseSeeds = Suggestions.carryOnSeeds(anchor, played, heard)
         val (round, strict) = synchronized(contextLock) {
-            // Carrying on is from the song, not from a chip's radio: the chip chosen before no longer shapes the queue
+            // No chip is kept for this song (or its radio ran out): carrying on is from the song's own radio
             activeChipLabel = null
             if (played.isEmpty()) {
                 strictOffContextNext = false
@@ -406,7 +476,12 @@ class SuggestionFeed(
         val streak = Suggestions.skipStreak(played, store.heardSince(now() - SESSION_MS))
         if (streak < Suggestions.SKIP_STREAK) return emptyList()
         log("autoplay's next songs make way for songs like the chosen song after $streak songs left in a row")
-        val round = synchronized(contextLock) { contextRound++ }
+        val round = synchronized(contextLock) {
+            // Songs left in a row: the chip's songs were not liked either
+            chipHold = null
+            activeChipLabel = null
+            contextRound++
+        }
         val repSeeds = if (contextTracks.size > 1) {
             val artistRegions = MusicRegion.buildArtistRegions(contextTracks + store.listens().map { it.track } + store.liked().map { it.track })
             val prelim = MusicRegion.profile(contextTracks, artistRegions)

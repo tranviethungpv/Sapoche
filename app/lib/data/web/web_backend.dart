@@ -1901,7 +1901,7 @@ class WebBackend extends BackendDefaults {
       final ctx = Queues.contextTracks(snap.queue.take(snap.index + 1).toList(), fromAutoplay: _fromAutoplay, isQueued: (e) => snap.queued.contains(e.id));
       fetched = await _suggestions.carryOn(trail.anchor, trail.played, exclude, _autoplayCount, contextTracks: ctx);
     } else {
-      fetched = await _suggestions.filterByChip(playlistId, params, label, exclude, _autoplayCount);
+      fetched = await _suggestions.filterByChip(playlistId, params, label, Queues.carryOn(snap.queue, _fromAutoplay)?.anchor, exclude, _autoplayCount);
     }
     if (_session != null) return;
     // The radio can take long on a slow network and the music goes on meanwhile: what is ahead, and what is already

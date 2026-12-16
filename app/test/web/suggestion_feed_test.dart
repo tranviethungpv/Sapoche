@@ -260,23 +260,62 @@ void main() {
     await logged.renew(force: false);
     expect(lines.any((l) => l.startsWith('suggestions renewed: ')), isTrue);
   });
-  test('a chip stays on until autoplay carries on from the song, which no longer follows the chip', () async {
-    radios['a'] = [ref('x', 'New')];
-    radios['b'] = [ref('y', 'New')];
-    final chips = SuggestionFeed(
-      store: library,
-      now: () => clock,
-      radio: (id) async => radios[id] ?? (throw StateError('no radio')),
-      watchNextChip: (playlistId, params) async => WatchNext([
-        MusicTrack(videoId: 'c1', title: 'Song c1', artist: 'Pop Star', durMs: 200000, isSong: true),
-      ]),
-    );
-    expect(chips.contextInfo().activeChip, isNull);
-    final picked = await chips.filterByChip('RDAT1', 'p1', 'Chill', {'a'}, 5);
-    expect(picked, isNotEmpty);
-    expect(chips.contextInfo().activeChip, 'Chill');
-    await chips.carryOn('a', const [], {'a'}, 5);
-    expect(chips.contextInfo().activeChip, isNull, reason: 'the queue is no longer the chip radio');
+  group('a chip is kept for the next batches (G6)', () {
+    final lines = <String>[];
+    SuggestionFeed withChip({int songs = 12, String? continuation, int more = 0}) {
+      radios['a'] = [ref('x', 'New')];
+      radios['b'] = [ref('y', 'New')];
+      MusicTrack c(String id) => MusicTrack(videoId: id, title: 'Song $id', artist: 'Star $id', durMs: 200000, isSong: true);
+      return SuggestionFeed(
+        store: library,
+        now: () => clock,
+        log: lines.add,
+        radio: (id) async => radios[id] ?? (throw StateError('no radio')),
+        watchNextChip: (playlistId, params) async =>
+            WatchNext([for (var i = 0; i < songs; i++) c('c$i')], continuation: continuation),
+        watchNextMore: (token) async => WatchNext([for (var i = 0; i < more; i++) c('m$i')]),
+      );
+    }
+
+    setUp(lines.clear);
+
+    test('it stays on while the song stays, and its radio goes on from where it was', () async {
+      final chips = withChip();
+      expect(chips.contextInfo().activeChip, isNull);
+      final first = await chips.filterByChip('RDAT1', 'p1', 'Chill', 'a', {'a'}, 5);
+      expect(first, hasLength(5));
+      expect(chips.contextInfo().activeChip, 'Chill');
+      final seen = {'a', for (final t in first) t.videoId};
+      final second = await chips.carryOn('a', const [], seen, 5);
+      expect(second.every((t) => t.videoId.startsWith('c')), isTrue, reason: 'still the chip radio');
+      expect(second.map((t) => t.videoId).toSet().intersection(seen), isEmpty);
+      expect(chips.contextInfo().activeChip, 'Chill');
+      expect(lines, contains('autoplay keeps the chip Chill for 5 more songs'));
+    });
+
+    test('it goes on to the next page of the radio when the first is used up', () async {
+      final chips = withChip(songs: 5, continuation: 'CONT', more: 5);
+      final first = await chips.filterByChip('RDAT1', 'p1', 'Chill', 'a', {'a'}, 5);
+      final second = await chips.carryOn('a', const [], {'a', for (final t in first) t.videoId}, 5);
+      expect(second, hasLength(5));
+      expect(second.every((t) => t.videoId.startsWith('m')), isTrue);
+    });
+
+    test('another song, or a radio that ran out, goes back to the radio of the song', () async {
+      final chips = withChip(songs: 5);
+      final first = await chips.filterByChip('RDAT1', 'p1', 'Chill', 'a', {'a'}, 5);
+      final seen = {'a', for (final t in first) t.videoId};
+      final out = await chips.carryOn('a', const [], seen, 5);
+      expect(out.map((t) => t.videoId), ['x'], reason: "the radio of the song");
+      expect(chips.contextInfo().activeChip, isNull);
+      expect(lines.any((l) => l.startsWith('the chip radio ran out after 5 songs')), isTrue);
+
+      final other = withChip();
+      await other.filterByChip('RDAT1', 'p1', 'Chill', 'a', {'a'}, 5);
+      final b = await other.carryOn('b', const [], {'b'}, 5);
+      expect(b.map((t) => t.videoId), ['y']);
+      expect(other.contextInfo().activeChip, isNull, reason: 'the chip was for another song');
+    });
   });
   test('the chips of the song playing are had for the header before any round of autoplay ran', () async {
     var asked = 0;

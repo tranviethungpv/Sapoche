@@ -1505,6 +1505,9 @@ final class GroupController {
         return onQueue({ $0.remove(itemId) }) { send(Wire.queueRemove(itemId)) }
     }
 
+    /// The song the person chose that autoplay carries on from, or nil without one: what a chip of autoplay is kept for (G6).
+    func autoplayAnchor() -> String? { Queues.carryOn(local.snapshot.value.queue, fromAutoplay: fromAutoplay)?.anchor }
+
     /// The song was liked: when it is one autoplay chose, the next songs are looked for like it as well (G5).
     func liked(_ track: TrackRef) {
         if session == nil, sources.of(track.videoId) == ListenSource.auto { noteLiked?(track) }

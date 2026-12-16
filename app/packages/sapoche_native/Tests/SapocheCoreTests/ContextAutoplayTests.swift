@@ -158,4 +158,78 @@ final class ContextAutoplayTests: XCTestCase {
         XCTAssertTrue(picked.prefix(3).contains { $0.artist == "Sơn Tùng M-TP" })
         XCTAssertLessThanOrEqual(picked.filter { $0.videoId.hasPrefix("us") }.count, 1)
     }
+
+    /// A radio that has a chip: [songs] songs on the first page and [more] on the next; everything else is not had.
+    private final class ChipMusic: MusicSource, @unchecked Sendable {
+        let songs: Int, more: Int
+        init(songs: Int, more: Int = 0) { self.songs = songs; self.more = more }
+        private func track(_ id: String) -> MusicTrack { MusicTrack(videoId: id, title: "Song \(id)", artist: "Star \(id)", durationSec: 200) }
+        func watchNext(_ videoId: String, radio: Bool) async throws -> WatchNext {
+            WatchNext(tracks: [track("x0000000001")], lyricsId: nil, relatedId: nil)
+        }
+        func watchNextChip(_ playlistId: String, params: String?) async throws -> WatchNext {
+            WatchNext(tracks: (0..<songs).map { track(String(format: "c%010d", $0)) }, lyricsId: nil, relatedId: nil, continuation: more > 0 ? "CONT" : nil)
+        }
+        func watchNextMore(_ continuation: String) async throws -> WatchNext {
+            WatchNext(tracks: (0..<more).map { track(String(format: "m%010d", $0)) }, lyricsId: nil, relatedId: nil)
+        }
+        func related(_ relatedId: String) async throws -> Related { throw URLError(.badURL) }
+        func views(_ videoId: String) async throws -> Int64? { nil }
+        func lyrics(_ lyricsId: String) async throws -> String? { nil }
+        func artist(_ artistId: String) async throws -> ArtistPage { throw URLError(.badURL) }
+        func collection(_ id: String) async throws -> CollectionPage { throw URLError(.badURL) }
+        func more(_ token: String) async throws -> Continuation { throw URLError(.badURL) }
+        func searchPage(_ query: String, params: String?) async throws -> SearchPage { throw URLError(.badURL) }
+        func searchMore(_ token: String) async throws -> SearchPage { throw URLError(.badURL) }
+        func searchSongs(_ query: String) async throws -> [MusicTrack] { throw URLError(.badURL) }
+        func searchVideos(_ query: String) async throws -> [MusicTrack] { throw URLError(.badURL) }
+        func trending(language: String) async throws -> [MusicShelf] { throw URLError(.badURL) }
+        func home(language: String, params: String?) async throws -> MusicHome { throw URLError(.badURL) }
+        func charts() async throws -> [MusicShelf] { throw URLError(.badURL) }
+    }
+
+    private func chipFeed(songs: Int, more: Int = 0) throws -> SuggestionFeed {
+        let feed = MusicFeed(music: ChipMusic(songs: songs, more: more), lyricsClient: LyricsClient { _ in nil },
+                             lyricsStore: LyricsStore(dir: FileManager.default.temporaryDirectory.appendingPathComponent("l-\(UUID().uuidString)")))
+        return SuggestionFeed(store: try LibraryStore(path: ":memory:"), resolver: FakeResolver(), music: feed, now: { 5_000 })
+    }
+
+    func testAChipIsKeptForTheNextBatchesWhileTheSongStays() async throws {
+        let feed = try chipFeed(songs: 12)
+        let first = try await feed.filterByChip("RDAT1", params: "p1", label: "Chill", anchor: "a0000000001", exclude: ["a0000000001"], count: 5)
+        XCTAssertEqual(first.count, 5)
+        var activeChip = await feed.contextInfo()["activeChip"] as? String
+        XCTAssertEqual(activeChip, "Chill")
+        let seen = Set(first.map(\.videoId)).union(["a0000000001"])
+        let second = try await feed.carryOn("a0000000001", played: [], exclude: seen, count: 5)
+        XCTAssertEqual(second.count, 5)
+        XCTAssertTrue(second.allSatisfy { $0.videoId.hasPrefix("c") }, "still the chip radio")
+        XCTAssertTrue(Set(second.map(\.videoId)).isDisjoint(with: seen))
+        activeChip = await feed.contextInfo()["activeChip"] as? String
+        XCTAssertEqual(activeChip, "Chill")
+    }
+
+    func testAChipGoesOnToTheNextPageOfItsRadio() async throws {
+        let feed = try chipFeed(songs: 5, more: 5)
+        let first = try await feed.filterByChip("RDAT1", params: "p1", label: "Chill", anchor: "a0000000001", exclude: ["a0000000001"], count: 5)
+        let second = try await feed.carryOn("a0000000001", played: [], exclude: Set(first.map(\.videoId)).union(["a0000000001"]), count: 5)
+        XCTAssertEqual(second.count, 5)
+        XCTAssertTrue(second.allSatisfy { $0.videoId.hasPrefix("m") })
+    }
+
+    func testAChipForAnotherSongOrARadioThatRanOutGoesBackToTheRadioOfTheSong() async throws {
+        let feed = try chipFeed(songs: 5)
+        let first = try await feed.filterByChip("RDAT1", params: "p1", label: "Chill", anchor: "a0000000001", exclude: ["a0000000001"], count: 5)
+        let out = try await feed.carryOn("a0000000001", played: [], exclude: Set(first.map(\.videoId)).union(["a0000000001"]), count: 5)
+        XCTAssertEqual(out.map(\.videoId), ["x0000000001"], "the radio of the song")
+        var activeChip = await feed.contextInfo()["activeChip"] as? String
+        XCTAssertNil(activeChip)
+
+        let other = try chipFeed(songs: 12)
+        _ = try await other.filterByChip("RDAT1", params: "p1", label: "Chill", anchor: "a0000000001", exclude: ["a0000000001"], count: 5)
+        let b = try await other.carryOn("b0000000001", played: [], exclude: ["b0000000001"], count: 5)
+        XCTAssertEqual(b.map(\.videoId), ["x0000000001"])
+        activeChip = await other.contextInfo()["activeChip"] as? String
+        XCTAssertNil(activeChip, "the chip was for another song")
+    }
 }

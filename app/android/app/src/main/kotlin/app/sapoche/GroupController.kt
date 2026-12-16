@@ -1407,6 +1407,9 @@ class GroupController(
         return onQueue({ it.remove(itemId) }) { send(Protocol.queueRemove(itemId)) }
     }
 
+    /** The song the person chose that autoplay carries on from, or null without one: what a chip of autoplay is kept for (G6). */
+    fun autoplayAnchor(): String? = Queues.carryOn(local.snapshot.value.queue, ::fromAutoplay)?.first
+
     /** The song was liked: when it is one autoplay chose, the next songs are looked for like it as well (G5). */
     fun liked(track: TrackRef) {
         if (session == null && sources.of(track.videoId) == ListenSource.AUTO) noteLiked(track)
