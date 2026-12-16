@@ -262,6 +262,25 @@ class SuggestionsTest {
     }
 
     @Test
+    fun `the room's taste counts every member the same and lifts what others shared, for half of the weight (G9)`() {
+        val room = Suggestions.groupTaste(listOf(listOf("Friend", "Friend", "Solo"), listOf("friend"), listOf("Other")))
+        assertEquals(1.0, room[Taste.artistKey("Friend")], "two of three members shared it, the most shared")
+        assertEquals(0.5, room[Taste.artistKey("Other")], "one of three: half as much")
+        assertEquals(0.5, room[Taste.artistKey("Solo")], "a member who shares two songs of an artist counts once")
+        assertTrue(Suggestions.groupTaste(emptyList()).isEmpty())
+        assertTrue(Suggestions.groupTaste(listOf(emptyList(), emptyList())).isEmpty())
+
+        val mine = tasteOf("Mine")
+        val list = listOf(by("a", "A"), by("b", "B"), by("c", "C"), by("d", "Friend"), by("e", "E"), by("f", "F"))
+        val alone = ids(Suggestions.rank(list, mine))
+        val together = ids(Suggestions.rank(list, mine, group = room))
+        assertTrue(together.indexOf("d") < alone.indexOf("d"), "the room's favourite is pulled up, as Jam does: $alone then $together")
+        assertEquals(alone.toSet(), together.toSet(), "nothing is added or lost")
+        val withMine = listOf(by("a", "A"), by("m", "Mine"), by("e", "Friend"))
+        assertEquals("m", ids(Suggestions.rank(withMine, mine, group = Suggestions.groupTaste(listOf(listOf("Friend"))))).first(), "half and half: the device's own favourite still comes first")
+    }
+
+    @Test
     fun `rank keeps a song with one old skip or a skip plus listen, and drops a freshly skipped song`() {
         val now = 1_000L * 24 * 60 * 60 * 1000
         val day = 24L * 60 * 60 * 1000

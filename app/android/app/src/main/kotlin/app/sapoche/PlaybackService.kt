@@ -151,7 +151,7 @@ class PlaybackService : MediaLibraryService() {
             moreLike = { seeds, exclude, count, ctx -> SapocheApp.suggestions.afterMany(seeds, exclude, count, contextTracks = ctx) },
             carryOn = { anchor, played, exclude, count, ctx -> SapocheApp.suggestions.carryOn(anchor, played, exclude, count, contextTracks = ctx) },
             turnBack = { anchor, played, exclude, count, ctx -> SapocheApp.suggestions.turnBack(anchor, played, exclude, count, contextTracks = ctx) },
-            forRoom = { seeds, played, exclude, count, ctx -> SapocheApp.suggestions.forRoom(seeds, played, exclude, count, contextTracks = ctx) },
+            forRoom = { seeds, played, exclude, count, ctx, members -> SapocheApp.suggestions.forRoom(seeds, played, exclude, count, contextTracks = ctx, members = members) },
             noteSkipped = { track -> SapocheApp.suggestions.noteSkipped(track) },
             noteRemoved = { track -> SapocheApp.suggestions.noteRemoved(track) },
             noteLiked = { track -> SapocheApp.suggestions.noteLiked(track) },

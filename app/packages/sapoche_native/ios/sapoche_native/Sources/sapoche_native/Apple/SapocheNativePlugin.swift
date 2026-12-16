@@ -177,7 +177,7 @@ final class SapocheRuntime {
             moreLikeContext: { seeds, exclude, count, ctx in try await suggestions.afterMany(seeds, exclude: exclude, count: count, contextTracks: ctx) },
             carryOnContext: { anchor, played, exclude, count, ctx in try await suggestions.carryOn(anchor, played: played, exclude: exclude, count: count, contextTracks: ctx) },
             turnBackContext: { anchor, played, exclude, count, ctx in try await suggestions.turnBack(anchor, played: played, exclude: exclude, count: count, contextTracks: ctx) },
-            forRoomContext: { seeds, played, exclude, count, ctx in try await suggestions.forRoom(seeds, played: played, exclude: exclude, count: count, contextTracks: ctx) },
+            forRoomContext: { seeds, played, exclude, count, ctx, members in try await suggestions.forRoom(seeds, played: played, exclude: exclude, count: count, contextTracks: ctx, members: members) },
             noteSkipped: { track in Task { await suggestions.noteSkipped(track) } },
             noteRemoved: { track in Task { await suggestions.noteRemoved(track) } },
             noteLiked: { track in Task { await suggestions.noteLiked(track) } },

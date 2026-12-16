@@ -373,6 +373,21 @@ enum Suggestions {
     /// A song below `Taste.dropBelow` is dropped, every fifth place is kept for an artist they do not know yet if the
     /// list has one, no artist comes more than [maxPerArtist] times, and no more than one of five songs is one of
     /// [familiar]. The order is the same whenever the same list and the same taste are given.
+    /// How much of a room's taste counts beside this device's own when it ranks songs for the room (G9).
+    static let groupShare = 0.5
+
+    /// How much of the room likes each artist, from the artists of the songs each member shared (`members`, one list per
+    /// member): the share of members who offered it, scaled so the most shared artist is 1. Every member weighs the same,
+    /// however many songs they shared. Empty when nobody shared anything.
+    static func groupTaste(_ members: [[String]]) -> [String: Double] {
+        var counts: [String: Int] = [:]
+        for artists in members {
+            for key in Set(artists.map { Taste.artistKey($0) }.filter { !$0.isEmpty }) { counts[key, default: 0] += 1 }
+        }
+        guard let most = counts.values.max() else { return [:] }
+        return counts.mapValues { Double($0) / Double(most) }
+    }
+
     static func rank(_ list: [TrackRef], taste: Taste, familiar: Set<String> = [], votes: [String: Double] = [:],
                      strangerEvery: Int = Suggestions.strangerEvery, bestPos: [String: Int] = [:],
                      context: MusicRegion.ContextProfile? = nil, regionOf: ((TrackRef) -> String)? = nil,
@@ -381,11 +396,16 @@ enum Suggestions {
                      /// How many songs of `familiar` may come in each `familiarEvery`: more when the person asked for what they know (G12).
                      familiarShare: Int = 1,
                      /// How much the fondness for an artist counts: half when the person asked for what is new (G12).
-                     affinityScale: Double = 1.0) -> [TrackRef] {
+                     affinityScale: Double = 1.0,
+                     /// What the room likes (`groupTaste`): half of how much an artist counts, the other half being this device's own taste (G9).
+                     group: [String: Double] = [:]) -> [TrackRef] {
         let strongest = taste.strongestArtist
         let hasContext = context != nil && context!.hasProfile && regionOf != nil
         let isPure = hasContext && context!.pure
-        func affinity(_ track: TrackRef) -> Double { strongest <= 0 ? 0 : min(max(taste.artistScore(track.artist) / strongest, 0), 1) }
+        func own(_ track: TrackRef) -> Double { strongest <= 0 ? 0 : min(max(taste.artistScore(track.artist) / strongest, 0), 1) }
+        func affinity(_ track: TrackRef) -> Double {
+            group.isEmpty ? own(track) : (1 - groupShare) * own(track) + groupShare * (group[Taste.artistKey(track.artist)] ?? 0)
+        }
         func base(_ index: Int, _ track: TrackRef) -> Double { votes[songKey(track)] ?? (1 / (1 + Double(index) / positionSpan)) }
         func posOf(_ index: Int, _ track: TrackRef) -> Int { bestPos[songKey(track)] ?? index }
         func fitOf(_ track: TrackRef) -> Double { hasContext ? context!.fit(regionOf!(track), unknownFit: unknownFit) : 1.0 }

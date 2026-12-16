@@ -607,6 +607,24 @@ abstract final class Suggestions {
     return (every: every, newHeardPct: newPct, knownHeardPct: knownPct, total: total, enough: true);
   }
 
+  /// How much of a room's taste counts beside this device's own when it ranks songs for the room (G9).
+  static const groupShare = 0.5;
+
+  /// How much of the room likes each artist, from the artists of the songs each member shared ([members], one list per
+  /// member): the share of members who offered it, scaled so the most shared artist is 1. Every member weighs the same,
+  /// however many songs they shared. Empty when nobody shared anything.
+  static Map<String, double> groupTaste(List<List<String>> members) {
+    final counts = <String, int>{};
+    for (final artists in members) {
+      for (final key in {for (final a in artists) Taste.artistKey(a)}) {
+        if (key.isNotEmpty) counts[key] = (counts[key] ?? 0) + 1;
+      }
+    }
+    if (counts.isEmpty) return const {};
+    final most = counts.values.reduce((a, b) => a > b ? a : b);
+    return {for (final e in counts.entries) e.key: e.value / most};
+  }
+
   static List<TrackRef> rank(
     List<TrackRef> list,
     Taste taste, [
@@ -623,11 +641,15 @@ abstract final class Suggestions {
     int familiarShare = 1,
     // How much the fondness for an artist counts: half when the person asked for what is new (G12).
     double affinityScale = 1.0,
+    // What the room likes ([groupTaste]): half of how much an artist counts, the other half being this device's own taste (G9).
+    Map<String, double> group = const {},
   ]) {
     final strongest = taste.strongestArtist;
     final hasContext = context != null && context.hasProfile && regionOf != null;
     final isPure = hasContext && context.pure;
-    double affinity(TrackRef t) => strongest <= 0 ? 0.0 : (taste.artistScore(t.artist) / strongest).clamp(0.0, 1.0);
+    double own(TrackRef t) => strongest <= 0 ? 0.0 : (taste.artistScore(t.artist) / strongest).clamp(0.0, 1.0);
+    double affinity(TrackRef t) =>
+        group.isEmpty ? own(t) : (1 - groupShare) * own(t) + groupShare * (group[Taste.artistKey(t.artist)] ?? 0.0);
     double base(int i, TrackRef t) => votes[songKey(t)] ?? (1 / (1 + i / _positionSpan));
     int posOf(int i, TrackRef t) => bestPos[songKey(t)] ?? i;
     double fitOf(TrackRef t) => hasContext ? context.fit(regionOf(t), unknownFit: unknownFit) : 1.0;

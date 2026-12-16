@@ -520,6 +520,32 @@ void main() {
       expect(ids(Suggestions.rank(list.sublist(0, 5), t)), ['a', 'b', 'c', 'd', 'e']);
     });
 
+    test("the room's taste counts every member the same and lifts what others shared, for half of the weight (G9)", () {
+      final room = Suggestions.groupTaste([
+        ['Friend', 'Friend', 'Solo'],
+        ['friend'],
+        ['Other'],
+      ]);
+      expect(room[Taste.artistKey('Friend')], 1.0, reason: 'two of three members shared it, the most shared');
+      expect(room[Taste.artistKey('Other')], 0.5, reason: 'one of three: half as much');
+      expect(room[Taste.artistKey('Solo')], 0.5, reason: 'a member who shares two songs of an artist counts once');
+      expect(Suggestions.groupTaste(const []), isEmpty);
+      expect(Suggestions.groupTaste(const [[], []]), isEmpty);
+
+      final mine = tasteOf(['Mine']);
+      final list = [by('a', 'A'), by('b', 'B'), by('c', 'C'), by('d', 'Friend'), by('e', 'E'), by('f', 'F')];
+      final alone = ids(Suggestions.rank(list, mine));
+      final together = ids(Suggestions.rank(list, mine, const {}, const {}, 5, const {}, null, null, false, const {}, 0.5, 1, 1.0, room));
+      expect(together.indexOf('d'), lessThan(alone.indexOf('d')), reason: "the room's favourite is pulled up, as Jam does");
+      expect({...together}, {...alone}, reason: 'nothing is added or lost');
+      final withMine = [by('a', 'A'), by('m', 'Mine'), by('e', 'Friend')];
+      final half = Suggestions.groupTaste([
+        ['Friend'],
+      ]);
+      expect(ids(Suggestions.rank(withMine, mine, const {}, const {}, 5, const {}, null, null, false, const {}, 0.5, 1, 1.0, half)).first, 'm',
+          reason: "half and half: the device's own favourite still comes first");
+    });
+
     test('ranking gives the same order every time', () {
       final t = tasteOf(['Known']);
       final list = [by('a', 'Known'), by('b', 'B'), by('c', 'Known'), by('d', 'D'), by('e', 'E'), by('f', 'F')];

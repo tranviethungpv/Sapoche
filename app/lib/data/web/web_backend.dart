@@ -1089,20 +1089,16 @@ class WebBackend extends BackendDefaults {
     if (_send(message)) _sentTaste = message;
   }
 
-  /// The video ids each member offered in [tastes], opened with the room's secret when the chat is sealed; a member whose
+  /// The songs each member offered in [tastes], opened with the room's secret when the chat is sealed; a member whose
   /// offer cannot be read is left out.
-  Future<List<List<String>>> _openOffers(List<MemberTaste> tastes) async {
+  Future<List<List<TasteSeed>>> _openOffers(List<MemberTaste> tastes) async {
     final room = _roomCode;
     final secret = room != null && _session?.snapshot.state?.enc == true ? ChatCipher.decodeSecret(_secrets[room] ?? '') : null;
     return [
       for (final member in tastes)
-        [
-          for (final seed
-              in member.seeds ??
-                  (member.s != null && secret != null ? await ChatCipher.openTaste(secret, room!, member.by, member.s!) : null) ??
-                  const <TasteSeed>[])
-            seed.v,
-        ],
+        member.seeds ??
+            (member.s != null && secret != null ? await ChatCipher.openTaste(secret, room!, member.by, member.s!) : null) ??
+            const <TasteSeed>[],
     ];
   }
 
@@ -1366,7 +1362,8 @@ class WebBackend extends BackendDefaults {
     try {
       final entries = _session?.snapshot.state?.queue ?? const <QueueEntry>[];
       // The songs of the queue, and a song of each member who offered some, going round with each time the room runs out
-      final seeds = Queues.blend(Queues.seeds(entries, ask.videoId), await _openOffers(ask.tastes), ask.epoch);
+      final offered = await _openOffers(ask.tastes);
+      final seeds = Queues.blend(Queues.seeds(entries, ask.videoId), [for (final m in offered) [for (final s in m) s.v]], ask.epoch);
       final more = await Queues.retrying<TrackRef>(
         stillWanted: wanted,
         missed: (n, e) => _note('sync: autoplay try #$n found nothing for the room${e == null ? '' : ': $e'}'),
@@ -1378,6 +1375,7 @@ class WebBackend extends BackendDefaults {
             {for (final e in queue) e.videoId},
             _autoplayCount,
             contextTracks: Queues.contextTracks(queue),
+            members: [for (final m in offered) [for (final s in m) s.ar]],
           );
         },
       );

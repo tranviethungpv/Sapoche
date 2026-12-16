@@ -228,6 +228,19 @@ final class ContextAutoplayTests: XCTestCase {
         XCTAssertEqual(reasons[batch[0].videoId], "new", "an artist not heard before")
     }
 
+    func testARoomsAutoplayGivesTheReasonGroupForSongsOfArtistsTheMembersShared() async throws {
+        let feed = try chipFeed(songs: 0)
+        let alone = try await feed.forRoom(["s0000000001"], played: [], exclude: ["s0000000001"], count: 5)
+        XCTAssertEqual(alone.map(\.videoId), ["x0000000001"])
+        var reasons = await feed.contextInfo()["reasons"] as? [String: String]
+        XCTAssertNotEqual(reasons?["x0000000001"], "group", "nobody shared anything")
+        let together = try await feed.forRoom(["s0000000001"], played: [], exclude: ["s0000000001"], count: 5,
+                                              members: [["Star x0000000001"], ["star x0000000001", "Else"]])
+        XCTAssertEqual(together.map(\.videoId), ["x0000000001"])
+        reasons = await feed.contextInfo()["reasons"] as? [String: String]
+        XCTAssertEqual(reasons?["x0000000001"], "group")
+    }
+
     func testAChipIsKeptForTheNextBatchesWhileTheSongStays() async throws {
         let feed = try chipFeed(songs: 12)
         let first = try await feed.filterByChip("RDAT1", params: "p1", label: "Chill", anchor: "a0000000001", exclude: ["a0000000001"], count: 5)

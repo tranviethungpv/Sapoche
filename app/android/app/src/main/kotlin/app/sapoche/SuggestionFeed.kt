@@ -583,7 +583,8 @@ class SuggestionFeed(
     /**
      * Up to [count] songs for a room that ran out, other than [exclude]: from the radios of [seeds] (the last song first),
      * without the last song when the room left the last few of autoplay's songs ([played], the latest first; see
-     * [Suggestions.roomSeeds]). Needs the network.
+     * [Suggestions.roomSeeds]). [members] holds, for each member, the artists of the songs they shared with the room: what
+     * the whole room likes counts for half in the ranking, beside this device's own taste (G9). Needs the network.
      */
     suspend fun forRoom(
         seeds: List<String>,
@@ -591,12 +592,15 @@ class SuggestionFeed(
         exclude: Set<String>,
         count: Int,
         contextTracks: List<TrackRef> = emptyList(),
+        members: List<List<String>> = emptyList(),
     ): List<TrackRef> {
         val heard = store.heardSince(now() - SESSION_MS)
         val kept = Suggestions.roomSeeds(seeds, played, heard)
         if (kept.size < seeds.size) log("room autoplay leaves the last song out after ${Suggestions.skipStreak(played, heard)} songs left in a row")
         val weights = kept.indices.map { (1.0 - 0.15 * it).coerceAtLeast(0.4) }
-        return afterMany(kept, exclude, count, weights = weights, contextTracks = contextTracks)
+        val group = Suggestions.groupTaste(members)
+        if (group.isNotEmpty()) EventLog.k("suggest", "room autoplay ranks for ${members.count { it.isNotEmpty() }} members, ${group.size} artists offered")
+        return afterMany(kept, exclude, count, weights = weights, contextTracks = contextTracks, group = group)
     }
 
     private data class RadioResult(
@@ -623,6 +627,8 @@ class SuggestionFeed(
         useSession: Boolean = false,
         /** The artist of the song before the first one, so no artist plays twice in a row across two batches (G7). */
         previousArtist: String? = null,
+        /** What the room likes, from [Suggestions.groupTaste]: it takes half of how much an artist counts (G9). */
+        group: Map<String, Double> = emptyMap(),
     ): List<TrackRef> = work {
         val taste = taste()
         val block = blocklist()
@@ -823,6 +829,7 @@ class SuggestionFeed(
             unknownFit = unknownFit,
             familiarShare = if (discovery == DISCOVERY_FAMILIAR) 2 else 1,
             affinityScale = if (discovery == DISCOVERY_NEW) 0.5 else 1.0,
+            group = group,
         )
         // The songs of one artist or one album's artist are meant to come together: only a mix is spread
         val oneArtist = contextArtists.size == 1 && profile.totalCount >= 2
@@ -836,6 +843,7 @@ class SuggestionFeed(
                 t.videoId to when {
                     t.videoId in chipIds -> "chip|$chipLabel"
                     t.videoId in familiar -> "familiar"
+                    (group[Taste.artistKey(t.artist)] ?: 0.0) > 0.0 -> "group"
                     !taste.knows(t.artist) -> "new"
                     strongest > 0 && taste.artistScore(t.artist) / strongest >= FOND_REASON_MIN -> "fond|${Taste.artistLabel(t.artist)}"
                     else -> "anchor|$anchorTitle"

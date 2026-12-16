@@ -169,6 +169,31 @@ void main() {
     expect(lines.first, 'room autoplay leaves the last song out after 2 songs left in a row');
   });
 
+  test("a room's autoplay lifts the artists the members shared, and tells only how many (G9)", () async {
+    final lines = <String>[];
+    final logged = SuggestionFeed(
+      store: library,
+      now: () => clock,
+      log: lines.add,
+      radio: (id) async => radios[id] ?? (throw StateError('no radio')),
+    );
+    radios['r'] = [ref('x1', 'X1'), ref('x2', 'X2'), ref('x3', 'X3'), ref('f1', 'Friend'), ref('x4', 'X4'), ref('x5', 'X5')];
+    final alone = await logged.forRoom(['r'], const [], {'r'}, 6);
+    expect(lines.where((l) => l.startsWith('room autoplay ranks')), isEmpty, reason: 'nobody shared anything');
+    final together = await logged.forRoom(
+      ['r'],
+      const [],
+      {'r'},
+      6,
+      members: const [
+        ['Friend'],
+        ['friend', 'Else'],
+      ],
+    );
+    expect(together.map((t) => t.videoId).toList().indexOf('f1'), lessThan(alone.map((t) => t.videoId).toList().indexOf('f1')));
+    expect(lines.where((l) => l.startsWith('room autoplay ranks')).single, 'room autoplay ranks for 2 members, 2 artists offered');
+  });
+
   test('a loved song heard this week but not lately comes back, one in five', () async {
     for (var i = 0; i < 3; i++) {
       library.recordListen(song('loved', 'Loved'));

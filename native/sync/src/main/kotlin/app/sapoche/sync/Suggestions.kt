@@ -290,6 +290,23 @@ object Suggestions {
         return NewArtistAim(every, newPct, knownPct, total, enough = true)
     }
 
+    /** How much of a room's taste counts beside this device's own when it ranks songs for the room (G9). */
+    const val GROUP_SHARE = 0.5
+
+    /**
+     * How much of the room likes each artist, from the artists of the songs each member shared ([members], one list per
+     * member): the share of members who offered it, scaled so the most shared artist is 1. Every member weighs the same,
+     * however many songs they shared. Empty when nobody shared anything.
+     */
+    fun groupTaste(members: List<List<String>>): Map<String, Double> {
+        val counts = HashMap<String, Int>()
+        for (artists in members) {
+            for (key in artists.map { Taste.artistKey(it) }.filter { it.isNotEmpty() }.toSet()) counts.merge(key, 1, Int::plus)
+        }
+        val most = counts.values.maxOrNull() ?: return emptyMap()
+        return counts.mapValues { it.value.toDouble() / most }
+    }
+
     fun rank(
         list: List<TrackRef>,
         taste: Taste,
@@ -306,11 +323,15 @@ object Suggestions {
         familiarShare: Int = 1,
         /** How much the fondness for an artist counts: half when the person asked for what is new (G12). */
         affinityScale: Double = 1.0,
+        /** What the room likes ([groupTaste]): half of how much an artist counts, the other half being this device's own taste (G9). */
+        group: Map<String, Double> = emptyMap(),
     ): List<TrackRef> {
         val strongest = taste.strongestArtist
         val hasContext = context != null && context.hasProfile && regionOf != null
         val isPure = hasContext && context!!.pure
-        fun affinity(track: TrackRef) = if (strongest <= 0) 0.0 else (taste.artistScore(track.artist) / strongest).coerceIn(0.0, 1.0)
+        fun own(track: TrackRef) = if (strongest <= 0) 0.0 else (taste.artistScore(track.artist) / strongest).coerceIn(0.0, 1.0)
+        fun affinity(track: TrackRef) =
+            if (group.isEmpty()) own(track) else (1 - GROUP_SHARE) * own(track) + GROUP_SHARE * (group[Taste.artistKey(track.artist)] ?: 0.0)
         fun base(index: Int, track: TrackRef) = votes[songKey(track)] ?: (1.0 / (1 + index / POSITION_SPAN))
         fun posOf(index: Int, track: TrackRef) = bestPos[songKey(track)] ?: index
         fun fitOf(track: TrackRef) = if (hasContext) context!!.fit(regionOf!!(track), unknownFit = unknownFit) else 1.0

@@ -88,7 +88,7 @@ class GroupController(
     /** Songs to put in place of autoplay's songs still to come, as [carryOn] takes its songs; none to leave them. See `SuggestionFeed.turnBack`. */
     private val turnBack: suspend (String, List<String>, Set<String>, Int, List<TrackRef>) -> List<TrackRef> = { _, _, _, _, _ -> emptyList() },
     /** Up to [Int] songs for a room that ran out, from the seeds, autoplay's songs, and the room's chosen tracks. See `SuggestionFeed.forRoom`. */
-    private val forRoom: suspend (List<String>, List<String>, Set<String>, Int, List<TrackRef>) -> List<TrackRef> = { seeds, _, exclude, count, ctx -> moreLike(seeds, exclude, count, ctx) },
+    private val forRoom: suspend (List<String>, List<String>, Set<String>, Int, List<TrackRef>, List<List<String>>) -> List<TrackRef> = { seeds, _, exclude, count, ctx, _ -> moreLike(seeds, exclude, count, ctx) },
     /** Notifies suggestions when an autoplay song is skipped (A7). */
     private val noteSkipped: (TrackRef) -> Unit = {},
     /** Notifies suggestions that a song of autoplay was taken off the queue before it played (G5). */
@@ -737,14 +737,15 @@ class GroupController(
             var answered = false
             try {
                 // The songs of the queue, and a song of each member who offered some, going round with each time the room runs out
-                val seeds = Queues.blend(Queues.seeds(queue(), ask.videoId), openOffers(ask.tastes), ask.epoch)
+                val offered = openMemberSeeds(ask.tastes)
+                val seeds = Queues.blend(Queues.seeds(queue(), ask.videoId), offered.map { member -> member.map { it.v } }, ask.epoch)
                 val more = Queues.retrying(
                     stillWanted = wanted,
                     missed = { n, e -> EventLog.d("sync", "autoplay try #$n found nothing for the room${e?.let { ": ${it.javaClass.simpleName}: ${it.message}" } ?: ""}") },
                 ) {
                     awake.hold("autoplay for the room")
                     val q = queue()
-                    forRoom(seeds, Queues.carryOn(q)?.second.orEmpty(), q.map { it.videoId }.toSet(), AUTOPLAY_COUNT, Queues.contextTracks(q))
+                    forRoom(seeds, Queues.carryOn(q)?.second.orEmpty(), q.map { it.videoId }.toSet(), AUTOPLAY_COUNT, Queues.contextTracks(q), offered.map { member -> member.map { it.ar } })
                 }
                 if (more.isEmpty()) {
                     EventLog.d("sync", if (wanted()) "autoplay found nothing for the room, the room asks another device" else "autoplay found nothing and the room had moved on")
@@ -849,13 +850,12 @@ class GroupController(
         }
     }
 
-    /** The video ids each member offered in [tastes], opened with the room's secret when the chat is sealed; a member whose offer cannot be read is left out. */
-    private fun openOffers(tastes: List<ServerMessage.MemberTaste>): List<List<String>> {
+    /** The songs each member offered in [tastes], opened with the room's secret when the chat is sealed; a member whose offer cannot be read is left out. */
+    private fun openMemberSeeds(tastes: List<ServerMessage.MemberTaste>): List<List<TasteSeed>> {
         val code = roomCode ?: return emptyList()
         val secret = if (session?.snapshot?.value?.state?.enc == true) SapocheApp.roomKeys.get(code) else null
         return tastes.map { member ->
-            val seeds = member.seeds ?: member.s?.let { sealed -> secret?.let { ChatCipher.openTaste(it, code, member.by, sealed) } }
-            seeds.orEmpty().map { it.v }
+            member.seeds ?: member.s?.let { sealed -> secret?.let { ChatCipher.openTaste(it, code, member.by, sealed) } }.orEmpty()
         }
     }
 

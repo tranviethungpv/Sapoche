@@ -1085,6 +1085,24 @@ final class SmallPartsTests: XCTestCase {
         XCTAssertEqual(Suggestions.rank(fifth, taste: loved, affinityScale: 0).first?.videoId, "a", "the loved artist is not lifted to the top")
     }
 
+    func testTheRoomsTasteCountsEveryMemberTheSameAndLiftsWhatOthersSharedForHalfOfTheWeight() {
+        let room = Suggestions.groupTaste([["Friend", "Friend", "Solo"], ["friend"], ["Other"]])
+        XCTAssertEqual(room[Taste.artistKey("Friend")], 1.0, "two of three members shared it, the most shared")
+        XCTAssertEqual(room[Taste.artistKey("Other")], 0.5, "one of three: half as much")
+        XCTAssertEqual(room[Taste.artistKey("Solo")], 0.5, "a member who shares two songs of an artist counts once")
+        XCTAssertTrue(Suggestions.groupTaste([]).isEmpty)
+        XCTAssertTrue(Suggestions.groupTaste([[], []]).isEmpty)
+
+        let mine = tasteOf(["Mine"])
+        let list = [by("a", "A"), by("b", "B"), by("c", "C"), by("d", "Friend"), by("e", "E"), by("f", "F")]
+        let alone = Suggestions.rank(list, taste: mine).map(\.videoId)
+        let together = Suggestions.rank(list, taste: mine, group: room).map(\.videoId)
+        XCTAssertLessThan(together.firstIndex(of: "d")!, alone.firstIndex(of: "d")!, "the room's favourite is pulled up, as Jam does")
+        XCTAssertEqual(Set(alone), Set(together), "nothing is added or lost")
+        let withMine = [by("a", "A"), by("m", "Mine"), by("e", "Friend")]
+        XCTAssertEqual(Suggestions.rank(withMine, taste: mine, group: Suggestions.groupTaste([["Friend"]])).first?.videoId, "m", "half and half: the device's own favourite still comes first")
+    }
+
     func testPersonalAutoplayCarriesOnFromTheLastSongThePersonChose() {
         func item(_ id: String, auto: Bool = false) -> QueueItem {
             QueueItem(id: "item-\(id)", videoId: id, title: "Title \(id)", artist: "Artist", thumb: nil, durMs: 200_000, addedBy: "", auto: auto)

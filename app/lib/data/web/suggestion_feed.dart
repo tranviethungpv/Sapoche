@@ -569,12 +569,17 @@ class SuggestionFeed {
     Set<String> exclude,
     int count, {
     List<TrackRef> contextTracks = const [],
+    // For each member, the artists of the songs they shared with the room: what the whole room likes counts for half in
+    // the ranking, beside this device's own taste (G9).
+    List<List<String>> members = const [],
   }) {
     final heard = store.heardSince(_now() - _sessionMs);
     final kept = Suggestions.roomSeeds(seeds, played, heard);
     if (kept.length < seeds.length) _log('room autoplay leaves the last song out after ${Suggestions.skipStreak(played, heard)} songs left in a row');
     final weights = [for (var i = 0; i < kept.length; i++) (1.0 - 0.15 * i).clamp(0.4, 1.0)];
-    return afterMany(kept, exclude, count, weights: weights, contextTracks: contextTracks);
+    final group = Suggestions.groupTaste(members);
+    if (group.isNotEmpty) _log('room autoplay ranks for ${members.where((m) => m.isNotEmpty).length} members, ${group.length} artists offered');
+    return afterMany(kept, exclude, count, weights: weights, contextTracks: contextTracks, group: group);
   }
 
   Future<({List<TrackRef> tracks, List<RadioChip> chips, String? continuation})> _radioResultOf(String seed) async {
@@ -603,6 +608,8 @@ class SuggestionFeed {
     bool useSession = false,
     // The artist of the song before the first one, so no artist plays twice in a row across two batches (G7).
     String? previousArtist,
+    // What the room likes, from [Suggestions.groupTaste]: it takes half of how much an artist counts (G9).
+    Map<String, double> group = const {},
   }) async {
     final taste = _taste();
     final block = _blocklist();
@@ -799,6 +806,7 @@ class SuggestionFeed {
       unknownFit,
       discovery == discoveryFamiliar ? 2 : 1,
       discovery == discoveryNew ? 0.5 : 1.0,
+      group,
     );
     // The songs of one artist or one album's artist are meant to come together: only a mix is spread
     final oneArtist = contextArtists.length == 1 && profile.totalCount >= 2;
@@ -812,6 +820,7 @@ class SuggestionFeed {
         t.videoId: switch (t) {
           _ when chipIds.contains(t.videoId) => 'chip|$chipLabel',
           _ when familiar.contains(t.videoId) => 'familiar',
+          _ when (group[Taste.artistKey(t.artist)] ?? 0.0) > 0.0 => 'group',
           _ when !taste.knows(t.artist) => 'new',
           _ when strongest > 0 && taste.artistScore(t.artist) / strongest >= _fondReasonMin => 'fond|${Taste.artistLabel(t.artist)}',
           _ => 'anchor|$anchorTitle',

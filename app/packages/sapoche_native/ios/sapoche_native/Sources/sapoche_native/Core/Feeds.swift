@@ -532,12 +532,17 @@ actor SuggestionFeed {
     /// Up to [count] songs for a room that ran out, other than [exclude]: from the radios of [seeds] (the last song
     /// first), without the last song when the room left the last few of autoplay's songs ([played], the latest first; see
     /// `Suggestions.roomSeeds`). Needs the network.
-    func forRoom(_ seeds: [String], played: [String], exclude: Set<String>, count: Int, contextTracks: [TrackRef] = []) async throws -> [TrackRef] {
+    /// `members` holds, for each member, the artists of the songs they shared with the room: what the whole room likes
+    /// counts for half in the ranking, beside this device's own taste (G9).
+    func forRoom(_ seeds: [String], played: [String], exclude: Set<String>, count: Int, contextTracks: [TrackRef] = [],
+                 members: [[String]] = []) async throws -> [TrackRef] {
         let heard = try await store.heardSince(now() - Self.sessionMs)
         let kept = Suggestions.roomSeeds(seeds, played: played, heard: heard)
         if kept.count < seeds.count { log("room autoplay leaves the last song out after \(Suggestions.skipStreak(played, heard: heard)) songs left in a row") }
         let weights = kept.indices.map { max(0.4, 1.0 - 0.15 * Double($0)) }
-        return try await afterMany(kept, exclude: exclude, count: count, weights: weights, contextTracks: contextTracks)
+        let group = Suggestions.groupTaste(members)
+        if !group.isEmpty { EventLog.k("suggest", "room autoplay ranks for \(members.filter { !$0.isEmpty }.count) members, \(group.count) artists offered") }
+        return try await afterMany(kept, exclude: exclude, count: count, weights: weights, contextTracks: contextTracks, group: group)
     }
 
     private struct RadioResult {
@@ -555,7 +560,9 @@ actor SuggestionFeed {
                    /// Leave out what this session left or took off, rest the artists it left, and count this as a batch (G5).
                    useSession: Bool = false,
                    /// The artist of the song before the first one, so no artist plays twice in a row across two batches (G7).
-                   previousArtist: String? = nil) async throws -> [TrackRef] {
+                   previousArtist: String? = nil,
+                   /// What the room likes, from `Suggestions.groupTaste`: it takes half of how much an artist counts (G9).
+                   group: [String: Double] = [:]) async throws -> [TrackRef] {
         let taste = try await loadTaste()
         let block = try await blocklist()
         let seedWeights = weights ?? seeds.map { _ in 1.0 }
@@ -727,7 +734,8 @@ actor SuggestionFeed {
             contextArtists: contextArtists,
             unknownFit: unknownFit,
             familiarShare: discovery == Self.discoveryFamiliar ? 2 : 1,
-            affinityScale: discovery == Self.discoveryNew ? 0.5 : 1.0
+            affinityScale: discovery == Self.discoveryNew ? 0.5 : 1.0,
+            group: group
         )
         // The songs of one artist or one album's artist are meant to come together: only a mix is spread
         let oneArtist = contextArtists.count == 1 && profile.totalCount >= 2
@@ -740,6 +748,7 @@ actor SuggestionFeed {
         for t in picked {
             if chipIds.contains(t.videoId), let chipLabel { why[t.videoId] = "chip|\(chipLabel)" }
             else if familiar.contains(t.videoId) { why[t.videoId] = "familiar" }
+            else if (group[Taste.artistKey(t.artist)] ?? 0) > 0 { why[t.videoId] = "group" }
             else if !taste.knows(t.artist) { why[t.videoId] = "new" }
             else if strongest > 0 && taste.artistScore(t.artist) / strongest >= Self.fondReasonMin { why[t.videoId] = "fond|\(Taste.artistLabel(t.artist))" }
             else { why[t.videoId] = "anchor|\(anchorTitle)" }

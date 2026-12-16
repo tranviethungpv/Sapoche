@@ -135,7 +135,7 @@ final class GroupController {
     private let moreLikeContext: ((_ seeds: [String], Set<String>, Int, [TrackRef]) async throws -> [TrackRef])?
     private let carryOnContext: ((_ anchor: String, _ played: [String], Set<String>, Int, [TrackRef]) async throws -> [TrackRef])?
     private let turnBackContext: ((_ anchor: String, _ played: [String], Set<String>, Int, [TrackRef]) async throws -> [TrackRef])?
-    private let forRoomContext: ((_ seeds: [String], _ played: [String], Set<String>, Int, [TrackRef]) async throws -> [TrackRef])?
+    private let forRoomContext: ((_ seeds: [String], _ played: [String], Set<String>, Int, [TrackRef], _ members: [[String]]) async throws -> [TrackRef])?
     private let noteSkipped: ((TrackRef) -> Void)?
     /// A song of autoplay was taken off the queue before it played, or liked (G5).
     private let noteRemoved: ((TrackRef) -> Void)?
@@ -499,7 +499,7 @@ final class GroupController {
          moreLikeContext: (([String], Set<String>, Int, [TrackRef]) async throws -> [TrackRef])? = nil,
          carryOnContext: ((String, [String], Set<String>, Int, [TrackRef]) async throws -> [TrackRef])? = nil,
          turnBackContext: ((String, [String], Set<String>, Int, [TrackRef]) async throws -> [TrackRef])? = nil,
-         forRoomContext: (([String], [String], Set<String>, Int, [TrackRef]) async throws -> [TrackRef])? = nil,
+         forRoomContext: (([String], [String], Set<String>, Int, [TrackRef], [[String]]) async throws -> [TrackRef])? = nil,
          noteSkipped: ((TrackRef) -> Void)? = nil,
         noteRemoved: ((TrackRef) -> Void)? = nil,
         noteLiked: ((TrackRef) -> Void)? = nil,
@@ -868,7 +868,8 @@ final class GroupController {
                 guard let self else { return }
                 do {
                     // The songs of the queue, and a song of each member who offered some, going round with each time the room runs out
-                    let seeds = Queues.blend(Queues.seeds(self.queue(), ask: videoId), offers: self.openOffers(tastes), epoch: epoch)
+                    let offered = self.openMemberSeeds(tastes)
+                    let seeds = Queues.blend(Queues.seeds(self.queue(), ask: videoId), offers: offered.map { $0.map(\.v) }, epoch: epoch)
                     let more = try await Queues.retrying(
                         time: self.time,
                         stillWanted: wanted,
@@ -877,7 +878,7 @@ final class GroupController {
                         let queue = self.queue()
                         let played = Queues.carryOn(queue)?.played ?? []
                         let ctx = Queues.contextTracks(queue)
-                        if let forRoomContext = self.forRoomContext { return try await forRoomContext(seeds, played, Set(queue.map(\.videoId)), Self.autoplayCount, ctx) }
+                        if let forRoomContext = self.forRoomContext { return try await forRoomContext(seeds, played, Set(queue.map(\.videoId)), Self.autoplayCount, ctx, offered.map { $0.map(\.ar) }) }
                         if let forRoom = self.forRoom { return try await forRoom(seeds, played, Set(queue.map(\.videoId)), Self.autoplayCount) }
                         return try await self.moreLike(seeds, Set(queue.map(\.videoId)), Self.autoplayCount)
                     }
@@ -1001,14 +1002,13 @@ final class GroupController {
         }
     }
 
-    /// The video ids each member offered in [tastes], opened with the room's secret when the chat is sealed; a member whose
+    /// The songs each member offered in [tastes], opened with the room's secret when the chat is sealed; a member whose
     /// offer cannot be read is left out.
-    private func openOffers(_ tastes: [MemberTaste]) -> [[String]] {
+    private func openMemberSeeds(_ tastes: [MemberTaste]) -> [[TasteSeed]] {
         guard let code = roomCode else { return [] }
         let secret = session?.snapshot.value.state?.enc == true ? secrets.secret(for: code) : nil
         return tastes.map { member in
-            let seeds = member.seeds ?? member.s.flatMap { sealed in secret.flatMap { ChatCipher.openTaste(secret: $0, room: code, by: member.by, envelope: sealed) } }
-            return (seeds ?? []).map(\.v)
+            member.seeds ?? member.s.flatMap { sealed in secret.flatMap { ChatCipher.openTaste(secret: $0, room: code, by: member.by, envelope: sealed) } } ?? []
         }
     }
 
