@@ -127,6 +127,25 @@ final class NowPlaying {
             Task { @MainActor in self.controller.requestSeek(ms) }
             return .success
         }
+        // A thumb down and a heart for a song autoplay chose (G4): shown only while one plays, so no button is there for nothing
+        center.dislikeCommand.isEnabled = false
+        center.likeCommand.isEnabled = false
+        center.dislikeCommand.addTarget { [weak self] _ in
+            guard let self, self.controller.playingFromAutoplay() else { return .commandFailed }
+            Task { @MainActor in
+                EventLog.d("session", "dislike asked from outside")
+                self.controller.dislikePlaying(from: "lock screen")
+            }
+            return .success
+        }
+        center.likeCommand.addTarget { [weak self] _ in
+            guard let self, self.controller.playingFromAutoplay() else { return .commandFailed }
+            Task { @MainActor in
+                EventLog.d("session", "like asked from outside")
+                self.controller.likePlaying()
+            }
+            return .success
+        }
         // Skipping by seconds is not what these buttons are for
         center.skipForwardCommand.isEnabled = false
         center.skipBackwardCommand.isEnabled = false
@@ -142,7 +161,20 @@ final class NowPlaying {
 
     private var steerShown: Bool?
 
+    private var autoplayShown: Bool?
+
+    /// The thumb down and the heart of the lock screen are there while a song autoplay chose plays.
+    private func showAutoplayButtons() {
+        let now = controller.playingFromAutoplay()
+        guard autoplayShown != now else { return }
+        autoplayShown = now
+        let center = MPRemoteCommandCenter.shared()
+        center.dislikeCommand.isEnabled = now
+        center.likeCommand.isEnabled = now
+    }
+
     private func showSteering() {
+        showAutoplayButtons()
         let allowed = controller.view.value.snapshot.canSteer
         guard steerShown != allowed else { return }
         steerShown = allowed

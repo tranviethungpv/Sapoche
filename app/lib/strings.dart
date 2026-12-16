@@ -1468,6 +1468,14 @@ abstract final class S {
       _t('Don’t suggest $artist', 'Không gợi ý $artist');
   static String get wontSuggest =>
       _t('Got it, we won’t suggest that again', 'Đã hiểu, sẽ không gợi ý lại');
+  static String dislikeApplied({required bool skipped, required int removed}) {
+    final songs = removed == 1 ? _t('1 song', '1 bài') : _t('$removed songs', '$removed bài');
+    if (removed == 0) return _t('Skipped. We won’t suggest it again', 'Đã bỏ qua, sẽ không gợi ý lại');
+    return skipped
+        ? _t('Skipped, and took $songs off the queue', 'Đã bỏ qua và gỡ $songs khỏi hàng đợi')
+        : _t('Took $songs off the queue', 'Đã gỡ $songs khỏi hàng đợi');
+  }
+
   static String get suggestionsTitle => _t('Suggestions', 'Gợi ý');
   static String get tasteStatsHeading => _t('Last 30 days', '30 ngày qua');
   static String get tasteStatsHelp => _t(

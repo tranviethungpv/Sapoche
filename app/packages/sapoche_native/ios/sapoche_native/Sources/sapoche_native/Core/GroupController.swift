@@ -140,6 +140,9 @@ final class GroupController {
     /// A song of autoplay was taken off the queue before it played, or liked (G5).
     private let noteRemoved: ((TrackRef) -> Void)?
     private let noteLiked: ((TrackRef) -> Void)?
+    /// Blocks and likes a song in the library, for the buttons of the lock screen (G4).
+    private let blockTrack: ((TrackRef) -> Void)?
+    private let likeTrack: ((TrackRef) -> Void)?
     private let tasteOffer: () async throws -> [TrackRef]
     /// Runs the work it is given in a way that lets it finish when the app goes to the background (on iPhone, in a
     /// background task), so the song after the last is not left unfetched. Plain runs the work, where there is no need.
@@ -500,6 +503,8 @@ final class GroupController {
          noteSkipped: ((TrackRef) -> Void)? = nil,
         noteRemoved: ((TrackRef) -> Void)? = nil,
         noteLiked: ((TrackRef) -> Void)? = nil,
+        blockTrack: ((TrackRef) -> Void)? = nil,
+        likeTrack: ((TrackRef) -> Void)? = nil,
          tasteOffer: @escaping () async throws -> [TrackRef] = { [] },
          secrets: RoomSecretStore = MemorySecrets(),
          scrobbler: Scrobbler? = nil, lastFm: Scrobbler? = nil, lastFmService: LastFmService? = nil,
@@ -525,6 +530,8 @@ final class GroupController {
         self.noteSkipped = noteSkipped
         self.noteRemoved = noteRemoved
         self.noteLiked = noteLiked
+        self.blockTrack = blockTrack
+        self.likeTrack = likeTrack
         self.tasteOffer = tasteOffer
         self.awake = awake
         trimMs = prefs.int64(Self.keyTrimMs) ?? 0
@@ -1503,6 +1510,55 @@ final class GroupController {
             noteRemoved?(TrackRef(videoId: gone.videoId, title: gone.title, artist: gone.artist, thumb: gone.thumb, durMs: gone.durMs, explicit: gone.explicit, year: gone.year))
         }
         return onQueue({ $0.remove(itemId) }) { send(Wire.queueRemove(itemId)) }
+    }
+
+    /// Whether the song playing now is one autoplay chose: what the lock screen offers a thumb down for (G4).
+    func playingFromAutoplay() -> Bool {
+        guard session == nil, let current = local.snapshot.value.current else { return false }
+        return fromAutoplay(current)
+    }
+
+    /// The person does not want `track` (with `artist`, any song of its artist) offered: the songs of autoplay lined up
+    /// for it leave the queue, and the song playing is skipped when it is that song or artist and `always` (a block), or
+    /// when autoplay chose it (a suggestion made less). `from` says where it came from, for the log. Gives how many
+    /// lined-up songs were taken off. Nothing in a room, where the block only changes this phone's list (G4).
+    @discardableResult
+    func dislike(_ track: TrackRef, artist: Bool, always: Bool, from: String) -> Int {
+        guard session == nil else { return 0 }
+        let key = Taste.artistKey(track.artist)
+        let byArtist = artist && !key.isEmpty
+        func matches(_ item: QueueItem) -> Bool { byArtist ? Taste.artistKey(item.artist) == key : item.videoId == track.videoId }
+        let snap = local.snapshot.value
+        let playing = snap.current.flatMap { matches($0) && (always || fromAutoplay($0)) ? $0 : nil }
+        let gone = snap.queue.dropFirst(snap.index + 1).filter { $0.auto && matches($0) }
+        for item in gone { local.remove(item.id) }
+        if let playing {
+            // The artist of an autoplay song that was skipped rests for the session as a skipped one does
+            if fromAutoplay(playing) {
+                noteSkipped?(TrackRef(videoId: playing.videoId, title: playing.title, artist: playing.artist, thumb: playing.thumb, durMs: playing.durMs, explicit: playing.explicit, year: playing.year))
+            }
+            local.next()
+        }
+        if playing != nil || !gone.isEmpty {
+            EventLog.k("local", "dislike from \(from): \(playing != nil ? "skipped" : "kept") the song playing, removed \(gone.count) lined-up songs")
+        }
+        return gone.count
+    }
+
+    /// The thumb down of the lock screen: blocks the song playing, skips it and takes what autoplay lined up of it off the queue.
+    func dislikePlaying(from: String) {
+        guard let current = local.snapshot.value.current, playingFromAutoplay() else { return }
+        let track = TrackRef(videoId: current.videoId, title: current.title, artist: current.artist, thumb: current.thumb, durMs: current.durMs, explicit: current.explicit, year: current.year)
+        blockTrack?(track)
+        dislike(track, artist: false, always: true, from: from)
+    }
+
+    /// The heart of the lock screen: likes the song playing, and when autoplay chose it the next songs are looked for like it.
+    func likePlaying() {
+        guard let current = local.snapshot.value.current else { return }
+        let track = TrackRef(videoId: current.videoId, title: current.title, artist: current.artist, thumb: current.thumb, durMs: current.durMs, explicit: current.explicit, year: current.year)
+        likeTrack?(track)
+        liked(track)
     }
 
     /// The song the person chose that autoplay carries on from, or nil without one: what a chip of autoplay is kept for (G6).

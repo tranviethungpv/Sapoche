@@ -180,6 +180,8 @@ final class SapocheRuntime {
             noteSkipped: { track in Task { await suggestions.noteSkipped(track) } },
             noteRemoved: { track in Task { await suggestions.noteRemoved(track) } },
             noteLiked: { track in Task { await suggestions.noteLiked(track) } },
+            blockTrack: { track in Task { try? await store.block(kind: SuggestionFeed.song, key: track.videoId, label: track.title) } },
+            likeTrack: { track in Task { try? await store.setLiked(track, true) } },
             tasteOffer: { try await suggestions.offer() },
             secrets: KeychainSecrets(),
             scrobbler: scrobbler, lastFm: lastFm, lastFmService: lastFmService,

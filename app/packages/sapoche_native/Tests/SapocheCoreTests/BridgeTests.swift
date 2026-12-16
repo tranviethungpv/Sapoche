@@ -1724,6 +1724,32 @@ final class GroupControllerTests: XCTestCase {
         XCTAssertEqual(engine.loaded?.videoId, "more0000001", "the song after it is the one that was lined up: nothing is looked for at the end")
     }
 
+    func testDislikeTakesTheSongsLinedUpOfItOffAndSkipsTheSongPlayingOnlyWhenTheChoiceSaysSo() async {
+        controller = carrying(3)
+        controller.requestAddMany([song(1)], playNext: false)
+        await time.advance(100)
+        engine.onEnded?()
+        await time.advance(100)
+        // Autoplay's songs 1.. are lined up behind the one playing, which is autoplay's own
+        XCTAssertEqual(engine.loaded?.videoId, "auto1000001")
+        let before = controller.local.snapshot.value.queue.map(\.videoId)
+        XCTAssertEqual(before, ["video000001", "auto1000001", "auto1000002", "auto1000003"])
+        let playingOwn = controller.local.snapshot.value.current!
+        XCTAssertTrue(controller.playingFromAutoplay())
+
+        // An artist suggested less: the lined-up song of that artist goes, and so does the song playing when autoplay chose it
+        let artist = TrackRef(videoId: "", title: "", artist: "B12", thumb: nil, durMs: 0)
+        XCTAssertEqual(controller.dislike(artist, artist: true, always: false, from: "app"), 1)
+        XCTAssertEqual(controller.local.snapshot.value.queue.map(\.videoId), ["video000001", "auto1000001", "auto1000003"])
+        XCTAssertEqual(controller.local.snapshot.value.current?.videoId, "auto1000001", "the song playing is not of that artist")
+
+        // A block of the song playing skips it
+        let blocked = TrackRef(videoId: playingOwn.videoId, title: "", artist: playingOwn.artist, thumb: nil, durMs: 0)
+        XCTAssertEqual(controller.dislike(blocked, artist: false, always: true, from: "app"), 0)
+        await time.advance(100)
+        XCTAssertEqual(controller.local.snapshot.value.current?.videoId, "auto1000003")
+    }
+
     func testNothingIsLinedUpWhileTheQueueRepeatsOrAutoplayIsOff() async {
         controller.lineUpEarly = true
         controller.requestRepeat("all")

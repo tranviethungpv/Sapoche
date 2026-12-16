@@ -21,6 +21,7 @@ import app.sapoche.sync.LocalMusic
 import app.sapoche.sync.LogLevel
 import app.sapoche.sync.MissedReactions
 import app.sapoche.sync.Taste
+import app.sapoche.sync.TasteMarks
 import app.sapoche.sync.Scrobbler
 import app.sapoche.sync.TrackRef
 import com.google.common.util.concurrent.ListenableFuture
@@ -671,12 +672,14 @@ class SapocheBridge(
                 mapOf("seed" to seed, "tracks" to tracks.map { it.toMap() })
             }
             "tasteMark" -> {
-                SapocheApp.library.setTasteMark(
-                    call.argument<String>("kind").orEmpty(),
-                    call.argument<String>("key").orEmpty(),
-                    call.argument<String>("label").orEmpty(),
-                    call.argument<Boolean>("on") == true,
-                )
+                val kind = call.argument<String>("kind").orEmpty()
+                val key = call.argument<String>("key").orEmpty()
+                val on = call.argument<Boolean>("on") == true
+                SapocheApp.library.setTasteMark(kind, key, call.argument<String>("label").orEmpty(), on)
+                // An artist suggested less no longer has songs lined up, and does not keep playing when autoplay chose it (G4)
+                if (on && kind == TasteMarks.QUIET_ARTIST) {
+                    SapocheApp.group.value?.dislike(TrackRef("", "", key, null, 0), artist = true, always = false, from = "app")
+                }
                 return null
             }
             "discover" -> return SapocheApp.suggestions.discover().map { it.toMap() }
@@ -697,11 +700,15 @@ class SapocheBridge(
             "block" -> {
                 // A song is blocked by its video id, an artist by the name of the first artist credited
                 val artist = call.argument<String>("artist").orEmpty()
-                if (call.argument<Boolean>("artistOnly") == true) {
+                val artistOnly = call.argument<Boolean>("artistOnly") == true
+                val videoId = call.argument<String>("videoId").orEmpty()
+                if (artistOnly) {
                     SapocheApp.library.block(SuggestionFeed.ARTIST, Taste.artistKey(artist), Taste.artistLabel(artist))
                 } else {
-                    SapocheApp.library.block(SuggestionFeed.SONG, call.argument<String>("videoId").orEmpty(), call.argument<String>("title").orEmpty())
+                    SapocheApp.library.block(SuggestionFeed.SONG, videoId, call.argument<String>("title").orEmpty())
                 }
+                // What was lined up for it leaves the queue, and the song playing is skipped when it is blocked (G4)
+                SapocheApp.group.value?.dislike(TrackRef(videoId, "", artist, null, 0), artistOnly, always = true, from = "app")
                 return null
             }
             "unblock" -> {

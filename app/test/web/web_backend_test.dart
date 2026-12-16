@@ -307,6 +307,28 @@ void main() {
     expect(state.queue.skip(1).every((e) => e.auto), isTrue);
   });
 
+  test('blocking a song takes it off autoplay\'s queue, and skips it when it is the one playing', () async {
+    final (backend, _) = await backendWith((_) => ok(fixture('next_song')), prefs: {'web.key': 'k'});
+    final events = <BackendEvent>[];
+    backend.events.listen(events.add);
+    await backend.add(const Track(videoId: 'lYBUbBu4W08', title: 'Song', artist: 'A', durMs: 200000));
+    await backend.fillRadio('lYBUbBu4W08');
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    var state = events.whereType<StateEvent>().last.snapshot;
+    final lined = state.queue.skip(1).first;
+    await backend.block(lined, artistOnly: false);
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    state = events.whereType<StateEvent>().last.snapshot;
+    expect(state.queue.any((e) => e.videoId == lined.videoId), isFalse, reason: 'taken off the queue');
+    expect(state.current?.videoId, 'lYBUbBu4W08', reason: 'the song playing is not that one: it plays on');
+
+    // Blocking the song that plays skips it
+    await backend.block(state.current!, artistOnly: false);
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    state = events.whereType<StateEvent>().last.snapshot;
+    expect(state.current?.videoId, isNot('lYBUbBu4W08'));
+  });
+
   test('autoplay lines songs up while the last songs of the queue play, so the music does not have to stop first', () async {
     final (backend, _) = await backendWith((_) => ok(fixture('next_song')), prefs: {'web.key': 'k'});
     final events = <BackendEvent>[];

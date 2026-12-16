@@ -1938,8 +1938,11 @@ class WebBackend extends BackendDefaults {
   Future<TasteProfile> tasteProfile() async => _suggestions.profile();
 
   @override
-  Future<void> tasteMark(String kind, String key, String label, {required bool on}) async =>
-      _library.setTasteMark(kind, key, label, on: on);
+  Future<void> tasteMark(String kind, String key, String label, {required bool on}) async {
+    _library.setTasteMark(kind, key, label, on: on);
+    // An artist suggested less no longer has songs lined up, and does not keep playing when autoplay chose it (G4)
+    if (on && kind == TasteMarks.quietArtist) _dislike(TrackRef('', '', key, null, 0), artist: true, always: false);
+  }
 
   @override
   Future<ContextMix> contextMix() async {
@@ -1954,6 +1957,36 @@ class WebBackend extends BackendDefaults {
       _library.block(SuggestionFeed.artist, Taste.artistKey(track.artist), Taste.artistLabel(track.artist));
     } else {
       _library.block(SuggestionFeed.song, track.videoId, track.title);
+    }
+    // What was lined up for it leaves the queue, and the song playing is skipped when it is blocked (G4)
+    _dislike(TrackRef(track.videoId, '', track.artist, null, 0), artist: artistOnly, always: true);
+  }
+
+  /// The person does not want [track] (with [artist], any song of its artist) offered: the songs of autoplay lined up
+  /// for it leave the queue, and the song playing is skipped when it is that song or artist and [always] (a block), or
+  /// when autoplay chose it (a suggestion made less). Nothing in a room, where the block only changes this device's list.
+  /// There is no thumb down on the media session of a browser, so this only comes from the app (G4).
+  void _dislike(TrackRef track, {required bool artist, required bool always}) {
+    if (_session != null) return;
+    final key = Taste.artistKey(track.artist);
+    final byArtist = artist && key.isNotEmpty;
+    bool matches(QueueEntry e) => byArtist ? Taste.artistKey(e.artist) == key : e.videoId == track.videoId;
+    final snap = _local.snapshot;
+    final current = snap.current;
+    final playing = current != null && matches(current) && (always || _fromAutoplay(current)) ? current : null;
+    final gone = [for (final e in snap.queue.skip(snap.index + 1)) if (e.auto && matches(e)) e];
+    for (final e in gone) {
+      _local.remove(e.id);
+    }
+    if (playing != null) {
+      // The artist of an autoplay song that was skipped rests for the session as a skipped one does
+      if (_fromAutoplay(playing)) {
+        _suggestions.noteSkipped(TrackRef(playing.videoId, playing.title, playing.artist, playing.thumb, playing.durMs, explicit: playing.explicit, year: playing.year));
+      }
+      _local.next();
+    }
+    if (playing != null || gone.isNotEmpty) {
+      _note('local: dislike from app: ${playing != null ? 'skipped' : 'kept'} the song playing, removed ${gone.length} lined-up songs', LogLevel.main);
     }
   }
 

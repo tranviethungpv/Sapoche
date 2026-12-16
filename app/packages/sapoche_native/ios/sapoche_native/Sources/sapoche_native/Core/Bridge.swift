@@ -721,6 +721,10 @@ final class Bridge {
             ] as [String: Any]
         case "tasteMark":
             try await store.setTasteMark(kind: string("kind"), key: string("key"), label: string("label"), on: bool("on"))
+            // An artist suggested less no longer has songs lined up, and does not keep playing when autoplay chose it (G4)
+            if bool("on"), string("kind") == TasteMarks.quietArtist {
+                controller.dislike(TrackRef(videoId: "", title: "", artist: string("key"), thumb: nil, durMs: 0), artist: true, always: false, from: "app")
+            }
             return nil
         case "contextMix":
             let mix = try await suggestions.contextMix()
@@ -732,6 +736,8 @@ final class Bridge {
             } else {
                 try await store.block(kind: SuggestionFeed.song, key: string("videoId"), label: string("title"))
             }
+            // What was lined up for it leaves the queue, and the song playing is skipped when it is blocked (G4)
+            controller.dislike(TrackRef(videoId: string("videoId"), title: "", artist: string("artist"), thumb: nil, durMs: 0), artist: bool("artistOnly"), always: true, from: "app")
             return nil
         case "unblock":
             try await store.unblock(kind: string("kind"), key: string("key"))

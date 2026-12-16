@@ -37,6 +37,7 @@ import app.sapoche.sync.SavedQueue
 import app.sapoche.sync.Sleep
 import app.sapoche.sync.SleepTimer
 import app.sapoche.sync.Suggestions
+import app.sapoche.sync.Taste
 import app.sapoche.sync.TasteSeed
 import app.sapoche.sync.Together
 import app.sapoche.sync.TrackRef
@@ -1405,6 +1406,35 @@ class GroupController(
         val gone = if (session == null) snap.queue.drop(snap.index + 1).firstOrNull { it.id == itemId && fromAutoplay(it) } else null
         if (gone != null) noteRemoved(TrackRef(gone.videoId, gone.title, gone.artist, gone.thumb, gone.durMs, gone.explicit, gone.year))
         return onQueue({ it.remove(itemId) }) { send(Protocol.queueRemove(itemId)) }
+    }
+
+    /** Whether the song playing now is one autoplay chose: what the notification offers a thumb down for (G4). */
+    fun playingFromAutoplay(): Boolean = session == null && local.snapshot.value.current?.let(::fromAutoplay) == true
+
+    /**
+     * The person does not want [track] (with [artist], any song of its artist) offered: the songs of autoplay lined up
+     * for it leave the queue, and the song playing is skipped when it is that song or artist and [always] (a block), or
+     * when autoplay chose it (a suggestion made less). [from] says where it came from, for the log. Returns how many
+     * lined-up songs were taken off. Nothing in a room, where the block only changes this phone's list (G4).
+     */
+    fun dislike(track: TrackRef, artist: Boolean, always: Boolean, from: String): Int {
+        if (session != null) return 0
+        val key = Taste.artistKey(track.artist)
+        val byArtist = artist && key.isNotEmpty()
+        fun matches(item: QueueItem) = if (byArtist) Taste.artistKey(item.artist) == key else item.videoId == track.videoId
+        val snap = local.snapshot.value
+        val playing = snap.current?.takeIf { matches(it) && (always || fromAutoplay(it)) }
+        val gone = snap.queue.drop(snap.index + 1).filter { it.auto && matches(it) }
+        for (item in gone) local.remove(item.id)
+        if (playing != null) {
+            // The artist of an autoplay song that was skipped rests for the session as a skipped one does
+            if (fromAutoplay(playing)) noteSkipped(TrackRef(playing.videoId, playing.title, playing.artist, playing.thumb, playing.durMs, playing.explicit, playing.year))
+            local.next()
+        }
+        if (playing != null || gone.isNotEmpty()) {
+            EventLog.k("local", "dislike from $from: ${if (playing != null) "skipped" else "kept"} the song playing, removed ${gone.size} lined-up songs")
+        }
+        return gone.size
     }
 
     /** The song the person chose that autoplay carries on from, or null without one: what a chip of autoplay is kept for (G6). */

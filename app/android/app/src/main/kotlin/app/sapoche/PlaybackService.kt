@@ -196,6 +196,7 @@ class PlaybackService : MediaLibraryService() {
                     .add(SessionCommand(CMD_SHUFFLE, Bundle.EMPTY))
                     .add(SessionCommand(CMD_REPEAT, Bundle.EMPTY))
                     .add(SessionCommand(CMD_LIKE, Bundle.EMPTY))
+                    .add(SessionCommand(CMD_DISLIKE, Bundle.EMPTY))
                     .build()
                 return MediaSession.ConnectionResult.AcceptedResultBuilder(mediaSession)
                     .setAvailableSessionCommands(commands)
@@ -214,6 +215,7 @@ class PlaybackService : MediaLibraryService() {
                     CMD_SHUFFLE -> group.requestShuffleMode(!shuffleOn)
                     CMD_REPEAT -> group.requestRepeat(nextRepeat(repeatMode))
                     CMD_LIKE -> likeCurrent()
+                    CMD_DISLIKE -> dislikeCurrent()
                 }
                 return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
             }
@@ -344,6 +346,14 @@ class PlaybackService : MediaLibraryService() {
                 .map { id -> id != null && id in SapocheApp.library.likedIds() }
                 .distinctUntilChanged()
                 .collect { likedNow = it; refreshButtons() }
+        }
+
+        // The shuffle button of the notification is a thumb down while the song playing is one autoplay chose (G4)
+        scope.launch {
+            currentSong
+                .map { SapocheApp.group.value?.playingFromAutoplay() == true }
+                .distinctUntilChanged()
+                .collect { autoplayNow = it; refreshButtons() }
         }
 
         // The cover of what comes next is fetched while this song plays, so it is there when that one starts
@@ -608,6 +618,25 @@ class PlaybackService : MediaLibraryService() {
      */
     private fun buttons(): List<CommandButton> = roomButtons(repeatMode) + likeButton()
 
+    /** Whether the song playing was chosen by autoplay, when the notification offers a thumb down in place of shuffle. */
+    private var autoplayNow = false
+
+    private fun dislikeButton(): CommandButton =
+        CommandButton.Builder(CommandButton.ICON_THUMB_DOWN_UNFILLED)
+            .setDisplayName(if (SapocheApp.language.value == "vi") "Không thích" else "Dislike")
+            .setSessionCommand(SessionCommand(CMD_DISLIKE, Bundle.EMPTY))
+            .build()
+
+    /** The thumb down: blocks the song playing, skips it and takes what autoplay lined up of it off the queue (G4). */
+    private fun dislikeCurrent() {
+        val item = player.currentMediaItem ?: return
+        val track = CarLibrary.track(item)
+        scope.launch {
+            SapocheApp.library.block(SuggestionFeed.SONG, track.videoId, track.title)
+            SapocheApp.group.value?.dislike(track, artist = false, always = true, from = "notification")
+        }
+    }
+
     private fun refreshButtons() {
         session?.setMediaButtonPreferences(buttons())
     }
@@ -637,7 +666,7 @@ class PlaybackService : MediaLibraryService() {
 
     private fun roomButtons(mode: String): List<CommandButton> {
         return listOf(
-            CommandButton.Builder(if (shuffleOn) CommandButton.ICON_SHUFFLE_ON else CommandButton.ICON_SHUFFLE_OFF)
+            if (autoplayNow) dislikeButton() else CommandButton.Builder(if (shuffleOn) CommandButton.ICON_SHUFFLE_ON else CommandButton.ICON_SHUFFLE_OFF)
                 .setDisplayName(if (SapocheApp.language.value == "vi") "Trộn bài" else "Shuffle")
                 .setSessionCommand(SessionCommand(CMD_SHUFFLE, Bundle.EMPTY))
                 .build(),
@@ -960,6 +989,7 @@ class PlaybackService : MediaLibraryService() {
         const val CMD_SHUFFLE = "app.sapoche.SHUFFLE"
         const val CMD_REPEAT = "app.sapoche.REPEAT"
         const val CMD_LIKE = "app.sapoche.LIKE"
+        const val CMD_DISLIKE = "app.sapoche.DISLIKE"
         /** Proof of life is for tests that read the log afterwards; a released app does not need to be that talkative. */
         val HEARTBEAT_MS = if (BuildConfig.DEBUG) 60_000L else 5 * 60_000L
 
