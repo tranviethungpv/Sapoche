@@ -36,11 +36,11 @@ enum MusicRegion {
 
         var hasProfile: Bool { dominant != MusicRegion.unknown }
 
-        /// How well a track of [region] fits this context: 1 for dominant, 0.5 for unknown, ratio for secondary, 0 for off-context.
-        func fit(_ region: String) -> Double {
+        /// How well a track of [region] fits this context: 1 for dominant, `unknownFit` for unknown, ratio for secondary, 0 for off-context.
+        func fit(_ region: String, unknownFit: Double = 0.5) -> Double {
             if !hasProfile { return 1.0 }
             if region == dominant { return 1.0 }
-            if region == MusicRegion.unknown { return 0.5 }
+            if region == MusicRegion.unknown { return unknownFit }
             guard let domShare = shares[dominant], let share = shares[region], domShare > 0 else { return 0.0 }
             return min(max(share / domShare, 0.0), 1.0)
         }

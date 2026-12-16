@@ -22,11 +22,11 @@ class ContextProfile {
 
   bool get hasProfile => dominant != MusicRegion.unknown;
 
-  /// How well a track of [region] fits this context: 1 for dominant, 0.5 for unknown, ratio for secondary, 0 for off-context.
-  double fit(String region) {
+  /// How well a track of [region] fits this context: 1 for dominant, [unknownFit] for unknown, ratio for secondary, 0 for off-context.
+  double fit(String region, {double unknownFit = 0.5}) {
     if (!hasProfile) return 1.0;
     if (region == dominant) return 1.0;
-    if (region == MusicRegion.unknown) return 0.5;
+    if (region == MusicRegion.unknown) return unknownFit;
     final domShare = shares[dominant];
     final share = shares[region];
     if (domShare == null || share == null || domShare <= 0) return 0.0;

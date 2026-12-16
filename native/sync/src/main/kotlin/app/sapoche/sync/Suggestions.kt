@@ -128,6 +128,9 @@ object Suggestions {
     /** How much fitting the listening context's music region adds to a song's score (A5). */
     const val CONTEXT_WEIGHT = 0.45
 
+    /** Bonus for songs by an artist present in the current listening context (seed / playlist). */
+    const val CONTEXT_ARTIST_WEIGHT = 0.20
+
     /** Radio positions before this get full artist affinity; from [AFFINITY_REACH_END] onward, none (A1). */
     const val AFFINITY_REACH_START = 16
     const val AFFINITY_REACH_END = 28
@@ -297,6 +300,8 @@ object Suggestions {
         context: MusicRegion.ContextProfile? = null,
         regionOf: ((TrackRef) -> String)? = null,
         strictOffContext: Boolean = false,
+        contextArtists: Set<String> = emptySet(),
+        unknownFit: Double = 0.5,
     ): List<TrackRef> {
         val strongest = taste.strongestArtist
         val hasContext = context != null && context.hasProfile && regionOf != null
@@ -304,7 +309,9 @@ object Suggestions {
         fun affinity(track: TrackRef) = if (strongest <= 0) 0.0 else (taste.artistScore(track.artist) / strongest).coerceIn(0.0, 1.0)
         fun base(index: Int, track: TrackRef) = votes[songKey(track)] ?: (1.0 / (1 + index / POSITION_SPAN))
         fun posOf(index: Int, track: TrackRef) = bestPos[songKey(track)] ?: index
-        fun fitOf(track: TrackRef) = if (hasContext) context!!.fit(regionOf!!(track)) else 1.0
+        fun fitOf(track: TrackRef) = if (hasContext) context!!.fit(regionOf!!(track), unknownFit = unknownFit) else 1.0
+        fun contextArtistBonus(track: TrackRef) =
+            if (contextArtists.isNotEmpty() && Taste.artistKey(track.artist) in contextArtists) CONTEXT_ARTIST_WEIGHT else 0.0
         data class Candidate(val index: Int, val track: TrackRef, val score: Double, val reach: Double, val fit: Double)
         val ordered = list.withIndex()
             .filter { !taste.rejects(it.value.videoId) }
@@ -312,10 +319,11 @@ object Suggestions {
                 val reach = affinityReach(posOf(entry.index, entry.value))
                 val fit = fitOf(entry.value)
                 val aff = affinity(entry.value)
+                val artistBoost = contextArtistBonus(entry.value)
                 val score = if (hasContext) {
-                    base(entry.index, entry.value) + CONTEXT_WEIGHT * fit + AFFINITY_WEIGHT * aff * fit * reach
+                    base(entry.index, entry.value) + CONTEXT_WEIGHT * fit + AFFINITY_WEIGHT * aff * fit * reach + artistBoost
                 } else {
-                    base(entry.index, entry.value) + AFFINITY_WEIGHT * aff * reach
+                    base(entry.index, entry.value) + AFFINITY_WEIGHT * aff * reach + artistBoost
                 }
                 Candidate(entry.index, entry.value, score, reach, fit)
             }

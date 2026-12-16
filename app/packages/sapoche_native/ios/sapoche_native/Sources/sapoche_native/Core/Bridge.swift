@@ -1028,7 +1028,7 @@ final class Bridge {
             let more: [TrackRef]
             if playlistId.isEmpty {
                 guard let trail = Queues.carryOn(Array(snap.queue.prefix(snap.index + 1))) else { return nil }
-                let ctx = Queues.contextTracks(Array(snap.queue.prefix(snap.index + 1))) { snap.queued.contains($0.id) }
+                let ctx = Queues.contextTracks(Array(snap.queue.prefix(snap.index + 1)), isQueued: { snap.queued.contains($0.id) })
                 more = try await suggestions.carryOn(trail.anchor, played: trail.played, exclude: exclude, count: 5, contextTracks: ctx)
             } else {
                 more = try await suggestions.filterByChip(playlistId, params: params, label: label, exclude: exclude, count: 5)

@@ -453,6 +453,9 @@ abstract final class Suggestions {
   /// How much fitting the listening context's music region adds to a song's score (A5).
   static const contextWeight = 0.45;
 
+  /// Bonus for songs by an artist present in the current listening context (seed / playlist).
+  static const contextArtistWeight = 0.20;
+
   /// Radio positions before this get full artist affinity; from [affinityReachEnd] onward, none (A1).
   static const affinityReachStart = 16;
   static const affinityReachEnd = 28;
@@ -614,6 +617,8 @@ abstract final class Suggestions {
     ContextProfile? context,
     String Function(TrackRef track)? regionOf,
     bool strictOffContext = false,
+    Set<String> contextArtists = const {},
+    double unknownFit = 0.5,
   ]) {
     final strongest = taste.strongestArtist;
     final hasContext = context != null && context.hasProfile && regionOf != null;
@@ -621,7 +626,9 @@ abstract final class Suggestions {
     double affinity(TrackRef t) => strongest <= 0 ? 0.0 : (taste.artistScore(t.artist) / strongest).clamp(0.0, 1.0);
     double base(int i, TrackRef t) => votes[songKey(t)] ?? (1 / (1 + i / _positionSpan));
     int posOf(int i, TrackRef t) => bestPos[songKey(t)] ?? i;
-    double fitOf(TrackRef t) => hasContext ? context.fit(regionOf(t)) : 1.0;
+    double fitOf(TrackRef t) => hasContext ? context.fit(regionOf(t), unknownFit: unknownFit) : 1.0;
+    double contextArtistBonus(TrackRef t) =>
+        contextArtists.isNotEmpty && contextArtists.contains(Taste.artistKey(t.artist)) ? contextArtistWeight : 0.0;
     final ordered = [
       for (final (i, t) in list.indexed)
         if (!taste.rejects(t.videoId))
@@ -629,9 +636,10 @@ abstract final class Suggestions {
             final reach = affinityReach(posOf(i, t));
             final fit = fitOf(t);
             final aff = affinity(t);
+            final artistBoost = contextArtistBonus(t);
             final score = hasContext
-                ? base(i, t) + contextWeight * fit + _affinityWeight * aff * fit * reach
-                : base(i, t) + _affinityWeight * aff * reach;
+                ? base(i, t) + contextWeight * fit + _affinityWeight * aff * fit * reach + artistBoost
+                : base(i, t) + _affinityWeight * aff * reach + artistBoost;
             return (index: i, track: t, score: score, reach: reach, fit: fit);
           }(),
     ]..sort((a, b) {

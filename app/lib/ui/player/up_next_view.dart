@@ -738,46 +738,107 @@ class _AutoplayContextBarState extends State<_AutoplayContextBar> {
     ].take(6).toList();
     if (region == null && chips.isEmpty) return const SizedBox.shrink();
 
+    final p = context.palette;
     final tt = Theme.of(context).textTheme;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 8, 20, 4),
+      padding: const EdgeInsets.only(top: 6, bottom: 4),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            S.autoplayContextHeader(region),
-            style: tt.labelLarge?.copyWith(color: context.palette.textSecondary),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            child: Text(
+              S.autoplayContextHeader(region),
+              style: tt.labelMedium?.copyWith(
+                color: p.textSecondary,
+                letterSpacing: 0.2,
+              ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
           ),
           if (chips.isNotEmpty) ...[
             const SizedBox(height: 6),
             SingleChildScrollView(
               scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 20),
               child: Row(
                 children: [
-                  Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: ChoiceChip(
-                      label: Text(S.autoplayAll),
-                      selected: _info.activeChip == null,
-                      onSelected: _busy ? null : (_) => _select('', null, ''),
-                    ),
+                  _MoodPill(
+                    label: S.autoplayAll,
+                    selected: _info.activeChip == null,
+                    enabled: !_busy,
+                    onTap: () => _select('', null, ''),
                   ),
-                  for (final chip in chips)
-                    Padding(
-                      padding: const EdgeInsets.only(right: 8),
-                      child: ChoiceChip(
-                        label: Text(chip.label),
-                        selected: _info.activeChip == chip.label,
-                        onSelected: _busy ? null : (_) => _select(chip.playlistId, chip.params, chip.label),
-                      ),
+                  for (final chip in chips) ...[
+                    const SizedBox(width: 8),
+                    _MoodPill(
+                      label: chip.label,
+                      selected: _info.activeChip == chip.label,
+                      enabled: !_busy,
+                      onTap: () => _select(chip.playlistId, chip.params, chip.label),
                     ),
+                  ],
                 ],
               ),
             ),
           ],
         ],
+      ),
+    );
+  }
+}
+
+/// Soft translucent pill for autoplay radio filter chips in Up Next (C1), matching `_Pill`'s rounded look.
+class _MoodPill extends StatelessWidget {
+  const _MoodPill({
+    required this.label,
+    required this.selected,
+    required this.enabled,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final bool enabled;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final onSurface = Theme.of(context).colorScheme.onSurface;
+    final radius = BorderRadius.circular(999);
+    final bg = selected
+        ? p.primary.withValues(alpha: 0.88)
+        : onSurface.withValues(alpha: 0.09);
+    final fg = selected ? p.onPrimary : p.textSecondary;
+    return TouchBox(
+      onTap: enabled ? onTap : null,
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          onTap: enabled ? onTap : null,
+          borderRadius: radius,
+          child: Ink(
+            height: 34,
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            decoration: BoxDecoration(
+              color: bg,
+              borderRadius: radius,
+            ),
+            child: Center(
+              child: Text(
+                label,
+                style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                  color: fg,
+                  fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                ),
+                maxLines: 1,
+                softWrap: false,
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }

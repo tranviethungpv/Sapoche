@@ -147,4 +147,45 @@ class ContextAutoplayTest {
         ).take(10)
         assertEquals(0, strict.count { MusicRegion.classify(it) == MusicRegion.VI })
     }
+
+    @Test
+    fun contextArtistBonusAndStrictUnknownFitKeepVietnameseArtistEnglishSongInVpop() {
+        val now = 1_700_000_000_000L
+        val usTaste = Taste(
+            heard = List(12) { Stamped(song("u$it", "Sunflower $it", "Post Malone"), now - it * 1000L) },
+            liked = emptyList(),
+            skipped = emptyList(),
+            now = now,
+        )
+        // Seed: "SUPERCAR — Sơn Tùng M-TP" (pure vi with V-pop chip radio)
+        val pool = listOf(
+            song("us1", "Sunflower (Remix)", "Post Malone"),
+            song("us2", "Dulce", "Jesse McCartney"),
+            song("us3", "Waistline", "Brush1"),
+            song("vn1", "Em Xinh", "MONO"),
+            song("vn2", "Có Đôi Điều", "Shiki"),
+            song("vn3", "Yêu 5", "Rhymastic"),
+            song("vn4", "Nắng Ấm Ngang Qua", "Sơn Tùng M-TP"),
+            song("vn5", "Lệ Lưu Ly", "Vũ Phụng Tiên"),
+            song("vn6", "Tiến Hay Lùi", "Bùi Công Nam"),
+            song("vn7", "Come My Way", "Sơn Tùng M-TP"),
+            song("vn8", "Dấu Mưa", "Trung Quân Idol"),
+            song("vn9", "Tràn Bộ Nhớ", "Dương Domic"),
+            song("vn10", "Thấy Trung Nhân Giữa Thiên Hạ", "Tăng Duy Tân"),
+        )
+        val trackRegions = mapOf("vn1" to MusicRegion.VI, "vn7" to MusicRegion.VI)
+        val profile = MusicRegion.profile(listOf(song("seed", "SUPERCAR", "Sơn Tùng M-TP")), singleSeedRegion = MusicRegion.VI)
+        val picked = Suggestions.rank(
+            pool,
+            usTaste,
+            context = profile,
+            regionOf = { MusicRegion.classify(it, trackRegions = trackRegions) },
+            contextArtists = setOf(Taste.artistKey("Sơn Tùng M-TP")),
+            unknownFit = 0.35,
+        ).take(10)
+        // First 3 must not contain unknown US-UK songs, and context artist (Sơn Tùng M-TP) is boosted into top 3
+        assertTrue(picked.take(3).none { it.videoId.startsWith("us") })
+        assertTrue(picked.take(3).any { it.artist == "Sơn Tùng M-TP" })
+        assertTrue(picked.count { it.videoId.startsWith("us") } <= 1)
+    }
 }

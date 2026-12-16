@@ -155,4 +155,47 @@ void main() {
     feed.noteSkipped(song('vn1', 'Chúng Ta Của Hiện Tại', 'Sơn Tùng M-TP'));
     expect(logs.any((l) => l.contains('left a song off the context, next batch keeps to zh')), isTrue);
   });
+
+  test('context artist bonus + strict unknownFit keeps English song by Vietnamese artist in V-pop', () {
+    const now = 1700000000000;
+    final usTaste = Taste(
+      heard: [for (var i = 0; i < 12; i++) Stamped(song('u$i', 'Sunflower $i', 'Post Malone'), now - i * 1000)],
+      liked: const [],
+      skipped: const [],
+      now: now,
+    );
+    final pool = [
+      song('us1', 'Sunflower (Remix)', 'Post Malone'),
+      song('us2', 'Dulce', 'Jesse McCartney'),
+      song('us3', 'Waistline', 'Brush1'),
+      song('vn1', 'Em Xinh', 'MONO'),
+      song('vn2', 'Có Đôi Điều', 'Shiki'),
+      song('vn3', 'Yêu 5', 'Rhymastic'),
+      song('vn4', 'Nắng Ấm Ngang Qua', 'Sơn Tùng M-TP'),
+      song('vn5', 'Lệ Lưu Ly', 'Vũ Phụng Tiên'),
+      song('vn6', 'Tiến Hay Lùi', 'Bùi Công Nam'),
+      song('vn7', 'Come My Way', 'Sơn Tùng M-TP'),
+      song('vn8', 'Dấu Mưa', 'Trung Quân Idol'),
+      song('vn9', 'Tràn Bộ Nhớ', 'Dương Domic'),
+      song('vn10', 'Thấy Trung Nhân Giữa Thiên Hạ', 'Tăng Duy Tân'),
+    ];
+    final trackRegions = {'vn1': MusicRegion.vi, 'vn7': MusicRegion.vi};
+    final profile = MusicRegion.profile([song('seed', 'SUPERCAR', 'Sơn Tùng M-TP')], singleSeedRegion: MusicRegion.vi);
+    final picked = Suggestions.rank(
+      pool,
+      usTaste,
+      const {},
+      const {},
+      5,
+      const {},
+      profile,
+      (t) => MusicRegion.classify(t, trackRegions: trackRegions),
+      false,
+      {Taste.artistKey('Sơn Tùng M-TP')},
+      0.35,
+    ).take(10).toList();
+    expect(picked.take(3).where((t) => t.videoId.startsWith('us')), isEmpty);
+    expect(picked.take(3).any((t) => t.artist == 'Sơn Tùng M-TP'), isTrue);
+    expect(picked.where((t) => t.videoId.startsWith('us')).length, lessThanOrEqualTo(1));
+  });
 }

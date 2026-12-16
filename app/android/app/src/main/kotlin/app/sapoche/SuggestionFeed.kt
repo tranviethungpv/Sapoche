@@ -591,8 +591,10 @@ class SuggestionFeed(
         val aim = synchronized(tasteLock) { cachedAim.every }
         val regionFn: (TrackRef) -> String = { MusicRegion.classify(it, artistRegions, trackRegions) }
         val activeProfile = if (profile.hasProfile) profile else null
+        val unknownFit = if (profile.pure && chipIds.isNotEmpty()) 0.35 else 0.5
+        val contextArtists = effectiveContext.mapTo(HashSet()) { Taste.artistKey(it.artist) }.apply { remove("") }
         if (profile.pure) {
-            val fittingPool = pool.count { !taste.rejects(it.videoId) && profile.fit(regionFn(it)) >= 0.5 }
+            val fittingPool = pool.count { !taste.rejects(it.videoId) && profile.fit(regionFn(it), unknownFit) >= 0.5 }
             if (fittingPool < count) {
                 EventLog.w("suggest", "context is pure ${profile.dominant} but only $fittingPool songs fit, taking others")
             }
@@ -607,6 +609,8 @@ class SuggestionFeed(
             context = activeProfile,
             regionOf = regionFn,
             strictOffContext = strictOffContext,
+            contextArtists = contextArtists,
+            unknownFit = unknownFit,
         ).take(count)
         synchronized(contextLock) {
             lastProfile = profile
@@ -618,7 +622,7 @@ class SuggestionFeed(
         }
         val rejected = pool.count { taste.rejects(it.videoId) }
         val multiRadio = picked.count { (radioCounts[Suggestions.songKey(it)] ?: 0) > 1 }
-        val offCount = if (profile.hasProfile) picked.count { profile.fit(regionFn(it)) < 0.5 } else 0
+        val offCount = if (profile.hasProfile) picked.count { profile.fit(regionFn(it), unknownFit) < 0.5 } else 0
         val liftedCount = picked.count { (bestPos[Suggestions.songKey(it)] ?: 0) >= Suggestions.AFFINITY_REACH_START && taste.knows(it.artist) }
         val chipSuffix = if (chipLabel != null) ", ${picked.count { it.videoId in chipIds }} from the $chipLabel radio" else ""
         val page2Suffix = if (page2Ids.isNotEmpty()) ", ${picked.count { it.videoId in page2Ids }} from the radio's second page" else ""

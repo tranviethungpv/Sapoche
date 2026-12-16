@@ -121,6 +121,26 @@ void main() {
       expect(res.chosen?.videoId, 'vStudio');
     });
 
+    test('matches Chinese lyric video when artist is in video title and title has extra lyric quotes', () async {
+      const seed = ImportSeedTrack(
+        title: '不问ciaga - 不问别离版',
+        artists: ['指尖笑'],
+        durMs: 163200,
+      );
+      final lyricVideo = cand(
+        'vCiaga',
+        '[Vietsub] Chớ hỏi biệt ly • Chỉ Tiêm Tiếu ♪ 不问ciaga (不问别离) • 指尖笑',
+        'Huli Linh',
+        durMs: 160000,
+      );
+      final res = await TrackMatcher.matchOne(
+        seed,
+        (q, {required songs}) async => songs ? const [] : [lyricVideo],
+      );
+      expect(res.status, isNot(MatchStatus.missing));
+      expect(res.chosen?.videoId, 'vCiaga');
+    });
+
     test('runs end-to-end import, caches matched URI, saves playlist, and logs milestones', () async {
       final logs = <String>[];
       AppLog.attach((line, {tag = '', level}) async => logs.add('$tag: $line'));

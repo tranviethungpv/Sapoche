@@ -269,6 +269,9 @@ enum Suggestions {
     /// How much fitting the listening context's music region adds to a song's score (A5).
     static let contextWeight = 0.45
 
+    /// Bonus for songs by an artist present in the current listening context (seed / playlist).
+    static let contextArtistWeight = 0.20
+
     /// Radio positions before this get full artist affinity; from `affinityReachEnd` onward, none (A1).
     static let affinityReachStart = 16
     static let affinityReachEnd = 28
@@ -373,21 +376,26 @@ enum Suggestions {
     static func rank(_ list: [TrackRef], taste: Taste, familiar: Set<String> = [], votes: [String: Double] = [:],
                      strangerEvery: Int = Suggestions.strangerEvery, bestPos: [String: Int] = [:],
                      context: MusicRegion.ContextProfile? = nil, regionOf: ((TrackRef) -> String)? = nil,
-                     strictOffContext: Bool = false) -> [TrackRef] {
+                     strictOffContext: Bool = false, contextArtists: Set<String> = [],
+                     unknownFit: Double = 0.5) -> [TrackRef] {
         let strongest = taste.strongestArtist
         let hasContext = context != nil && context!.hasProfile && regionOf != nil
         let isPure = hasContext && context!.pure
         func affinity(_ track: TrackRef) -> Double { strongest <= 0 ? 0 : min(max(taste.artistScore(track.artist) / strongest, 0), 1) }
         func base(_ index: Int, _ track: TrackRef) -> Double { votes[songKey(track)] ?? (1 / (1 + Double(index) / positionSpan)) }
         func posOf(_ index: Int, _ track: TrackRef) -> Int { bestPos[songKey(track)] ?? index }
-        func fitOf(_ track: TrackRef) -> Double { hasContext ? context!.fit(regionOf!(track)) : 1.0 }
+        func fitOf(_ track: TrackRef) -> Double { hasContext ? context!.fit(regionOf!(track), unknownFit: unknownFit) : 1.0 }
+        func contextArtistBonus(_ track: TrackRef) -> Double {
+            (!contextArtists.isEmpty && contextArtists.contains(Taste.artistKey(track.artist))) ? contextArtistWeight : 0.0
+        }
         var ordered = Array(list.enumerated()).filter { !taste.rejects($0.element.videoId) }.map { entry -> (index: Int, track: TrackRef, score: Double, reach: Double, fit: Double) in
             let reach = affinityReach(posOf(entry.offset, entry.element))
             let fit = fitOf(entry.element)
             let aff = affinity(entry.element)
+            let artistBoost = contextArtistBonus(entry.element)
             let score = hasContext
-                ? base(entry.offset, entry.element) + contextWeight * fit + affinityWeight * aff * fit * reach
-                : base(entry.offset, entry.element) + affinityWeight * aff * reach
+                ? base(entry.offset, entry.element) + contextWeight * fit + affinityWeight * aff * fit * reach + artistBoost
+                : base(entry.offset, entry.element) + affinityWeight * aff * reach + artistBoost
             return (index: entry.offset, track: entry.element, score: score, reach: reach, fit: fit)
         }
         ordered.sort { $0.score != $1.score ? $0.score > $1.score : $0.index < $1.index }

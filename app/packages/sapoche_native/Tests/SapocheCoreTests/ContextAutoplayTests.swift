@@ -124,4 +124,38 @@ final class ContextAutoplayTests: XCTestCase {
         let strict = Array(Suggestions.rank(pool, taste: vnTaste, context: profile, regionOf: { MusicRegion.classify($0) }, strictOffContext: true).prefix(10))
         XCTAssertEqual(strict.filter { MusicRegion.classify($0) == MusicRegion.vi }.count, 0)
     }
+
+    func testContextArtistBonusAndStrictUnknownFitForEnglishSongByVietnameseArtist() {
+        let now: Int64 = 1_700_000_000_000
+        let usHeard = (0..<12).map { Stamped(track: song("u\($0)", "Sunflower \($0)", "Post Malone"), at: now - Int64($0) * 1000) }
+        let usTaste = Taste(heard: usHeard, liked: [], skipped: [], now: now)
+        let pool: [TrackRef] = [
+            song("us1", "Sunflower (Remix)", "Post Malone"),
+            song("us2", "Dulce", "Jesse McCartney"),
+            song("us3", "Waistline", "Brush1"),
+            song("vn1", "Em Xinh", "MONO"),
+            song("vn2", "Có Đôi Điều", "Shiki"),
+            song("vn3", "Yêu 5", "Rhymastic"),
+            song("vn4", "Nắng Ấm Ngang Qua", "Sơn Tùng M-TP"),
+            song("vn5", "Lệ Lưu Ly", "Vũ Phụng Tiên"),
+            song("vn6", "Tiến Hay Lùi", "Bùi Công Nam"),
+            song("vn7", "Come My Way", "Sơn Tùng M-TP"),
+            song("vn8", "Dấu Mưa", "Trung Quân Idol"),
+            song("vn9", "Tràn Bộ Nhớ", "Dương Domic"),
+            song("vn10", "Thấy Trung Nhân Giữa Thiên Hạ", "Tăng Duy Tân"),
+        ]
+        let trackRegions = ["vn1": MusicRegion.vi, "vn7": MusicRegion.vi]
+        let profile = MusicRegion.profile([song("seed", "SUPERCAR", "Sơn Tùng M-TP")], singleSeedRegion: MusicRegion.vi)
+        let picked = Array(Suggestions.rank(
+            pool,
+            taste: usTaste,
+            context: profile,
+            regionOf: { MusicRegion.classify($0, trackRegions: trackRegions) },
+            contextArtists: [Taste.artistKey("Sơn Tùng M-TP")],
+            unknownFit: 0.35
+        ).prefix(10))
+        XCTAssertTrue(picked.prefix(3).allSatisfy { !$0.videoId.hasPrefix("us") })
+        XCTAssertTrue(picked.prefix(3).contains { $0.artist == "Sơn Tùng M-TP" })
+        XCTAssertLessThanOrEqual(picked.filter { $0.videoId.hasPrefix("us") }.count, 1)
+    }
 }

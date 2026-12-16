@@ -35,11 +35,11 @@ object MusicRegion {
     ) {
         val hasProfile: Boolean get() = dominant != UNKNOWN
 
-        /** How well a track of [region] fits this context: 1 for dominant, 0.5 for unknown, ratio for secondary, 0 for off-context. */
-        fun fit(region: String): Double {
+        /** How well a track of [region] fits this context: 1 for dominant, [unknownFit] for unknown, ratio for secondary, 0 for off-context. */
+        fun fit(region: String, unknownFit: Double = 0.5): Double {
             if (!hasProfile) return 1.0
             if (region == dominant) return 1.0
-            if (region == UNKNOWN) return 0.5
+            if (region == UNKNOWN) return unknownFit
             val domShare = shares[dominant] ?: return 0.0
             val share = shares[region] ?: return 0.0
             if (domShare <= 0.0) return 0.0

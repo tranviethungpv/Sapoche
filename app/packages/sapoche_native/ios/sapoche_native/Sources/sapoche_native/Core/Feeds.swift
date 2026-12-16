@@ -502,8 +502,10 @@ actor SuggestionFeed {
         let finalTrackRegions = trackRegions
         let regionFn: (TrackRef) -> String = { MusicRegion.classify($0, artistRegions: artistRegions, trackRegions: finalTrackRegions) }
         let activeProfile: MusicRegion.ContextProfile? = profile.hasProfile ? profile : nil
+        let unknownFit = (profile.pure && !chipIds.isEmpty) ? 0.35 : 0.5
+        let contextArtists = Set(effectiveContext.map { Taste.artistKey($0.artist) }.filter { !$0.isEmpty })
         if profile.pure {
-            let fittingPool = pool.filter { !taste.rejects($0.videoId) && profile.fit(regionFn($0)) >= 0.5 }.count
+            let fittingPool = pool.filter { !taste.rejects($0.videoId) && profile.fit(regionFn($0), unknownFit: unknownFit) >= 0.5 }.count
             if fittingPool < count {
                 EventLog.w("suggest", "context is pure \(profile.dominant) but only \(fittingPool) songs fit, taking others")
             }
@@ -517,7 +519,9 @@ actor SuggestionFeed {
             bestPos: bestPos,
             context: activeProfile,
             regionOf: regionFn,
-            strictOffContext: strictOffContext
+            strictOffContext: strictOffContext,
+            contextArtists: contextArtists,
+            unknownFit: unknownFit
         ).prefix(count))
         lastProfile = profile
         lastArtistRegions = artistRegions
@@ -527,7 +531,7 @@ actor SuggestionFeed {
         }
         let rejected = pool.filter { taste.rejects($0.videoId) }.count
         let multiRadio = picked.filter { (radioCounts[Suggestions.songKey($0)] ?? 0) > 1 }.count
-        let offCount = profile.hasProfile ? picked.filter { profile.fit(regionFn($0)) < 0.5 }.count : 0
+        let offCount = profile.hasProfile ? picked.filter { profile.fit(regionFn($0), unknownFit: unknownFit) < 0.5 }.count : 0
         let liftedCount = picked.filter { (bestPos[Suggestions.songKey($0)] ?? 0) >= Suggestions.affinityReachStart && taste.knows($0.artist) }.count
         let chipSuffix = chipLabel.map { ", \(picked.filter { chipIds.contains($0.videoId) }.count) from the \($0) radio" } ?? ""
         let page2Suffix = !page2Ids.isEmpty ? ", \(picked.filter { page2Ids.contains($0.videoId) }.count) from the radio's second page" : ""

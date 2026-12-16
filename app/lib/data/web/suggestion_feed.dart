@@ -566,8 +566,13 @@ class SuggestionFeed {
     final aim = _cachedAim.every;
     String regionFn(TrackRef t) => MusicRegion.classify(t, artistRegions: artistRegions, trackRegions: trackRegions);
     final activeProfile = profile.hasProfile ? profile : null;
+    final unknownFit = profile.pure && chipIds.isNotEmpty ? 0.35 : 0.5;
+    final contextArtists = {
+      for (final t in effectiveContext)
+        if (Taste.artistKey(t.artist).isNotEmpty) Taste.artistKey(t.artist),
+    };
     if (profile.pure) {
-      final fittingPool = pool.where((t) => !taste.rejects(t.videoId) && profile.fit(regionFn(t)) >= 0.5).length;
+      final fittingPool = pool.where((t) => !taste.rejects(t.videoId) && profile.fit(regionFn(t), unknownFit: unknownFit) >= 0.5).length;
       if (fittingPool < count) {
         _log('context is pure ${profile.dominant} but only $fittingPool songs fit, taking others');
       }
@@ -582,6 +587,8 @@ class SuggestionFeed {
       activeProfile,
       regionFn,
       strictOffContext,
+      contextArtists,
+      unknownFit,
     ).take(count).toList();
     _lastProfile = profile;
     _lastArtistRegions = artistRegions;
@@ -591,7 +598,7 @@ class SuggestionFeed {
     }
     final rejected = pool.where((t) => taste.rejects(t.videoId)).length;
     final multiRadio = picked.where((t) => (radioCounts[Suggestions.songKey(t)] ?? 0) > 1).length;
-    final offCount = profile.hasProfile ? picked.where((t) => profile.fit(regionFn(t)) < 0.5).length : 0;
+    final offCount = profile.hasProfile ? picked.where((t) => profile.fit(regionFn(t), unknownFit: unknownFit) < 0.5).length : 0;
     final liftedCount = picked.where((t) => (bestPos[Suggestions.songKey(t)] ?? 0) >= Suggestions.affinityReachStart && taste.knows(t.artist)).length;
     final chipSuffix = chipLabel != null ? ', ${picked.where((t) => chipIds.contains(t.videoId)).length} from the $chipLabel radio' : '';
     final page2Suffix = page2Ids.isNotEmpty ? ", ${picked.where((t) => page2Ids.contains(t.videoId)).length} from the radio's second page" : '';

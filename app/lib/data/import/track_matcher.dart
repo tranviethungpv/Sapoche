@@ -41,7 +41,8 @@ abstract final class TrackMatcher {
   static const sureThreshold = 0.80;
   static const reviewThreshold = 0.60;
 
-  static final _featParens = RegExp(r'\s*[\(\[【]\s*(?:feat\.?|ft\.?|with|from|live|remaster(?:ed)?|radio edit|version|official)[^)\]】]*[\)\]】]', caseSensitive: false);
+  static final _featParens = RegExp(r'\s*[\(\[【「『]\s*(?:feat\.?|ft\.?|with|from|live|remaster(?:ed)?|radio edit|version|official|vietsub|pinyin|lyrics?|動態歌詞)[^)\]】」』]*[\)\]】」』]', caseSensitive: false);
+  static final _cjkQuotes = RegExp(r'[「『][^」』]*[」』]');
   static final _dashSuffix = RegExp(r'\s*[-–—]\s*(?:remaster(?:ed)?(?:\s+\d{4})?|radio edit|single version|album version|live(?:\s+at.*)?|bonus track).*$', caseSensitive: false);
   static final _featTail = RegExp(r'\s+(?:feat\.?|ft\.?)\s+.*$', caseSensitive: false);
   static final _nonWord = RegExp(r'[^\p{L}\p{N}]+', unicode: true);
@@ -63,6 +64,7 @@ abstract final class TrackMatcher {
   /// Normalizes a track title for search and comparison while preserving CJK characters.
   static String normalizeTitle(String title) {
     var s = title.trim();
+    s = s.replaceAll(_cjkQuotes, ' ');
     s = s.replaceAll(_featParens, ' ');
     s = s.replaceAll(_dashSuffix, '');
     s = s.replaceAll(_featTail, '');
@@ -136,7 +138,26 @@ abstract final class TrackMatcher {
   static double score(ImportSeedTrack seed, MusicTrack candidate) {
     final seedTitle = normalizeTitle(seed.title);
     final candTitle = normalizeTitle(candidate.title);
-    final titleSim = textSimilarity(seedTitle, candTitle);
+    var titleSim = textSimilarity(seedTitle, candTitle);
+
+    // Handle long YouTube lyric video titles that contain the full seed title (or its main part before " - ")
+    final mainPart = seed.title.contains(RegExp(r'\s*[-–—]\s*'))
+        ? normalizeTitle(seed.title.split(RegExp(r'\s*[-–—]\s*')).first)
+        : seedTitle;
+    if (mainPart.isNotEmpty && candTitle.contains(mainPart)) {
+      if (0.85 > titleSim) titleSim = 0.85;
+    } else {
+      final ta = _tokens(seedTitle);
+      final tb = _tokens(candTitle);
+      if (ta.isNotEmpty && tb.isNotEmpty) {
+        var inter = 0;
+        for (final t in ta) {
+          if (tb.contains(t)) inter++;
+        }
+        final recall = inter / ta.length;
+        if (0.75 * recall > titleSim) titleSim = 0.75 * recall;
+      }
+    }
 
     final candArtist = normalizeArtist(candidate.artist);
     var artistSim = 0.0;
@@ -153,6 +174,15 @@ abstract final class TrackMatcher {
         }
       }
     }
+    // Lyric/re-upload videos put the channel name in `artist` and the real artist in `title`
+    if (artistSim < 0.75 && candTitle.isNotEmpty) {
+      for (final a in seed.allArtists) {
+        final na = normalizeArtist(a);
+        if (na.isNotEmpty && candTitle.contains(na)) {
+          if (0.75 > artistSim) artistSim = 0.75;
+        }
+      }
+    }
 
     final durSim = durationSimilarity(seed.durMs, candidate.durMs);
     final penalty = variantPenalty(seed.title, candidate.title) + (seed.explicit != candidate.explicit ? 0.05 : 0.0);
@@ -162,11 +192,15 @@ abstract final class TrackMatcher {
   /// Searches YouTube Music for [seed] using Songs filter first, then alternate localized artist, then Videos filter.
   static Future<ImportMatchResult> matchOne(ImportSeedTrack seed, MusicSearchFn search) async {
     final cleanTitle = normalizeTitle(seed.title);
+    final mainTitle = seed.title.contains(RegExp(r'\s*[-–—]\s*'))
+        ? normalizeTitle(seed.title.split(RegExp(r'\s*[-–—]\s*')).first)
+        : cleanTitle;
     final primaryArtist = seed.artists.isNotEmpty ? seed.artists.first : '';
     final queries = <(String query, bool songs)>[
       ('$cleanTitle $primaryArtist'.trim(), true),
       if (seed.altArtists.isNotEmpty) ('$cleanTitle ${seed.altArtists.first}'.trim(), true),
       ('$cleanTitle $primaryArtist'.trim(), false),
+      if (mainTitle.isNotEmpty && mainTitle != cleanTitle) ('$mainTitle $primaryArtist'.trim(), false),
     ];
 
     final byId = <String, ScoredCandidate>{};
