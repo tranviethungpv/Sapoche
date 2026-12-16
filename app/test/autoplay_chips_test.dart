@@ -145,6 +145,33 @@ void main() {
       expect(backend.calls.where((c) => c == 'prepareAutoplay'), hasLength(1), reason: 'songs stand there: nothing more is asked');
     });
 
+    testWidgets('the Familiar chip leads the chips, and each lined up song says why it is there', (tester) async {
+      final (backend, _) = await pumpApp(tester);
+      backend.nextAutoplayContext = const AutoplayContextInfo(
+        region: 'zh',
+        chips: [RadioChipInfo(label: 'Mandopop', playlistId: 'RDAT1', params: 'p1')],
+        reasons: {'auto1xxxxxxx': 'fond|Adele', 'auto2xxxxxxx': 'new', 'auto3xxxxxxx': 'chip|Mandopop', 'auto4xxxxxxx': 'familiar'},
+      );
+      backend.emit(StateEvent(sampleRoom(local: true, queue: [...sampleRoom(local: true).queue, lined(1), lined(2), lined(3), lined(4)])));
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pump(const Duration(milliseconds: 500));
+      await tapMiniPlayer(tester);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 700));
+      await tester.tap(find.byTooltip('Up next'));
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(tester.getTopLeft(find.text(S.autoplayFamiliar)).dx, lessThan(tester.getTopLeft(find.text('Mandopop')).dx));
+      expect(find.text('A · ${S.autoplayWhy('fond', 'Adele')}'), findsOneWidget);
+      expect(find.text('A · ${S.autoplayWhy('new', '')}'), findsOneWidget);
+      expect(find.text('A · ${S.autoplayWhy('chip', 'Mandopop')}'), findsOneWidget);
+      expect(find.text('A · ${S.autoplayWhy('familiar', '')}'), findsOneWidget);
+
+      await tester.tap(find.text(S.autoplayFamiliar));
+      await tester.pump();
+      expect(backend.filtered, [RadioChipInfo.familiar.label], reason: 'asked by the id of Sapoche\'s own chip');
+    });
+
     testWidgets('says so when no songs could be had, and asks again on "Try again"', (tester) async {
       final (backend, _) = await pumpApp(tester);
       backend.prepareAutoplayResult = false;

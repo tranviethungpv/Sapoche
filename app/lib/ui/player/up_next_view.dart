@@ -792,10 +792,12 @@ class _AutoplayContextBarState extends State<_AutoplayContextBar> {
   @override
   Widget build(BuildContext context) {
     final region = S.regionLabel(_info.region);
+    // Sapoche's own chip leads the ones of YouTube Music, which do not need the network or a signed in account
     final chips = [
+      RadioChipInfo.familiar,
       for (final c in _info.chips)
         if (c.label.toLowerCase() != 'all') c,
-    ].take(6).toList();
+    ].take(7).toList();
     final list = widget.controller.snapshot.label;
 
     final on = _picked ?? _info.activeChip ?? '';
@@ -825,7 +827,7 @@ class _AutoplayContextBarState extends State<_AutoplayContextBar> {
                   for (final chip in chips) ...[
                     const SizedBox(width: 8),
                     _MoodPill(
-                      label: chip.label,
+                      label: chip.playlistId == RadioChipInfo.familiar.playlistId ? S.autoplayFamiliar : chip.label,
                       selected: on == chip.label,
                       loading: _picked != null && on == chip.label,
                       onTap: () => _select(chip.playlistId, chip.params, chip.label),

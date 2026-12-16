@@ -317,6 +317,56 @@ void main() {
       expect(other.contextInfo().activeChip, isNull, reason: 'the chip was for another song');
     });
   });
+  group('the Familiar chip and the reasons (G10)', () {
+    final lines = <String>[];
+    SuggestionFeed make() => SuggestionFeed(
+      store: library,
+      now: () => clock,
+      log: lines.add,
+      radio: (id) async => radios[id] ?? (throw StateError('no radio')),
+    );
+
+    setUp(lines.clear);
+
+    test('it gives what was liked, not what was heard in the last hour, and keeps it for the next batches', () async {
+      for (var i = 0; i < 6; i++) {
+        library.setLiked(song('l$i', 'Loved $i'), true);
+      }
+      clock += 2 * hour;
+      library.recordListen(song('l0', 'Loved 0'));
+      final familiar = make();
+      final first = await familiar.filterByChip(SuggestionFeed.familiarId, null, 'Familiar', 'anchor', {'anchor'}, 3);
+      expect(first, hasLength(3));
+      expect(first.map((t) => t.videoId), isNot(contains('l0')), reason: 'heard a moment ago');
+      expect(familiar.contextInfo().activeChip, 'Familiar');
+      expect(familiar.contextInfo().reasons[first.first.videoId], 'familiar');
+      expect(lines, contains('familiar chip: 3 songs (0 from downloads)'));
+      final second = await familiar.carryOn('anchor', const [], {'anchor', ...first.map((t) => t.videoId)}, 3);
+      expect(second.map((t) => t.videoId).toSet().intersection(first.map((t) => t.videoId).toSet()), isEmpty);
+      expect(familiar.contextInfo().activeChip, 'Familiar', reason: 'kept like any chip');
+    });
+
+    test('with nothing loved it says so and the chip is not left on', () async {
+      final familiar = make();
+      expect(await familiar.filterByChip(SuggestionFeed.familiarId, null, 'Familiar', 'anchor', {'anchor'}, 3), isEmpty);
+      expect(familiar.contextInfo().activeChip, isNull);
+      expect(lines, contains('familiar chip found nothing fitting the context'));
+    });
+
+    test('each song of a batch carries the reason it was chosen, and none of it is logged', () async {
+      library.recordListen(song('a', 'Known'));
+      radios['a'] = [ref('x', 'New artist'), ref('y', 'Another')];
+      final feed2 = make();
+      final batch = await feed2.carryOn('a', const [], {'a'}, 5);
+      final reasons = feed2.contextInfo().reasons;
+      expect(batch, isNotEmpty);
+      for (final t in batch) {
+        expect(reasons[t.videoId], anyOf(startsWith('new'), startsWith('fond|'), startsWith('anchor|'), 'familiar'));
+      }
+      expect(reasons[batch.first.videoId], 'new', reason: 'an artist not heard before');
+      expect(lines.any((l) => l.contains('New artist')), isFalse, reason: 'no names in the log');
+    });
+  });
   test('the chips of the song playing are had for the header before any round of autoplay ran', () async {
     var asked = 0;
     final warm = SuggestionFeed(

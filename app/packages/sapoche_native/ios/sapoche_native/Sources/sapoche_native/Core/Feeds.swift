@@ -52,14 +52,35 @@ actor SuggestionFeed {
         var tracks: [TrackRef]
         var continuation: String?
         var given = 0
-        init(label: String, anchor: String, tracks: [TrackRef], continuation: String?) {
-            self.label = label; self.anchor = anchor; self.tracks = tracks; self.continuation = continuation
+        /// The songs come from this phone's library, not from a radio of YouTube (G10).
+        let isFamiliar: Bool
+        init(label: String, anchor: String, tracks: [TrackRef], continuation: String?, isFamiliar: Bool = false) {
+            self.label = label; self.anchor = anchor; self.tracks = tracks; self.continuation = continuation; self.isFamiliar = isFamiliar
         }
     }
     private var chipHold: ChipHold?
 
     /// The song carrying on was from and the artist of the last song it gave, so the next batch does not start with that artist (G7).
     private var lastBatch: (anchor: String, artist: String)?
+
+    /// The id of the chip of Sapoche's own, "Familiar": no YouTube radio stands behind it (G10).
+    static let familiarId = "sapoche:familiar"
+    private static let maxReasons = 200
+    /// How much of the most loved artist's score an artist needs for "because you often listen to" to be true.
+    private static let fondReasonMin = 0.4
+
+    /// Why autoplay chose each song it lined up, by video id: a code and what it is about, as `fond|Artist` (G10). Never logged.
+    private var reasons: [String: String] = [:]
+    private var reasonOrder: [String] = []
+
+    private func noteReasons(_ picked: [String: String]) {
+        for (id, why) in picked {
+            reasonOrder.removeAll { $0 == id }
+            reasonOrder.append(id)
+            reasons[id] = why
+        }
+        while reasonOrder.count > Self.maxReasons { reasons[reasonOrder.removeFirst()] = nil }
+    }
     private var strictOffContextNext = false
     private var contextRound = 0
 
@@ -75,6 +96,7 @@ actor SuggestionFeed {
             },
         ]
         if let activeChipLabel { out["activeChip"] = activeChipLabel }
+        out["reasons"] = reasons
         return out
     }
 
@@ -120,6 +142,7 @@ actor SuggestionFeed {
             chipHold = nil
             return []
         }
+        if playlistId == Self.familiarId { return try await familiarChip(label, anchor: anchor, exclude: exclude, count: count) }
         let res = try await music.watchNextChip(playlistId, params: params)
         let tracks = res.tracks.map(\.ref)
         if tracks.isEmpty {
@@ -131,7 +154,58 @@ actor SuggestionFeed {
         chipHold = (anchor != nil && !label.isEmpty) ? hold : nil
         let picked = try await pickFromChip(hold, exclude: exclude, count: count)
         hold.given += picked.count
+        noteReasons(Dictionary(picked.map { ($0.videoId, "chip|\(label)") }, uniquingKeysWith: { a, _ in a }))
         EventLog.k("suggest", "autoplay filtered by chip: \(picked.count) songs")
+        return picked
+    }
+
+    /// The chip of Sapoche's own, "Familiar" (G10): what the person loves, from this phone, that suits the context. The
+    /// songs liked and the ones heard often that were not heard in the last hour, and when they are few the radios of the two
+    /// liked songs that suit best. Like any chip it is kept for the next batches.
+    private func familiarChip(_ label: String, anchor: String?, exclude: Set<String>, count: Int) async throws -> [TrackRef] {
+        let taste = try await loadTaste()
+        let block = try await blocklist()
+        let tired = try await store.heardSince(now() - Self.tiredMs)
+        let profile = lastProfile, artistRegions = lastArtistRegions, trackRegions = lastTrackRegions
+        let likedIds = try await store.likedIds()
+        var seen = Set<String>()
+        var loved: [TrackRef] = []
+        for t in try await store.liked().map(\.track) + store.listens().map(\.track) {
+            let isLoved = likedIds.contains(t.videoId) || taste.songScore(t.videoId) >= Suggestions.familiarMin
+            if !isLoved || seen.contains(t.videoId) || exclude.contains(t.videoId) || tired.contains(t.videoId) || !block.allows(t) || !Suggestions.isSong(t) { continue }
+            if profile.hasProfile && profile.fit(MusicRegion.classify(t, artistRegions: artistRegions, trackRegions: trackRegions)) < 0.5 { continue }
+            seen.insert(t.videoId)
+            loved.append(t)
+        }
+        loved.sort { taste.songScore($0.videoId) + (likedIds.contains($0.videoId) ? 1 : 0) > taste.songScore($1.videoId) + (likedIds.contains($1.videoId) ? 1 : 0) }
+        var songs = loved
+        if songs.count < count * 2 && !loved.isEmpty {
+            // Not enough of them: the radios of the two that suit best bring songs alike
+            for seed in loved.prefix(2) {
+                do {
+                    songs += try await music.watchNext(seed.videoId).tracks.map(\.ref)
+                        .filter { !exclude.contains($0.videoId) && !seen.contains($0.videoId) && !tired.contains($0.videoId) }
+                } catch is CancellationError {
+                    throw CancellationError()
+                } catch {
+                    EventLog.w("suggest", "no radio for the familiar chip: \(type(of: error))")
+                }
+            }
+        }
+        if songs.isEmpty {
+            activeChipLabel = nil
+            chipHold = nil
+            EventLog.w("suggest", "familiar chip found nothing fitting the context")
+            return []
+        }
+        let hold = ChipHold(label: label, anchor: anchor ?? "", tracks: songs, continuation: nil, isFamiliar: true)
+        activeChipLabel = label.isEmpty ? nil : label
+        chipHold = (anchor != nil && !label.isEmpty) ? hold : nil
+        let picked = try await pickFromChip(hold, exclude: exclude, count: count)
+        hold.given += picked.count
+        noteReasons(Dictionary(picked.map { ($0.videoId, "familiar") }, uniquingKeysWith: { a, _ in a }))
+        let downloaded = Set(try await store.downloads().filter { $0.state == LibraryStore.done }.map(\.track.videoId))
+        EventLog.k("suggest", "familiar chip: \(picked.count) songs (\(picked.filter { downloaded.contains($0.videoId) }.count) from downloads)")
         return picked
     }
 
@@ -173,6 +247,7 @@ actor SuggestionFeed {
         }
         hold.given += picked.count
         session.batchDone()
+        noteReasons(Dictionary(picked.map { ($0.videoId, hold.isFamiliar ? "familiar" : "chip|\(hold.label)") }, uniquingKeysWith: { a, _ in a }))
         EventLog.k("suggest", "autoplay keeps the chip \(hold.label) for \(picked.count) more songs")
         return picked
     }
@@ -640,6 +715,18 @@ actor SuggestionFeed {
         let oneArtist = contextArtists.count == 1 && profile.totalCount >= 2
         let (spread, apart) = oneArtist ? (ranked, 0) : Suggestions.keepApart(ranked, previousArtist: previousArtist, within: count)
         let picked = Array(spread.prefix(count))
+        // Why each song is there, for the line under it in Up Next; the codes are told, never logged (G10)
+        let anchorTitle = contextTracks.count > 1 ? "" : (effectiveContext.first?.title ?? "")
+        let strongest = taste.strongestArtist
+        var why: [String: String] = [:]
+        for t in picked {
+            if chipIds.contains(t.videoId), let chipLabel { why[t.videoId] = "chip|\(chipLabel)" }
+            else if familiar.contains(t.videoId) { why[t.videoId] = "familiar" }
+            else if !taste.knows(t.artist) { why[t.videoId] = "new" }
+            else if strongest > 0 && taste.artistScore(t.artist) / strongest >= Self.fondReasonMin { why[t.videoId] = "fond|\(Taste.artistLabel(t.artist))" }
+            else { why[t.videoId] = "anchor|\(anchorTitle)" }
+        }
+        noteReasons(why)
         lastProfile = profile
         lastArtistRegions = artistRegions
         lastTrackRegions = finalTrackRegions

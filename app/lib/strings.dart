@@ -2603,6 +2603,20 @@ abstract final class S {
   static String get autoplayNothing =>
       _t('Couldn’t find songs yet', 'Chưa tìm được bài');
   static String autoplayLike(String label) => _t('like $label', 'giống $label');
+  static String get autoplayFamiliar => _t('Familiar', 'Quen thuộc');
+
+  /// The line under a song autoplay lined up: why it is there. [code] and [what] are what the engine told (G10).
+  static String? autoplayWhy(String code, String what, {String? list}) => switch (code) {
+    'anchor' when what.isNotEmpty => _t('Like $what', 'Giống $what'),
+    'anchor' when list != null && list.isNotEmpty => _t('Like $list', 'Giống $list'),
+    'anchor' => _t('Like what you chose', 'Giống những bài bạn chọn'),
+    'fond' => _t('Because you often listen to $what', 'Vì bạn hay nghe $what'),
+    'new' => _t('A new artist for you', 'Nghệ sĩ mới với bạn'),
+    'familiar' => _t('You liked it before', 'Bạn từng thích'),
+    'chip' => _t('From the $what radio', 'Theo $what'),
+    'group' => _t('Fits the whole room', 'Hợp gu cả phòng'),
+    _ => null,
+  };
   static String get autoplayShort =>
       _t('plays after your queue', 'phát sau hàng đợi của bạn');
   static String get roomAutoplayShort =>

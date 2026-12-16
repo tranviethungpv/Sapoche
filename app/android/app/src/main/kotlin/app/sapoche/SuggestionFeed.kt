@@ -64,6 +64,17 @@ class SuggestionFeed(
 
     /** The song carrying on was from and the artist of the last song it gave, so the next batch does not start with that artist (G7). */
     private var lastBatch: Pair<String, String>? = null
+
+    /** Why autoplay chose each song it lined up, by video id: a code and what it is about, as `fond|Artist` (G10). Never logged. */
+    private val reasons = LinkedHashMap<String, String>()
+
+    private fun noteReasons(picked: Map<String, String>) = synchronized(contextLock) {
+        for ((id, why) in picked) {
+            reasons.remove(id)
+            reasons[id] = why
+        }
+        while (reasons.size > MAX_REASONS) reasons.remove(reasons.keys.first())
+    }
     private var strictOffContextNext: Boolean = false
     private var contextRound: Int = 0
 
@@ -80,6 +91,7 @@ class SuggestionFeed(
                 }
             },
             "activeChip" to activeChipLabel,
+            "reasons" to HashMap(reasons),
         )
     }
 
@@ -128,6 +140,7 @@ class SuggestionFeed(
             synchronized(contextLock) { activeChipLabel = null; chipHold = null }
             return@work emptyList()
         }
+        if (playlistId == FAMILIAR_ID) return@work familiarChip(label, anchor, exclude, count)
         val res = music.watchNextChip(playlistId, params)
         val tracks = res.tracks.map { TrackRef(it.videoId, it.title, it.artist, it.thumbUrl, it.durationSec * 1000, it.explicit, it.year) }
         if (tracks.isEmpty()) {
@@ -141,8 +154,61 @@ class SuggestionFeed(
         }
         val picked = pickFromChip(hold, exclude, count)
         hold.given += picked.size
+        noteReasons(picked.associate { it.videoId to "chip|$label" })
         EventLog.k("suggest", "autoplay filtered by chip: ${picked.size} songs")
         picked
+    }
+
+    /**
+     * The chip of Sapoche's own, "Familiar" (G10): what the person loves, from this phone, that suits the context. The
+     * songs liked and the ones heard often that were not heard in the last hour, and when they are few the radios of the two
+     * liked songs that suit best. Like any chip it is kept for the next batches.
+     */
+    private suspend fun familiarChip(label: String, anchor: String?, exclude: Set<String>, count: Int): List<TrackRef> {
+        val taste = taste()
+        val block = blocklist()
+        val tired = store.heardSince(now() - TIRED_MS)
+        val (profile, artistRegions, trackRegions) = synchronized(contextLock) { Triple(lastProfile, lastArtistRegions, lastTrackRegions) }
+        val likedIds = store.likedIds()
+        val pool = LinkedHashMap<String, TrackRef>()
+        for (t in store.liked().map { it.track } + store.listens().map { it.track }) {
+            val loved = t.videoId in likedIds || taste.songScore(t.videoId) >= Suggestions.FAMILIAR_MIN
+            if (!loved || t.videoId in pool || t.videoId in exclude || t.videoId in tired || !block.allows(t) || !Suggestions.isSong(t)) continue
+            if (profile.hasProfile && profile.fit(MusicRegion.classify(t, artistRegions, trackRegions)) < 0.5) continue
+            pool[t.videoId] = t
+        }
+        val loved = pool.values.sortedByDescending { taste.songScore(it.videoId) + if (it.videoId in likedIds) 1.0 else 0.0 }
+        val songs = ArrayList(loved)
+        if (songs.size < count * 2 && loved.isNotEmpty()) {
+            // Not enough of them: the radios of the two that suit best bring songs alike
+            for (seed in loved.take(2)) {
+                try {
+                    songs += music.watchNext(seed.videoId).tracks
+                        .map { TrackRef(it.videoId, it.title, it.artist, it.thumbUrl, it.durationSec * 1000, it.explicit, it.year) }
+                        .filter { it.videoId !in exclude && it.videoId !in pool && it.videoId !in tired }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    EventLog.w("suggest", "no radio for the familiar chip: ${e.javaClass.simpleName}")
+                }
+            }
+        }
+        if (songs.isEmpty()) {
+            synchronized(contextLock) { activeChipLabel = null; chipHold = null }
+            EventLog.w("suggest", "familiar chip found nothing fitting the context")
+            return emptyList()
+        }
+        val hold = ChipHold(FAMILIAR_ID, null, label, anchor.orEmpty(), songs, null)
+        synchronized(contextLock) {
+            activeChipLabel = label.ifEmpty { null }
+            chipHold = if (anchor != null && label.isNotEmpty()) hold else null
+        }
+        val picked = pickFromChip(hold, exclude, count)
+        hold.given += picked.size
+        noteReasons(picked.associate { it.videoId to "familiar" })
+        val downloaded = store.downloads().filter { it.state == LibraryStore.DONE }.mapTo(HashSet()) { it.track.videoId }
+        EventLog.k("suggest", "familiar chip: ${picked.size} songs (${picked.count { it.videoId in downloaded }} from downloads)")
+        return picked
     }
 
     /** Up to [count] songs of the chip's radio that were not heard, queued or left, the way the first batch is made. */
@@ -191,6 +257,7 @@ class SuggestionFeed(
         }
         hold.given += picked.size
         session.batchDone()
+        noteReasons(picked.associate { it.videoId to if (hold.playlistId == FAMILIAR_ID) "familiar" else "chip|${hold.label}" })
         EventLog.k("suggest", "autoplay keeps the chip ${hold.label} for ${picked.size} more songs")
         return picked
     }
@@ -745,6 +812,20 @@ class SuggestionFeed(
         val oneArtist = contextArtists.size == 1 && profile.totalCount >= 2
         val (spread, apart) = if (oneArtist) ranked to 0 else Suggestions.keepApart(ranked, previousArtist, count)
         val picked = spread.take(count)
+        // Why each song is there, for the line under it in Up Next; the codes are told, never logged (G10)
+        val anchorTitle = if (contextTracks.size > 1) "" else effectiveContext.firstOrNull()?.title.orEmpty()
+        val strongest = taste.strongestArtist
+        noteReasons(
+            picked.associate { t ->
+                t.videoId to when {
+                    t.videoId in chipIds -> "chip|$chipLabel"
+                    t.videoId in familiar -> "familiar"
+                    !taste.knows(t.artist) -> "new"
+                    strongest > 0 && taste.artistScore(t.artist) / strongest >= FOND_REASON_MIN -> "fond|${Taste.artistLabel(t.artist)}"
+                    else -> "anchor|$anchorTitle"
+                }
+            },
+        )
         synchronized(contextLock) {
             lastProfile = profile
             lastArtistRegions = artistRegions
@@ -864,6 +945,13 @@ class SuggestionFeed(
         const val FRESH_MS = 12L * 60 * 60 * 1000
         const val SONG = "song"
         const val ARTIST = "artist"
+
+        /** The id of the chip of Sapoche's own, "Familiar": no YouTube radio stands behind it (G10). */
+        const val FAMILIAR_ID = "sapoche:familiar"
+        private const val MAX_REASONS = 200
+
+        /** How much of the most loved artist's score an artist needs for "because you often listen to" to be true. */
+        private const val FOND_REASON_MIN = 0.4
         /** Songs looked at for each one that is given, so ranking has a choice. */
         private const val POOL_FACTOR = 4
         const val STATS_MS = 30L * 24 * 60 * 60 * 1000

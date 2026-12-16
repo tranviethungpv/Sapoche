@@ -46,6 +46,26 @@ class SuggestionFeed {
 
   /// The song carrying on was from and the artist of the last song it gave, so the next batch does not start with that artist (G7).
   ({String anchor, String artist})? _lastBatch;
+
+  /// The id of the chip of Sapoche's own, "Familiar": no YouTube radio stands behind it (G10).
+  static const familiarId = 'sapoche:familiar';
+  static const _maxReasons = 200;
+
+  /// How much of the most loved artist's score an artist needs for "because you often listen to" to be true.
+  static const _fondReasonMin = 0.4;
+
+  /// Why autoplay chose each song it lined up, by video id: a code and what it is about, as `fond|Artist` (G10). Never logged.
+  final _reasons = <String, String>{};
+
+  void _noteReasons(Map<String, String> picked) {
+    for (final e in picked.entries) {
+      _reasons.remove(e.key);
+      _reasons[e.key] = e.value;
+    }
+    while (_reasons.length > _maxReasons) {
+      _reasons.remove(_reasons.keys.first);
+    }
+  }
   var _strictOffContextNext = false;
   var _contextRound = 0;
 
@@ -55,6 +75,7 @@ class SuggestionFeed {
     pure: _lastProfile.pure,
     chips: [for (final c in _lastChips) RadioChipInfo(label: c.label, playlistId: c.playlistId, params: c.params)],
     activeChip: _activeChipLabel,
+    reasons: Map.of(_reasons),
   );
 
   /// The filter chips of the radio of [videoId], for the Up Next header when no round of autoplay in this run has given
@@ -94,6 +115,7 @@ class SuggestionFeed {
   /// Fetches songs from a user-selected radio filter chip (C1). The chip is kept for [anchor], the song the person chose,
   /// so the next batches carry on from its radio too (G6).
   Future<List<TrackRef>> filterByChip(String playlistId, String? params, String label, String? anchor, Set<String> exclude, int count) async {
+    if (playlistId == familiarId) return _familiarChip(label, anchor, exclude, count);
     if (playlistId.isEmpty || watchNextChip == null) {
       _activeChipLabel = null;
       _chipHold = null;
@@ -110,7 +132,60 @@ class SuggestionFeed {
     _chipHold = anchor != null && label.isNotEmpty ? hold : null;
     final picked = _pickFromChip(hold, exclude, count);
     hold.given += picked.length;
+    _noteReasons({for (final t in picked) t.videoId: 'chip|$label'});
     _log('autoplay filtered by chip: ${picked.length} songs');
+    return picked;
+  }
+
+  /// The chip of Sapoche's own, "Familiar" (G10): what the person loves, from this device, that suits the context. The
+  /// songs liked and the ones heard often that were not heard in the last hour, and when they are few the radios of the two
+  /// liked songs that suit best. Like any chip it is kept for the next batches.
+  Future<List<TrackRef>> _familiarChip(String label, String? anchor, Set<String> exclude, int count) async {
+    final taste = _taste();
+    final block = _blocklist();
+    final tired = store.heardSince(_now() - _tiredMs);
+    final profile = _lastProfile;
+    final likedIds = store.likedIds();
+    final pool = <String, TrackRef>{};
+    for (final e in [...store.likedEntries(), ...store.listens()]) {
+      final t = TrackRef.of(e.track);
+      final loved = likedIds.contains(t.videoId) || taste.songScore(t.videoId) >= Suggestions.familiarMin;
+      if (!loved || pool.containsKey(t.videoId) || exclude.contains(t.videoId) || tired.contains(t.videoId) || !block.allows(t) || !Suggestions.isSong(t)) {
+        continue;
+      }
+      if (profile.hasProfile && profile.fit(MusicRegion.classify(t, artistRegions: _lastArtistRegions, trackRegions: _lastTrackRegions)) < 0.5) continue;
+      pool[t.videoId] = t;
+    }
+    double score(TrackRef t) => taste.songScore(t.videoId) + (likedIds.contains(t.videoId) ? 1.0 : 0.0);
+    final loved = pool.values.toList()..sort((a, b) => score(b).compareTo(score(a)));
+    final songs = [...loved];
+    if (songs.length < count * 2 && loved.isNotEmpty) {
+      // Not enough of them: the radios of the two that suit best bring songs alike
+      for (final seed in loved.take(2)) {
+        try {
+          songs.addAll([
+            for (final t in await radio(seed.videoId))
+              if (!exclude.contains(t.videoId) && !pool.containsKey(t.videoId) && !tired.contains(t.videoId)) t,
+          ]);
+        } on Object catch (e) {
+          _log('no radio for the familiar chip: ${e.runtimeType}');
+        }
+      }
+    }
+    if (songs.isEmpty) {
+      _activeChipLabel = null;
+      _chipHold = null;
+      _log('familiar chip found nothing fitting the context');
+      return const [];
+    }
+    final hold = _ChipHold(label, anchor ?? '', songs, null, isFamiliar: true);
+    _activeChipLabel = label.isEmpty ? null : label;
+    _chipHold = anchor != null && label.isNotEmpty ? hold : null;
+    final picked = _pickFromChip(hold, exclude, count);
+    hold.given += picked.length;
+    _noteReasons({for (final t in picked) t.videoId: 'familiar'});
+    // There are no downloads on the web
+    _log('familiar chip: ${picked.length} songs (0 from downloads)');
     return picked;
   }
 
@@ -162,6 +237,7 @@ class SuggestionFeed {
     }
     hold.given += picked.length;
     _session.batchDone();
+    _noteReasons({for (final t in picked) t.videoId: hold.isFamiliar ? 'familiar' : 'chip|${hold.label}'});
     _log('autoplay keeps the chip ${hold.label} for ${picked.length} more songs');
     return picked;
   }
@@ -711,6 +787,19 @@ class SuggestionFeed {
     final oneArtist = contextArtists.length == 1 && profile.totalCount >= 2;
     final spread = oneArtist ? (list: ranked, moved: 0) : Suggestions.keepApart(ranked, previousArtist, within: count);
     final picked = spread.list.take(count).toList();
+    // Why each song is there, for the line under it in Up Next; the codes are told, never logged (G10)
+    final anchorTitle = contextTracks.length > 1 ? '' : (effectiveContext.firstOrNull?.title ?? '');
+    final strongest = taste.strongestArtist;
+    _noteReasons({
+      for (final t in picked)
+        t.videoId: switch (t) {
+          _ when chipIds.contains(t.videoId) => 'chip|$chipLabel',
+          _ when familiar.contains(t.videoId) => 'familiar',
+          _ when !taste.knows(t.artist) => 'new',
+          _ when strongest > 0 && taste.artistScore(t.artist) / strongest >= _fondReasonMin => 'fond|${Taste.artistLabel(t.artist)}',
+          _ => 'anchor|$anchorTitle',
+        },
+    });
     _lastProfile = profile;
     _lastArtistRegions = artistRegions;
     _lastTrackRegions = trackRegions;
@@ -794,8 +883,11 @@ class SuggestionFeed {
 
 /// The radio of a chip, as far as it was read, and what was given from it (G6).
 class _ChipHold {
-  _ChipHold(this.label, this.anchor, this.tracks, this.continuation);
+  _ChipHold(this.label, this.anchor, this.tracks, this.continuation, {this.isFamiliar = false});
   final String label;
+
+  /// The songs come from this device's library, not from a radio of YouTube (G10).
+  final bool isFamiliar;
   final String anchor;
   List<TrackRef> tracks;
   String? continuation;

@@ -2013,6 +2013,9 @@ class RadioChipInfo {
   final String playlistId;
   final String? params;
 
+  /// The chip of Sapoche's own, made of what the person loves on this device; no YouTube radio stands behind it (G10).
+  static const familiar = RadioChipInfo(label: 'Familiar', playlistId: 'sapoche:familiar');
+
   factory RadioChipInfo.fromMap(Map<Object?, Object?> m) => RadioChipInfo(
     label: m['label'] as String? ?? '',
     playlistId: m['playlistId'] as String? ?? '',
@@ -2027,12 +2030,16 @@ class AutoplayContextInfo {
     this.pure = false,
     this.chips = const [],
     this.activeChip,
+    this.reasons = const {},
   });
 
   final String region;
   final bool pure;
   final List<RadioChipInfo> chips;
   final String? activeChip;
+
+  /// Why autoplay chose each song it lined up, by video id: a code, and what it is about after a bar (`fond|Adele`).
+  final Map<String, String> reasons;
 
   static const empty = AutoplayContextInfo();
 
@@ -2044,5 +2051,9 @@ class AutoplayContextInfo {
         if (c is Map<Object?, Object?>) RadioChipInfo.fromMap(c),
     ],
     activeChip: m['activeChip'] as String?,
+    reasons: {
+      for (final e in ((m['reasons'] as Map<Object?, Object?>?) ?? const {}).entries)
+        if (e.key is String && e.value is String) e.key as String: e.value as String,
+    },
   );
 }

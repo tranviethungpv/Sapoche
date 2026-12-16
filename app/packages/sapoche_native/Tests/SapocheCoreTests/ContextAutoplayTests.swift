@@ -188,10 +188,44 @@ final class ContextAutoplayTests: XCTestCase {
         func charts() async throws -> [MusicShelf] { throw URLError(.badURL) }
     }
 
-    private func chipFeed(songs: Int, more: Int = 0) throws -> SuggestionFeed {
+    private func chipFeed(songs: Int, more: Int = 0, store: LibraryStore? = nil) throws -> SuggestionFeed {
         let feed = MusicFeed(music: ChipMusic(songs: songs, more: more), lyricsClient: LyricsClient { _ in nil },
                              lyricsStore: LyricsStore(dir: FileManager.default.temporaryDirectory.appendingPathComponent("l-\(UUID().uuidString)")))
-        return SuggestionFeed(store: try LibraryStore(path: ":memory:"), resolver: FakeResolver(), music: feed, now: { 5_000 })
+        return SuggestionFeed(store: try store ?? LibraryStore(path: ":memory:"), resolver: FakeResolver(), music: feed, now: { 5_000_000_000 })
+    }
+
+    func testTheFamiliarChipGivesWhatWasLikedAndKeepsItForTheNextBatches() async throws {
+        let store = try LibraryStore(path: ":memory:")
+        for i in 0..<6 {
+            try await store.setLiked(TrackRef(videoId: String(format: "l%010d", i), title: "Loved \(i)", artist: "Loved \(i)", thumb: nil, durMs: 200_000), true, at: 1_000)
+        }
+        let feed = try chipFeed(songs: 0, store: store)
+        let first = try await feed.filterByChip(SuggestionFeed.familiarId, params: nil, label: "Familiar", anchor: "a0000000001", exclude: ["a0000000001"], count: 3)
+        XCTAssertEqual(first.count, 3)
+        var info = await feed.contextInfo()
+        XCTAssertEqual(info["activeChip"] as? String, "Familiar")
+        XCTAssertEqual((info["reasons"] as? [String: String])?[first[0].videoId], "familiar")
+        let second = try await feed.carryOn("a0000000001", played: [], exclude: Set(first.map(\.videoId)).union(["a0000000001"]), count: 3)
+        XCTAssertTrue(Set(second.map(\.videoId)).isDisjoint(with: first.map(\.videoId)))
+        info = await feed.contextInfo()
+        XCTAssertEqual(info["activeChip"] as? String, "Familiar", "kept like any chip")
+    }
+
+    func testTheFamiliarChipWithNothingLovedSaysSoAndIsNotLeftOn() async throws {
+        let feed = try chipFeed(songs: 0)
+        let none = try await feed.filterByChip(SuggestionFeed.familiarId, params: nil, label: "Familiar", anchor: "a0000000001", exclude: ["a0000000001"], count: 3)
+        XCTAssertTrue(none.isEmpty)
+        let info = await feed.contextInfo()
+        XCTAssertNil(info["activeChip"])
+    }
+
+    func testEachSongOfABatchCarriesTheReasonItWasChosen() async throws {
+        let feed = try chipFeed(songs: 0)
+        let batch = try await feed.carryOn("x0000000009", played: [], exclude: ["x0000000009"], count: 5)
+        XCTAssertFalse(batch.isEmpty)
+        let reasons = (await feed.contextInfo())["reasons"] as? [String: String] ?? [:]
+        for t in batch { XCTAssertNotNil(reasons[t.videoId]) }
+        XCTAssertEqual(reasons[batch[0].videoId], "new", "an artist not heard before")
     }
 
     func testAChipIsKeptForTheNextBatchesWhileTheSongStays() async throws {

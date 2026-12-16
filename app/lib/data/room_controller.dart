@@ -119,6 +119,9 @@ class RoomController extends ChangeNotifier {
   /// The volume of the device, 0 to 1; moves with its buttons too.
   final volume = ValueNotifier<double>(1);
 
+  /// Why autoplay chose the songs it lined up, by video id (see [AutoplayContextInfo.reasons]); what Up Next says under each.
+  final autoplayReasons = ValueNotifier<Map<String, String>>(const {});
+
   /// The pictures the other members chose, by member id.
   final _avatars = <String, Uint8List>{};
   Profile _profile;
@@ -1116,7 +1119,9 @@ class RoomController extends ChangeNotifier {
 
   Future<AutoplayContextInfo> autoplayContext() async {
     try {
-      return await _backend.autoplayContext();
+      final info = await _backend.autoplayContext();
+      if (!mapEquals(autoplayReasons.value, info.reasons)) autoplayReasons.value = info.reasons;
+      return info;
     } on Object {
       return AutoplayContextInfo.empty;
     }
@@ -1813,6 +1818,7 @@ class RoomController extends ChangeNotifier {
     _notices.close();
     _reactions.close();
     volume.dispose();
+    autoplayReasons.dispose();
     _reactionFlush?.cancel();
     for (final timer in _lateTimers) {
       timer.cancel();
