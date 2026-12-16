@@ -44,6 +44,12 @@ const TEXTS = {
         ],
       },
       {
+        h: "Importing playlists from Spotify",
+        p: [
+          "When you paste a public Spotify link to import a playlist, the phone app reads Spotify's public embed page directly; the web app asks Spotify through Sapoche's server (because browsers block direct reads). The server only forwards the request and stores nothing.",
+        ],
+      },
+      {
         h: "Rooms",
         p: ["To be in a room you sign in, so that the room knows a person is behind a device. The room does not keep your account: a member is shown by a name you chose and a code made from your device."],
       },
@@ -102,6 +108,12 @@ const TEXTS = {
         p: [
           "Nếu bạn chọn đưa lịch sử nghe từ trước vào (Recap, Mọi lúc), app hỏi ListenBrainz (listenbrainz.org), từ máy của bạn, các lượt nghe công khai của tên người dùng bạn nhập. Chỉ tên đó được gửi. Máy chủ của Sapoche không tham gia và không thấy gì về việc này.",
           "Những gì nhận về được cộng theo năm và chỉ giữ trên máy của bạn; bạn xoá được trong Recap (Nghe từ trước, Xoá những gì đã đưa vào).",
+        ],
+      },
+      {
+        h: "Nhập danh sách phát từ Spotify",
+        p: [
+          "Khi bạn dán đường dẫn Spotify công khai để nhập danh sách phát, app trên điện thoại đọc thẳng trang nhúng công khai của Spotify; bản web nhờ máy chủ Sapoche đọc hộ (do trình duyệt chặn đọc thẳng). Máy chủ chỉ chuyển tiếp yêu cầu và không lưu gì.",
         ],
       },
       {

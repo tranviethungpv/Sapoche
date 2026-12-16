@@ -431,6 +431,12 @@ async function authSection() {
   check("the completions of a search are an endpoint of it", (await ask("music/get_search_suggestions", { body: "not json" })).status === 400);
   check("the comments of a video are an endpoint of it", (await ask("comments", { body: "not json" })).status === 400);
   check("a body that is too large is refused", (await ask("search", { body: JSON.stringify({ query: "x".repeat(9000) }) })).status === 413);
+
+  // Spotify embed/resolve routes for browsers: none of these reach Spotify
+  check("Spotify embed is not asked for without the key", (await fetch(`${BASE}/spotify/embed/playlist/37i9dQZF1DX3rxVfibe1L0`)).status === 401);
+  check("Spotify embed takes GET only", (await fetch(`${BASE}/spotify/embed/playlist/37i9dQZF1DX3rxVfibe1L0`, { method: "POST", headers: keyHeaders })).status === 405);
+  check("Spotify embed rejects bad ids", (await fetch(`${BASE}/spotify/embed/playlist/not-valid`, { headers: keyHeaders })).status === 404);
+  check("Spotify resolve refuses non-Spotify hosts", (await fetch(`${BASE}/spotify/resolve?url=https://example.com/x`, { headers: keyHeaders })).status === 400);
   await lastfmSection();
   await syncSection();
 }

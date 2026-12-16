@@ -989,13 +989,40 @@ abstract final class S {
       _t('Import from a link', 'Nhập từ liên kết');
   static String get playlistName => _t('Playlist name', 'Tên danh sách phát');
   static String get importHint => _t(
-    'YouTube playlist or song link',
-    'Liên kết danh sách phát hoặc bài hát YouTube',
+    'YouTube or Spotify playlist link',
+    'Liên kết danh sách phát YouTube hoặc Spotify',
   );
   static String get importFailed =>
       _t('Could not read that link', 'Không đọc được liên kết đó');
   static String get importEmpty =>
       _t('That link has no songs', 'Liên kết đó không có bài nào');
+  static String get spotifyReading =>
+      _t('Reading Spotify playlist…', 'Đang đọc danh sách Spotify…');
+  static String spotifyMatching(int done, int total) =>
+      _t('Matching $done of $total', 'Đang tìm $done/$total');
+  static String spotifyMoreUnreadable(int more) => _t(
+    'Only the first 100 songs can be read from a link ($more more not included).',
+    'Chỉ đọc được 100 bài đầu từ liên kết (còn $more bài chưa đọc được).',
+  );
+  static String spotifySummary(int sure, int review, int missing) => _t(
+    'Matched $sure · $review to check · $missing not found',
+    'Khớp $sure · $review cần xem · $missing không thấy',
+  );
+  static String get spotifyToCheck => _t('To check', 'Cần xem');
+  static String get spotifyNotFound => _t('Not found', 'Không tìm thấy');
+  static String get spotifySkipTrack => _t('Skip this song', 'Bỏ qua bài này');
+  static String get spotifyChooseMatch => _t('Choose a match', 'Chọn bản khớp');
+  static String get spotifySearchManually =>
+      _t('Search manually', 'Tìm thủ công');
+  static String get spotifyPreview => _t('Preview', 'Nghe thử');
+  static String spotifySavePlaylist(int count) => _t(
+    'Save playlist ($count)',
+    'Lưu danh sách ($count)',
+  );
+  static String get spotifyReadFailed => _t(
+    'Could not read that Spotify link. Make sure the playlist is public.',
+    'Không đọc được liên kết Spotify đó. Hãy kiểm tra danh sách đang ở chế độ công khai.',
+  );
   static String get addToPlaylist =>
       _t('Add to playlist', 'Thêm vào danh sách phát');
   static String addedToPlaylist(String name) =>

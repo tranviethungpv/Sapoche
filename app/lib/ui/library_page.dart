@@ -11,6 +11,7 @@ import 'package:flutter/services.dart';
 
 import '../data/app_log.dart';
 import '../data/app_settings.dart';
+import '../data/import/spotify_client.dart';
 import '../data/library_controller.dart';
 import '../format.dart';
 import '../data/models.dart';
@@ -32,6 +33,7 @@ import 'widgets/folder_sheets.dart';
 import 'widgets/menu_lines.dart';
 import 'widgets/offline_button.dart';
 import 'widgets/on_screen.dart';
+import 'widgets/spotify_import_sheet.dart';
 import 'widgets/library_lost_notice.dart';
 import 'widgets/sync_card.dart';
 import 'widgets/page_width.dart';
@@ -653,6 +655,17 @@ class _Overview extends StatelessWidget {
       capitalization: TextCapitalization.none,
     );
     if (text == null || text.isEmpty) return;
+    final spotify = SpotifyLink.parse(text);
+    if (spotify != null) {
+      if (!context.mounted) return;
+      await showSpotifyImportSheet(
+        context,
+        link: spotify,
+        library: library,
+        onSaved: (id) => onOpen(_Playlist(id)),
+      );
+      return;
+    }
     void say(String message) => messenger
       ..hideCurrentSnackBar()
       ..showSnackBar(GlassSnackBar(content: Text(message)));

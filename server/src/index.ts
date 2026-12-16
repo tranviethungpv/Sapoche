@@ -11,6 +11,7 @@ import { Room } from "./room";
 import { serveSync, SYNC_ROUTE } from "./sync";
 import { serveUpdate, UPDATE_ROUTE } from "./update";
 import { serveYoutube, YOUTUBE_ROUTE } from "./youtube";
+import { serveSpotifyEmbed, serveSpotifyResolve, SPOTIFY_EMBED_ROUTE, SPOTIFY_RESOLVE_ROUTE } from "./spotify";
 
 export { Account, Connect, MediaLedger, Pair, Room };
 
@@ -101,18 +102,20 @@ export default {
     const pushKey = url.pathname === "/push/key";
     const update = url.pathname.match(UPDATE_ROUTE);
     const youtube = url.pathname.match(YOUTUBE_ROUTE);
+    const spotifyEmbed = url.pathname.match(SPOTIFY_EMBED_ROUTE);
+    const spotifyResolve = url.pathname === SPOTIFY_RESOLVE_ROUTE;
     const media = url.pathname.match(MEDIA_ROUTE);
     const lastfm = url.pathname === LASTFM_ROUTE;
     const sync = url.pathname.match(SYNC_ROUTE);
     const connect = url.pathname.match(CONNECT_ROUTE);
     const account = url.pathname.match(ACCOUNT_ROUTE);
     const isRoomRoute = url.pathname === "/rooms" || ROOM_ROUTE.test(url.pathname);
-    if ((isRoomRoute || update || youtube || media || pushKey || lastfm || sync || connect || account) && !(await authorized(request, url, env))) {
+    if ((isRoomRoute || update || youtube || spotifyEmbed || spotifyResolve || media || pushKey || lastfm || sync || connect || account) && !(await authorized(request, url, env))) {
       return new Response("Unauthorized", { status: 401 });
     }
 
     // After the key, so that a wrong key is told so as before; a stranger without it never costs a count
-    if (youtube && (await tooOften(env.LIMIT_YT, request, "yt"))) return slowDown();
+    if ((youtube || spotifyEmbed || spotifyResolve) && (await tooOften(env.LIMIT_YT, request, "yt"))) return slowDown();
     if (lastfm && (await tooOften(env.LIMIT_LASTFM, request, "lastfm"))) return slowDown();
     if (sync && (await tooOften(env.LIMIT_SYNC, request, "sync"))) return slowDown();
     if (connect && (await tooOften(env.LIMIT_CONNECT, request, "connect"))) return slowDown();
@@ -124,6 +127,8 @@ export default {
     if (pushKey) return env.VAPID_PUBLIC ? Response.json({ key: env.VAPID_PUBLIC }) : new Response("Not found", { status: 404 });
     if (update) return serveUpdate(request, env, update[1]);
     if (youtube) return serveYoutube(request, youtube[1]);
+    if (spotifyEmbed) return serveSpotifyEmbed(request, spotifyEmbed[1], spotifyEmbed[2]);
+    if (spotifyResolve) return serveSpotifyResolve(request);
     if (lastfm) return serveLastFm(request, env);
     if (sync) return serveSync(request, env, sync);
     if (connect) return env.CONNECT.get(env.CONNECT.idFromName(connect[1])).fetch(request);

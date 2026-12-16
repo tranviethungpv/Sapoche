@@ -1093,6 +1093,10 @@ class RoomController extends ChangeNotifier {
   /// The key the server asks for, read from the link that sets up another device ([setupLink]), which holds it.
   String? _groupKey;
 
+  /// Server address and room key for browser proxy routes (never logged).
+  String get serverAddress => _profile.server;
+  String? get roomKeyForProxy => _groupKey;
+
   Future<void> _readGroupKey() async {
     try {
       final link = await _backend.setupLink();
