@@ -76,6 +76,11 @@ class LocalSession(
     private val log: (String) -> Unit = {},
     /** The queue ran out of songs after [QueueItem] (it played through, or next was pressed on the last one). */
     private val onQueueEnd: (QueueItem) -> Unit = {},
+    /**
+     * Few songs are left after the one playing ([AHEAD_LOW] or fewer) and the queue does not repeat: autoplay can line up
+     * more now, so the music does not have to stop first. Told with the last song of the queue; asked again after each change.
+     */
+    private val onRunningLow: (QueueItem) -> Unit = {},
     private val newId: () -> String = { UUID.randomUUID().toString() },
     private val random: Random = Random.Default,
     /** What is known about the network, shared with whatever else plays on this device. */
@@ -360,6 +365,7 @@ class LocalSession(
         _snapshot.update { it.copy(queue = queue, queued = newQueued) }
         preload()
         save()
+        checkLow()
     }
 
     /**
@@ -440,6 +446,7 @@ class LocalSession(
         }
         preload()
         save()
+        checkLow()
     }
 
     /**
@@ -749,6 +756,7 @@ class LocalSession(
                     if (playOnLoad) player.play()
                     preload()
                     save()
+                    checkLow()
                     return@launch
                 } catch (e: CancellationException) {
                     throw e
@@ -844,6 +852,16 @@ class LocalSession(
         _snapshot.update { it.copy(queue = queue, index = at, queued = newQueued) }
         preload()
         save()
+        checkLow()
+    }
+
+    /** Tells [onRunningLow] when the song playing has few songs after it and nothing makes the queue go round. */
+    private fun checkLow() {
+        val s = snapshot.value
+        val current = s.current ?: return
+        if (s.finished || s.repeat != "off" || current.id != loadedId) return
+        if (s.queue.size - s.index - 1 > AHEAD_LOW) return
+        onRunningLow(s.queue.last())
     }
 
     /** The stream broke while playing: load it again where it stopped, and after a few tries move on. */
@@ -893,6 +911,8 @@ class LocalSession(
     companion object {
         /** What the queue outside a room holds. A room's holds 200 (`MAX_QUEUE` in `server/src/room.ts`); `queueMax` in `room_controller.dart` says both. */
         const val MAX_QUEUE = 1000
+        /** Autoplay lines up more songs when this many or fewer are left after the one playing. */
+        const val AHEAD_LOW = 2
         private const val MAX_RECOVERIES = 3
         private const val MAX_SKIPPED_IN_A_ROW = 3
 

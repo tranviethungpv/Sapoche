@@ -679,6 +679,10 @@ abstract class Backend {
   /// Current autoplay context region and radio filter chips for the Up Next header (C1).
   Future<AutoplayContextInfo> autoplayContext();
 
+  /// Lines autoplay's songs up after the queue now, when there are none yet, so Up Next shows the songs that will play (G3).
+  /// Waits for the search; true when songs of autoplay are queued after the one playing, false when none could be had.
+  Future<bool> prepareAutoplay();
+
   /// Replaces upcoming autoplay songs in the personal queue with the radio of a chosen chip (C1); empty [playlistId] resets to default.
   Future<void> filterAutoplay(String playlistId, {String? params, String label = ''});
 
@@ -1707,6 +1711,9 @@ class NativeBackend implements Backend {
     final raw = await _call<Map<Object?, Object?>>('autoplayContext');
     return raw == null ? AutoplayContextInfo.empty : AutoplayContextInfo.fromMap(raw);
   }
+
+  @override
+  Future<bool> prepareAutoplay() async => await _call<bool>('prepareAutoplay') ?? false;
 
   @override
   Future<void> filterAutoplay(String playlistId, {String? params, String label = ''}) =>

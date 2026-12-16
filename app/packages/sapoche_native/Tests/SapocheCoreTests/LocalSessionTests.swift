@@ -17,6 +17,7 @@ final class LocalSessionTests: XCTestCase {
         let scope = Scope()
         let player: FakePlayer
         var ended: [String] = []
+        var low: [String] = []
         var saved: [SavedQueue] = []
         var problems: [LocalSession.Problem] = []
         private var counter = 0
@@ -30,6 +31,7 @@ final class LocalSessionTests: XCTestCase {
                 persist: { [weak self] in self?.saved.append($0) },
                 problem: { [weak self] in self?.problems.append($0) },
                 onQueueEnd: { [weak self] in self?.ended.append($0.title) },
+                onRunningLow: { [weak self] in self?.low.append($0.title) },
                 newId: { [weak self] in
                     self?.counter += 1
                     return "id\(self?.counter ?? 0)"
@@ -125,6 +127,30 @@ final class LocalSessionTests: XCTestCase {
         h.session.next()
         await h.step()
         XCTAssertEqual(h.player.loaded?.title, "Song 1")
+    }
+
+    func testTheQueueSaysItRunsLowWhenTwoSongsOrFewerFollowTheOnePlayingUnlessItGoesRound() async {
+        let h = harness()
+        h.session.playList((1...5).map(track), start: 0)
+        await h.step()
+        XCTAssertTrue(h.low.isEmpty, "four songs follow")
+        h.session.jump(h.session.snapshot.value.queue[2].id)
+        await h.step()
+        XCTAssertEqual(h.low, ["Song 5"], "two songs follow, and the last one is told")
+        h.session.setRepeat("all")
+        h.session.jump(h.session.snapshot.value.queue[3].id)
+        await h.step()
+        XCTAssertEqual(h.low, ["Song 5"], "a queue that goes round never runs out")
+    }
+
+    func testASingleSongIsAQueueThatRunsLowAtOnceAndASongAddedMakesItRunLowNoMore() async {
+        let h = harness()
+        h.session.add([track(1)], next: false)
+        await h.step()
+        XCTAssertEqual(h.low, ["Song 1"])
+        h.session.add([track(2), track(3), track(4)], next: false, queued: false, auto: true)
+        await h.step()
+        XCTAssertEqual(h.low, ["Song 1"], "three songs follow: nothing is asked")
     }
 
     func testAddingWhilePlayingDoesNotDisturbIt() async {

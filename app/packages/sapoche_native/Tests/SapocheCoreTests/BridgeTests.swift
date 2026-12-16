@@ -1689,6 +1689,7 @@ final class GroupControllerTests: XCTestCase {
                 return [more]
             }
         )
+        controller.lineUpEarly = false // most of these tests are of a queue that ran out; the early ones turn it on
     }
 
     override func tearDown() async throws {
@@ -1710,6 +1711,47 @@ final class GroupControllerTests: XCTestCase {
         XCTAssertEqual(engine.loaded?.videoId, "more0000001")
     }
 
+    func testWhenTheQueueIsNearlyDoneAutoplayLinesSongsUpAtOnceAndTheMusicDoesNotStopAtTheEnd() async {
+        controller.lineUpEarly = true
+        controller.requestAddMany([song(1)], playNext: false)
+        await time.advance(100)
+        XCTAssertEqual(asked, ["video000001"], "asked while the song still plays")
+        let queue = controller.local.snapshot.value.queue
+        XCTAssertEqual(queue.map(\.videoId), ["video000001", "more0000001"])
+        XCTAssertEqual(queue.map(\.auto), [false, true])
+        engine.onEnded?()
+        await time.advance(10)
+        XCTAssertEqual(engine.loaded?.videoId, "more0000001", "the song after it is the one that was lined up: nothing is looked for at the end")
+    }
+
+    func testNothingIsLinedUpWhileTheQueueRepeatsOrAutoplayIsOff() async {
+        controller.lineUpEarly = true
+        controller.requestRepeat("all")
+        controller.requestAddMany([song(1)], playNext: false)
+        await time.advance(100)
+        XCTAssertEqual(asked, [])
+        let off = await controller.prepareAutoplay()
+        XCTAssertFalse(off, "a queue that repeats has no songs of autoplay")
+        controller.requestRepeat("off")
+        controller.autoplayOn = false
+        engine.onEnded?()
+        await time.advance(100)
+        XCTAssertEqual(asked, [])
+    }
+
+    func testTheScreenAsksForSongsToShowAndGetsThemOnceAndTheAnswerIsWhetherThereAreAny() async {
+        controller.requestAddMany([song(1)], playNext: false)
+        await time.advance(100)
+        XCTAssertEqual(asked, [], "nothing is lined up by itself while this is off")
+        let first = await controller.prepareAutoplay()
+        XCTAssertTrue(first)
+        XCTAssertEqual(asked, ["video000001"])
+        XCTAssertEqual(controller.local.snapshot.value.queue.map(\.auto), [false, true])
+        let again = await controller.prepareAutoplay()
+        XCTAssertTrue(again)
+        XCTAssertEqual(asked, ["video000001"], "songs stand there already: nothing more is asked")
+    }
+
     private var trails: [String] = []
 
     /// Autoplay's songs of round [n], named so that a queue reads in order.
@@ -1720,7 +1762,7 @@ final class GroupControllerTests: XCTestCase {
     /// A controller whose autoplay gives rounds of [count] songs, and whose turn back gives a round 9 of two.
     private func carrying(_ count: Int) -> GroupController {
         controller.release()
-        return GroupController(
+        let made = GroupController(
             engine: engine, prefs: MemoryStore(), queueFile: QueueFile(url: dir.appendingPathComponent("queue2.json")),
             config: { ServerConfig() }, time: time,
             carryOn: { [unowned self] anchor, played, _, _ in
@@ -1732,6 +1774,8 @@ final class GroupControllerTests: XCTestCase {
                 return self.round(9, 2)
             }
         )
+        made.lineUpEarly = false
+        return made
     }
 
     func testAutoplayCarriesOnFromTheChosenSongWhenItsOwnSongsHavePlayed() async {
@@ -1956,6 +2000,7 @@ final class GroupControllerTests: XCTestCase {
                 return calls == 2 ? [] : [more]
             }
         )
+        again.lineUpEarly = false
         again.requestAddMany([song(1)], playNext: false)
         await time.advance(100)
         player.onEnded?()
@@ -1982,6 +2027,7 @@ final class GroupControllerTests: XCTestCase {
                 return calls <= 4 ? [] : [more]
             }
         )
+        late.lineUpEarly = false
         late.requestAddMany([song(1)], playNext: false)
         await time.advance(100)
         player.onEnded?()
@@ -2006,6 +2052,7 @@ final class GroupControllerTests: XCTestCase {
                 return []
             }
         )
+        late.lineUpEarly = false
         late.requestAddMany([song(1)], playNext: false)
         await time.advance(100)
         player.onEnded?()

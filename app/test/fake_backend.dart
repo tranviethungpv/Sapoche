@@ -750,6 +750,15 @@ class FakeBackend implements Backend {
   bool filterFails = false;
 
   @override
+  Future<bool> prepareAutoplay() async {
+    await _record('prepareAutoplay');
+    return prepareAutoplayResult;
+  }
+
+  /// What [prepareAutoplay] answers: whether songs of autoplay are queued after the one playing.
+  bool prepareAutoplayResult = true;
+
+  @override
   Future<void> filterAutoplay(String playlistId, {String? params, String label = ''}) async {
     await _record('filterAutoplay');
     filtered.add(label);

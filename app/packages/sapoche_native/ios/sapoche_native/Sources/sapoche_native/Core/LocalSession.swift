@@ -140,6 +140,9 @@ final class LocalSession {
     private let log: (String) -> Void
     /// The queue ran out of songs after the item given (it played through, or next was pressed on the last one).
     private let onQueueEnd: (QueueItem) -> Void
+    /// Few songs are left after the one playing (`aheadLow` or fewer) and the queue does not repeat: autoplay can line up
+    /// more now, so the music does not have to stop first. Told with the last song of the queue; asked again after each change.
+    private let onRunningLow: (QueueItem) -> Void
     private let newId: () -> String
     private var random: AnyRandom
 
@@ -183,7 +186,8 @@ final class LocalSession {
 
     init(scope: Scope, player: PlayerPort, saved: SavedQueue?, persist: @escaping (SavedQueue) -> Void,
          problem: @escaping (Problem) -> Void = { _ in }, log: @escaping (String) -> Void = { _ in },
-         onQueueEnd: @escaping (QueueItem) -> Void = { _ in }, newId: @escaping () -> String = { UUID().uuidString },
+         onQueueEnd: @escaping (QueueItem) -> Void = { _ in }, onRunningLow: @escaping (QueueItem) -> Void = { _ in },
+         newId: @escaping () -> String = { UUID().uuidString },
          random: AnyRandom = AnyRandom(), time: TimeSource? = nil, health: NetworkHealth = NetworkHealth()) {
         self.scope = scope
         self.health = health
@@ -193,6 +197,7 @@ final class LocalSession {
         self.problem = problem
         self.log = log
         self.onQueueEnd = onQueueEnd
+        self.onRunningLow = onRunningLow
         self.newId = newId
         self.random = random
         snapshot = StateFlow(LocalSession.restore(saved))
@@ -412,6 +417,7 @@ final class LocalSession {
         snapshot.update { $0.queue = queue; $0.queued = newQueued }
         preload()
         save()
+        checkLow()
     }
 
     /// Makes `tracks`, a list the person chose a song from, the active list and plays song `start` of it, keeping any
@@ -496,6 +502,7 @@ final class LocalSession {
         }
         preload()
         save()
+        checkLow()
     }
 
     /// Puts [track], another release of the same song (its video for its audio, or back), in place of the item [id].
@@ -818,6 +825,7 @@ final class LocalSession {
                     if self.playOnLoad { self.player.play() }
                     self.preload()
                     self.save()
+                    self.checkLow()
                     return
                 } catch is CancellationError {
                     throw CancellationError()
@@ -921,6 +929,15 @@ final class LocalSession {
         snapshot.update { $0.queue = queue; $0.index = at; $0.queued = newQueued }
         preload()
         save()
+        checkLow()
+    }
+
+    /// Tells `onRunningLow` when the song playing has few songs after it and nothing makes the queue go round.
+    private func checkLow() {
+        let s = snapshot.value
+        guard let current = s.current, let last = s.queue.last, !s.finished, s.repeatMode == "off", current.id == loadedId else { return }
+        if s.queue.count - s.index - 1 > Self.aheadLow { return }
+        onRunningLow(last)
     }
 
     /// The stream broke while playing: load it again where it stopped, and after a few tries move on.
@@ -983,6 +1000,8 @@ final class LocalSession {
 
     /// What the queue outside a room holds. A room's holds 200 (`MAX_QUEUE` in `server/src/room.ts`); `queueMax` in `room_controller.dart` says both.
     static let maxQueue = 1000
+    /// Autoplay lines up more songs when this many or fewer are left after the one playing.
+    static let aheadLow = 2
     private static let maxRecoveries = 3
     private static let maxSkippedInARow = 3
     private static let prevRestartsAfterMs: Int64 = 3000

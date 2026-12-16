@@ -158,6 +158,7 @@ class WebBackend extends BackendDefaults {
       problem: (p) => _events.add(ErrorEvent(ServerError(p.kind.code, p.title))),
       log: (m) => _note('local: $m'),
       onQueueEnd: _autoplay,
+      onRunningLow: _runningLow,
     )..attach();
     player
       ..onPausedAtEnd = _sleep.songEnded
@@ -1073,52 +1074,125 @@ class WebBackend extends BackendDefaults {
   /// Songs that follow one that was played on its own.
   static const _radioCount = 20;
 
-  var _autoplaying = false;
+  Future<void>? _autoplaying;
 
   /// The personal queue ran out. Unless the person turned it off, it carries on with songs like the last one, so the
   /// music does not just stop. Nothing happens in a room, or when they asked for something else in the meantime.
   void _autoplay(QueueEntry last, {bool retryOfDebt = false}) {
     _owedAutoplay = null;
-    if (!_autoplayOn || _session != null || _autoplaying) return;
     _silentSince ??= _now();
-    _autoplaying = true;
-    () async {
-      // Still wanted: the person did not turn it off, join a room or ask for something else while the songs are looked for
-      bool wanted() => _autoplayOn && _session == null && _local.snapshot.finished;
+    if (_lineUp(last, early: false, retryOfDebt: retryOfDebt) == null) _silentSince = null;
+  }
+
+  /// Few songs are left after the one playing: autoplay's are lined up now, so the music does not stop first (G2).
+  void _runningLow(QueueEntry last) {
+    // The radio of a song started on its own, or songs put in place of autoplay's, are on their way: they fill the queue
+    if (_radioLoading || _turning) return;
+    if (_now() - _lineUpFailedAt < _lineUpRetryMs) return;
+    _lineUp(last, early: true, why: 'near the end');
+  }
+
+  @override
+  Future<bool> prepareAutoplay() async {
+    bool lined() => !_local.snapshot.finished && _local.snapshot.queue.skip(_local.snapshot.index + 1).any((e) => e.auto);
+    if (lined()) return true;
+    if (!_autoplayOn || _session != null) return false;
+    final s = _local.snapshot;
+    if (!s.finished && s.repeat == 'off' && s.queue.isNotEmpty) await _lineUp(s.queue.last, early: true, why: 'up next opened');
+    return lined();
+  }
+
+  var _lineUpFailedAt = -(1 << 40);
+
+  /// After a search for songs ahead found none, the next one waits this long.
+  static const _lineUpRetryMs = 60000;
+
+  /// Songs lined up the first time, while the music still plays, so the next screen has some to show.
+  static const _autoplayAhead = 10;
+
+  /// Looks for songs to put after the queue and adds them as autoplay's. [early] is while the music still plays (the song
+  /// playing still has a few after it, or the person is looking at what comes next); otherwise the queue ran out and the
+  /// search is tried again a few times. Returns the search, or the one already running.
+  Future<void>? _lineUp(QueueEntry last, {required bool early, bool retryOfDebt = false, String why = ''}) {
+    final running = _autoplaying;
+    if (running != null) return running;
+    if (!_autoplayOn || _session != null) return null;
+    final start = _local.snapshot;
+    if (early && (start.finished || start.repeat != 'off')) return null;
+    final like = last;
+    final anchorAtStart = Queues.carryOn(start.queue, _fromAutoplay)?.anchor;
+    final count = !early || start.queue.skip(start.index + 1).any((e) => e.auto) ? _autoplayCount : _autoplayAhead;
+    // Still wanted: the person did not turn it off, join a room or ask for something else while the songs are looked for
+    bool wanted() {
+      if (early) {
+        // The same song still stands for the context: nothing else was chosen meanwhile
+        final snap = _local.snapshot;
+        return _autoplayOn && _session == null && snap.repeat == 'off' && Queues.carryOn(snap.queue, _fromAutoplay)?.anchor == anchorAtStart;
+      }
+      return _autoplayOn && _session == null && _local.snapshot.finished;
+    }
+
+    final done = () async {
+      var added = false;
       try {
         final more = await Queues.retrying<TrackRef>(
+          delaysMs: early ? const [] : Queues.autoplayRetryMs,
           stillWanted: wanted,
           missed: (n, e) => _note('local: autoplay try #$n found nothing${e == null ? '' : ': $e'}'),
           attempt: () {
             final snap = _local.snapshot;
             final queue = snap.queue;
             // From the song the person chose rather than the last one, so the music does not drift away round by round
-            final trail = Queues.carryOn(queue, _fromAutoplay) ?? (anchor: last.videoId, played: const <String>[]);
+            final found = Queues.carryOn(queue, _fromAutoplay) ?? (anchor: like.videoId, played: const <String>[]);
+            // Songs of autoplay still to come have not been heard or left: only what played says where to go next
+            final ahead = {for (final e in queue.skip(snap.index + 1)) e.videoId};
+            final played = [for (final id in found.played) if (!ahead.contains(id)) id];
             final ctx = Queues.contextTracks(queue, fromAutoplay: _fromAutoplay, isQueued: (e) => snap.queued.contains(e.id));
-            return _suggestions.carryOn(trail.anchor, trail.played, {for (final e in queue) e.videoId}, _autoplayCount, contextTracks: ctx);
+            return _suggestions.carryOn(found.anchor, played, {for (final e in queue) e.videoId}, count, contextTracks: ctx);
           },
         );
         if (more.isEmpty || !wanted()) {
-          _silentSince = null;
-          // Nothing found though still wanted: one more round when the network comes back, if that is soon
-          if (more.isEmpty && wanted() && !retryOfDebt) {
+          if (early) {
+            _lineUpFailedAt = _now();
+            if (more.isEmpty) {
+              _note('local: autoplay could not line up songs ahead: no songs', LogLevel.warn);
+            } else {
+              _note('local: autoplay dropped songs lined up for a song no longer playing', LogLevel.main);
+            }
+          } else if (more.isEmpty && wanted() && !retryOfDebt) {
+            // Nothing found though still wanted: one more round when the network comes back, if that is soon
             _owedAutoplay = (like: last, since: _now());
             _note('local: autoplay owes one more try when the network is back, for ${_autoplayOwedMs ~/ 60000} minutes');
           }
           return;
         }
-        _note("local: autoplay adds ${more.length} songs like '${last.title}'");
+        if (early) {
+          _note('local: autoplay lined up ${more.length} songs ahead ($why)', LogLevel.main);
+        } else {
+          _note("local: autoplay adds ${more.length} songs like '${like.title}'");
+        }
         // Carrying on only adds: what has been played makes room when the new songs would not fit
         _local.dropPlayed(_local.snapshot.queue.length + more.length - LocalSession.maxQueue);
         _sources.mark([for (final t in more) t.videoId], ListenSource.auto);
         _local.add(more, next: false, queued: false, auto: true);
+        added = true;
       } on Object catch (e) {
-        _silentSince = null;
-        _note('local: autoplay found nothing: $e');
+        if (early) {
+          _lineUpFailedAt = _now();
+          _note('local: autoplay could not line up songs ahead: ${e.runtimeType}', LogLevel.warn);
+        } else {
+          _note('local: autoplay found nothing: $e');
+        }
       } finally {
-        _autoplaying = false;
+        _autoplaying = null;
+        if (!early && !added) _silentSince = null;
       }
+      // The queue ran out while the songs were being looked for, and none came: the ended queue has its own tries
+      final ended = _local.snapshot;
+      if (early && !added && ended.finished && ended.queue.isNotEmpty) _autoplay(ended.queue.last);
     }();
+    _autoplaying = done;
+    return done;
   }
 
   /// Sound began again after the queue ran out: how long the person had none, when autoplay's song is what plays.
@@ -1192,6 +1266,9 @@ class WebBackend extends BackendDefaults {
 
   var _radioFor = 0;
 
+  /// The radio of a song started on its own is being looked for.
+  var _radioLoading = false;
+
   /// A song was started on its own, from a search or a shelf. Like YouTube Music, the queue fills with songs like it, so
   /// skipping works at once and the music carries on. Nothing is added when autoplay is off, in a room, or when the
   /// person has changed the queue by the time the songs arrive.
@@ -1199,6 +1276,7 @@ class WebBackend extends BackendDefaults {
   Future<void> fillRadio(String videoId) async {
     final turn = ++_radioFor;
     if (!_autoplayOn || _session != null) return;
+    _radioLoading = true;
     try {
       // The song that was tapped comes first: on a slow network the two would share it
       while (_local.snapshot.loading) {
@@ -1210,13 +1288,15 @@ class WebBackend extends BackendDefaults {
           : [TrackRef(seedEntry.videoId, seedEntry.title, seedEntry.artist, seedEntry.thumb, seedEntry.durMs, explicit: seedEntry.explicit, year: seedEntry.year)];
       final more = await _moreLike([videoId], {videoId}, _radioCount, contextTracks: seedCtx);
       final snap = _local.snapshot;
-      final contextOnly = [for (final e in snap.queue) if (!snap.queued.contains(e.id)) e];
+      final contextOnly = [for (final e in snap.queue) if (!snap.queued.contains(e.id) && !e.auto) e];
       if (turn != _radioFor || more.isEmpty || _session != null || contextOnly.length != 1 || contextOnly.first.videoId != videoId) return;
       _note('local: radio adds ${more.length} songs like $videoId');
       _sources.mark([for (final t in more) t.videoId], ListenSource.auto);
       _local.add(more, next: false, queued: false, auto: true);
     } on Object catch (e) {
       _note('local: no radio for $videoId: $e');
+    } finally {
+      if (turn == _radioFor) _radioLoading = false;
     }
   }
 

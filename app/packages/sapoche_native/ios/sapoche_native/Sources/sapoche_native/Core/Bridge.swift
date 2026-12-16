@@ -1020,6 +1020,8 @@ final class Bridge {
             let snap = controller.local.snapshot.value
             if snap.queue.indices.contains(snap.index) { await suggestions.warmContext(snap.queue[snap.index].videoId) }
             return await suggestions.contextInfo()
+        case "prepareAutoplay":
+            return await controller.prepareAutoplay()
         case "filterAutoplay":
             let playlistId = string("playlistId")
             let params = args["params"] as? String

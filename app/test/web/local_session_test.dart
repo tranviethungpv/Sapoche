@@ -17,6 +17,7 @@ void main() {
   late List<SavedQueue> saved;
   late List<Problem> problems;
   late List<QueueEntry> ended;
+  late List<String> low;
   late LocalSession session;
   late FakeAsync async;
   var counter = 0;
@@ -28,6 +29,7 @@ void main() {
       saved = [];
       problems = [];
       ended = [];
+      low = [];
       counter = 0;
       session = LocalSession(
         player: player,
@@ -35,6 +37,7 @@ void main() {
         persist: saved.add,
         problem: problems.add,
         onQueueEnd: ended.add,
+        onRunningLow: (e) => low.add(e.title),
         newId: () => 'id${++counter}',
         random: Random(1),
       )..attach();
@@ -44,6 +47,32 @@ void main() {
   }
 
   List<String> titles() => [for (final e in session.snapshot.queue) e.title];
+
+  test('the queue says it runs low when two songs or fewer follow the one playing, unless it goes round', () {
+    run(() {
+      session.playList([for (var i = 1; i <= 5; i++) song('$i')], 0);
+      async.elapse(const Duration(milliseconds: 10));
+      expect(low, isEmpty, reason: 'four songs follow');
+      session.jump(session.snapshot.queue[2].id);
+      async.elapse(const Duration(milliseconds: 10));
+      expect(low, ['Song 5'], reason: 'two songs follow, and the last one is told');
+      session.setRepeat('all');
+      session.jump(session.snapshot.queue[3].id);
+      async.elapse(const Duration(milliseconds: 10));
+      expect(low, ['Song 5'], reason: 'a queue that goes round never runs out');
+    });
+  });
+
+  test('a single song is a queue that runs low at once, and a song added makes it run low no more', () {
+    run(() {
+      session.add([song('1')], next: false);
+      async.elapse(const Duration(milliseconds: 10));
+      expect(low, ['Song 1']);
+      session.add([song('2'), song('3'), song('4')], next: false, queued: false, auto: true);
+      async.elapse(const Duration(milliseconds: 10));
+      expect(low, ['Song 1'], reason: 'three songs follow: nothing is asked');
+    });
+  });
 
   test('dropping played songs keeps the one playing and those to come', () {
     run(() {

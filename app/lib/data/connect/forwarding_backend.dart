@@ -378,6 +378,9 @@ class ForwardingBackend implements Backend {
   Future<AutoplayContextInfo> autoplayContext() => inner.autoplayContext();
 
   @override
+  Future<bool> prepareAutoplay() => inner.prepareAutoplay();
+
+  @override
   Future<void> filterAutoplay(String playlistId, {String? params, String label = ''}) =>
       inner.filterAutoplay(playlistId, params: params, label: label);
 

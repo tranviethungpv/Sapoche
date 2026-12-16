@@ -546,6 +546,7 @@ final class GroupController {
             },
             log: { EventLog.d("local", $0) },
             onQueueEnd: { [weak self] last in self?.autoplay(after: last) },
+            onRunningLow: { [weak self] last in self?.runningLow(last) },
             time: self.time,
             health: health
         )
@@ -632,22 +633,75 @@ final class GroupController {
     /// the meantime.
     private func autoplay(after last: QueueItem, retryOfDebt: Bool = false) {
         owedAutoplay = nil
-        if !autoplayOn || session != nil || autoplayJob?.isActive == true || sleep.state.value == .songEnd { return }
-        // A song from a file on this phone has no radio: the last song from YouTube in the queue stands in for it
-        let like = LocalMusic.isLocal(last.videoId) ? local.snapshot.value.queue.last { !LocalMusic.isLocal($0.videoId) } : last
-        guard let like else { return }
         if silentSince == nil { silentSince = time.nowMs() }
+        if lineUp(last, early: false, retryOfDebt: retryOfDebt) == nil { silentSince = nil }
+    }
+
+    /// Few songs are left after the one playing: autoplay's are lined up now, so the music does not stop first (G2).
+    private func runningLow(_ last: QueueItem) {
+        // The radio of a song started on its own, or songs put in place of autoplay's, are on their way: they fill the queue
+        if !lineUpEarly || radioJob?.isActive == true || turnJob?.isActive == true { return }
+        if time.nowMs() - lineUpFailedAt < Self.lineUpRetryMs { return }
+        lineUp(last, early: true, why: "near the end")
+    }
+
+    /// The screen shows what comes next and autoplay has not lined songs up yet: do it now, and say whether there are songs
+    /// after the one playing that autoplay chose. Waits for the search when one is already under way.
+    func prepareAutoplay() async -> Bool {
+        func lined() -> Bool {
+            let s = local.snapshot.value
+            return !s.finished && s.queue.dropFirst(s.index + 1).contains(where: \.auto)
+        }
+        if lined() { return true }
+        if !autoplayOn || session != nil { return false }
+        let s = local.snapshot.value
+        if !s.finished, s.repeatMode == "off", let last = s.queue.last {
+            await lineUp(last, early: true, why: "up next opened")?.join()
+        }
+        return lined()
+    }
+
+    private var lineUpFailedAt: Int64 = Int64.min / 2
+
+    /// Whether autoplay lines songs up before the queue ends. On; the tests of the queue that did end turn it off.
+    var lineUpEarly = true
+
+    /// Looks for songs to put after the queue and adds them as autoplay's. `early` is while the music still plays (the song
+    /// playing still has a few after it, or the person is looking at what comes next); otherwise the queue ran out and the
+    /// search is tried again a few times. Returns the search, or the one already running.
+    @discardableResult
+    private func lineUp(_ last: QueueItem, early: Bool, retryOfDebt: Bool = false, why: String = "") -> Job? {
+        if let running = autoplayJob, running.isActive { return running }
+        if !autoplayOn || session != nil || sleep.state.value == .songEnd { return nil }
+        let start = local.snapshot.value
+        if early && (start.finished || start.repeatMode != "off") { return nil }
+        // A song from a file on this phone has no radio: the last song from YouTube in the queue stands in for it
+        let like = LocalMusic.isLocal(last.videoId) ? start.queue.last { !LocalMusic.isLocal($0.videoId) } : last
+        guard let like else { return nil }
+        let anchorAtStart = Queues.carryOn(start.queue, fromAutoplay: fromAutoplay)?.anchor
+        let count = (!early || start.queue.dropFirst(start.index + 1).contains(where: \.auto)) ? Self.autoplayCount : Self.autoplayAhead
         autoplayJob = ownScope.launch { [weak self] in
             guard let self else { return }
             // Still wanted: the person did not turn it off, join a room or ask for something else while the songs are looked for
             let wanted = { [weak self] () -> Bool in
                 guard let self else { return false }
+                if early {
+                    // The same song still stands for the context: nothing else was chosen meanwhile
+                    let snap = self.local.snapshot.value
+                    return self.autoplayOn && self.session == nil && self.sleep.state.value != .songEnd && snap.repeatMode == "off"
+                        && Queues.carryOn(snap.queue, fromAutoplay: self.fromAutoplay)?.anchor == anchorAtStart
+                }
                 return self.autoplayOn && self.session == nil && self.local.snapshot.value.finished && self.sleep.state.value != .songEnd
             }
-            await self.awake { [weak self] in
+            var added = false
+            let work: @MainActor () async -> Void = { [weak self] in
                 guard let self else { return }
+                defer {
+                    if !early && !added { self.silentSince = nil }
+                }
                 do {
                     let more = try await Queues.retrying(
+                        delaysMs: early ? [] : Queues.autoplayRetryMs,
                         time: self.time,
                         stillWanted: wanted,
                         missed: { n, error in EventLog.d("local", "autoplay try #\(n) found nothing\(error.map { ": \($0.localizedDescription)" } ?? "")") }
@@ -655,35 +709,52 @@ final class GroupController {
                         let snap = self.local.snapshot.value
                         let queue = snap.queue
                         // From the song the person chose rather than the last one, so the music does not drift away round by round
-                        let trail = Queues.carryOn(queue, fromAutoplay: self.fromAutoplay) ?? (anchor: like.videoId, played: [])
+                        let found = Queues.carryOn(queue, fromAutoplay: self.fromAutoplay) ?? (anchor: like.videoId, played: [])
+                        // Songs of autoplay still to come have not been heard or left: only what played says where to go next
+                        let ahead = Set(queue.dropFirst(snap.index + 1).map(\.videoId))
+                        let trail = (anchor: found.anchor, played: found.played.filter { !ahead.contains($0) })
                         let queued = Set(queue.map(\.videoId))
                         let ctx = Queues.contextTracks(queue, fromAutoplay: self.fromAutoplay) { snap.queued.contains($0.id) }
-                        if let carryOnContext = self.carryOnContext { return try await carryOnContext(trail.anchor, trail.played, queued, Self.autoplayCount, ctx) }
-                        if let carryOn = self.carryOn { return try await carryOn(trail.anchor, trail.played, queued, Self.autoplayCount) }
-                        return try await self.moreLike([trail.anchor], queued, Self.autoplayCount)
+                        if let carryOnContext = self.carryOnContext { return try await carryOnContext(trail.anchor, trail.played, queued, count, ctx) }
+                        if let carryOn = self.carryOn { return try await carryOn(trail.anchor, trail.played, queued, count) }
+                        return try await self.moreLike([trail.anchor], queued, count)
                     }
                     if more.isEmpty || !wanted() {
-                        self.silentSince = nil
-                        // Nothing found though still wanted: one more round when the network comes back, if that is soon
-                        if more.isEmpty, wanted(), !retryOfDebt {
+                        if early {
+                            self.lineUpFailedAt = self.time.nowMs()
+                            if more.isEmpty { EventLog.w("local", "autoplay could not line up songs ahead: no songs") } else { EventLog.k("local", "autoplay dropped songs lined up for a song no longer playing") }
+                        } else if more.isEmpty, wanted(), !retryOfDebt {
+                            // Nothing found though still wanted: one more round when the network comes back, if that is soon
                             self.owedAutoplay = (like, self.time.nowMs())
                             EventLog.d("local", "autoplay owes one more try when the network is back, for \(Self.autoplayOwedMs / 60_000) minutes")
                         }
                         return
                     }
-                    EventLog.d("local", "autoplay adds \(more.count) songs like '\(like.title)'")
+                    if early { EventLog.k("local", "autoplay lined up \(more.count) songs ahead (\(why))") } else { EventLog.d("local", "autoplay adds \(more.count) songs like '\(like.title)'") }
                     // Carrying on only adds: what has been played makes room when the new songs would not fit
                     self.local.dropPlayed(self.local.snapshot.value.queue.count + more.count - LocalSession.maxQueue)
                     self.sources.mark(more.map(\.videoId), source: ListenSource.auto)
                     self.local.add(more, next: false, queued: false, auto: true)
+                    added = true
                 } catch is CancellationError {
                     return
                 } catch {
-                    self.silentSince = nil
-                    EventLog.d("local", "autoplay found nothing: \(error.localizedDescription)")
+                    if early {
+                        self.lineUpFailedAt = self.time.nowMs()
+                        EventLog.w("local", "autoplay could not line up songs ahead: \(String(describing: type(of: error)))")
+                    } else {
+                        EventLog.d("local", "autoplay found nothing: \(error.localizedDescription)")
+                    }
                 }
             }
+            if early { await work() } else { await self.awake { await work() } }
+            // The queue ran out while the songs were being looked for, and none came: the ended queue has its own tries
+            if early, !added, self.local.snapshot.value.finished, let ended = self.local.snapshot.value.queue.last {
+                self.autoplayJob = nil
+                self.autoplay(after: ended)
+            }
         }
+        return autoplayJob
     }
 
     /// When the music stopped because the queue ran out and autoplay began to look for more; nil while it plays (G13).
@@ -949,7 +1020,7 @@ final class GroupController {
                     more = try await self.moreLike([videoId], [videoId], Self.radioCount)
                 }
                 let snap = self.local.snapshot.value
-                let contextOnly = snap.queue.filter { !snap.queued.contains($0.id) }
+                let contextOnly = snap.queue.filter { !snap.queued.contains($0.id) && !$0.auto }
                 if more.isEmpty || self.session != nil || contextOnly.count != 1 || contextOnly[0].videoId != videoId { return }
                 EventLog.d("local", "radio adds \(more.count) songs like \(videoId)")
                 self.sources.mark(more.map(\.videoId), source: ListenSource.auto)
@@ -1690,6 +1761,12 @@ final class GroupController {
 
     /// Songs added each time the queue runs out and the music carries on by itself.
     private static let autoplayCount = 5
+
+    /// Songs lined up the first time, while the music still plays, so the next screen has some to show.
+    private static let autoplayAhead = 10
+
+    /// After a search for songs ahead found none, the next one waits this long.
+    private static let lineUpRetryMs: Int64 = 60_000
 
     /// The longest the app is held awake in the background for a room that ran out of songs.
     private static let idleHoldMs: Int64 = 25_000

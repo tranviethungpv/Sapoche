@@ -307,6 +307,34 @@ void main() {
     expect(state.queue.skip(1).every((e) => e.auto), isTrue);
   });
 
+  test('autoplay lines songs up while the last songs of the queue play, so the music does not have to stop first', () async {
+    final (backend, _) = await backendWith((_) => ok(fixture('next_song')), prefs: {'web.key': 'k'});
+    final events = <BackendEvent>[];
+    backend.events.listen(events.add);
+    await backend.playList(const [
+      Track(videoId: 'aaaaaaaaaaa', title: 'One', artist: 'A', durMs: 200000),
+      Track(videoId: 'bbbbbbbbbbb', title: 'Two', artist: 'A', durMs: 200000),
+    ]);
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    final state = events.whereType<StateEvent>().last.snapshot;
+    expect(state.queue.take(2).map((e) => e.auto), [false, false]);
+    expect(state.queue.length, greaterThan(2));
+    expect(state.queue.skip(2).every((e) => e.auto), isTrue, reason: 'what was found goes after the list, as autoplay\'s');
+    expect(await backend.prepareAutoplay(), isTrue, reason: 'songs are already lined up: nothing more is looked for');
+  });
+
+  test('a queue that repeats is not lined up: it never runs out', () async {
+    final (backend, seen) = await backendWith((_) => ok(fixture('next_song')), prefs: {'web.key': 'k'});
+    final events = <BackendEvent>[];
+    backend.events.listen(events.add);
+    await backend.setRepeat(Repeat.all);
+    await backend.playList(const [Track(videoId: 'aaaaaaaaaaa', title: 'One', artist: 'A', durMs: 200000)]);
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    expect(events.whereType<StateEvent>().last.snapshot.queue.length, 1);
+    expect(seen, isEmpty);
+    expect(await backend.prepareAutoplay(), isFalse);
+  });
+
   test('the radio of a song says whether it has lyrics and a related page', () async {
     final (backend, _) = await backendWith((_) => ok(fixture('next_song')), prefs: {'web.key': 'k'});
     final radio = await backend.musicNext('lYBUbBu4W08');

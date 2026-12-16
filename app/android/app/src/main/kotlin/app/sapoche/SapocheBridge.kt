@@ -1007,6 +1007,10 @@ class SapocheBridge(
                 snap?.queue?.getOrNull(snap.index)?.let { SapocheApp.suggestions.warmContext(it.videoId) }
                 return SapocheApp.suggestions.contextInfo()
             }
+            "prepareAutoplay" -> {
+                ensureService()
+                return SapocheApp.group.value?.prepareAutoplay() ?: false
+            }
             "filterAutoplay" -> {
                 val playlistId = call.argument<String>("playlistId").orEmpty()
                 val params = call.argument<String>("params")

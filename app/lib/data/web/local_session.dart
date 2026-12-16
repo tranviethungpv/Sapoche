@@ -209,6 +209,7 @@ class LocalSession {
     this.problem = _ignoreProblem,
     this.log = _ignore,
     this.onQueueEnd = _ignoreEnd,
+    this.onRunningLow = _ignoreEnd,
     String Function()? newId,
     Random? random,
   }) : _random = random ?? Random(),
@@ -235,6 +236,10 @@ class LocalSession {
 
   /// The queue ran out of songs after the item (it played through, or next was pressed on the last one).
   final void Function(QueueEntry last) onQueueEnd;
+
+  /// Few songs are left after the one playing ([aheadLow] or fewer) and the queue does not repeat: autoplay can line up more
+  /// now, so the music does not have to stop first. Told with the last song of the queue; asked again after each change.
+  final void Function(QueueEntry last) onRunningLow;
   final String Function() _newId;
   final Random _random;
 
@@ -483,6 +488,7 @@ class LocalSession {
     _update((s) => s.copyWith(queue: queue, queued: newQueued));
     _preload();
     save();
+    _checkLow();
   }
 
   /// Makes [tracks], a list the person chose a song from, the active list and plays song [start] of it, keeping any
@@ -583,6 +589,7 @@ class LocalSession {
     }
     _preload();
     save();
+    _checkLow();
   }
 
   /// Puts [track], another release of the same song (its video for its audio, or back), in place of the item [id]. If
@@ -925,6 +932,7 @@ class LocalSession {
           if (_playOnLoad) player.play();
           _preload();
           save();
+          _checkLow();
           return;
         } on Cancelled {
           slow.cancel();
@@ -1026,6 +1034,16 @@ class LocalSession {
     _update((s) => s.copyWith(queue: queue, index: at, queued: newQueued));
     _preload();
     save();
+    _checkLow();
+  }
+
+  /// Tells [onRunningLow] when the song playing has few songs after it and nothing makes the queue go round.
+  void _checkLow() {
+    final s = _snapshot;
+    final current = s.current;
+    if (current == null || s.finished || s.repeat != 'off' || current.id != _loadedId) return;
+    if (s.queue.length - s.index - 1 > aheadLow) return;
+    onRunningLow(s.queue.last);
   }
 
   /// The stream broke while playing: load it again where it stopped, and after a few tries move on.
@@ -1093,6 +1111,9 @@ class LocalSession {
   /// What the queue outside a room holds. A room's holds 200 (`MAX_QUEUE` in `server/src/room.ts`); `queueMax` in
   /// `room_controller.dart` says both.
   static const maxQueue = 1000;
+
+  /// Autoplay lines up more songs when this many or fewer are left after the one playing.
+  static const aheadLow = 2;
   static const _maxRecoveries = 3;
   static const _maxSkippedInARow = 3;
   static const _prevRestartsAfterMs = 3000;

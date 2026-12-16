@@ -115,6 +115,7 @@ class GroupController(
         problem = { problem -> _errors.tryEmit(ServerMessage.Error(problem.kind.code, problem.title)) },
         log = { EventLog.d("local", it) },
         onQueueEnd = ::autoplay,
+        onRunningLow = ::runningLow,
         health = health,
     )
 
@@ -479,49 +480,122 @@ class GroupController(
      */
     private fun autoplay(last: QueueItem, retryOfDebt: Boolean = false) {
         forgetOwedAutoplay("autoplay starts")
-        if (!autoplayOn || session != null || autoplayJob?.isActive == true || sleep.state.value == Sleep.SongEnd) return
         if (silentSince == null) silentSince = SystemClock.elapsedRealtime()
+        if (lineUp(last, early = false, retryOfDebt = retryOfDebt) == null) silentSince = null
+    }
+
+    /** Few songs are left after the one playing: autoplay's are lined up now, so the music does not stop first (G2). */
+    private fun runningLow(last: QueueItem) {
+        // The radio of a song started on its own, or songs put in place of autoplay's, are on their way: they fill the queue
+        if (radioJob?.isActive == true || turnJob?.isActive == true) return
+        if (SystemClock.elapsedRealtime() - lineUpFailedAt < LINE_UP_RETRY_MS) return
+        lineUp(last, early = true, why = "near the end")
+    }
+
+    /**
+     * The screen shows what comes next and autoplay has not lined songs up yet: do it now, and say whether there are songs
+     * after the one playing that autoplay chose. Waits for the search when one is already under way.
+     */
+    suspend fun prepareAutoplay(): Boolean {
+        fun lined(): Boolean = local.snapshot.value.let { s -> !s.finished && s.queue.drop(s.index + 1).any { it.auto } }
+        if (lined()) return true
+        if (!autoplayOn || session != null) return false
+        val s = local.snapshot.value
+        val job = if (s.finished || s.repeat != "off") null else s.queue.lastOrNull()?.let { lineUp(it, early = true, why = "up next opened") }
+        job?.join()
+        return lined()
+    }
+
+    private var lineUpFailedAt = Long.MIN_VALUE / 2
+
+    /**
+     * Looks for songs to put after the queue and adds them as autoplay's. [early] is while the music still plays (the song
+     * playing still has a few after it, or the person is looking at what comes next); otherwise the queue ran out and the
+     * search is tried again a few times. Returns the search, or the one already running.
+     */
+    private fun lineUp(last: QueueItem, early: Boolean, retryOfDebt: Boolean = false, why: String = ""): Job? {
+        val running = autoplayJob?.takeIf { it.isActive }
+        if (running != null) return running
+        if (!autoplayOn || session != null || sleep.state.value == Sleep.SongEnd) return null
+        val start = local.snapshot.value
+        if (early && (start.finished || start.repeat != "off")) return null
         // A song from a file on this phone has no radio: the last song from YouTube in the queue stands in for it
-        val like = if (!LocalMusic.isLocal(last.videoId)) last else local.snapshot.value.queue.lastOrNull { !LocalMusic.isLocal(it.videoId) } ?: return
+        val like = if (!LocalMusic.isLocal(last.videoId)) last else start.queue.lastOrNull { !LocalMusic.isLocal(it.videoId) } ?: return null
+        val anchorAtStart = Queues.carryOn(start.queue, ::fromAutoplay)?.first
+        val count = if (!early || start.queue.drop(start.index + 1).any { it.auto }) AUTOPLAY_COUNT else AUTOPLAY_AHEAD
         autoplayJob = ownScope.launch {
             // Still wanted: the person did not turn it off, join a room or ask for something else while the songs are looked for
-            val wanted = { autoplayOn && session == null && local.snapshot.value.finished && sleep.state.value != Sleep.SongEnd }
+            val wanted: () -> Boolean = if (early) {
+                {
+                    // The same song still stands for the context: nothing else was chosen meanwhile
+                    autoplayOn && session == null && sleep.state.value != Sleep.SongEnd && local.snapshot.value.repeat == "off" &&
+                        Queues.carryOn(local.snapshot.value.queue, ::fromAutoplay)?.first == anchorAtStart
+                }
+            } else {
+                { autoplayOn && session == null && local.snapshot.value.finished && sleep.state.value != Sleep.SongEnd }
+            }
             var added = false
             try {
                 val more = Queues.retrying(
+                    delaysMs = if (early) emptyList() else Queues.AUTOPLAY_RETRY_MS,
                     stillWanted = wanted,
                     missed = { n, e -> EventLog.d("local", "autoplay try #$n found nothing${e?.let { ": ${it.javaClass.simpleName}: ${it.message}" } ?: ""}") },
                 ) {
-                    awake.hold("autoplay")
+                    if (!early) awake.hold("autoplay")
                     val snap = local.snapshot.value
                     val queue = snap.queue
                     // From the song the person chose rather than the last one, so the music does not drift away round by round
-                    val (anchor, played) = Queues.carryOn(queue, ::fromAutoplay) ?: (like.videoId to emptyList())
+                    val (anchor, after) = Queues.carryOn(queue, ::fromAutoplay) ?: (like.videoId to emptyList())
+                    // Songs of autoplay still to come have not been heard or left: only what played says where to go next
+                    val ahead = queue.drop(snap.index + 1).mapTo(HashSet()) { it.videoId }
+                    val played = after.filterNot { it in ahead }
                     val ctx = Queues.contextTracks(queue, ::fromAutoplay) { it.id in snap.queued }
-                    carryOn(anchor, played, queue.map { it.videoId }.toSet(), AUTOPLAY_COUNT, ctx)
+                    carryOn(anchor, played, queue.map { it.videoId }.toSet(), count, ctx)
                 }
                 if (more.isEmpty() || !wanted()) {
-                    // Nothing found though still wanted: one more round when the network comes back, if that is soon
-                    if (more.isEmpty() && wanted() && !retryOfDebt) oweAutoplay(like)
+                    if (early) {
+                        lineUpFailedAt = SystemClock.elapsedRealtime()
+                        if (more.isEmpty()) EventLog.w("local", "autoplay could not line up songs ahead: no songs") else EventLog.k("local", "autoplay dropped songs lined up for a song no longer playing")
+                    } else {
+                        silentSince = null
+                        // Nothing found though still wanted: one more round when the network comes back, if that is soon
+                        if (more.isEmpty() && wanted() && !retryOfDebt) oweAutoplay(like)
+                    }
                     return@launch
                 }
-                EventLog.d("local", "autoplay adds ${more.size} songs like '${like.title}'")
+                if (early) EventLog.k("local", "autoplay lined up ${more.size} songs ahead ($why)")
+                else EventLog.d("local", "autoplay adds ${more.size} songs like '${like.title}'")
                 // Carrying on only adds: what has been played makes room when the new songs would not fit
                 local.dropPlayed(local.snapshot.value.queue.size + more.size - LocalSession.MAX_QUEUE)
                 sources.mark(more.map { it.videoId }, ListenSource.AUTO)
                 local.add(more, next = false, queued = false, auto = true)
-                added = true // the song still has to be fetched: the hold goes when it plays
+                added = true // an ended queue still has to fetch the song: the hold goes when it plays
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                EventLog.d("local", "autoplay found nothing: ${e.javaClass.simpleName}: ${e.message}")
+                if (early) {
+                    lineUpFailedAt = SystemClock.elapsedRealtime()
+                    EventLog.w("local", "autoplay could not line up songs ahead: ${e.javaClass.simpleName}")
+                } else {
+                    silentSince = null
+                    EventLog.d("local", "autoplay found nothing: ${e.javaClass.simpleName}: ${e.message}")
+                }
             } finally {
-                if (!added) {
+                if (!early && !added) {
                     silentSince = null
                     awake.release("autoplay gave up")
                 }
+                // The queue ran out while the songs were being looked for, and none came: the ended queue has its own tries
+                if (early && !added) {
+                    val ended = local.snapshot.value
+                    if (ended.finished) {
+                        autoplayJob = null
+                        ended.queue.lastOrNull()?.let { autoplay(it) }
+                    }
+                }
             }
         }
+        return autoplayJob
     }
 
     /** When the music stopped because the queue ran out and autoplay began to look for more; null while it plays (G13). */
@@ -794,7 +868,7 @@ class GroupController(
                     ?.let { TrackRef(it.videoId, it.title, it.artist, it.thumb, it.durMs, it.explicit, it.year) }
                 val more = moreLike(listOf(videoId), setOf(videoId), RADIO_COUNT, listOfNotNull(seedTrack))
                 val snap = local.snapshot.value
-                val contextOnly = snap.queue.filterNot { it.id in snap.queued }
+                val contextOnly = snap.queue.filterNot { it.id in snap.queued || it.auto }
                 if (more.isEmpty() || session != null || contextOnly.singleOrNull()?.videoId != videoId) return@launch
                 EventLog.d("local", "radio adds ${more.size} songs like $videoId")
                 sources.mark(more.map { it.videoId }, ListenSource.AUTO)
@@ -1491,6 +1565,12 @@ class GroupController(
 
         /** Songs added each time the queue runs out and the music carries on by itself. */
         const val AUTOPLAY_COUNT = 5
+
+        /** Songs lined up the first time, while the music still plays, so the next screen has some to show. */
+        const val AUTOPLAY_AHEAD = 10
+
+        /** After a search for songs ahead found none, the next one waits this long. */
+        const val LINE_UP_RETRY_MS = 60_000L
 
         /** How long after the last try of autoplay in vain a network coming back earns it one more round. */
         const val AUTOPLAY_OWED_MS = 5 * 60_000L

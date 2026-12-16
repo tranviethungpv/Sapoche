@@ -24,6 +24,7 @@ class LocalSessionTest {
 
     private class Harness(scope: TestScope, saved: SavedQueue?) {
         val ended = mutableListOf<String>()
+        val low = mutableListOf<String>()
         val now: () -> Long = { scope.currentTime }
         val player = FakePlayer(now)
         val saved = mutableListOf<SavedQueue>()
@@ -36,6 +37,7 @@ class LocalSessionTest {
             persist = { this.saved += it },
             problem = { problems += it },
             onQueueEnd = { ended += it.title },
+            onRunningLow = { low += it.title },
             newId = { "id${++counter}" },
             random = Random(7),
             nowMs = now,
@@ -92,6 +94,32 @@ class LocalSessionTest {
         h.session.play()
         step(2_000)
         assertFalse(h.session.health.weak)
+    }
+
+    @Test
+    fun `the queue says it runs low when two songs or fewer follow the one playing, unless it goes round`() = runTest {
+        val h = harness()
+        h.session.playList((1..5).map(::track), start = 0)
+        step()
+        assertTrue(h.low.isEmpty(), "four songs follow")
+        h.session.jump(h.session.snapshot.value.queue[2].id)
+        step()
+        assertEquals(listOf("Song 5"), h.low, "two songs follow, and the last one is told")
+        h.session.setRepeat("all")
+        h.session.jump(h.session.snapshot.value.queue[3].id)
+        step()
+        assertEquals(listOf("Song 5"), h.low, "a queue that goes round never runs out")
+    }
+
+    @Test
+    fun `a single song is a queue that runs low at once, and a song added makes it run low no more`() = runTest {
+        val h = harness()
+        h.session.add(listOf(track(1)), next = false)
+        step()
+        assertEquals(listOf("Song 1"), h.low)
+        h.session.add(listOf(track(2), track(3), track(4)), next = false, queued = false, auto = true)
+        step()
+        assertEquals(listOf("Song 1"), h.low, "three songs follow: nothing is asked")
     }
 
     @Test
