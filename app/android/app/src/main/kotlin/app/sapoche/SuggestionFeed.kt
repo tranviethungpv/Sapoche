@@ -64,6 +64,23 @@ class SuggestionFeed(
         )
     }
 
+    /**
+     * The filter chips of the radio of [videoId], for the Up Next header when no round of autoplay in this run has given
+     * any: the app was just opened, or a long queue is still to be played, and the chips would not show until it ran out.
+     */
+    suspend fun warmContext(videoId: String) {
+        if (synchronized(contextLock) { lastChips.isNotEmpty() }) return
+        val chips = try {
+            music.watchNext(videoId).chips
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            EventLog.w("suggest", "no chips for the autoplay context: ${e.javaClass.simpleName}")
+            return
+        }
+        if (chips.isNotEmpty()) synchronized(contextLock) { if (lastChips.isEmpty()) lastChips = chips }
+    }
+
     /** Generates a radio directly from a playlist/album's [contextTracks] (C2). */
     suspend fun contextRadio(contextTracks: List<TrackRef>, count: Int = 20): List<TrackRef> {
         if (contextTracks.isEmpty()) return emptyList()
@@ -90,7 +107,10 @@ class SuggestionFeed(
         }
         val tracks = music.watchNextChip(playlistId, params).tracks
             .map { TrackRef(it.videoId, it.title, it.artist, it.thumbUrl, it.durationSec * 1000, it.explicit, it.year) }
-        if (tracks.isEmpty()) return@work emptyList()
+        if (tracks.isEmpty()) {
+            EventLog.w("suggest", "the radio of the chosen chip gave no songs")
+            return@work emptyList()
+        }
         synchronized(contextLock) { activeChipLabel = label.ifEmpty { null } }
         val taste = taste()
         val block = blocklist()
@@ -310,6 +330,8 @@ class SuggestionFeed(
         val streak = Suggestions.skipStreak(played, heard)
         val baseSeeds = Suggestions.carryOnSeeds(anchor, played, heard)
         val (round, strict) = synchronized(contextLock) {
+            // Carrying on is from the song, not from a chip's radio: the chip chosen before no longer shapes the queue
+            activeChipLabel = null
             if (played.isEmpty()) {
                 strictOffContextNext = false
                 contextRound = 0

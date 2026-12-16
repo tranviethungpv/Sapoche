@@ -291,7 +291,11 @@ class UpNextView extends StatelessWidget {
         ),
         if (!inRoom && current != null)
           SliverToBoxAdapter(
-            child: _AutoplayContextBar(controller: controller, currentId: current.videoId),
+            child: _AutoplayContextBar(
+              controller: controller,
+              currentId: current.videoId,
+              queueSize: snapshot.queue.length,
+            ),
           ),
         if (current != null)
           SliverToBoxAdapter(
@@ -688,10 +692,14 @@ class _AutoplayContextBar extends StatefulWidget {
   const _AutoplayContextBar({
     required this.controller,
     required this.currentId,
+    required this.queueSize,
   });
 
   final RoomController controller;
   final String currentId;
+
+  /// Songs in the queue: a round of autoplay that ends after the song began adds some, and brings the chips of its radio.
+  final int queueSize;
 
   @override
   State<_AutoplayContextBar> createState() => _AutoplayContextBarState();
@@ -699,7 +707,14 @@ class _AutoplayContextBar extends StatefulWidget {
 
 class _AutoplayContextBarState extends State<_AutoplayContextBar> {
   AutoplayContextInfo _info = AutoplayContextInfo.empty;
-  var _busy = false;
+
+  /// The chip touched ('' for All), lit at once: the radio behind it comes over the network, which can take long, and the
+  /// side that fetches it only says it is on when the songs came. Null when nothing is waiting for an answer.
+  String? _picked;
+
+  /// The last chip touched that is not asked for yet; another touched meanwhile takes its place, they are asked one by one.
+  ({String playlistId, String? params, String label})? _next;
+  var _asking = false;
 
   @override
   void initState() {
@@ -710,22 +725,38 @@ class _AutoplayContextBarState extends State<_AutoplayContextBar> {
   @override
   void didUpdateWidget(covariant _AutoplayContextBar oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.currentId != widget.currentId) _load();
+    if (oldWidget.currentId != widget.currentId || oldWidget.queueSize != widget.queueSize) _load();
   }
+
+  var _loads = 0;
 
   Future<void> _load() async {
+    final n = ++_loads;
     final info = await widget.controller.autoplayContext();
-    if (mounted) setState(() => _info = info);
+    // Not over what a chip's answer shows, nor over a newer ask
+    if (mounted && n == _loads && !_asking) setState(() => _info = info);
   }
 
-  Future<void> _select(String playlistId, String? params, String label) async {
-    if (_busy) return;
-    setState(() => _busy = true);
+  void _select(String playlistId, String? params, String label) {
+    setState(() => _picked = label);
+    _next = (playlistId: playlistId, params: params, label: label);
+    if (!_asking) _ask();
+  }
+
+  Future<void> _ask() async {
+    _asking = true;
     try {
-      await widget.controller.filterAutoplay(playlistId, params: params, label: label);
-      await _load();
+      while (_next != null && mounted) {
+        final chip = _next!;
+        _next = null;
+        final info = await widget.controller.filterAutoplay(chip.playlistId, params: chip.params, label: chip.label);
+        _loads++; // an ask for the context that began before this answer is older than it
+        if (mounted) setState(() => _info = info);
+      }
     } finally {
-      if (mounted) setState(() => _busy = false);
+      _asking = false;
+      // What is on is what the other side says; a chip it did not take stops looking on
+      if (mounted) setState(() => _picked = null);
     }
   }
 
@@ -740,6 +771,7 @@ class _AutoplayContextBarState extends State<_AutoplayContextBar> {
 
     final p = context.palette;
     final tt = Theme.of(context).textTheme;
+    final on = _picked ?? _info.activeChip ?? '';
     return Padding(
       padding: const EdgeInsets.only(top: 6, bottom: 4),
       child: Column(
@@ -766,16 +798,16 @@ class _AutoplayContextBarState extends State<_AutoplayContextBar> {
                 children: [
                   _MoodPill(
                     label: S.autoplayAll,
-                    selected: _info.activeChip == null,
-                    enabled: !_busy,
+                    selected: on.isEmpty,
+                    loading: _picked != null && on.isEmpty,
                     onTap: () => _select('', null, ''),
                   ),
                   for (final chip in chips) ...[
                     const SizedBox(width: 8),
                     _MoodPill(
                       label: chip.label,
-                      selected: _info.activeChip == chip.label,
-                      enabled: !_busy,
+                      selected: on == chip.label,
+                      loading: _picked != null && on == chip.label,
                       onTap: () => _select(chip.playlistId, chip.params, chip.label),
                     ),
                   ],
@@ -794,13 +826,15 @@ class _MoodPill extends StatelessWidget {
   const _MoodPill({
     required this.label,
     required this.selected,
-    required this.enabled,
+    required this.loading,
     required this.onTap,
   });
 
   final String label;
   final bool selected;
-  final bool enabled;
+
+  /// Asked for, and its songs have not come yet: a small wheel says the touch was taken.
+  final bool loading;
   final VoidCallback onTap;
 
   @override
@@ -813,11 +847,11 @@ class _MoodPill extends StatelessWidget {
         : onSurface.withValues(alpha: 0.09);
     final fg = selected ? p.onPrimary : p.textSecondary;
     return TouchBox(
-      onTap: enabled ? onTap : null,
+      onTap: onTap,
       child: Material(
         type: MaterialType.transparency,
         child: InkWell(
-          onTap: enabled ? onTap : null,
+          onTap: onTap,
           borderRadius: radius,
           child: Ink(
             height: 34,
@@ -827,14 +861,27 @@ class _MoodPill extends StatelessWidget {
               borderRadius: radius,
             ),
             child: Center(
-              child: Text(
-                label,
-                style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                  color: fg,
-                  fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+              child: MotionSize(
+                milliseconds: 150,
+                alignment: Alignment.center,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (loading) ...[
+                      SizedBox.square(dimension: 14, child: Spinner(color: fg)),
+                      const SizedBox(width: 6),
+                    ],
+                    Text(
+                      label,
+                      style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                        color: fg,
+                        fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                      ),
+                      maxLines: 1,
+                      softWrap: false,
+                    ),
+                  ],
                 ),
-                maxLines: 1,
-                softWrap: false,
               ),
             ),
           ),

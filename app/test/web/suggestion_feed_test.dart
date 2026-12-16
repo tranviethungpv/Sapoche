@@ -1,5 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sapoche/data/models.dart';
+import 'package:sapoche/data/music_models.dart' show MusicTrack;
+import 'package:sapoche/data/web/music_parser.dart' show RadioChip, WatchNext;
 import 'package:sapoche/data/web/library_store.dart';
 import 'package:sapoche/data/web/suggestion_feed.dart';
 import 'package:sapoche/data/web/taste.dart';
@@ -257,5 +259,40 @@ void main() {
     lines.clear();
     await logged.renew(force: false);
     expect(lines.any((l) => l.startsWith('suggestions renewed: ')), isTrue);
+  });
+  test('a chip stays on until autoplay carries on from the song, which no longer follows the chip', () async {
+    radios['a'] = [ref('x', 'New')];
+    radios['b'] = [ref('y', 'New')];
+    final chips = SuggestionFeed(
+      store: library,
+      now: () => clock,
+      radio: (id) async => radios[id] ?? (throw StateError('no radio')),
+      watchNextChip: (playlistId, params) async => WatchNext([
+        MusicTrack(videoId: 'c1', title: 'Song c1', artist: 'Pop Star', durMs: 200000, isSong: true),
+      ]),
+    );
+    expect(chips.contextInfo().activeChip, isNull);
+    final picked = await chips.filterByChip('RDAT1', 'p1', 'Chill', {'a'}, 5);
+    expect(picked, isNotEmpty);
+    expect(chips.contextInfo().activeChip, 'Chill');
+    await chips.carryOn('a', const [], {'a'}, 5);
+    expect(chips.contextInfo().activeChip, isNull, reason: 'the queue is no longer the chip radio');
+  });
+  test('the chips of the song playing are had for the header before any round of autoplay ran', () async {
+    var asked = 0;
+    final warm = SuggestionFeed(
+      store: library,
+      now: () => clock,
+      radio: (id) async => const [],
+      watchNext: (id) async {
+        asked++;
+        return const WatchNext([], chips: [RadioChip('Mandopop', 'RDAT1', 'p1')]);
+      },
+    );
+    expect(warm.contextInfo().chips, isEmpty);
+    await warm.warmContext('a');
+    expect(warm.contextInfo().chips.map((c) => c.label), ['Mandopop']);
+    await warm.warmContext('b');
+    expect(asked, 1, reason: 'asked once, then the chips are kept');
   });
 }

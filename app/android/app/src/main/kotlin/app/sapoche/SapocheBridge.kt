@@ -1002,7 +1002,11 @@ class SapocheBridge(
                 }
                 return null
             }
-            "autoplayContext" -> return SapocheApp.suggestions.contextInfo()
+            "autoplayContext" -> {
+                val snap = SapocheApp.group.value?.local?.snapshot?.value
+                snap?.queue?.getOrNull(snap.index)?.let { SapocheApp.suggestions.warmContext(it.videoId) }
+                return SapocheApp.suggestions.contextInfo()
+            }
             "filterAutoplay" -> {
                 val playlistId = call.argument<String>("playlistId").orEmpty()
                 val params = call.argument<String>("params")
@@ -1010,17 +1014,21 @@ class SapocheBridge(
                 ensureService()
                 val g = SapocheApp.group.value ?: return null
                 val snap = g.local.snapshot.value
-                val ahead = snap.queue.drop(snap.index + 1).filter { it.auto }
                 val exclude = snap.queue.take(snap.index + 1).map { it.videoId }.toSet()
-                val more = if (playlistId.isEmpty()) {
+                val fetched = if (playlistId.isEmpty()) {
                     val trail = app.sapoche.sync.Queues.carryOn(snap.queue.take(snap.index + 1)) ?: return null
                     val ctx = app.sapoche.sync.Queues.contextTracks(snap.queue.take(snap.index + 1)) { it.id in snap.queued }
                     SapocheApp.suggestions.carryOn(trail.first, trail.second, exclude, 5, contextTracks = ctx)
                 } else {
                     SapocheApp.suggestions.filterByChip(playlistId, params, label, exclude, 5)
                 }
+                // The radio can take long on a slow network and the music goes on meanwhile: what is ahead, and what is
+                // already played, is read again now, or the song that has since started would be taken out from under the ear
+                val now = g.local.snapshot.value
+                val played = now.queue.take(now.index + 1).map { it.videoId }.toSet()
+                val more = fetched.filter { it.videoId !in played }
                 if (more.isNotEmpty()) {
-                    for (item in ahead) g.local.remove(item.id)
+                    for (item in now.queue.drop(now.index + 1)) if (item.auto) g.local.remove(item.id)
                     g.local.add(more, next = false, queued = false, auto = true)
                 }
                 return null

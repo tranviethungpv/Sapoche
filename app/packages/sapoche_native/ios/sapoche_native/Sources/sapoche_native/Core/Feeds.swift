@@ -59,6 +59,20 @@ actor SuggestionFeed {
         return out
     }
 
+    /// The filter chips of the radio of [videoId], for the Up Next header when no round of autoplay in this run has given
+    /// any: the app was just opened, or a long queue is still to be played, and the chips would not show until it ran out.
+    func warmContext(_ videoId: String) async {
+        guard lastChips.isEmpty else { return }
+        let chips: [RadioChip]
+        do {
+            chips = try await music.watchNext(videoId).chips
+        } catch {
+            EventLog.w("suggest", "no chips for the autoplay context: \(type(of: error))")
+            return
+        }
+        if lastChips.isEmpty { lastChips = chips }
+    }
+
     /// Generates a radio directly from a playlist/album's [contextTracks] (C2).
     func contextRadio(_ contextTracks: [TrackRef], count: Int = 20) async throws -> [TrackRef] {
         if contextTracks.isEmpty { return [] }
@@ -85,7 +99,10 @@ actor SuggestionFeed {
             return []
         }
         let tracks = try await music.watchNextChip(playlistId, params: params).tracks.map(\.ref)
-        if tracks.isEmpty { return [] }
+        if tracks.isEmpty {
+            EventLog.w("suggest", "the radio of the chosen chip gave no songs")
+            return []
+        }
         activeChipLabel = label.isEmpty ? nil : label
         let taste = try await loadTaste()
         let block = try await blocklist()
@@ -277,6 +294,8 @@ actor SuggestionFeed {
         let heard = try await store.heardSince(now() - Self.sessionMs)
         let streak = Suggestions.skipStreak(played, heard: heard)
         let baseSeeds = Suggestions.carryOnSeeds(anchor, played: played, heard: heard)
+        // Carrying on is from the song, not from a chip's radio: the chip chosen before no longer shapes the queue
+        activeChipLabel = nil
         if played.isEmpty {
             strictOffContextNext = false
             contextRound = 0

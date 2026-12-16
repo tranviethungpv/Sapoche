@@ -1017,24 +1017,30 @@ final class Bridge {
             }
             return nil
         case "autoplayContext":
+            let snap = controller.local.snapshot.value
+            if snap.queue.indices.contains(snap.index) { await suggestions.warmContext(snap.queue[snap.index].videoId) }
             return await suggestions.contextInfo()
         case "filterAutoplay":
             let playlistId = string("playlistId")
             let params = args["params"] as? String
             let label = string("label")
             let snap = controller.local.snapshot.value
-            let ahead = snap.queue.dropFirst(snap.index + 1).filter(\.auto)
             let exclude = Set(snap.queue.prefix(snap.index + 1).map(\.videoId))
-            let more: [TrackRef]
+            let fetched: [TrackRef]
             if playlistId.isEmpty {
                 guard let trail = Queues.carryOn(Array(snap.queue.prefix(snap.index + 1))) else { return nil }
                 let ctx = Queues.contextTracks(Array(snap.queue.prefix(snap.index + 1)), isQueued: { snap.queued.contains($0.id) })
-                more = try await suggestions.carryOn(trail.anchor, played: trail.played, exclude: exclude, count: 5, contextTracks: ctx)
+                fetched = try await suggestions.carryOn(trail.anchor, played: trail.played, exclude: exclude, count: 5, contextTracks: ctx)
             } else {
-                more = try await suggestions.filterByChip(playlistId, params: params, label: label, exclude: exclude, count: 5)
+                fetched = try await suggestions.filterByChip(playlistId, params: params, label: label, exclude: exclude, count: 5)
             }
+            // The radio can take long on a slow network and the music goes on meanwhile: what is ahead, and what is
+            // already played, is read again now, or the song that has since started would be taken out from under the ear
+            let now = controller.local.snapshot.value
+            let played = Set(now.queue.prefix(now.index + 1).map(\.videoId))
+            let more = fetched.filter { !played.contains($0.videoId) }
             if !more.isEmpty {
-                for item in ahead { controller.local.remove(item.id) }
+                for item in now.queue.dropFirst(now.index + 1) where item.auto { controller.local.remove(item.id) }
                 controller.local.add(more, next: false, queued: false, auto: true)
             }
             return nil

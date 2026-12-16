@@ -50,6 +50,19 @@ class SuggestionFeed {
     activeChip: _activeChipLabel,
   );
 
+  /// The filter chips of the radio of [videoId], for the Up Next header when no round of autoplay in this run has given
+  /// any: the app was just opened, or a long queue is still to be played, and the chips would not show until it ran out.
+  Future<void> warmContext(String videoId) async {
+    final wn = watchNext;
+    if (_lastChips.isNotEmpty || wn == null) return;
+    try {
+      final chips = (await wn(videoId)).chips;
+      if (_lastChips.isEmpty) _lastChips = chips;
+    } on Object catch (e) {
+      _log('no chips for the autoplay context: ${e.runtimeType}');
+    }
+  }
+
   /// Generates a radio directly from a playlist/album's [contextTracks] (C2).
   Future<List<TrackRef>> contextRadio(List<TrackRef> contextTracks, {int count = 20}) async {
     if (contextTracks.isEmpty) return const [];
@@ -78,7 +91,10 @@ class SuggestionFeed {
     }
     final res = await watchNextChip!(playlistId, params);
     final tracks = [for (final t in res.tracks) TrackRef.of(t)];
-    if (tracks.isEmpty) return const [];
+    if (tracks.isEmpty) {
+      _log('the radio of the chosen chip gave no songs');
+      return const [];
+    }
     _activeChipLabel = label.isEmpty ? null : label;
     final taste = _taste();
     final block = _blocklist();
@@ -285,6 +301,8 @@ class SuggestionFeed {
     final heard = store.heardSince(_now() - _sessionMs);
     final streak = Suggestions.skipStreak(played, heard);
     final baseSeeds = Suggestions.carryOnSeeds(anchor, played, heard);
+    // Carrying on is from the song, not from a chip's radio: the chip chosen before no longer shapes the queue
+    _activeChipLabel = null;
     if (played.isEmpty) {
       _strictOffContextNext = false;
       _contextRound = 0;

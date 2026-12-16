@@ -742,9 +742,27 @@ class FakeBackend implements Backend {
     return nextAutoplayContext;
   }
 
+  /// Holds a chip's radio back, as a slow network does; [filtered] is what each pick asked for.
+  Completer<void>? filterGate;
+  final filtered = <String>[];
+
+  /// The radio of a chip gave no songs: nothing changes on the other side.
+  bool filterFails = false;
+
   @override
-  Future<void> filterAutoplay(String playlistId, {String? params, String label = ''}) =>
-      _record('filterAutoplay');
+  Future<void> filterAutoplay(String playlistId, {String? params, String label = ''}) async {
+    await _record('filterAutoplay');
+    filtered.add(label);
+    await filterGate?.future;
+    if (filterFails) return;
+    // The side that fetched it says the chip is on only once the songs came
+    final chips = nextAutoplayContext.chips;
+    nextAutoplayContext = AutoplayContextInfo(
+      region: nextAutoplayContext.region,
+      chips: chips,
+      activeChip: label.isEmpty ? null : label,
+    );
+  }
 
   /// What the sync engine reads and what it was given; the tests set them.
   String snapshotJson = '{}';

@@ -1034,6 +1034,10 @@ abstract final class S {
   static String get playlistRadio =>
       _t('Playlist radio', 'Radio của danh sách');
   static String get autoplayAll => _t('All', 'Tất cả');
+  static String get autoplayChipEmpty => _t(
+    'YouTube has no songs for that filter now',
+    'YouTube chưa có bài cho bộ lọc này',
+  );
   static String? regionLabel(String code) => switch (code) {
     'zh' => _t('Chinese music', 'Nhạc Hoa'),
     'ja' => _t('Japanese music', 'Nhạc Nhật'),

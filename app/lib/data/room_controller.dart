@@ -1112,9 +1112,18 @@ class RoomController extends ChangeNotifier {
     }
   }
 
-  /// Replaces upcoming autoplay songs with the radio of a chosen filter chip (C1).
-  Future<void> filterAutoplay(String playlistId, {String? params, String label = ''}) =>
-      _run(() => _backend.filterAutoplay(playlistId, params: params, label: label));
+  /// Replaces upcoming autoplay songs with the radio of a chosen filter chip (C1). Answers what the context is after it,
+  /// and says so when the chip's radio gave nothing, so the chip is not left looking on.
+  Future<AutoplayContextInfo> filterAutoplay(String playlistId, {String? params, String label = ''}) async {
+    var done = false;
+    await _run(() async {
+      await _backend.filterAutoplay(playlistId, params: params, label: label);
+      done = true;
+    });
+    final info = await autoplayContext();
+    if (done && label.isNotEmpty && info.activeChip != label) _messages.add(S.autoplayChipEmpty);
+    return info;
+  }
 
   Future<void> _readGroupKey() async {
     try {

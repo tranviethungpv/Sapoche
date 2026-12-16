@@ -1768,26 +1768,35 @@ class WebBackend extends BackendDefaults {
   }
 
   @override
-  Future<AutoplayContextInfo> autoplayContext() async => _suggestions.contextInfo();
+  Future<AutoplayContextInfo> autoplayContext() async {
+    final snap = _local.snapshot;
+    if (snap.index >= 0 && snap.index < snap.queue.length) await _suggestions.warmContext(snap.queue[snap.index].videoId);
+    return _suggestions.contextInfo();
+  }
 
   @override
   Future<void> filterAutoplay(String playlistId, {String? params, String label = ''}) async {
     if (_session != null) return;
     final snap = _local.snapshot;
-    final ahead = [for (final e in snap.queue.skip(snap.index + 1)) if (e.auto) e];
     final exclude = {for (final e in snap.queue.take(snap.index + 1)) e.videoId};
-    final List<TrackRef> more;
+    final List<TrackRef> fetched;
     if (playlistId.isEmpty) {
       final trail = Queues.carryOn(snap.queue.take(snap.index + 1).toList(), _fromAutoplay);
       if (trail == null) return;
       final ctx = Queues.contextTracks(snap.queue.take(snap.index + 1).toList(), fromAutoplay: _fromAutoplay, isQueued: (e) => snap.queued.contains(e.id));
-      more = await _suggestions.carryOn(trail.anchor, trail.played, exclude, _autoplayCount, contextTracks: ctx);
+      fetched = await _suggestions.carryOn(trail.anchor, trail.played, exclude, _autoplayCount, contextTracks: ctx);
     } else {
-      more = await _suggestions.filterByChip(playlistId, params, label, exclude, _autoplayCount);
+      fetched = await _suggestions.filterByChip(playlistId, params, label, exclude, _autoplayCount);
     }
-    if (more.isEmpty || _session != null) return;
-    for (final e in ahead) {
-      _local.remove(e.id);
+    if (_session != null) return;
+    // The radio can take long on a slow network and the music goes on meanwhile: what is ahead, and what is already
+    // played, is read again now, or the song that has since started would be taken out from under the ear
+    final now = _local.snapshot;
+    final played = {for (final e in now.queue.take(now.index + 1)) e.videoId};
+    final more = [for (final t in fetched) if (!played.contains(t.videoId)) t];
+    if (more.isEmpty) return;
+    for (final e in now.queue.skip(now.index + 1)) {
+      if (e.auto) _local.remove(e.id);
     }
     _sources.mark([for (final t in more) t.videoId], ListenSource.auto);
     _local.add(more, next: false, queued: false, auto: true);
