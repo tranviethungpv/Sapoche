@@ -779,7 +779,7 @@ class GroupController(
                 if (more.isEmpty() || session != null || contextOnly.singleOrNull()?.videoId != videoId) return@launch
                 EventLog.d("local", "radio adds ${more.size} songs like $videoId")
                 sources.mark(more.map { it.videoId }, ListenSource.AUTO)
-                local.add(more, next = false, queued = false)
+                local.add(more, next = false, queued = false, auto = true)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

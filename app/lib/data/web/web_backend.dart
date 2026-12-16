@@ -1194,7 +1194,7 @@ class WebBackend extends BackendDefaults {
       if (turn != _radioFor || more.isEmpty || _session != null || contextOnly.length != 1 || contextOnly.first.videoId != videoId) return;
       _note('local: radio adds ${more.length} songs like $videoId');
       _sources.mark([for (final t in more) t.videoId], ListenSource.auto);
-      _local.add(more, next: false, queued: false);
+      _local.add(more, next: false, queued: false, auto: true);
     } on Object catch (e) {
       _note('local: no radio for $videoId: $e');
     }

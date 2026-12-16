@@ -294,6 +294,19 @@ void main() {
     await expectLater(backend.musicArtist('UC'), throwsA(isA<BackendException>()));
   });
 
+  test('the radio of a song started on its own is the autoplay tail, so chips and skips steer it', () async {
+    final (backend, _) = await backendWith((_) => ok(fixture('next_song')), prefs: {'web.key': 'k'});
+    final events = <BackendEvent>[];
+    backend.events.listen(events.add);
+    await backend.add(const Track(videoId: 'lYBUbBu4W08', title: 'Song', artist: 'A', durMs: 200000));
+    await backend.fillRadio('lYBUbBu4W08');
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    final state = events.whereType<StateEvent>().last.snapshot;
+    expect(state.queue.first.auto, isFalse, reason: 'the song that was tapped is not a suggestion');
+    expect(state.queue.length, greaterThan(1));
+    expect(state.queue.skip(1).every((e) => e.auto), isTrue);
+  });
+
   test('the radio of a song says whether it has lyrics and a related page', () async {
     final (backend, _) = await backendWith((_) => ok(fixture('next_song')), prefs: {'web.key': 'k'});
     final radio = await backend.musicNext('lYBUbBu4W08');

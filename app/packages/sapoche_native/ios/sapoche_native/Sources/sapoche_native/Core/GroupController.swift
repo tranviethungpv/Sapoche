@@ -937,7 +937,7 @@ final class GroupController {
                 if more.isEmpty || self.session != nil || contextOnly.count != 1 || contextOnly[0].videoId != videoId { return }
                 EventLog.d("local", "radio adds \(more.count) songs like \(videoId)")
                 self.sources.mark(more.map(\.videoId), source: ListenSource.auto)
-                self.local.add(more, next: false, queued: false)
+                self.local.add(more, next: false, queued: false, auto: true)
             } catch is CancellationError {
                 throw CancellationError()
             } catch {
