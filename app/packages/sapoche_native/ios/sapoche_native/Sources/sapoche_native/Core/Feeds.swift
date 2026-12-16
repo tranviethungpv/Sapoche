@@ -57,6 +57,9 @@ actor SuggestionFeed {
         }
     }
     private var chipHold: ChipHold?
+
+    /// The song carrying on was from and the artist of the last song it gave, so the next batch does not start with that artist (G7).
+    private var lastBatch: (anchor: String, artist: String)?
     private var strictOffContextNext = false
     private var contextRound = 0
 
@@ -405,7 +408,11 @@ actor SuggestionFeed {
         } else {
             log(baseSeeds.count > 1 ? "autoplay carries on from the chosen song and the last song heard" : "autoplay carries on from the chosen song")
         }
-        return try await afterMany(seeds, exclude: exclude, count: count, weights: weights, contextTracks: contextTracks, strictOffContext: strict, repCount: repSeeds.count, useSession: true)
+        // The song before this batch is the last one of the batch before it, or the chosen song when this is the first
+        let previous = (lastBatch?.anchor == anchor ? lastBatch?.artist : nil) ?? contextTracks.first(where: { $0.videoId == anchor })?.artist
+        let batch = try await afterMany(seeds, exclude: exclude, count: count, weights: weights, contextTracks: contextTracks, strictOffContext: strict, repCount: repSeeds.count, useSession: true, previousArtist: previous)
+        if let last = batch.last { lastBatch = (anchor, last.artist) }
+        return batch
     }
 
     /// Songs to put in place of autoplay's songs still to come, like [anchor] and [contextTracks], once they left
@@ -457,7 +464,9 @@ actor SuggestionFeed {
     func afterMany(_ seeds: [String], exclude: Set<String>, count: Int, weights: [Double]? = nil,
                    contextTracks: [TrackRef] = [], strictOffContext: Bool = false, repCount: Int = 0,
                    /// Leave out what this session left or took off, rest the artists it left, and count this as a batch (G5).
-                   useSession: Bool = false) async throws -> [TrackRef] {
+                   useSession: Bool = false,
+                   /// The artist of the song before the first one, so no artist plays twice in a row across two batches (G7).
+                   previousArtist: String? = nil) async throws -> [TrackRef] {
         let taste = try await loadTaste()
         let block = try await blocklist()
         let seedWeights = weights ?? seeds.map { _ in 1.0 }
@@ -614,7 +623,7 @@ actor SuggestionFeed {
                 EventLog.w("suggest", "context is pure \(profile.dominant) but only \(fittingPool) songs fit, taking others")
             }
         }
-        let picked = Array(Suggestions.rank(
+        let ranked = Suggestions.rank(
             pool,
             taste: taste,
             familiar: familiar,
@@ -626,7 +635,11 @@ actor SuggestionFeed {
             strictOffContext: strictOffContext,
             contextArtists: contextArtists,
             unknownFit: unknownFit
-        ).prefix(count))
+        )
+        // The songs of one artist or one album's artist are meant to come together: only a mix is spread
+        let oneArtist = contextArtists.count == 1 && profile.totalCount >= 2
+        let (spread, apart) = oneArtist ? (ranked, 0) : Suggestions.keepApart(ranked, previousArtist: previousArtist, within: count)
+        let picked = Array(spread.prefix(count))
         lastProfile = profile
         lastArtistRegions = artistRegions
         lastTrackRegions = finalTrackRegions
@@ -647,6 +660,7 @@ actor SuggestionFeed {
         let chipSuffix = chipLabel.map { ", \(picked.filter { chipIds.contains($0.videoId) }.count) from the \($0) radio" } ?? ""
         let page2Suffix = !page2Ids.isEmpty ? ", \(picked.filter { page2Ids.contains($0.videoId) }.count) from the radio's second page" : ""
         log("picked \(picked.count) of \(pool.count) from \(lists.count) radios: \(picked.filter { familiar.contains($0.videoId) }.count) loved and heard this week, \(picked.filter { !taste.knows($0.artist) }.count) by new artists, \(versions) other versions left out, \(rejected) left more than heard, \(multiRadio) in more than one radio, aim \(aim), \(offCount) off the context, \(liftedCount) lifted by fondness from far down\(chipSuffix)\(page2Suffix)")
+        if apart > 0 { EventLog.k("suggest", "\(apart) songs moved apart so no artist plays twice in a row") }
         return picked
     }
 

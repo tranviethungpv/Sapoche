@@ -61,6 +61,9 @@ class SuggestionFeed(
         var given: Int = 0,
     )
     private var chipHold: ChipHold? = null
+
+    /** The song carrying on was from and the artist of the last song it gave, so the next batch does not start with that artist (G7). */
+    private var lastBatch: Pair<String, String>? = null
     private var strictOffContextNext: Boolean = false
     private var contextRound: Int = 0
 
@@ -458,7 +461,11 @@ class SuggestionFeed(
                 else -> "autoplay carries on from the chosen song"
             },
         )
-        return afterMany(seeds, exclude, count, weights = weights, contextTracks = contextTracks, strictOffContext = strict, repCount = repSeeds.size, useSession = true)
+        // The song before this batch is the last one of the batch before it, or the chosen song when this is the first
+        val previous = synchronized(contextLock) { lastBatch?.takeIf { it.first == anchor }?.second } ?: contextTracks.firstOrNull { it.videoId == anchor }?.artist
+        val batch = afterMany(seeds, exclude, count, weights = weights, contextTracks = contextTracks, strictOffContext = strict, repCount = repSeeds.size, useSession = true, previousArtist = previous)
+        batch.lastOrNull()?.let { last -> synchronized(contextLock) { lastBatch = anchor to last.artist } }
+        return batch
     }
 
     /**
@@ -535,6 +542,8 @@ class SuggestionFeed(
         repCount: Int = 0,
         /** Leave out what this session left or took off, rest the artists it left, and count this as a batch (G5). */
         useSession: Boolean = false,
+        /** The artist of the song before the first one, so no artist plays twice in a row across two batches (G7). */
+        previousArtist: String? = null,
     ): List<TrackRef> = work {
         val taste = taste()
         val block = blocklist()
@@ -719,7 +728,7 @@ class SuggestionFeed(
                 EventLog.w("suggest", "context is pure ${profile.dominant} but only $fittingPool songs fit, taking others")
             }
         }
-        val picked = Suggestions.rank(
+        val ranked = Suggestions.rank(
             pool,
             taste,
             familiar,
@@ -731,7 +740,11 @@ class SuggestionFeed(
             strictOffContext = strictOffContext,
             contextArtists = contextArtists,
             unknownFit = unknownFit,
-        ).take(count)
+        )
+        // The songs of one artist or one album's artist are meant to come together: only a mix is spread
+        val oneArtist = contextArtists.size == 1 && profile.totalCount >= 2
+        val (spread, apart) = if (oneArtist) ranked to 0 else Suggestions.keepApart(ranked, previousArtist, count)
+        val picked = spread.take(count)
         synchronized(contextLock) {
             lastProfile = profile
             lastArtistRegions = artistRegions
@@ -754,6 +767,7 @@ class SuggestionFeed(
         val chipSuffix = if (chipLabel != null) ", ${picked.count { it.videoId in chipIds }} from the $chipLabel radio" else ""
         val page2Suffix = if (page2Ids.isNotEmpty()) ", ${picked.count { it.videoId in page2Ids }} from the radio's second page" else ""
         log("picked ${picked.size} of ${pool.size} from ${lists.size} radios: ${picked.count { it.videoId in familiar }} loved and heard this week, ${picked.count { !taste.knows(it.artist) }} by new artists, $versions other versions left out, $rejected left more than heard, $multiRadio in more than one radio, aim $aim, $offCount off the context, $liftedCount lifted by fondness from far down$chipSuffix$page2Suffix")
+        if (apart > 0) EventLog.k("suggest", "$apart songs moved apart so no artist plays twice in a row")
         picked
     }
 

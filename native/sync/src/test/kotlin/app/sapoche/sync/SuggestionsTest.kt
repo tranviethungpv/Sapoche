@@ -320,4 +320,29 @@ class SuggestionsTest {
         val strangers = ranked.count { !taste.knows(it.artist) }
         assertTrue(strangers <= 3, "ceiling pulls known artists up when radio is mostly strangers, got $strangers")
     }
+
+    @Test
+    fun `two songs of one artist are kept apart, also from the song before the first`() {
+        val list = listOf(by("a1", "A"), by("a2", "A"), by("b1", "B"), by("c1", "C"), by("a3", "A"))
+        val (spread, moved) = Suggestions.keepApart(list, previousArtist = "A")
+        assertEquals(listOf("b1", "a1", "c1", "a2", "a3"), ids(spread))
+        assertEquals(2, moved)
+        assertEquals(listOf("a1", "b1", "a2", "c1", "a3"), ids(Suggestions.keepApart(list, previousArtist = "B").first))
+    }
+
+    @Test
+    fun `songs of one artist stay together when there is no other to put between`() {
+        val list = listOf(by("a1", "A"), by("a2", "A"), by("a3", "A"))
+        val (spread, moved) = Suggestions.keepApart(list, previousArtist = "A")
+        assertEquals(listOf("a1", "a2", "a3"), ids(spread))
+        assertEquals(0, moved)
+    }
+
+    @Test
+    fun `only the moves within the batch are counted`() {
+        val list = listOf(by("a1", "A"), by("b1", "B"), by("b2", "B"), by("c1", "C"))
+        val (spread, moved) = Suggestions.keepApart(list, previousArtist = null, within = 2)
+        assertEquals(listOf("a1", "b1", "c1", "b2"), ids(spread))
+        assertEquals(0, moved)
+    }
 }

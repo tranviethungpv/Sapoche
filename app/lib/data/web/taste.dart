@@ -778,6 +778,31 @@ abstract final class Suggestions {
     return name.isEmpty ? track.videoId : '${Taste.artistKey(track.artist)}|$name';
   }
 
+  /// [list] with its songs moved so that no two songs by the same artist play in a row, when another song can take the
+  /// place; [previousArtist] is the artist of the song before the first one. The order is kept as far as it can be: a
+  /// song is only moved ahead of those that were before it when the next song is by the artist of the one before.
+  /// Gives the new list and how many songs it moved to a place within the first [within] songs (G7).
+  static ({List<TrackRef> list, int moved}) keepApart(List<TrackRef> list, String? previousArtist, {int within = 1 << 30}) {
+    final rest = [...list];
+    final out = <TrackRef>[];
+    var before = previousArtist == null ? '' : Taste.artistKey(previousArtist);
+    var moved = 0;
+    while (rest.isNotEmpty) {
+      var at = 0;
+      if (before.isNotEmpty && Taste.artistKey(rest[0].artist) == before) {
+        final other = rest.indexWhere((t) => Taste.artistKey(t.artist) != before);
+        if (other > 0) {
+          at = other;
+          if (out.length < within) moved++;
+        }
+      }
+      final next = rest.removeAt(at);
+      before = Taste.artistKey(next.artist);
+      out.add(next);
+    }
+    return (list: out, moved: moved);
+  }
+
   /// The [songKey]s of the songs of [lists] that [exclude] holds, so another version of one is left out too.
   static Set<String> _keysOf(List<List<TrackRef>> lists, Set<String> exclude) =>
       {for (final list in lists) for (final t in list) if (exclude.contains(t.videoId)) songKey(t)};

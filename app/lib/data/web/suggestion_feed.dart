@@ -43,6 +43,9 @@ class SuggestionFeed {
 
   /// The radio of the chip the person chose, kept for the next batches while the song it was chosen for stays (G6).
   _ChipHold? _chipHold;
+
+  /// The song carrying on was from and the artist of the last song it gave, so the next batch does not start with that artist (G7).
+  ({String anchor, String artist})? _lastBatch;
   var _strictOffContextNext = false;
   var _contextRound = 0;
 
@@ -419,7 +422,9 @@ class SuggestionFeed {
       _ when baseSeeds.length > 1 => 'autoplay carries on from the chosen song and the last song heard',
       _ => 'autoplay carries on from the chosen song',
     });
-    return afterMany(
+    // The song before this batch is the last one of the batch before it, or the chosen song when this is the first
+    final previous = (_lastBatch?.anchor == anchor ? _lastBatch?.artist : null) ?? contextTracks.where((t) => t.videoId == anchor).firstOrNull?.artist;
+    final batch = await afterMany(
       seeds,
       exclude,
       count,
@@ -428,7 +433,10 @@ class SuggestionFeed {
       strictOffContext: strict,
       repCount: repSeeds.length,
       useSession: true,
+      previousArtist: previous,
     );
+    if (batch.isNotEmpty) _lastBatch = (anchor: anchor, artist: batch.last.artist);
+    return batch;
   }
 
   /// Songs to put in place of autoplay's songs still to come, like [anchor] and [contextTracks], once they left
@@ -503,6 +511,8 @@ class SuggestionFeed {
     int repCount = 0,
     // Leave out what this session left or took off, rest the artists it left, and count this as a batch (G5).
     bool useSession = false,
+    // The artist of the song before the first one, so no artist plays twice in a row across two batches (G7).
+    String? previousArtist,
   }) async {
     final taste = _taste();
     final block = _blocklist();
@@ -684,7 +694,7 @@ class SuggestionFeed {
         _log('context is pure ${profile.dominant} but only $fittingPool songs fit, taking others');
       }
     }
-    final picked = Suggestions.rank(
+    final ranked = Suggestions.rank(
       pool,
       taste,
       familiar,
@@ -696,7 +706,11 @@ class SuggestionFeed {
       strictOffContext,
       contextArtists,
       unknownFit,
-    ).take(count).toList();
+    );
+    // The songs of one artist or one album's artist are meant to come together: only a mix is spread
+    final oneArtist = contextArtists.length == 1 && profile.totalCount >= 2;
+    final spread = oneArtist ? (list: ranked, moved: 0) : Suggestions.keepApart(ranked, previousArtist, within: count);
+    final picked = spread.list.take(count).toList();
     _lastProfile = profile;
     _lastArtistRegions = artistRegions;
     _lastTrackRegions = trackRegions;
@@ -723,6 +737,7 @@ class SuggestionFeed {
       '$rejected left more than heard, $multiRadio in more than one radio, aim $aim, '
       '$offCount off the context, $liftedCount lifted by fondness from far down$chipSuffix$page2Suffix',
     );
+    if (spread.moved > 0) _log('${spread.moved} songs moved apart so no artist plays twice in a row');
     return picked;
   }
 

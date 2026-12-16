@@ -552,6 +552,26 @@ void main() {
       expect(Suggestions.carryOnSeeds('c', ['a3', 'a2', 'a1'], {'a1'}), ['c']);
     });
 
+    test('two songs of one artist are kept apart, also from the song before the first (G7)', () {
+      final list = [by('a1', 'A'), by('a2', 'A'), by('b1', 'B'), by('c1', 'C'), by('a3', 'A')];
+      final spread = Suggestions.keepApart(list, 'A');
+      expect(ids(spread.list), ['b1', 'a1', 'c1', 'a2', 'a3']);
+      expect(spread.moved, 2);
+      expect(ids(Suggestions.keepApart(list, 'B').list), ['a1', 'b1', 'a2', 'c1', 'a3']);
+    });
+
+    test('songs of one artist stay together when there is no other to put between (G7)', () {
+      final spread = Suggestions.keepApart([by('a1', 'A'), by('a2', 'A'), by('a3', 'A')], 'A');
+      expect(ids(spread.list), ['a1', 'a2', 'a3']);
+      expect(spread.moved, 0);
+    });
+
+    test('only the moves within the batch are counted (G7)', () {
+      final spread = Suggestions.keepApart([by('a1', 'A'), by('b1', 'B'), by('b2', 'B'), by('c1', 'C')], null, within: 2);
+      expect(ids(spread.list), ['a1', 'b1', 'c1', 'b2']);
+      expect(spread.moved, 0);
+    });
+
     test('a loved song heard this week comes back once it rested, one in five at most and never first', () {
       const hour = 60 * 60 * 1000;
       final listens = [

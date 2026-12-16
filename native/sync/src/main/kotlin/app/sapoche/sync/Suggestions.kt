@@ -364,6 +364,33 @@ object Suggestions {
         return result
     }
 
+    /**
+     * [list] with its songs moved so that no two songs by the same artist play in a row, when another song can take the
+     * place; [previousArtist] is the artist of the song before the first one. The order is kept as far as it can be: a
+     * song is only moved ahead of those that were before it when the next song is by the artist of the one before.
+     * Returns the new list and how many songs it moved to a place within the first [within] songs (G7).
+     */
+    fun keepApart(list: List<TrackRef>, previousArtist: String?, within: Int = Int.MAX_VALUE): Pair<List<TrackRef>, Int> {
+        val rest = ArrayList(list)
+        val out = ArrayList<TrackRef>(list.size)
+        var before = previousArtist?.let { Taste.artistKey(it) }.orEmpty()
+        var moved = 0
+        while (rest.isNotEmpty()) {
+            var at = 0
+            if (before.isNotEmpty() && Taste.artistKey(rest[0].artist) == before) {
+                val other = rest.indexOfFirst { Taste.artistKey(it.artist) != before }
+                if (other > 0) {
+                    at = other
+                    if (out.size < within) moved++
+                }
+            }
+            val next = rest.removeAt(at)
+            before = Taste.artistKey(next.artist)
+            out += next
+        }
+        return out to moved
+    }
+
     private val BRACKETS = Regex("""\s*(?:\([^)]*\)|\[[^\]]*]|【[^】]*】)""")
     private val AFTER_BAR = Regex("""\s+[|｜]\s+.*$""")
     private val FEATURING = Regex("""\s+(?:feat\.?|ft\.)\s.*$""", RegexOption.IGNORE_CASE)

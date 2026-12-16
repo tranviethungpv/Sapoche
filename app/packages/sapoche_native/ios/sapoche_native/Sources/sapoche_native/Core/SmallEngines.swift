@@ -437,6 +437,30 @@ enum Suggestions {
         return result
     }
 
+    /// `list` with its songs moved so that no two songs by the same artist play in a row, when another song can take the
+    /// place; `previousArtist` is the artist of the song before the first one. The order is kept as far as it can be: a
+    /// song is only moved ahead of those that were before it when the next song is by the artist of the one before.
+    /// Gives the new list and how many songs it moved to a place within the first `within` songs (G7).
+    static func keepApart(_ list: [TrackRef], previousArtist: String?, within: Int = Int.max) -> (list: [TrackRef], moved: Int) {
+        var rest = list
+        var out: [TrackRef] = []
+        out.reserveCapacity(list.count)
+        var before = previousArtist.map { Taste.artistKey($0) } ?? ""
+        var moved = 0
+        while !rest.isEmpty {
+            var at = 0
+            if !before.isEmpty, Taste.artistKey(rest[0].artist) == before,
+               let other = rest.firstIndex(where: { Taste.artistKey($0.artist) != before }), other > 0 {
+                at = other
+                if out.count < within { moved += 1 }
+            }
+            let next = rest.remove(at: at)
+            before = Taste.artistKey(next.artist)
+            out.append(next)
+        }
+        return (out, moved)
+    }
+
     private static let brackets = try! NSRegularExpression(pattern: "\\s*(?:\\([^)]*\\)|\\[[^\\]]*]|【[^】]*】)", options: [])
     private static let afterBar = try! NSRegularExpression(pattern: "\\s+[|｜]\\s+.*$", options: [])
     private static let featuring = try! NSRegularExpression(pattern: "\\s+(?:feat\\.?|ft\\.)\\s.*$", options: [.caseInsensitive])

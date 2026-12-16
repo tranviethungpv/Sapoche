@@ -1032,6 +1032,26 @@ final class SmallPartsTests: XCTestCase {
         XCTAssertEqual(Suggestions.carryOnSeeds("c", played: [], heard: []), ["c"])
     }
 
+    func testTwoSongsOfOneArtistAreKeptApartAlsoFromTheSongBeforeTheFirst() {
+        let list = [by("a1", "A"), by("a2", "A"), by("b1", "B"), by("c1", "C"), by("a3", "A")]
+        let spread = Suggestions.keepApart(list, previousArtist: "A")
+        XCTAssertEqual(spread.list.map(\.videoId), ["b1", "a1", "c1", "a2", "a3"])
+        XCTAssertEqual(spread.moved, 2)
+        XCTAssertEqual(Suggestions.keepApart(list, previousArtist: "B").list.map(\.videoId), ["a1", "b1", "a2", "c1", "a3"])
+    }
+
+    func testSongsOfOneArtistStayTogetherWhenThereIsNoOtherToPutBetween() {
+        let spread = Suggestions.keepApart([by("a1", "A"), by("a2", "A"), by("a3", "A")], previousArtist: "A")
+        XCTAssertEqual(spread.list.map(\.videoId), ["a1", "a2", "a3"])
+        XCTAssertEqual(spread.moved, 0)
+    }
+
+    func testOnlyTheMovesWithinTheBatchAreCounted() {
+        let spread = Suggestions.keepApart([by("a1", "A"), by("b1", "B"), by("b2", "B"), by("c1", "C")], previousArtist: nil, within: 2)
+        XCTAssertEqual(spread.list.map(\.videoId), ["a1", "b1", "c1", "b2"])
+        XCTAssertEqual(spread.moved, 0)
+    }
+
     func testAfterTwoSongsLeftInARowAutoplayGoesBackToTheChosenSong() {
         XCTAssertEqual(Suggestions.skipStreak(["a3", "a2", "a1"], heard: ["a1"]), 2)
         XCTAssertEqual(Suggestions.carryOnSeeds("c", played: ["a3", "a2", "a1"], heard: ["a1"]), ["c"])
