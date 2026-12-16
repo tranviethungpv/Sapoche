@@ -529,6 +529,9 @@ abstract class Backend {
   /// Whether the music carries on with similar songs when the queue runs out.
   Future<void> setAutoplay(bool on);
 
+  /// How far autoplay goes from what the person knows: `auto`, `familiar` (more of what they know) or `new` (more that is new).
+  Future<void> setAutoplayDiscovery(String level);
+
   /// Whether this device offers the songs it loves to a room's autoplay (on unless the person turned it off).
   Future<void> setShareTaste(bool on);
 
@@ -1428,6 +1431,9 @@ class NativeBackend implements Backend {
 
   @override
   Future<void> setAutoplay(bool on) => _call('setAutoplay', {'on': on});
+
+  @override
+  Future<void> setAutoplayDiscovery(String level) => _call('setAutoplayDiscovery', {'level': level});
 
   @override
   Future<void> setShareTaste(bool on) => _call('setShareTaste', {'on': on});

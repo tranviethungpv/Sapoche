@@ -1071,6 +1071,20 @@ final class SmallPartsTests: XCTestCase {
         XCTAssertEqual(Suggestions.rank(Array(list.prefix(2)), taste: taste, familiar: familiar).map(\.videoId), ["f1", "f2"])
     }
 
+    func testAskedForWhatThePersonKnowsTwoLovedSongsInFiveMayComeBackAskedForWhatIsNewFondnessCountsForHalf() {
+        let now: Int64 = 1_000 * 24 * 60 * 60 * 1000
+        let hour: Int64 = 60 * 60 * 1000
+        let listens = ["f1", "f2"].flatMap { id in (1...3).map { Stamped(track: by(id, "Loved \(id)"), at: now - 3 * 24 * hour - Int64($0) * hour) } }
+        let taste = Taste(heard: listens, liked: [], skipped: [], now: now)
+        let list = [by("f1", "Loved f1"), by("f2", "Loved f2"), by("a", "A"), by("b", "B"), by("c", "C"), by("d", "D"), by("e", "E")]
+        XCTAssertEqual(Suggestions.rank(list, taste: taste, familiar: ["f1", "f2"], familiarShare: 2).map(\.videoId), ["a", "f1", "f2", "b", "c", "d", "e"])
+
+        let loved = tasteOf(["Loved"])
+        let fifth = [by("a", "A"), by("b", "B"), by("c", "C"), by("d", "D"), by("e", "Loved")]
+        XCTAssertEqual(Suggestions.rank(fifth, taste: loved).map(\.videoId), ["e", "a", "b", "c", "d"])
+        XCTAssertEqual(Suggestions.rank(fifth, taste: loved, affinityScale: 0).first?.videoId, "a", "the loved artist is not lifted to the top")
+    }
+
     func testPersonalAutoplayCarriesOnFromTheLastSongThePersonChose() {
         func item(_ id: String, auto: Bool = false) -> QueueItem {
             QueueItem(id: "item-\(id)", videoId: id, title: "Title \(id)", artist: "Artist", thumb: nil, durMs: 200_000, addedBy: "", auto: auto)

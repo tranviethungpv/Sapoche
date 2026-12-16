@@ -60,6 +60,20 @@ actor SuggestionFeed {
     }
     private var chipHold: ChipHold?
 
+    static let discoveryAuto = "auto"
+    static let discoveryFamiliar = "familiar"
+    static let discoveryNew = "new"
+
+    /// How far autoplay goes from what the person knows, from Settings: `auto`, `familiar` or `new` (G12).
+    private(set) var discovery = SuggestionFeed.discoveryAuto
+
+    func setDiscovery(_ level: String) {
+        let next = (level == Self.discoveryFamiliar || level == Self.discoveryNew) ? level : Self.discoveryAuto
+        if next == discovery { return }
+        discovery = next
+        EventLog.k("suggest", "autoplay discovery set to \(next)")
+    }
+
     /// The song carrying on was from and the artist of the last song it gave, so the next batch does not start with that artist (G7).
     private var lastBatch: (anchor: String, artist: String)?
 
@@ -550,7 +564,8 @@ actor SuggestionFeed {
         let recentCut = now() - Self.recentMs
         let weekListens = listens.filter { $0.at >= recentCut }
         let thisWeek = Set(weekListens.map(\.track.videoId))
-        let familiar = Suggestions.familiar(thisWeek, heardLately: try await store.heardSince(now() - Self.familiarRestMs), taste: taste)
+        // Songs heard this week that are loved come back, unless the person asked for what is new
+        let familiar = discovery == Self.discoveryNew ? Set<String>() : Suggestions.familiar(thisWeek, heardLately: try await store.heardSince(now() - Self.familiarRestMs), taste: taste)
         let familiarKeys = Set(weekListens.filter { familiar.contains($0.track.videoId) }.map { Suggestions.songKey($0.track) })
         let weekKeys = Set(weekListens.filter { !familiar.contains($0.track.videoId) }.map { Suggestions.songKey($0.track) }).subtracting(familiarKeys)
         var radios: [RadioResult] = []
@@ -687,7 +702,8 @@ actor SuggestionFeed {
         // Combine votes and earliest radio positions, then rank with context profile (A1/A5)
         let (votes, radioCounts) = Suggestions.vote(lists, weights: listWeights, exclude: activeExclude, excludeKeys: activeExcludeKeys, allow: activeAllow)
         let bestPos = Suggestions.bestPositions(lists, exclude: activeExclude, excludeKeys: activeExcludeKeys, allow: activeAllow)
-        let aim = cachedAim.every
+        // What the person asked for in Settings: songs they know, or new ones (G12)
+        let aim = discovery == Self.discoveryFamiliar ? 8 : discovery == Self.discoveryNew ? 3 : cachedAim.every
         let finalTrackRegions = trackRegions
         let regionFn: (TrackRef) -> String = { MusicRegion.classify($0, artistRegions: artistRegions, trackRegions: finalTrackRegions) }
         let activeProfile: MusicRegion.ContextProfile? = profile.hasProfile ? profile : nil
@@ -709,7 +725,9 @@ actor SuggestionFeed {
             regionOf: regionFn,
             strictOffContext: strictOffContext,
             contextArtists: contextArtists,
-            unknownFit: unknownFit
+            unknownFit: unknownFit,
+            familiarShare: discovery == Self.discoveryFamiliar ? 2 : 1,
+            affinityScale: discovery == Self.discoveryNew ? 0.5 : 1.0
         )
         // The songs of one artist or one album's artist are meant to come together: only a mix is spread
         let oneArtist = contextArtists.count == 1 && profile.totalCount >= 2

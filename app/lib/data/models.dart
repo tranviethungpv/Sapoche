@@ -1337,6 +1337,7 @@ class Profile {
     this.equalizer = const EqSettings(),
     this.systemEqualizer = false,
     this.libraryLost = false,
+    this.discovery = 'auto',
   });
 
   /// Name used in the last room, to prefill the field asking for it.
@@ -1378,6 +1379,27 @@ class Profile {
   /// app closes, and a backup restored into it with it.
   final bool libraryLost;
 
+  /// How far autoplay goes from what the person knows: `auto`, `familiar` (what they know) or `new` (what is new).
+  final String discovery;
+
+  Profile withDiscovery(String value) => Profile(
+    name: name,
+    device: device,
+    trimMs: trimMs,
+    server: server,
+    autoplay: autoplay,
+    shareTaste: shareTaste,
+    configured: configured,
+    hasKey: hasKey,
+    audioQuality: audioQuality,
+    normalizeVolume: normalizeVolume,
+    crossfadeSeconds: crossfadeSeconds,
+    equalizer: equalizer,
+    systemEqualizer: systemEqualizer,
+    libraryLost: libraryLost,
+    discovery: value,
+  );
+
   Profile withAutoplay(bool value) => Profile(
     name: name,
     device: device,
@@ -1393,6 +1415,7 @@ class Profile {
     equalizer: equalizer,
     systemEqualizer: systemEqualizer,
     libraryLost: libraryLost,
+    discovery: discovery,
   );
 
   Profile withShareTaste(bool value) => Profile(
@@ -1410,6 +1433,7 @@ class Profile {
     equalizer: equalizer,
     systemEqualizer: systemEqualizer,
     libraryLost: libraryLost,
+    discovery: discovery,
   );
 
   Profile withAudioQuality(AudioQuality value) => Profile(
@@ -1427,6 +1451,7 @@ class Profile {
     equalizer: equalizer,
     systemEqualizer: systemEqualizer,
     libraryLost: libraryLost,
+    discovery: discovery,
   );
 
   Profile withNormalizeVolume(bool value) => Profile(
@@ -1444,6 +1469,7 @@ class Profile {
     equalizer: equalizer,
     systemEqualizer: systemEqualizer,
     libraryLost: libraryLost,
+    discovery: discovery,
   );
 
   Profile withCrossfadeSeconds(int value) => Profile(
@@ -1461,6 +1487,7 @@ class Profile {
     equalizer: equalizer,
     systemEqualizer: systemEqualizer,
     libraryLost: libraryLost,
+    discovery: discovery,
   );
 
   Profile withEqualizer(EqSettings value) => Profile(
@@ -1478,6 +1505,7 @@ class Profile {
     equalizer: value,
     systemEqualizer: systemEqualizer,
     libraryLost: libraryLost,
+    discovery: discovery,
   );
 
   factory Profile.fromMap(Map<Object?, Object?> map) => Profile(
@@ -1495,6 +1523,7 @@ class Profile {
     equalizer: EqSettings.fromMap(map),
     systemEqualizer: map['systemEqualizer'] as bool? ?? false,
     libraryLost: map['libraryLost'] as bool? ?? false,
+    discovery: map['autoplayDiscovery'] as String? ?? 'auto',
   );
 }
 

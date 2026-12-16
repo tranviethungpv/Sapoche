@@ -619,6 +619,10 @@ abstract final class Suggestions {
     bool strictOffContext = false,
     Set<String> contextArtists = const {},
     double unknownFit = 0.5,
+    // How many songs of [familiar] may come in each [_familiarEvery]: more when the person asked for what they know (G12).
+    int familiarShare = 1,
+    // How much the fondness for an artist counts: half when the person asked for what is new (G12).
+    double affinityScale = 1.0,
   ]) {
     final strongest = taste.strongestArtist;
     final hasContext = context != null && context.hasProfile && regionOf != null;
@@ -638,8 +642,8 @@ abstract final class Suggestions {
             final aff = affinity(t);
             final artistBoost = contextArtistBonus(t);
             final score = hasContext
-                ? base(i, t) + contextWeight * fit + _affinityWeight * aff * fit * reach + artistBoost
-                : base(i, t) + _affinityWeight * aff * reach + artistBoost;
+                ? base(i, t) + contextWeight * fit + _affinityWeight * affinityScale * aff * fit * reach + artistBoost
+                : base(i, t) + _affinityWeight * affinityScale * aff * reach + artistBoost;
             return (index: i, track: t, score: score, reach: reach, fit: fit);
           }(),
     ]..sort((a, b) {
@@ -656,7 +660,7 @@ abstract final class Suggestions {
     bool fits(TrackRef t, {bool capped = true}) =>
         !taken.contains(t.videoId) &&
         (perArtist[Taste.artistKey(t.artist)] ?? 0) < maxPerArtist &&
-        (!capped || !familiar.contains(t.videoId) || familiarTaken < (result.length + _familiarEvery - 1) ~/ _familiarEvery);
+        (!capped || !familiar.contains(t.videoId) || familiarTaken < familiarShare * ((result.length + _familiarEvery - 1) ~/ _familiarEvery));
     bool fitsContext(({int index, TrackRef track, double score, double reach, double fit}) c) {
       if (!fits(c.track)) return false;
       if (!isPure || c.fit >= 0.5) return true;

@@ -246,6 +246,22 @@ class SuggestionsTest {
     }
 
     @Test
+    fun `asked for what the person knows, two loved songs in five may come back, asked for what is new their fondness counts for half (G12)`() {
+        val now = 1_000L * 24 * 60 * 60 * 1000
+        val hour = 60L * 60 * 1000
+        val listens = listOf("f1", "f2").flatMap { id -> (1..3).map { Stamped(by(id, "Loved $id"), now - 3 * 24 * hour - it * hour) } }
+        val taste = Taste(listens, emptyList(), emptyList(), now)
+        val familiar = setOf("f1", "f2")
+        val list = listOf(by("f1", "Loved f1"), by("f2", "Loved f2"), by("a", "A"), by("b", "B"), by("c", "C"), by("d", "D"), by("e", "E"))
+        assertEquals(listOf("a", "f1", "f2", "b", "c", "d", "e"), ids(Suggestions.rank(list, taste, familiar, familiarShare = 2)))
+
+        val loved = tasteOf("Loved")
+        val fifth = listOf(by("a", "A"), by("b", "B"), by("c", "C"), by("d", "D"), by("e", "Loved"))
+        assertEquals(listOf("e", "a", "b", "c", "d"), ids(Suggestions.rank(fifth, loved)))
+        assertEquals("a", ids(Suggestions.rank(fifth, loved, affinityScale = 0.0)).first(), "the loved artist is not lifted to the top")
+    }
+
+    @Test
     fun `rank keeps a song with one old skip or a skip plus listen, and drops a freshly skipped song`() {
         val now = 1_000L * 24 * 60 * 60 * 1000
         val day = 24L * 60 * 60 * 1000

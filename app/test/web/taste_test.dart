@@ -572,6 +572,22 @@ void main() {
       expect(spread.moved, 0);
     });
 
+    test('asked for what the person knows, two loved songs in five may come back; asked for what is new, fondness counts for half (G12)', () {
+      const hour = 60 * 60 * 1000;
+      final listens = [
+        for (final id in ['f1', 'f2'])
+          for (var i = 1; i <= 3; i++) Stamped(by(id, 'Loved $id'), now - 3 * 24 * hour - i * hour),
+      ];
+      final t = Taste(heard: listens, liked: const [], skipped: const [], now: now);
+      final list = [by('f1', 'Loved f1'), by('f2', 'Loved f2'), by('a', 'A'), by('b', 'B'), by('c', 'C'), by('d', 'D'), by('e', 'E')];
+      expect(ids(Suggestions.rank(list, t, const {'f1', 'f2'}, const {}, 5, const {}, null, null, false, const {}, 0.5, 2)), ['a', 'f1', 'f2', 'b', 'c', 'd', 'e']);
+
+      final loved = tasteOf(['Loved']);
+      final fifth = [by('a', 'A'), by('b', 'B'), by('c', 'C'), by('d', 'D'), by('e', 'Loved')];
+      expect(ids(Suggestions.rank(fifth, loved)), ['e', 'a', 'b', 'c', 'd']);
+      expect(ids(Suggestions.rank(fifth, loved, const {}, const {}, 5, const {}, null, null, false, const {}, 0.5, 1, 0.0)).first, 'a', reason: 'the loved artist is not lifted to the top');
+    });
+
     test('a loved song heard this week comes back once it rested, one in five at most and never first', () {
       const hour = 60 * 60 * 1000;
       final listens = [

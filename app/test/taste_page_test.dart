@@ -99,6 +99,19 @@ void main() {
       expect(find.text('Listen to a few songs and your taste shows up here'), findsOneWidget);
     });
 
+    testWidgets('the discovery level of autoplay is chosen in Settings and told to the native side (G12)', (tester) async {
+      final b = await openHome(tester);
+      await openSuggestions(tester);
+      final newer = find.byKey(const ValueKey('discovery-new'));
+      await reveal(tester, newer);
+      await tester.tap(newer);
+      await tester.pumpAndSettle();
+      expect(b.calls, contains('discovery new'));
+      await tester.tap(find.byKey(const ValueKey('discovery-familiar')));
+      await tester.pumpAndSettle();
+      expect(b.calls, contains('discovery familiar'));
+    });
+
     testWidgets('the share switch tells the native side', (tester) async {
       final b = await openHome(tester);
       await openSuggestions(tester);

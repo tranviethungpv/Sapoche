@@ -111,6 +111,7 @@ final class SapocheRuntime {
         let folder = platform.musicFolder
         localFiles.set { id in try? await store.localUri(id).map { MusicFolder.url(in: folder, key: $0) } }
         let suggestions = SuggestionFeed(store: store, resolver: resolver, music: feed, log: { EventLog.d("suggest", $0) })
+        if let level = prefs.string("autoplay_discovery") { Task { await suggestions.setDiscovery(level) } }
         let downloader = Downloader(store: store, fetch: { try await media.download($0) }, log: { EventLog.d("download", $0) },
                                     online: { NetworkState.shared.online }, discard: { files.removeDownload($0) },
                                     onProgress: { batch in Task { @MainActor in SapocheRuntime.shared.bridge.downloadsChanged(batch) } })

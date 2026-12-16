@@ -62,6 +62,18 @@ class SuggestionFeed(
     )
     private var chipHold: ChipHold? = null
 
+    /** How far autoplay goes from what the person knows, from Settings: `auto`, `familiar` or `new` (G12). */
+    @Volatile
+    var discovery: String = DISCOVERY_AUTO
+        private set
+
+    fun setDiscovery(level: String) {
+        val next = if (level == DISCOVERY_FAMILIAR || level == DISCOVERY_NEW) level else DISCOVERY_AUTO
+        if (next == discovery) return
+        discovery = next
+        EventLog.k("suggest", "autoplay discovery set to $next")
+    }
+
     /** The song carrying on was from and the artist of the last song it gave, so the next batch does not start with that artist (G7). */
     private var lastBatch: Pair<String, String>? = null
 
@@ -714,7 +726,8 @@ class SuggestionFeed(
         val recentCut = now() - RECENT_MS
         val weekListens = listens.filter { it.at >= recentCut }
         val thisWeek = weekListens.mapTo(HashSet()) { it.track.videoId }
-        val familiar = Suggestions.familiar(thisWeek, store.heardSince(now() - FAMILIAR_REST_MS), taste)
+        // Songs heard this week that are loved come back, unless the person asked for what is new
+        val familiar = if (discovery == DISCOVERY_NEW) emptySet() else Suggestions.familiar(thisWeek, store.heardSince(now() - FAMILIAR_REST_MS), taste)
         val familiarKeys = weekListens.filter { it.track.videoId in familiar }.mapTo(HashSet()) { Suggestions.songKey(it.track) }
         val weekKeys = weekListens.filter { it.track.videoId !in familiar }.mapTo(HashSet()) { Suggestions.songKey(it.track) }.apply { removeAll(familiarKeys) }
         var versions = 0
@@ -785,7 +798,8 @@ class SuggestionFeed(
         // Combine votes and earliest radio positions, then rank with context profile (A1/A5)
         val (votes, radioCounts) = Suggestions.vote(lists, listWeights, activeExclude, activeExcludeKeys, activeAllow)
         val bestPos = Suggestions.bestPositions(lists, activeExclude, activeExcludeKeys, activeAllow)
-        val aim = synchronized(tasteLock) { cachedAim.every }
+        // What the person asked for in Settings: songs they know, or new ones (G12)
+        val aim = when (discovery) { DISCOVERY_FAMILIAR -> 8; DISCOVERY_NEW -> 3; else -> synchronized(tasteLock) { cachedAim.every } }
         val regionFn: (TrackRef) -> String = { MusicRegion.classify(it, artistRegions, trackRegions) }
         val activeProfile = if (profile.hasProfile) profile else null
         val unknownFit = if (profile.pure && chipIds.isNotEmpty()) 0.35 else 0.5
@@ -807,6 +821,8 @@ class SuggestionFeed(
             strictOffContext = strictOffContext,
             contextArtists = contextArtists,
             unknownFit = unknownFit,
+            familiarShare = if (discovery == DISCOVERY_FAMILIAR) 2 else 1,
+            affinityScale = if (discovery == DISCOVERY_NEW) 0.5 else 1.0,
         )
         // The songs of one artist or one album's artist are meant to come together: only a mix is spread
         val oneArtist = contextArtists.size == 1 && profile.totalCount >= 2
@@ -945,6 +961,10 @@ class SuggestionFeed(
         const val FRESH_MS = 12L * 60 * 60 * 1000
         const val SONG = "song"
         const val ARTIST = "artist"
+
+        const val DISCOVERY_AUTO = "auto"
+        const val DISCOVERY_FAMILIAR = "familiar"
+        const val DISCOVERY_NEW = "new"
 
         /** The id of the chip of Sapoche's own, "Familiar": no YouTube radio stands behind it (G10). */
         const val FAMILIAR_ID = "sapoche:familiar"

@@ -47,6 +47,20 @@ class SuggestionFeed {
   /// The song carrying on was from and the artist of the last song it gave, so the next batch does not start with that artist (G7).
   ({String anchor, String artist})? _lastBatch;
 
+  static const discoveryAuto = 'auto';
+  static const discoveryFamiliar = 'familiar';
+  static const discoveryNew = 'new';
+
+  /// How far autoplay goes from what the person knows, from Settings: `auto`, `familiar` or `new` (G12).
+  String discovery = discoveryAuto;
+
+  void setDiscovery(String level) {
+    final next = level == discoveryFamiliar || level == discoveryNew ? level : discoveryAuto;
+    if (next == discovery) return;
+    discovery = next;
+    _log('autoplay discovery set to $next');
+  }
+
   /// The id of the chip of Sapoche's own, "Familiar": no YouTube radio stands behind it (G10).
   static const familiarId = 'sapoche:familiar';
   static const _maxReasons = 200;
@@ -677,7 +691,7 @@ class SuggestionFeed {
     final recentCut = _now() - _recentMs;
     final weekListens = [for (final e in listens) if (e.at.millisecondsSinceEpoch >= recentCut) e];
     final thisWeek = {for (final e in weekListens) e.track.videoId};
-    final familiar = Suggestions.familiar(thisWeek, store.heardSince(_now() - _familiarRestMs), taste);
+    final familiar = discovery == discoveryNew ? <String>{} : Suggestions.familiar(thisWeek, store.heardSince(_now() - _familiarRestMs), taste);
     final familiarKeys = {for (final e in weekListens) if (familiar.contains(e.track.videoId)) Suggestions.songKey(TrackRef.of(e.track))};
     final weekKeys = {
       for (final e in weekListens)
@@ -760,7 +774,8 @@ class SuggestionFeed {
       excludeKeys: activeExcludeKeys,
       allow: activeAllow,
     );
-    final aim = _cachedAim.every;
+    // What the person asked for in Settings: songs they know, or new ones (G12)
+    final aim = discovery == discoveryFamiliar ? 8 : (discovery == discoveryNew ? 3 : _cachedAim.every);
     String regionFn(TrackRef t) => MusicRegion.classify(t, artistRegions: artistRegions, trackRegions: trackRegions);
     final activeProfile = profile.hasProfile ? profile : null;
     final unknownFit = profile.pure && chipIds.isNotEmpty ? 0.35 : 0.5;
@@ -782,6 +797,8 @@ class SuggestionFeed {
       strictOffContext,
       contextArtists,
       unknownFit,
+      discovery == discoveryFamiliar ? 2 : 1,
+      discovery == discoveryNew ? 0.5 : 1.0,
     );
     // The songs of one artist or one album's artist are meant to come together: only a mix is spread
     final oneArtist = contextArtists.length == 1 && profile.totalCount >= 2;

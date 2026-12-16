@@ -822,6 +822,9 @@ class FakeBackend implements Backend {
   Future<void> setAutoplay(bool on) => _record('autoplay $on');
 
   @override
+  Future<void> setAutoplayDiscovery(String level) => _record('discovery $level');
+
+  @override
   Future<void> setShareTaste(bool on) => _record('shareTaste $on');
 
   @override

@@ -302,6 +302,10 @@ object Suggestions {
         strictOffContext: Boolean = false,
         contextArtists: Set<String> = emptySet(),
         unknownFit: Double = 0.5,
+        /** How many songs of [familiar] may come in each [FAMILIAR_EVERY]: more when the person asked for what they know (G12). */
+        familiarShare: Int = 1,
+        /** How much the fondness for an artist counts: half when the person asked for what is new (G12). */
+        affinityScale: Double = 1.0,
     ): List<TrackRef> {
         val strongest = taste.strongestArtist
         val hasContext = context != null && context.hasProfile && regionOf != null
@@ -321,9 +325,9 @@ object Suggestions {
                 val aff = affinity(entry.value)
                 val artistBoost = contextArtistBonus(entry.value)
                 val score = if (hasContext) {
-                    base(entry.index, entry.value) + CONTEXT_WEIGHT * fit + AFFINITY_WEIGHT * aff * fit * reach + artistBoost
+                    base(entry.index, entry.value) + CONTEXT_WEIGHT * fit + AFFINITY_WEIGHT * affinityScale * aff * fit * reach + artistBoost
                 } else {
-                    base(entry.index, entry.value) + AFFINITY_WEIGHT * aff * reach + artistBoost
+                    base(entry.index, entry.value) + AFFINITY_WEIGHT * affinityScale * aff * reach + artistBoost
                 }
                 Candidate(entry.index, entry.value, score, reach, fit)
             }
@@ -336,7 +340,7 @@ object Suggestions {
         var offTaken = 0
         // Past the share of familiar songs only when nothing else is left: a few songs are better than none
         fun fits(track: TrackRef, capped: Boolean = true) = track.videoId !in taken && (perArtist[Taste.artistKey(track.artist)] ?: 0) < MAX_PER_ARTIST &&
-            (!capped || track.videoId !in familiar || familiarTaken < (result.size + FAMILIAR_EVERY - 1) / FAMILIAR_EVERY)
+            (!capped || track.videoId !in familiar || familiarTaken < familiarShare * ((result.size + FAMILIAR_EVERY - 1) / FAMILIAR_EVERY))
         fun fitsContext(c: Candidate): Boolean {
             if (!fits(c.track)) return false
             if (!isPure || c.fit >= 0.5) return true

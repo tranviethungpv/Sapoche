@@ -547,6 +547,37 @@ class _SettingsPageState extends State<SettingsPage> {
       ],
     ),
     _Group(
+      title: S.discoveryHeading,
+      footer: S.discoveryHelp,
+      children: [
+        ListenableBuilder(
+          listenable: model.room,
+          builder: (context, _) => Padding(
+            padding: const EdgeInsets.all(12),
+            child: GlassSegmented<String>(
+              segments: [
+                for (final (level, label) in [
+                  ('familiar', S.discoveryFamiliar),
+                  ('auto', S.discoveryAuto),
+                  ('new', S.discoveryNew),
+                ])
+                  ButtonSegment(
+                    value: level,
+                    label: FittedBox(
+                      key: ValueKey('discovery-$level'),
+                      fit: BoxFit.scaleDown,
+                      child: Text(label, maxLines: 1),
+                    ),
+                  ),
+              ],
+              selected: {model.room.autoplayDiscovery},
+              onSelectionChanged: (s) => model.room.setAutoplayDiscovery(s.first),
+            ),
+          ),
+        ),
+      ],
+    ),
+    _Group(
       footer: S.shareTasteHelp,
       children: [
         ListenableBuilder(

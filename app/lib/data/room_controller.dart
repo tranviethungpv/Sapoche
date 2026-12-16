@@ -1511,6 +1511,15 @@ class RoomController extends ChangeNotifier {
     return _run(() => _backend.setAutoplay(on));
   }
 
+  /// How far autoplay goes from what the person knows: `auto`, `familiar` or `new` (G12).
+  String get autoplayDiscovery => _profile.discovery;
+
+  Future<void> setAutoplayDiscovery(String level) {
+    _profile = _profile.withDiscovery(level);
+    notifyListeners();
+    return _run(() => _backend.setAutoplayDiscovery(level));
+  }
+
   /// Whether this device offers the songs it loves to a room's autoplay.
   bool get shareTaste => _profile.shareTaste;
 

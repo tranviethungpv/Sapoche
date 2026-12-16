@@ -91,6 +91,7 @@ Future<Backend> createBackend() async {
       'network: ${web.window.navigator.onLine ? 'online' : 'offline'}${_connection()}',
       'library kept by the browser: ${keeping ? 'yes' : 'no, for this page only'}',
       'page: ${web.document.visibilityState}',
+      'autoplay discovery: ${prefs.getString('web.autoplay_discovery') ?? 'auto'}',
     ],
   );
   if (unread != null) {

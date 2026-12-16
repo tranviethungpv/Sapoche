@@ -540,7 +540,8 @@ class SapocheBridge(
                 "server" to Config.SERVER,
                 "configured" to Config.isSet,
                 "key" to Config.authHeaders.isNotEmpty(),
-"autoplay" to prefs.getBoolean("autoplay", true),
+                "autoplay" to prefs.getBoolean("autoplay", true),
+                "autoplayDiscovery" to SapocheApp.suggestions.discovery,
                 "shareTaste" to prefs.getBoolean("share_taste", true),
                 "audioQuality" to SapocheApp.audioQuality.level,
                 "normalizeVolume" to prefs.getBoolean("normalize_volume", true),
@@ -606,6 +607,12 @@ class SapocheBridge(
             }
             "setAutoplay" -> {
                 prefs.edit().putBoolean("autoplay", call.argument<Boolean>("on") == true).apply()
+                return null
+            }
+            "setAutoplayDiscovery" -> {
+                val level = call.argument<String>("level").orEmpty()
+                prefs.edit().putString("autoplay_discovery", level).apply()
+                SapocheApp.suggestions.setDiscovery(level)
                 return null
             }
             "setAudioQuality" -> {
@@ -1090,7 +1097,7 @@ class SapocheBridge(
                 return null
             }
             "log" -> return withContext(Dispatchers.IO) { EventLog.lines() }
-            "logInfo" -> return LogInfo.lines(activity)
+            "logInfo" -> return LogInfo.lines(activity) + "autoplay discovery: ${SapocheApp.suggestions.discovery}"
             "logMark" -> {
                 EventLog.k("mark", "the person marked this moment" + call.argument<String>("note").orEmpty().trim().let { if (it.isEmpty()) "" else ": $it" })
                 return null

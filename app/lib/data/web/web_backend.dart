@@ -121,6 +121,7 @@ class WebBackend extends BackendDefaults {
           _watchTransparency();
           // Told for the devices that steer this one: they show it, and set it
           _events.add(VolumeEvent(_chosen));
+          _suggestions.setDiscovery(prefs.getString(_keyDiscovery) ?? SuggestionFeed.discoveryAuto);
           _renewSuggestionsIfDue();
           final code = invite;
           if (code != null && !_invited) {
@@ -308,6 +309,7 @@ class WebBackend extends BackendDefaults {
   static const _keyTrim = 'web.trim';
   static const _keyLocalQueue = 'web.localQueue';
   static const _keyAutoplay = 'web.autoplay';
+  static const _keyDiscovery = 'web.autoplay_discovery';
   static const _keyListenSources = 'web.listenSources';
   static const _keyShareTaste = 'web.shareTaste';
   static const _keyVideo = 'web.video';
@@ -373,6 +375,7 @@ class WebBackend extends BackendDefaults {
     trimMs: prefs.getInt(_keyTrim) ?? 0,
     server: _server,
     autoplay: _autoplayOn,
+    discovery: _suggestions.discovery,
     shareTaste: _shareTasteOn,
     configured: _server.isNotEmpty,
     hasKey: _key.isNotEmpty,
@@ -999,6 +1002,12 @@ class WebBackend extends BackendDefaults {
   bool get _autoplayOn => prefs.getBool(_keyAutoplay) ?? true;
 
   /// The music carries on with songs like the last when the queue runs out.
+  @override
+  Future<void> setAutoplayDiscovery(String level) async {
+    await prefs.setString(_keyDiscovery, level);
+    _suggestions.setDiscovery(level);
+  }
+
   @override
   Future<void> setAutoplay(bool on) async {
     await prefs.setBool(_keyAutoplay, on);

@@ -1540,6 +1540,14 @@ abstract final class S {
     'The device chosen to play on by itself will see a few songs you often listen to; in an encrypted room the server cannot read them.',
     'Máy được chọn để tự phát nhạc sẽ thấy vài bài bạn hay nghe; phòng mã hoá thì máy chủ không đọc được.',
   );
+  static String get discoveryHeading => _t('Autoplay explores', 'Tự động phát khám phá');
+  static String get discoveryAuto => _t('Auto', 'Tự động');
+  static String get discoveryFamiliar => _t('Familiar', 'Quen hơn');
+  static String get discoveryNew => _t('New', 'Mới hơn');
+  static String get discoveryHelp => _t(
+    'Auto follows how you listen. Familiar plays more of what you know; New brings an artist you haven’t heard every third song and leaves the songs you loved for another time.',
+    'Tự động theo cách bạn nghe. Quen hơn phát nhiều bài bạn đã biết; Mới hơn cứ 3 bài lại có một nghệ sĩ bạn chưa nghe và để dành các bài bạn đã thích.',
+  );
   static String get tasteMarksHeading =>
       _t('What you told the taste', 'Bạn đã chỉnh gu');
   static String get tasteMarksHelp => _t(

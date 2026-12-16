@@ -317,6 +317,34 @@ void main() {
       expect(other.contextInfo().activeChip, isNull, reason: 'the chip was for another song');
     });
   });
+  test('the discovery level is logged when it changes, and anything unknown is auto (G12)', () {
+    final lines = <String>[];
+    final level = SuggestionFeed(store: library, now: () => clock, log: lines.add, radio: (_) async => const []);
+    level.setDiscovery('new');
+    level.setDiscovery('new');
+    expect(level.discovery, 'new');
+    level.setDiscovery('nonsense');
+    expect(level.discovery, 'auto');
+    expect(lines, ['autoplay discovery set to new', 'autoplay discovery set to auto']);
+  });
+
+  test('asked for what is new, loved songs heard this week are not given back (G12)', () async {
+    for (final id in ['f1', 'f2']) {
+      library
+        ..recordListen(song(id, 'Loved $id'))
+        ..recordListen(song(id, 'Loved $id'))
+        ..recordListen(song(id, 'Loved $id'));
+    }
+    clock += 3 * 24 * hour;
+    radios['a'] = [ref('f1', 'Loved f1'), ref('f2', 'Loved f2'), for (var i = 0; i < 8; i++) ref('n$i', 'New $i')];
+    final knows = await feed.after('a', {'a'}, 10);
+    expect(knows.map((t) => t.videoId), anyOf(contains('f1'), contains('f2')), reason: 'by default they come back');
+    feed.setDiscovery('new');
+    final newer = await feed.after('a', {'a'}, 10);
+    expect(newer.map((t) => t.videoId), isNot(contains('f1')));
+    expect(newer.map((t) => t.videoId), isNot(contains('f2')));
+  });
+
   group('the Familiar chip and the reasons (G10)', () {
     final lines = <String>[];
     SuggestionFeed make() => SuggestionFeed(

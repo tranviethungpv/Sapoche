@@ -377,7 +377,11 @@ enum Suggestions {
                      strangerEvery: Int = Suggestions.strangerEvery, bestPos: [String: Int] = [:],
                      context: MusicRegion.ContextProfile? = nil, regionOf: ((TrackRef) -> String)? = nil,
                      strictOffContext: Bool = false, contextArtists: Set<String> = [],
-                     unknownFit: Double = 0.5) -> [TrackRef] {
+                     unknownFit: Double = 0.5,
+                     /// How many songs of `familiar` may come in each `familiarEvery`: more when the person asked for what they know (G12).
+                     familiarShare: Int = 1,
+                     /// How much the fondness for an artist counts: half when the person asked for what is new (G12).
+                     affinityScale: Double = 1.0) -> [TrackRef] {
         let strongest = taste.strongestArtist
         let hasContext = context != nil && context!.hasProfile && regionOf != nil
         let isPure = hasContext && context!.pure
@@ -394,8 +398,8 @@ enum Suggestions {
             let aff = affinity(entry.element)
             let artistBoost = contextArtistBonus(entry.element)
             let score = hasContext
-                ? base(entry.offset, entry.element) + contextWeight * fit + affinityWeight * aff * fit * reach + artistBoost
-                : base(entry.offset, entry.element) + affinityWeight * aff * reach + artistBoost
+                ? base(entry.offset, entry.element) + contextWeight * fit + affinityWeight * affinityScale * aff * fit * reach + artistBoost
+                : base(entry.offset, entry.element) + affinityWeight * affinityScale * aff * reach + artistBoost
             return (index: entry.offset, track: entry.element, score: score, reach: reach, fit: fit)
         }
         ordered.sort { $0.score != $1.score ? $0.score > $1.score : $0.index < $1.index }
@@ -408,7 +412,7 @@ enum Suggestions {
         // Past the share of familiar songs only when nothing else is left: a few songs are better than none
         func fits(_ track: TrackRef, capped: Bool = true) -> Bool {
             !taken.contains(track.videoId) && (perArtist[Taste.artistKey(track.artist)] ?? 0) < maxPerArtist &&
-                (!capped || !familiar.contains(track.videoId) || familiarTaken < (result.count + familiarEvery - 1) / familiarEvery)
+                (!capped || !familiar.contains(track.videoId) || familiarTaken < familiarShare * ((result.count + familiarEvery - 1) / familiarEvery))
         }
         func fitsContext(_ c: (index: Int, track: TrackRef, score: Double, reach: Double, fit: Double)) -> Bool {
             if !fits(c.track) { return false }

@@ -80,6 +80,7 @@ class SapocheApp : Application() {
             namer = songNamer, mono = SystemClock::elapsedRealtime, wall = System::currentTimeMillis,
         ) { EventLog.d("scrobble", "Last.fm: " + it.removePrefix("scrobble: ")) }.also { it.resume() }
         suggestions = SuggestionFeed(library, resolver, musicFeed) { EventLog.d("suggest", it) }
+        suggestions.setDiscovery(getSharedPreferences("sapoche", MODE_PRIVATE).getString("autoplay_discovery", null).orEmpty())
         roomKeys = RoomKeys(this)
         chatNotifier = ChatNotifier(this)
         heat = Heat(this)

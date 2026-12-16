@@ -388,6 +388,9 @@ class ForwardingBackend implements Backend {
   Future<void> setAutoplay(bool on) => inner.setAutoplay(on);
 
   @override
+  Future<void> setAutoplayDiscovery(String level) => inner.setAutoplayDiscovery(level);
+
+  @override
   Future<void> setShareTaste(bool on) => inner.setShareTaste(on);
 
   @override

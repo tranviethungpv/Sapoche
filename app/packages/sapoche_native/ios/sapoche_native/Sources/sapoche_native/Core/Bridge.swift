@@ -640,7 +640,7 @@ final class Bridge {
                 "device": platform.deviceModel, "trimMs": controller.trimMs, "videoHeight": videoHeight,
                 "server": settings.server, "autoplay": controller.autoplayOn, "shareTaste": controller.shareTasteOn, "configured": settings.isSet, "key": !settings.key.isEmpty,
                 "audioQuality": audioQuality.rawValue, "normalizeVolume": controller.normalizeVolumeOn,
-                "crossfadeSeconds": controller.crossfadeSeconds,
+                "crossfadeSeconds": controller.crossfadeSeconds, "autoplayDiscovery": await suggestions.discovery,
                 "eqPreset": controller.equalizerPreset, "eqGains": controller.equalizerGains,
             ]
             // Only a name the person chose: the phone's own name would be shown to everybody in the room
@@ -671,6 +671,10 @@ final class Bridge {
             return nil
         case "setAutoplay":
             controller.autoplayOn = bool("on")
+            return nil
+        case "setAutoplayDiscovery":
+            prefs.set(string("level"), for: Self.keyAutoplayDiscovery)
+            await suggestions.setDiscovery(string("level"))
             return nil
         case "setShareTaste":
             controller.shareTasteOn = bool("on")
@@ -1091,7 +1095,7 @@ final class Bridge {
         case "log":
             return await Task.detached { EventLog.shared.lines() }.value
         case "logInfo":
-            return await platform.logInfo()
+            return await platform.logInfo() + ["autoplay discovery: \(await suggestions.discovery)"]
         case "logMark":
             let note = string("note").trimmingCharacters(in: .whitespacesAndNewlines)
             EventLog.k("mark", "the person marked this moment" + (note.isEmpty ? "" : ": \(note)"))
@@ -1519,6 +1523,7 @@ final class Bridge {
     private static let keyLocalEnabled = "local_enabled"
     private static let keyCacheLimit = "cache_limit_mb"
     private static let keyRoomName = "room_name"
+    static let keyAutoplayDiscovery = "autoplay_discovery"
     private static let defaultCacheMb: Int64 = 256
 
     private static let positionTickMs: Int64 = 1000
