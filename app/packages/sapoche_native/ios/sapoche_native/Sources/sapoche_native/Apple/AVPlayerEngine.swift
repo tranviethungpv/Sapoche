@@ -81,6 +81,8 @@ final class AVPlayerEngine: NSObject, PlayerEngine {
 
     private var videoOn = false
     private var videoVisible = false
+    /// The app is on screen, where the player sheet can be opened at any moment (see `makesPicture`).
+    private var inForeground = true
     private var texture: VideoTexture?
     private var textureId: Int64?
     private var ticker: CADisplayLink?
@@ -161,7 +163,7 @@ final class AVPlayerEngine: NSObject, PlayerEngine {
         // Where the sound comes from decides how the player takes a change of speed or a seek: a file never waits
         let source = playable.isFile ? "from its file" : playable.isPlaylist ? "in pieces" : "from the stream"
         log("'\(item.title)' plays \(source)\(currentHasVideo ? " with its picture" : ""), waits to minimize stalls: \(currentStreamed)")
-        pictureless = wantsVideo && !currentHasVideo ? item.videoId : nil
+        pictureless = makesPicture && !currentHasVideo ? item.videoId : nil
         if seekToMs > 0 {
             _ = await seek(to: seekToMs)
             try Task.checkCancellation()
@@ -395,18 +397,24 @@ final class AVPlayerEngine: NSObject, PlayerEngine {
     /// The small window keeps showing the picture while the app is in the background, where the screen sees none.
     private var wantsVideo: Bool { videoOn && (videoVisible || pipActive) }
 
+    /// Songs are made with their picture. While the app is on screen that is so in video mode even with the player sheet
+    /// down: a song made without it has to be made again when the sheet opens, which stops the sound for a moment (a song
+    /// picked in search, then the mini player tapped). In the background only while the picture is wanted there, so that
+    /// a song that nobody can look at plays from its file and fetches no picture.
+    private var makesPicture: Bool { videoOn && (inForeground || videoVisible || pipActive) }
+
     /// Shows or hides the picture. A song that already has its picture keeps its video track enabled and only stops
     /// copying frames to the texture: toggling AVPlayerItemTrack.isEnabled on a playing HLS item makes AVPlayer
     /// reconfigure its pipeline and wait to re-sync audio with video, causing an audible stutter when the player sheet
-    /// reopens. A song loaded without one is loaded again with it, once it is wanted and could be had; a new or queued
-    /// song gets its picture only while somebody looks, so nothing is fetched for nobody.
+    /// reopens. A song loaded without one (it started in the background, or video mode was just turned on) is loaded
+    /// again with it once it is wanted and could be had.
     private func applyVideo() {
         if wantsVideo, current != nil, !currentHasVideo, pictureless != current?.videoId {
             rebuildTask?.cancel()
             rebuildTask = Task { [weak self] in await self?.rebuildCurrent() }
         }
         // The queued song is not heard yet: it is simply made again, with or without its picture
-        if let next = queuedNext, wantsVideo != queuedHasVideo {
+        if let next = queuedNext, makesPicture != queuedHasVideo {
             cancelNext()
             setNext(next)
         }
@@ -426,7 +434,7 @@ final class AVPlayerEngine: NSObject, PlayerEngine {
             try Task.checkCancellation()
             guard current?.id == item.id, currentPlayerItem === old else { return }
             guard built.video else {
-                if wantsVideo { pictureless = item.videoId }
+                if makesPicture { pictureless = item.videoId }
                 onChange?()
                 return
             }
@@ -467,7 +475,7 @@ final class AVPlayerEngine: NSObject, PlayerEngine {
     /// come in pieces from one playlist, unless [pictureInPieces] is off or that cannot be laid out; then the picture
     /// stream is put beside the sound in a composition.
     private func build(_ queued: QueueItem, _ playable: Playable, pictureInPieces: Bool) async -> Built {
-        if wantsVideo && pictureInPieces {
+        if makesPicture && pictureInPieces {
             do {
                 if let both = try await library.pictured(queued.videoId, maxHeight: maxVideoHeight(), budgetKbps: pictureBudgetKbps()) {
                     let item = withPicture(plain(asset(both)))
@@ -481,7 +489,7 @@ final class AVPlayerEngine: NSObject, PlayerEngine {
             }
         }
         let audio = asset(playable)
-        if wantsVideo {
+        if makesPicture {
             do {
                 if let picture = try await library.video(queued.videoId, maxHeight: maxVideoHeight(), budgetKbps: pictureBudgetKbps()) {
                     let item = try await withTimeout(ms: 20_000) { try await Self.compose(audio: audio, picture: self.asset(picture)) }
@@ -817,7 +825,7 @@ final class AVPlayerEngine: NSObject, PlayerEngine {
         adopt(item, hasVideo: queuedHasVideo, streamed: queuedStreamed)
         log("'\(next.title)' follows with no gap, \(queuedStreamed ? "from the network" : "from its file")")
         // The queued song is made again whenever its picture becomes wanted (see applyVideo): without one now, it has none
-        pictureless = wantsVideo && !queuedHasVideo ? next.videoId : nil
+        pictureless = makesPicture && !queuedHasVideo ? next.videoId : nil
         queuedNext = nil
         queuedPlayerItem = nil
         queuedHasVideo = false
@@ -861,10 +869,9 @@ final class AVPlayerEngine: NSObject, PlayerEngine {
     /// Keeps the hidden PiP layer attached while the app is in the foreground and the current song has a picture in
     /// video mode, so minimizing and reopening the player sheet does not detach and reattach the player on every
     /// toggle. In the background the layer must let go unless PiP is active, or iOS pauses the player.
-    private func syncPipLayer(inBackground: Bool? = nil) {
+    private func syncPipLayer() {
         guard let pipLayer else { return }
-        let bg = inBackground ?? (UIApplication.shared.applicationState == .background)
-        let attach = pipActive || (!bg && (watching || (videoOn && currentHasVideo)))
+        let attach = pipActive || (inForeground && (watching || (videoOn && currentHasVideo)))
         let target: AVPlayer? = attach ? player : nil
         if pipLayer.player !== target { pipLayer.player = target }
     }
@@ -913,17 +920,6 @@ final class AVPlayerEngine: NSObject, PlayerEngine {
         pipHost = host
         pipLayer = layer
         pip = controller
-        let center = NotificationCenter.default
-        center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated {
-                self?.syncPipLayer(inBackground: true)
-            }
-        }
-        center.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated {
-                self?.syncPipLayer(inBackground: false)
-            }
-        }
     }
 
     fileprivate func pictureInPictureChanged(_ active: Bool) {
@@ -936,6 +932,15 @@ final class AVPlayerEngine: NSObject, PlayerEngine {
 
     private func watchSystem() {
         let center = NotificationCenter.default
+        inForeground = UIApplication.shared.applicationState != .background
+        // In and out of the background: the queued song is made again with or without its picture (see makesPicture), and
+        // the layer of the small window lets go of the player or takes it again
+        center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.movedToForeground(false) }
+        }
+        center.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.movedToForeground(true) }
+        }
         // What the network carried while a song streamed: the stream cache lowers the quality by it while the network is weak
         center.addObserver(forName: .AVPlayerItemNewAccessLogEntry, object: nil, queue: .main) { note in
             guard let item = note.object as? AVPlayerItem, let event = item.accessLog()?.events.last, event.observedBitrate > 0 else { return }
@@ -961,6 +966,12 @@ final class AVPlayerEngine: NSObject, PlayerEngine {
             let raw = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt
             Task { @MainActor in self?.routeChanged(raw) }
         }
+    }
+
+    private func movedToForeground(_ on: Bool) {
+        if inForeground == on { return }
+        inForeground = on
+        applyVideo()
     }
 
     /// A call or an alarm took the sound: the player stopped by itself; when the other thing is over, it goes on if it was playing.
