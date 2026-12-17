@@ -1,0 +1,4 @@
+Tự phát thông minh hơn, nhập playlist Spotify
+- Tự phát bám đúng dòng nhạc bạn đang nghe, xếp bài sẵn trước khi hết hàng đợi, và bạn lái được bằng chip, Trộn thông minh và mức khám phá.
+- Chuyển playlist Spotify sang bằng liên kết hoặc tệp.
+- Không quan tâm bỏ qua bài ngay, và video trên iPhone không còn khựng khi mở trình phát.

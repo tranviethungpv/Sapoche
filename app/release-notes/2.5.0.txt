@@ -1,0 +1,4 @@
+Smarter autoplay and Spotify import
+- Autoplay stays with the music you're playing, lines up songs before your queue runs out, and you can steer it with chips, Smart shuffle and how much it explores.
+- Bring your Spotify playlists over from a link or a file.
+- Not interested skips the song at once, and videos on iPhone no longer stutter when you open the player.
