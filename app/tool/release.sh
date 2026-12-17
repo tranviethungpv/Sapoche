@@ -1,15 +1,17 @@
 #!/usr/bin/env bash
 # Builds the release APK, checks it, and makes it ready for the app's own updates (Settings > Updates).
 #
-# usage: app/tool/release.sh [--publish] [--size-ok] ["a line of what changed" ...]
+# usage: app/tool/release.sh [--publish] [--size-ok] [--early] ["a line of what changed" ...]
 #   --size-ok: the APK may be more than 200 KB bigger than the last one built here (without it the script stops)
+#   --early: the owner agreed to publish less than a week after the last release (app/tool/release_gates.sh cadence)
 #   The notes people read under Settings > Updates come from app/release-notes/<version>.txt (English) and
 #   <version>.vi.txt (Vietnamese; shown when the app speaks Vietnamese). A line starting with "- " is a bullet, any
 #   other line is a heading. Lines given on the command line replace the English file.
 #   Two APKs are built every time, one per kind of phone: arm64 (most phones) and arm32 (phones with a 32-bit Android, such
 #   as the Galaxy J7 Prime). A 32-bit phone cannot run the first, and the file for it is listed under "arm32" in latest.json.
 #   without --publish: builds into ~/sapoche-release-arm64-<version>.apk and ~/sapoche-release-arm32-<version>.apk and writes the update files next to them
-#   with --publish:    first opens the APK on the emulator (app/tool/smoke.sh) and stops if it crashes; then
+#   with --publish:    first checks the weekly cadence and that the Worker already speaks this tree's protocol
+#                      (app/tool/release_gates.sh), then opens the APK on the emulator (app/tool/smoke.sh) and stops if it crashes; then
 #                      puts the files in the private R2 bucket (needs `wrangler login`; the APK first, then
 #                      latest.json, so a phone never reads news of a file that is not there yet; the file is
 #                      named sapoche-<version>.apk, and latest.json says so); then a copy WITHOUT the room key
@@ -20,8 +22,14 @@ set -euo pipefail
 
 PUBLISH=0
 SIZE_OK=0
-while [ "${1:-}" = "--publish" ] || [ "${1:-}" = "--size-ok" ]; do
-  [ "$1" = "--publish" ] && PUBLISH=1 || SIZE_OK=1
+EARLY=()
+while :; do
+  case ${1:-} in
+    --publish) PUBLISH=1 ;;
+    --size-ok) SIZE_OK=1 ;;
+    --early) EARLY=(--early) ;;
+    *) break ;;
+  esac
   shift
 done
 
@@ -37,6 +45,11 @@ NOTES_ARGS=("$@")
 NAME=${VERSION%+*}
 CODE=${VERSION#*+}
 [ "$NAME" != "$VERSION" ] || { echo "pubspec.yaml version needs a build number (1.2.3+4)"; exit 1; }
+if [ "$PUBLISH" = 1 ]; then
+  # Before anything takes long: once a week, and the server's protocol change already deployed
+  "$APP/tool/release_gates.sh" cadence "$NAME" ${EARLY[@]+"${EARLY[@]}"}
+  "$APP/tool/release_gates.sh" protocol
+fi
 
 cd "$APP"
 # Debug symbols are kept out of the app and names are obfuscated (about 1.5 MB less); a Dart stack trace copied from a log
