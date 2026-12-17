@@ -652,6 +652,8 @@ class LocalSession(
         _snapshot.update { it.copy(repeat = mode) }
         preload()
         save()
+        // Repeat off near the end: the queue runs out after all, and autoplay can line songs up now
+        checkLow()
     }
 
     /** Writes down the queue and where it stands; called on every change and when playback stops. */

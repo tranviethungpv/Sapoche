@@ -2621,6 +2621,9 @@ abstract final class S {
   static String autoplayLike(String label) => _t('like $label', 'giống $label');
   static String get autoplayFamiliar => _t('Familiar', 'Quen thuộc');
 
+  /// The mark before the artist of a song autoplay chose from an artist the person has not heard (G10).
+  static String get newArtistMark => _t('New', 'Mới');
+
   /// The line under a song autoplay lined up: why it is there. [code] and [what] are what the engine told (G10).
   static String? autoplayWhy(String code, String what, {String? list}) => switch (code) {
     'anchor' when what.isNotEmpty => _t('Like $what', 'Giống $what'),

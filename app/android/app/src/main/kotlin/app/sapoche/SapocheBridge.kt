@@ -1040,7 +1040,9 @@ class SapocheBridge(
                     val ctx = app.sapoche.sync.Queues.contextTracks(snap.queue.take(snap.index + 1)) { it.id in snap.queued }
                     SapocheApp.suggestions.carryOn(trail.first, trail.second, exclude, 5, contextTracks = ctx)
                 } else {
-                    SapocheApp.suggestions.filterByChip(playlistId, params, label, g.autoplayAnchor(), exclude, 5)
+                    // The chip's songs follow the last song that is not autoplay's: its artist does not open them (G7)
+                    val previous = snap.queue.lastOrNull { !it.auto }?.artist
+                    SapocheApp.suggestions.filterByChip(playlistId, params, label, g.autoplayAnchor(), exclude, 5, previous)
                 }
                 // The radio can take long on a slow network and the music goes on meanwhile: what is ahead, and what is
                 // already played, is read again now, or the song that has since started would be taken out from under the ear

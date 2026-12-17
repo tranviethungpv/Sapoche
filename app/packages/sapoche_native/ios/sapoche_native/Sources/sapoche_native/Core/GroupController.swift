@@ -651,8 +651,26 @@ final class GroupController {
     private func autoplay(after last: QueueItem, retryOfDebt: Bool = false) {
         owedAutoplay = nil
         if silentSince == nil { silentSince = time.nowMs() }
-        if lineUp(last, early: false, retryOfDebt: retryOfDebt) == nil { silentSince = nil }
+        guard let job = lineUp(last, early: false, retryOfDebt: retryOfDebt) else {
+            silentSince = nil
+            return
+        }
+        if autoplayJobEarly && !earlyHeldForEnd {
+            // The music stopped while the songs ahead are still looked for: the app may finish them in the background, as it
+            // does its own tries
+            earlyHeldForEnd = true
+            ownScope.launch { [weak self] in
+                guard let self else { return }
+                await self.awake { await job.join() }
+            }
+        }
     }
+
+    /// The search running is one for songs ahead (`lineUp` with `early`).
+    private var autoplayJobEarly = false
+
+    /// The queue ran out while a search for songs ahead ran, and the app is kept going in the background until it ends.
+    private var earlyHeldForEnd = false
 
     /// Few songs are left after the one playing: autoplay's are lined up now, so the music does not stop first (G2).
     private func runningLow(_ last: QueueItem) {
@@ -697,6 +715,8 @@ final class GroupController {
         guard let like else { return nil }
         let anchorAtStart = Queues.carryOn(start.queue, fromAutoplay: fromAutoplay)?.anchor
         let count = (!early || start.queue.dropFirst(start.index + 1).contains(where: \.auto)) ? Self.autoplayCount : Self.autoplayAhead
+        autoplayJobEarly = early
+        earlyHeldForEnd = false
         autoplayJob = ownScope.launch { [weak self] in
             guard let self else { return }
             // Still wanted: the person did not turn it off, join a room or ask for something else while the songs are looked for
@@ -738,8 +758,13 @@ final class GroupController {
                     }
                     if more.isEmpty || !wanted() {
                         if early {
-                            self.lineUpFailedAt = self.time.nowMs()
-                            if more.isEmpty { EventLog.w("local", "autoplay could not line up songs ahead: no songs") } else { EventLog.k("local", "autoplay dropped songs lined up for a song no longer playing") }
+                            // Only a search that found nothing waits before the next: songs dropped because another song was chosen do not
+                            if more.isEmpty {
+                                self.lineUpFailedAt = self.time.nowMs()
+                                EventLog.w("local", "autoplay could not line up songs ahead: no songs")
+                            } else {
+                                EventLog.k("local", "autoplay dropped songs lined up for a song no longer playing")
+                            }
                         } else if more.isEmpty, wanted(), !retryOfDebt {
                             // Nothing found though still wanted: one more round when the network comes back, if that is soon
                             self.owedAutoplay = (like, self.time.nowMs())

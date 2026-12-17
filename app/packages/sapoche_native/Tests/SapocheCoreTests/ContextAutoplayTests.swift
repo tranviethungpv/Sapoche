@@ -161,9 +161,13 @@ final class ContextAutoplayTests: XCTestCase {
 
     /// A radio that has a chip: [songs] songs on the first page and [more] on the next; everything else is not had.
     private final class ChipMusic: MusicSource, @unchecked Sendable {
-        let songs: Int, more: Int
-        init(songs: Int, more: Int = 0) { self.songs = songs; self.more = more }
-        private func track(_ id: String) -> MusicTrack { MusicTrack(videoId: id, title: "Song \(id)", artist: "Star \(id)", durationSec: 200) }
+        let songs: Int, more: Int, oneArtist: Bool
+        init(songs: Int, more: Int = 0, oneArtist: Bool = false) { self.songs = songs; self.more = more; self.oneArtist = oneArtist }
+        /// With [oneArtist], the songs come two by two from the same artist: "Star 0", "Star 0", "Star 1"...
+        private func track(_ id: String) -> MusicTrack {
+            let n = Int(id.dropFirst()) ?? 0
+            return MusicTrack(videoId: id, title: "Song \(id)", artist: oneArtist ? "Star \(n / 2)" : "Star \(id)", durationSec: 200)
+        }
         func watchNext(_ videoId: String, radio: Bool) async throws -> WatchNext {
             WatchNext(tracks: [track("x0000000001")], lyricsId: nil, relatedId: nil)
         }
@@ -188,10 +192,37 @@ final class ContextAutoplayTests: XCTestCase {
         func charts() async throws -> [MusicShelf] { throw URLError(.badURL) }
     }
 
-    private func chipFeed(songs: Int, more: Int = 0, store: LibraryStore? = nil) throws -> SuggestionFeed {
-        let feed = MusicFeed(music: ChipMusic(songs: songs, more: more), lyricsClient: LyricsClient { _ in nil },
+    private func chipFeed(songs: Int, more: Int = 0, store: LibraryStore? = nil, online: Bool = true, oneArtist: Bool = false) throws -> SuggestionFeed {
+        let feed = MusicFeed(music: ChipMusic(songs: songs, more: more, oneArtist: oneArtist), lyricsClient: LyricsClient { _ in nil },
                              lyricsStore: LyricsStore(dir: FileManager.default.temporaryDirectory.appendingPathComponent("l-\(UUID().uuidString)")))
-        return SuggestionFeed(store: try store ?? LibraryStore(path: ":memory:"), resolver: FakeResolver(), music: feed, now: { 5_000_000_000 })
+        return SuggestionFeed(store: try store ?? LibraryStore(path: ":memory:"), resolver: FakeResolver(), music: feed, now: { 5_000_000_000 },
+                              online: { online })
+    }
+
+    func testWithoutTheInternetTheFamiliarChipOnlyOffersSongsThatAreDownloaded() async throws {
+        let store = try LibraryStore(path: ":memory:")
+        let loved = (0..<4).map { TrackRef(videoId: String(format: "l%010d", $0), title: "Loved \($0)", artist: "Loved \($0)", thumb: nil, durMs: 200_000) }
+        for t in loved { try await store.setLiked(t, true, at: 1_000) }
+        try await store.requestDownloads([loved[1], loved[3]])
+        try await store.finishDownload(loved[1].videoId, bytes: 1000)
+        try await store.finishDownload(loved[3].videoId, bytes: 1000)
+        let offline = try chipFeed(songs: 0, store: store, online: false)
+        let picked = try await offline.filterByChip(SuggestionFeed.familiarId, params: nil, label: "Familiar", anchor: "a0000000001", exclude: ["a0000000001"], count: 5)
+        XCTAssertEqual(Set(picked.map(\.videoId)), [loved[1].videoId, loved[3].videoId], "a song not on the phone cannot play")
+        let online = try chipFeed(songs: 0, store: store)
+        let all = try await online.filterByChip(SuggestionFeed.familiarId, params: nil, label: "Familiar", anchor: "a0000000001", exclude: ["a0000000001"], count: 5)
+        XCTAssertTrue(Set(loved.map(\.videoId)).isSubset(of: Set(all.map(\.videoId))))
+    }
+
+    func testTheSongsOfAChipDoNotStartWithTheArtistTheyFollowNorPlayOneArtistTwiceInARow() async throws {
+        let feed = try chipFeed(songs: 12, oneArtist: true)
+        let first = try await feed.filterByChip("RDAT1", params: "p1", label: "Chill", anchor: "a0000000001", exclude: ["a0000000001"], count: 5,
+                                                previousArtist: "Star 0")
+        XCTAssertEqual(first.count, 5)
+        XCTAssertNotEqual(Taste.artistKey(first[0].artist), Taste.artistKey("Star 0"), "not the artist of the song before")
+        for (a, b) in zip(first, first.dropFirst()) { XCTAssertNotEqual(Taste.artistKey(a.artist), Taste.artistKey(b.artist)) }
+        let next = try await feed.carryOn("a0000000001", played: [], exclude: Set(first.map(\.videoId)).union(["a0000000001"]), count: 5)
+        XCTAssertNotEqual(Taste.artistKey(next[0].artist), Taste.artistKey(first.last!.artist), "the next batch does not start with the artist the last one ended on")
     }
 
     func testTheFamiliarChipGivesWhatWasLikedAndKeepsItForTheNextBatches() async throws {

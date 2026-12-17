@@ -30,6 +30,8 @@ actor SuggestionFeed {
     private let resolver: StreamResolver
     private let music: MusicFeed
     private let now: @Sendable () -> Int64
+    /// Whether the phone reaches the internet: without it, the Familiar chip only offers songs that are downloaded (G10).
+    private let online: @Sendable () -> Bool
     private let log: @Sendable (String) -> Void
     private let renewing = AsyncMutex()
     private var cachedTaste: Taste?
@@ -150,13 +152,15 @@ actor SuggestionFeed {
 
     /// Fetches songs from a user-selected radio filter chip (C1). The chip is kept for [anchor], the song the person chose,
     /// so the next batches carry on from its radio too (G6).
-    func filterByChip(_ playlistId: String, params: String?, label: String, anchor: String?, exclude: Set<String>, count: Int) async throws -> [TrackRef] {
+    /// `previousArtist` is the artist of the song the chip's songs follow, so the first of them is not by the same artist (G7).
+    func filterByChip(_ playlistId: String, params: String?, label: String, anchor: String?, exclude: Set<String>, count: Int,
+                      previousArtist: String? = nil) async throws -> [TrackRef] {
         if playlistId.isEmpty {
             activeChipLabel = nil
             chipHold = nil
             return []
         }
-        if playlistId == Self.familiarId { return try await familiarChip(label, anchor: anchor, exclude: exclude, count: count) }
+        if playlistId == Self.familiarId { return try await familiarChip(label, anchor: anchor, exclude: exclude, count: count, previousArtist: previousArtist) }
         let res = try await music.watchNextChip(playlistId, params: params)
         let tracks = res.tracks.map(\.ref)
         if tracks.isEmpty {
@@ -166,8 +170,9 @@ actor SuggestionFeed {
         let hold = ChipHold(label: label, anchor: anchor ?? "", tracks: tracks, continuation: res.continuation)
         activeChipLabel = label.isEmpty ? nil : label
         chipHold = (anchor != nil && !label.isEmpty) ? hold : nil
-        let picked = try await pickFromChip(hold, exclude: exclude, count: count)
+        let picked = try await pickFromChip(hold, exclude: exclude, count: count, previousArtist: previousArtist)
         hold.given += picked.count
+        noteBatchEnd(anchor, picked)
         noteReasons(Dictionary(picked.map { ($0.videoId, "chip|\(label)") }, uniquingKeysWith: { a, _ in a }))
         EventLog.k("suggest", "autoplay filtered by chip: \(picked.count) songs")
         return picked
@@ -175,25 +180,30 @@ actor SuggestionFeed {
 
     /// The chip of Sapoche's own, "Familiar" (G10): what the person loves, from this phone, that suits the context. The
     /// songs liked and the ones heard often that were not heard in the last hour, and when they are few the radios of the two
-    /// liked songs that suit best. Like any chip it is kept for the next batches.
-    private func familiarChip(_ label: String, anchor: String?, exclude: Set<String>, count: Int) async throws -> [TrackRef] {
+    /// liked songs that suit best. Without the internet, only those that are downloaded. Like any chip it is kept for the
+    /// next batches.
+    private func familiarChip(_ label: String, anchor: String?, exclude: Set<String>, count: Int, previousArtist: String?) async throws -> [TrackRef] {
         let taste = try await loadTaste()
         let block = try await blocklist()
         let tired = try await store.heardSince(now() - Self.tiredMs)
         let profile = lastProfile, artistRegions = lastArtistRegions, trackRegions = lastTrackRegions
         let likedIds = try await store.likedIds()
+        let downloaded = Set(try await store.downloads().filter { $0.state == LibraryStore.done }.map(\.track.videoId))
+        // A song that is not on the phone cannot play without the internet
+        let offline = !online()
         var seen = Set<String>()
         var loved: [TrackRef] = []
         for t in try await store.liked().map(\.track) + store.listens().map(\.track) {
             let isLoved = likedIds.contains(t.videoId) || taste.songScore(t.videoId) >= Suggestions.familiarMin
             if !isLoved || seen.contains(t.videoId) || exclude.contains(t.videoId) || tired.contains(t.videoId) || !block.allows(t) || !Suggestions.isSong(t) { continue }
+            if offline && !downloaded.contains(t.videoId) { continue }
             if profile.hasProfile && profile.fit(MusicRegion.classify(t, artistRegions: artistRegions, trackRegions: trackRegions)) < 0.5 { continue }
             seen.insert(t.videoId)
             loved.append(t)
         }
         loved.sort { taste.songScore($0.videoId) + (likedIds.contains($0.videoId) ? 1 : 0) > taste.songScore($1.videoId) + (likedIds.contains($1.videoId) ? 1 : 0) }
         var songs = loved
-        if songs.count < count * 2 && !loved.isEmpty {
+        if !offline && songs.count < count * 2 && !loved.isEmpty {
             // Not enough of them: the radios of the two that suit best bring songs alike
             for seed in loved.prefix(2) {
                 do {
@@ -215,38 +225,55 @@ actor SuggestionFeed {
         let hold = ChipHold(label: label, anchor: anchor ?? "", tracks: songs, continuation: nil, isFamiliar: true)
         activeChipLabel = label.isEmpty ? nil : label
         chipHold = (anchor != nil && !label.isEmpty) ? hold : nil
-        let picked = try await pickFromChip(hold, exclude: exclude, count: count)
+        let picked = try await pickFromChip(hold, exclude: exclude, count: count, previousArtist: previousArtist)
         hold.given += picked.count
+        noteBatchEnd(anchor, picked)
         noteReasons(Dictionary(picked.map { ($0.videoId, "familiar") }, uniquingKeysWith: { a, _ in a }))
-        let downloaded = Set(try await store.downloads().filter { $0.state == LibraryStore.done }.map(\.track.videoId))
         EventLog.k("suggest", "familiar chip: \(picked.count) songs (\(picked.filter { downloaded.contains($0.videoId) }.count) from downloads)")
         return picked
     }
 
-    /// Up to [count] songs of the chip's radio that were not heard, queued or left, the way the first batch is made.
-    private func pickFromChip(_ hold: ChipHold, exclude: Set<String>, count: Int) async throws -> [TrackRef] {
+    /// Up to [count] songs of the chip's radio that were not heard, queued or left, the way the first batch is made: at the
+    /// discovery level chosen (G12), and none by `previousArtist` or by the artist of the song before it (G7).
+    private func pickFromChip(_ hold: ChipHold, exclude: Set<String>, count: Int, previousArtist: String?) async throws -> [TrackRef] {
         let taste = try await loadTaste()
         let block = try await blocklist()
         let out = session.songsOut(now: now())
         let resting = session.resting(except: [])
         let pool = Suggestions.mix([hold.tracks], exclude: exclude.union(out.ids), limit: count * Self.poolFactor, excludeKeys: out.keys,
                                    allow: { Suggestions.welcome($0, taste: taste, block: block) && (resting.isEmpty || !resting.contains(Taste.artistKey($0.artist))) })
-        return Array(Suggestions.rank(pool, taste: taste, strangerEvery: cachedAim.every).prefix(count))
+        let ranked = Suggestions.rank(pool, taste: taste, strangerEvery: strangerAim, affinityScale: affinityScale)
+        let (spread, apart) = Suggestions.keepApart(ranked, previousArtist: previousArtist, within: count)
+        if apart > 0 { EventLog.k("suggest", "\(apart) songs moved apart so no artist plays twice in a row") }
+        return Array(spread.prefix(count))
+    }
+
+    /// One song in how many is by an artist new to the person: what Settings asks for, or what fits how they listen (G12).
+    private var strangerAim: Int {
+        discovery == Self.discoveryFamiliar ? 8 : discovery == Self.discoveryNew ? 3 : cachedAim.every
+    }
+
+    /// How much the fondness for an artist counts: half when the person asked for what is new (G12).
+    private var affinityScale: Double { discovery == Self.discoveryNew ? 0.5 : 1.0 }
+
+    /// The batch for `anchor` ended with the last of `picked`: the next one does not start with that artist (G7).
+    private func noteBatchEnd(_ anchor: String?, _ picked: [TrackRef]) {
+        if let anchor, let last = picked.last { lastBatch = (anchor, last.artist) }
     }
 
     /// The next batch from the chip kept for [anchor], from what its radio still has and then its next page. Nil when no
     /// chip is kept for this song, or its radio ran out: autoplay then goes back to the radio of the song (G6).
-    private func chipBatch(_ anchor: String, exclude: Set<String>, count: Int) async throws -> [TrackRef]? {
+    private func chipBatch(_ anchor: String, exclude: Set<String>, count: Int, previousArtist: String?) async throws -> [TrackRef]? {
         // The person chose another song or list: the chip was for the one before
         if let kept = chipHold, kept.anchor != anchor { chipHold = nil; activeChipLabel = nil }
         guard let hold = chipHold else { return nil }
-        var picked = try await pickFromChip(hold, exclude: exclude, count: count)
+        var picked = try await pickFromChip(hold, exclude: exclude, count: count, previousArtist: previousArtist)
         if picked.count < count, let next = hold.continuation {
             do {
                 let page = try await music.watchNextMore(next)
                 hold.tracks += page.tracks.map(\.ref)
                 hold.continuation = page.continuation
-                picked = try await pickFromChip(hold, exclude: exclude, count: count)
+                picked = try await pickFromChip(hold, exclude: exclude, count: count, previousArtist: previousArtist)
             } catch is CancellationError {
                 throw CancellationError()
             } catch {
@@ -260,6 +287,7 @@ actor SuggestionFeed {
             return nil
         }
         hold.given += picked.count
+        noteBatchEnd(anchor, picked)
         session.batchDone()
         noteReasons(Dictionary(picked.map { ($0.videoId, hold.isFamiliar ? "familiar" : "chip|\(hold.label)") }, uniquingKeysWith: { a, _ in a }))
         EventLog.k("suggest", "autoplay keeps the chip \(hold.label) for \(picked.count) more songs")
@@ -285,11 +313,13 @@ actor SuggestionFeed {
 
     init(store: LibraryStore, resolver: StreamResolver, music: MusicFeed,
          now: @escaping @Sendable () -> Int64 = { Int64(Date().timeIntervalSince1970 * 1000) },
+         online: @escaping @Sendable () -> Bool = { true },
          log: @escaping @Sendable (String) -> Void = { _ in }) {
         self.store = store
         self.resolver = resolver
         self.music = music
         self.now = now
+        self.online = online
         self.log = log
     }
 
@@ -454,7 +484,9 @@ actor SuggestionFeed {
     /// Up to [count] songs to carry the personal queue on with, other than [exclude]: from the radio of [anchor],
     /// representative songs of [contextTracks] (A4), and of the last song autoplay gave that they heard. Needs the network.
     func carryOn(_ anchor: String, played: [String], exclude: Set<String>, count: Int, contextTracks: [TrackRef] = []) async throws -> [TrackRef] {
-        if let kept = try await chipBatch(anchor, exclude: exclude, count: count) { return kept }
+        // The song before this batch is the last one of the batch before it, or the chosen song when this is the first
+        let previous = (lastBatch?.anchor == anchor ? lastBatch?.artist : nil) ?? contextTracks.first(where: { $0.videoId == anchor })?.artist
+        if let kept = try await chipBatch(anchor, exclude: exclude, count: count, previousArtist: previous) { return kept }
         let heard = try await store.heardSince(now() - Self.sessionMs)
         let streak = Suggestions.skipStreak(played, heard: heard)
         let baseSeeds = Suggestions.carryOnSeeds(anchor, played: played, heard: heard)
@@ -497,10 +529,8 @@ actor SuggestionFeed {
         } else {
             log(baseSeeds.count > 1 ? "autoplay carries on from the chosen song and the last song heard" : "autoplay carries on from the chosen song")
         }
-        // The song before this batch is the last one of the batch before it, or the chosen song when this is the first
-        let previous = (lastBatch?.anchor == anchor ? lastBatch?.artist : nil) ?? contextTracks.first(where: { $0.videoId == anchor })?.artist
         let batch = try await afterMany(seeds, exclude: exclude, count: count, weights: weights, contextTracks: contextTracks, strictOffContext: strict, repCount: repSeeds.count, useSession: true, previousArtist: previous)
-        if let last = batch.last { lastBatch = (anchor, last.artist) }
+        noteBatchEnd(anchor, batch)
         return batch
     }
 
@@ -710,7 +740,7 @@ actor SuggestionFeed {
         let (votes, radioCounts) = Suggestions.vote(lists, weights: listWeights, exclude: activeExclude, excludeKeys: activeExcludeKeys, allow: activeAllow)
         let bestPos = Suggestions.bestPositions(lists, exclude: activeExclude, excludeKeys: activeExcludeKeys, allow: activeAllow)
         // What the person asked for in Settings: songs they know, or new ones (G12)
-        let aim = discovery == Self.discoveryFamiliar ? 8 : discovery == Self.discoveryNew ? 3 : cachedAim.every
+        let aim = strangerAim
         let finalTrackRegions = trackRegions
         let regionFn: (TrackRef) -> String = { MusicRegion.classify($0, artistRegions: artistRegions, trackRegions: finalTrackRegions) }
         let activeProfile: MusicRegion.ContextProfile? = profile.hasProfile ? profile : nil
@@ -734,7 +764,7 @@ actor SuggestionFeed {
             contextArtists: contextArtists,
             unknownFit: unknownFit,
             familiarShare: discovery == Self.discoveryFamiliar ? 2 : 1,
-            affinityScale: discovery == Self.discoveryNew ? 0.5 : 1.0,
+            affinityScale: affinityScale,
             group: group
         )
         // The songs of one artist or one album's artist are meant to come together: only a mix is spread
@@ -821,7 +851,7 @@ actor SuggestionFeed {
             EventLog.w("suggest", "autoplay is offline and nothing is downloaded to carry on with")
             return []
         }
-        let picked = Array(Suggestions.rank(candidates, taste: taste, strangerEvery: cachedAim.every).prefix(count))
+        let picked = Array(Suggestions.rank(candidates, taste: taste, strangerEvery: strangerAim, affinityScale: affinityScale).prefix(count))
         EventLog.k("suggest", "autoplay is offline: \(picked.count) downloaded songs like the chosen song")
         return picked
     }

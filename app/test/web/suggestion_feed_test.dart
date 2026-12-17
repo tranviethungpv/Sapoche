@@ -287,10 +287,17 @@ void main() {
   });
   group('a chip is kept for the next batches (G6)', () {
     final lines = <String>[];
-    SuggestionFeed withChip({int songs = 12, String? continuation, int more = 0}) {
+    SuggestionFeed withChip({int songs = 12, String? continuation, int more = 0, bool pairs = false}) {
       radios['a'] = [ref('x', 'New')];
       radios['b'] = [ref('y', 'New')];
-      MusicTrack c(String id) => MusicTrack(videoId: id, title: 'Song $id', artist: 'Star $id', durMs: 200000, isSong: true);
+      // With pairs, the radio of the chip has two songs of each artist one after the other
+      MusicTrack c(String id) => MusicTrack(
+        videoId: id,
+        title: 'Song $id',
+        artist: pairs ? 'Star ${int.parse(id.substring(1)) ~/ 2}' : 'Star $id',
+        durMs: 200000,
+        isSong: true,
+      );
       return SuggestionFeed(
         store: library,
         now: () => clock,
@@ -340,6 +347,20 @@ void main() {
       final b = await other.carryOn('b', const [], {'b'}, 5);
       expect(b.map((t) => t.videoId), ['y']);
       expect(other.contextInfo().activeChip, isNull, reason: 'the chip was for another song');
+    });
+
+    test('its songs do not start with the artist they follow, nor play one artist twice in a row', () async {
+      final chips = withChip(pairs: true);
+      final first = await chips.filterByChip('RDAT1', 'p1', 'Chill', 'a', {'a'}, 6, previousArtist: 'Star 0');
+      expect(first, hasLength(6));
+      expect(first.first.artist, isNot('Star 0'));
+      for (var i = 1; i < first.length; i++) {
+        expect(first[i].artist, isNot(first[i - 1].artist), reason: 'song $i');
+      }
+      expect(lines.any((l) => l.endsWith('songs moved apart so no artist plays twice in a row')), isTrue);
+      // The next batch starts away from the artist the last one ended with
+      final second = await chips.carryOn('a', const [], {'a', for (final t in first) t.videoId}, 4);
+      expect(second.first.artist, isNot(first.last.artist));
     });
   });
   test('the discovery level is logged when it changes, and anything unknown is auto (G12)', () {
@@ -397,6 +418,21 @@ void main() {
       final second = await familiar.carryOn('anchor', const [], {'anchor', ...first.map((t) => t.videoId)}, 3);
       expect(second.map((t) => t.videoId).toSet().intersection(first.map((t) => t.videoId).toSet()), isEmpty);
       expect(familiar.contextInfo().activeChip, 'Familiar', reason: 'kept like any chip');
+    });
+
+    test('without the internet it offers nothing, as the web keeps no downloads', () async {
+      for (var i = 0; i < 6; i++) {
+        library.setLiked(song('l$i', 'Loved $i'), true);
+      }
+      final offline = SuggestionFeed(
+        store: library,
+        now: () => clock,
+        log: lines.add,
+        online: () => false,
+        radio: (id) async => radios[id] ?? (throw StateError('no radio')),
+      );
+      expect(await offline.filterByChip(SuggestionFeed.familiarId, null, 'Familiar', 'anchor', {'anchor'}, 3), isEmpty);
+      expect(offline.contextInfo().activeChip, isNull);
     });
 
     test('with nothing loved it says so and the chip is not left on', () async {

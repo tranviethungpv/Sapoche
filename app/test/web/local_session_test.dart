@@ -60,6 +60,8 @@ void main() {
       session.jump(session.snapshot.queue[3].id);
       async.elapse(const Duration(milliseconds: 10));
       expect(low, ['Song 5'], reason: 'a queue that goes round never runs out');
+      session.setRepeat('off');
+      expect(low, ['Song 5', 'Song 5'], reason: 'repeat off near the end: it runs low after all');
     });
   });
 

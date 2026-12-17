@@ -141,6 +141,8 @@ final class LocalSessionTests: XCTestCase {
         h.session.jump(h.session.snapshot.value.queue[3].id)
         await h.step()
         XCTAssertEqual(h.low, ["Song 5"], "a queue that goes round never runs out")
+        h.session.setRepeat("off")
+        XCTAssertEqual(h.low, ["Song 5", "Song 5"], "repeat off near the end: it runs low after all")
     }
 
     func testASingleSongIsAQueueThatRunsLowAtOnceAndASongAddedMakesItRunLowNoMore() async {

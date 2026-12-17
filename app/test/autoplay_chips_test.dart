@@ -6,6 +6,7 @@ import 'package:sapoche/data/backend.dart';
 import 'package:sapoche/data/models.dart';
 import 'package:sapoche/data/room_controller.dart';
 import 'package:sapoche/strings.dart';
+import 'package:sapoche/ui/widgets/queued_autoplay.dart' show NewArtistMark;
 import 'package:sapoche/ui/widgets/spinner.dart';
 
 import 'fake_backend.dart';
@@ -163,7 +164,18 @@ void main() {
       await tester.pump(const Duration(milliseconds: 500));
       expect(tester.getTopLeft(find.text(S.autoplayFamiliar)).dx, lessThan(tester.getTopLeft(find.text('Mandopop')).dx));
       expect(find.text('A · ${S.autoplayWhy('fond', 'Adele')}'), findsOneWidget);
-      expect(find.text('A · ${S.autoplayWhy('new', '')}'), findsOneWidget);
+      // An artist new to the person: a short mark beside the artist rather than words after it
+      expect(find.text('A · ${S.autoplayWhy('new', '')}'), findsNothing);
+      expect(find.byType(NewArtistMark), findsOneWidget);
+      expect(find.text(S.newArtistMark), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(NewArtistMark),
+          matching: find.byWidgetPredicate((w) => w is Semantics && w.properties.label == S.autoplayWhy('new', '')),
+        ),
+        findsOneWidget,
+        reason: 'read out in full',
+      );
       expect(find.text('A · ${S.autoplayWhy('chip', 'Mandopop')}'), findsOneWidget);
       expect(find.text('A · ${S.autoplayWhy('familiar', '')}'), findsOneWidget);
 

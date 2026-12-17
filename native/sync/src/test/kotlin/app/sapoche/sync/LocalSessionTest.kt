@@ -109,6 +109,8 @@ class LocalSessionTest {
         h.session.jump(h.session.snapshot.value.queue[3].id)
         step()
         assertEquals(listOf("Song 5"), h.low, "a queue that goes round never runs out")
+        h.session.setRepeat("off")
+        assertEquals(listOf("Song 5", "Song 5"), h.low, "repeat off near the end: it runs low after all")
     }
 
     @Test

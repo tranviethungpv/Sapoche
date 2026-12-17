@@ -20,9 +20,15 @@ class SuggestionFeed {
     this.watchNextChip,
     this.watchNextMore,
     int Function()? now,
+    bool Function()? online,
     void Function(String line)? log,
   }) : _now = now ?? (() => DateTime.now().millisecondsSinceEpoch),
+       _online = online ?? (() => true),
        _log = log ?? ((_) {});
+
+  /// Whether the device reaches the internet: without it, the Familiar chip only offers songs that are downloaded (G10),
+  /// and the web has none.
+  final bool Function() _online;
 
   final LibraryStore store;
 
@@ -128,8 +134,17 @@ class SuggestionFeed {
 
   /// Fetches songs from a user-selected radio filter chip (C1). The chip is kept for [anchor], the song the person chose,
   /// so the next batches carry on from its radio too (G6).
-  Future<List<TrackRef>> filterByChip(String playlistId, String? params, String label, String? anchor, Set<String> exclude, int count) async {
-    if (playlistId == familiarId) return _familiarChip(label, anchor, exclude, count);
+  /// [previousArtist] is the artist of the song the chip's songs follow, so the first of them is not by the same artist (G7).
+  Future<List<TrackRef>> filterByChip(
+    String playlistId,
+    String? params,
+    String label,
+    String? anchor,
+    Set<String> exclude,
+    int count, {
+    String? previousArtist,
+  }) async {
+    if (playlistId == familiarId) return _familiarChip(label, anchor, exclude, count, previousArtist);
     if (playlistId.isEmpty || watchNextChip == null) {
       _activeChipLabel = null;
       _chipHold = null;
@@ -144,8 +159,9 @@ class SuggestionFeed {
     final hold = _ChipHold(label, anchor ?? '', tracks, res.continuation);
     _activeChipLabel = label.isEmpty ? null : label;
     _chipHold = anchor != null && label.isNotEmpty ? hold : null;
-    final picked = _pickFromChip(hold, exclude, count);
+    final picked = _pickFromChip(hold, exclude, count, previousArtist);
     hold.given += picked.length;
+    _noteBatchEnd(anchor, picked);
     _noteReasons({for (final t in picked) t.videoId: 'chip|$label'});
     _log('autoplay filtered by chip: ${picked.length} songs');
     return picked;
@@ -153,15 +169,18 @@ class SuggestionFeed {
 
   /// The chip of Sapoche's own, "Familiar" (G10): what the person loves, from this device, that suits the context. The
   /// songs liked and the ones heard often that were not heard in the last hour, and when they are few the radios of the two
-  /// liked songs that suit best. Like any chip it is kept for the next batches.
-  Future<List<TrackRef>> _familiarChip(String label, String? anchor, Set<String> exclude, int count) async {
+  /// liked songs that suit best. Without the internet, only those that are downloaded: none on the web. Like any chip it is
+  /// kept for the next batches.
+  Future<List<TrackRef>> _familiarChip(String label, String? anchor, Set<String> exclude, int count, String? previousArtist) async {
     final taste = _taste();
     final block = _blocklist();
     final tired = store.heardSince(_now() - _tiredMs);
     final profile = _lastProfile;
     final likedIds = store.likedIds();
+    // A song that is not on the device cannot play without the internet, and the web keeps none
+    final offline = !_online();
     final pool = <String, TrackRef>{};
-    for (final e in [...store.likedEntries(), ...store.listens()]) {
+    for (final e in [if (!offline) ...store.likedEntries(), if (!offline) ...store.listens()]) {
       final t = TrackRef.of(e.track);
       final loved = likedIds.contains(t.videoId) || taste.songScore(t.videoId) >= Suggestions.familiarMin;
       if (!loved || pool.containsKey(t.videoId) || exclude.contains(t.videoId) || tired.contains(t.videoId) || !block.allows(t) || !Suggestions.isSong(t)) {
@@ -195,16 +214,18 @@ class SuggestionFeed {
     final hold = _ChipHold(label, anchor ?? '', songs, null, isFamiliar: true);
     _activeChipLabel = label.isEmpty ? null : label;
     _chipHold = anchor != null && label.isNotEmpty ? hold : null;
-    final picked = _pickFromChip(hold, exclude, count);
+    final picked = _pickFromChip(hold, exclude, count, previousArtist);
     hold.given += picked.length;
+    _noteBatchEnd(anchor, picked);
     _noteReasons({for (final t in picked) t.videoId: 'familiar'});
     // There are no downloads on the web
     _log('familiar chip: ${picked.length} songs (0 from downloads)');
     return picked;
   }
 
-  /// Up to [count] songs of the chip's radio that were not heard, queued or left, the way the first batch is made.
-  List<TrackRef> _pickFromChip(_ChipHold hold, Set<String> exclude, int count) {
+  /// Up to [count] songs of the chip's radio that were not heard, queued or left, the way the first batch is made: at the
+  /// discovery level chosen (G12), and none by [previousArtist] or by the artist of the song before it (G7).
+  List<TrackRef> _pickFromChip(_ChipHold hold, Set<String> exclude, int count, String? previousArtist) {
     final taste = _taste();
     final block = _blocklist();
     final out = _session.songsOut(_now());
@@ -217,12 +238,26 @@ class SuggestionFeed {
       null,
       out.keys,
     );
-    return Suggestions.rank(pool, taste, const {}, const {}, _cachedAim.every).take(count).toList();
+    final ranked = Suggestions.rank(pool, taste, const {}, const {}, _strangerAim, const {}, null, null, false, const {}, 0.5, 1, _affinityScale);
+    final spread = Suggestions.keepApart(ranked, previousArtist, within: count);
+    if (spread.moved > 0) _log('${spread.moved} songs moved apart so no artist plays twice in a row');
+    return spread.list.take(count).toList();
+  }
+
+  /// One song in how many is by an artist new to the person: what Settings asks for, or what fits how they listen (G12).
+  int get _strangerAim => discovery == discoveryFamiliar ? 8 : (discovery == discoveryNew ? 3 : _cachedAim.every);
+
+  /// How much the fondness for an artist counts: half when the person asked for what is new (G12).
+  double get _affinityScale => discovery == discoveryNew ? 0.5 : 1.0;
+
+  /// The batch for [anchor] ended with the last of [picked]: the next one does not start with that artist (G7).
+  void _noteBatchEnd(String? anchor, List<TrackRef> picked) {
+    if (anchor != null && picked.isNotEmpty) _lastBatch = (anchor: anchor, artist: picked.last.artist);
   }
 
   /// The next batch from the chip kept for [anchor], from what its radio still has and then its next page. Null when no
   /// chip is kept for this song, or its radio ran out: autoplay then goes back to the radio of the song (G6).
-  Future<List<TrackRef>?> _chipBatch(String anchor, Set<String> exclude, int count) async {
+  Future<List<TrackRef>?> _chipBatch(String anchor, Set<String> exclude, int count, String? previousArtist) async {
     // The person chose another song or list: the chip was for the one before
     final kept = _chipHold;
     if (kept != null && kept.anchor != anchor) {
@@ -231,14 +266,14 @@ class SuggestionFeed {
     }
     final hold = _chipHold;
     if (hold == null) return null;
-    var picked = _pickFromChip(hold, exclude, count);
+    var picked = _pickFromChip(hold, exclude, count, previousArtist);
     final next = hold.continuation;
     if (picked.length < count && next != null && watchNextMore != null) {
       try {
         final page = await watchNextMore!(next);
         hold.tracks = [...hold.tracks, for (final t in page.tracks) TrackRef.of(t)];
         hold.continuation = page.continuation;
-        picked = _pickFromChip(hold, exclude, count);
+        picked = _pickFromChip(hold, exclude, count, previousArtist);
       } on Object catch (e) {
         _log('no next page for the chip radio: ${e.runtimeType}');
       }
@@ -462,7 +497,9 @@ class SuggestionFeed {
     int count, {
     List<TrackRef> contextTracks = const [],
   }) async {
-    final kept = await _chipBatch(anchor, exclude, count);
+    // The song before this batch is the last one of the batch before it, or the chosen song when this is the first
+    final previous = (_lastBatch?.anchor == anchor ? _lastBatch?.artist : null) ?? contextTracks.where((t) => t.videoId == anchor).firstOrNull?.artist;
+    final kept = await _chipBatch(anchor, exclude, count, previous);
     if (kept != null) return kept;
     final heard = store.heardSince(_now() - _sessionMs);
     final streak = Suggestions.skipStreak(played, heard);
@@ -512,8 +549,6 @@ class SuggestionFeed {
       _ when baseSeeds.length > 1 => 'autoplay carries on from the chosen song and the last song heard',
       _ => 'autoplay carries on from the chosen song',
     });
-    // The song before this batch is the last one of the batch before it, or the chosen song when this is the first
-    final previous = (_lastBatch?.anchor == anchor ? _lastBatch?.artist : null) ?? contextTracks.where((t) => t.videoId == anchor).firstOrNull?.artist;
     final batch = await afterMany(
       seeds,
       exclude,
@@ -525,7 +560,7 @@ class SuggestionFeed {
       useSession: true,
       previousArtist: previous,
     );
-    if (batch.isNotEmpty) _lastBatch = (anchor: anchor, artist: batch.last.artist);
+    _noteBatchEnd(anchor, batch);
     return batch;
   }
 
@@ -782,7 +817,7 @@ class SuggestionFeed {
       allow: activeAllow,
     );
     // What the person asked for in Settings: songs they know, or new ones (G12)
-    final aim = discovery == discoveryFamiliar ? 8 : (discovery == discoveryNew ? 3 : _cachedAim.every);
+    final aim = _strangerAim;
     String regionFn(TrackRef t) => MusicRegion.classify(t, artistRegions: artistRegions, trackRegions: trackRegions);
     final activeProfile = profile.hasProfile ? profile : null;
     final unknownFit = profile.pure && chipIds.isNotEmpty ? 0.35 : 0.5;
@@ -805,7 +840,7 @@ class SuggestionFeed {
       contextArtists,
       unknownFit,
       discovery == discoveryFamiliar ? 2 : 1,
-      discovery == discoveryNew ? 0.5 : 1.0,
+      _affinityScale,
       group,
     );
     // The songs of one artist or one album's artist are meant to come together: only a mix is spread

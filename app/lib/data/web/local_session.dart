@@ -834,6 +834,8 @@ class LocalSession {
     _update((s) => s.copyWith(repeat: mode));
     _preload();
     save();
+    // Repeat off near the end: the queue runs out after all, and autoplay can line songs up now
+    _checkLow();
   }
 
   /// Writes down the queue and where it stands; called on every change and when playback stops.

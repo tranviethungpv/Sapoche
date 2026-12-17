@@ -1149,8 +1149,10 @@ export class Room extends DurableObject<Env> {
    */
   private async addTracks(me: Attachment, tracks: TrackInput[], playNext: boolean, auto: boolean): Promise<void> {
     if (auto && this.s.autoplay && this.s.phase !== "idle") {
-      // The early answer goes behind the last song, which stays: nothing is dropped, and only what fits is taken
-      if (!this.takeEarlyAnswer()) return logEvent("autoplay.early.dropped", { phase: this.s.phase });
+      // The early answer goes behind the last song, which stays, and only what fits is taken
+      if (!this.takeEarlyAnswer(me.id)) return logEvent("autoplay.early.dropped", { phase: this.s.phase });
+      // Autoplay's songs that were played make way, as they do when the room goes idle: the queue does not grow batch by batch
+      this.dropPlayedAutoplay();
       tracks = tracks.slice(0, Math.max(0, MAX_QUEUE - this.s.queue.length));
       if (tracks.length === 0) return;
       playNext = false;
@@ -1222,6 +1224,13 @@ export class Room extends DurableObject<Env> {
     this.s.queue = this.s.queue.filter((q) => !q.auto);
     const kept = this.s.queue.findIndex((q) => q.id === currentId);
     this.s.index = kept >= 0 ? kept : Math.max(0, this.s.queue.length - 1);
+  }
+
+  /** Takes autoplay's songs that were played out of the queue; the one playing and those to come stay where they are. */
+  private dropPlayedAutoplay(): void {
+    const before = this.s.queue.length;
+    this.s.queue = this.s.queue.filter((q, i) => !q.auto || i >= this.s.index);
+    this.s.index -= before - this.s.queue.length;
   }
 
   private async onQueueRemove(id: string): Promise<void> {
@@ -1705,11 +1714,14 @@ export class Room extends DurableObject<Env> {
     await this.askEarly();
   }
 
-  /** Whether an answer with `auto` songs may be taken while the room plays: an early question is waiting and its song is still the last. It is answered then. */
-  private takeEarlyAnswer(): boolean {
+  /**
+   * Whether an answer with `auto` songs from member [by] may be taken while the room plays: an early question is waiting,
+   * [by] is a device it was put to, and its song is still the last. It is answered then.
+   */
+  private takeEarlyAnswer(by: string): boolean {
     const early = this.s.early;
     const last = this.s.queue[this.s.queue.length - 1];
-    if (!early || early.asked.length === 0 || last?.id !== early.itemId) return false;
+    if (!early || !early.asked.includes(by) || last?.id !== early.itemId) return false;
     logEvent("autoplay.early.accepted", { asked: early.asked.length });
     delete this.s.early; // answered: the question is over
     delete this.s.alarms.early;

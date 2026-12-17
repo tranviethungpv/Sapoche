@@ -69,6 +69,7 @@ Future<Backend> createBackend() async {
     // The room server serves this app, so its address is where the page came from
     defaultServer: web.window.location.origin,
     region: () => PlatformDispatcher.instance.locale.countryCode ?? 'US',
+    online: () => web.window.navigator.onLine,
     invite: invite != null && RegExp(r'^[A-Z0-9]{6}$').hasMatch(invite)
         ? invite
         : null,

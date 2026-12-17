@@ -30,6 +30,8 @@ class SuggestionFeed(
     private val resolver: StreamResolver,
     private val music: MusicFeed,
     private val now: () -> Long = System::currentTimeMillis,
+    /** Whether the phone reaches the internet: without it, the Familiar chip only offers songs that are downloaded (G10). */
+    private val online: () -> Boolean = { true },
     private val log: (String) -> Unit = {},
 ) {
     private val renewing = Mutex()
@@ -147,12 +149,21 @@ class SuggestionFeed(
      * Fetches songs from a user-selected radio filter chip (C1). The chip is kept for [anchor], the song the person chose,
      * so the next batches carry on from its radio too (G6).
      */
-    suspend fun filterByChip(playlistId: String, params: String?, label: String, anchor: String?, exclude: Set<String>, count: Int): List<TrackRef> = work {
+    suspend fun filterByChip(
+        playlistId: String,
+        params: String?,
+        label: String,
+        anchor: String?,
+        exclude: Set<String>,
+        count: Int,
+        /** The artist of the song the chip's songs follow, so the first of them is not by the same artist (G7). */
+        previousArtist: String? = null,
+    ): List<TrackRef> = work {
         if (playlistId.isEmpty()) {
             synchronized(contextLock) { activeChipLabel = null; chipHold = null }
             return@work emptyList()
         }
-        if (playlistId == FAMILIAR_ID) return@work familiarChip(label, anchor, exclude, count)
+        if (playlistId == FAMILIAR_ID) return@work familiarChip(label, anchor, exclude, count, previousArtist)
         val res = music.watchNextChip(playlistId, params)
         val tracks = res.tracks.map { TrackRef(it.videoId, it.title, it.artist, it.thumbUrl, it.durationSec * 1000, it.explicit, it.year) }
         if (tracks.isEmpty()) {
@@ -164,8 +175,9 @@ class SuggestionFeed(
             activeChipLabel = label.ifEmpty { null }
             chipHold = if (anchor != null && label.isNotEmpty()) hold else null
         }
-        val picked = pickFromChip(hold, exclude, count)
+        val picked = pickFromChip(hold, exclude, count, previousArtist)
         hold.given += picked.size
+        noteBatchEnd(anchor, picked)
         noteReasons(picked.associate { it.videoId to "chip|$label" })
         EventLog.k("suggest", "autoplay filtered by chip: ${picked.size} songs")
         picked
@@ -174,24 +186,29 @@ class SuggestionFeed(
     /**
      * The chip of Sapoche's own, "Familiar" (G10): what the person loves, from this phone, that suits the context. The
      * songs liked and the ones heard often that were not heard in the last hour, and when they are few the radios of the two
-     * liked songs that suit best. Like any chip it is kept for the next batches.
+     * liked songs that suit best. Without the internet, only those that are downloaded. Like any chip it is kept for the
+     * next batches.
      */
-    private suspend fun familiarChip(label: String, anchor: String?, exclude: Set<String>, count: Int): List<TrackRef> {
+    private suspend fun familiarChip(label: String, anchor: String?, exclude: Set<String>, count: Int, previousArtist: String?): List<TrackRef> {
         val taste = taste()
         val block = blocklist()
         val tired = store.heardSince(now() - TIRED_MS)
         val (profile, artistRegions, trackRegions) = synchronized(contextLock) { Triple(lastProfile, lastArtistRegions, lastTrackRegions) }
         val likedIds = store.likedIds()
+        val downloaded = store.downloads().filter { it.state == LibraryStore.DONE }.mapTo(HashSet()) { it.track.videoId }
+        // A song that is not on the phone cannot play without the internet
+        val offline = !online()
         val pool = LinkedHashMap<String, TrackRef>()
         for (t in store.liked().map { it.track } + store.listens().map { it.track }) {
             val loved = t.videoId in likedIds || taste.songScore(t.videoId) >= Suggestions.FAMILIAR_MIN
             if (!loved || t.videoId in pool || t.videoId in exclude || t.videoId in tired || !block.allows(t) || !Suggestions.isSong(t)) continue
+            if (offline && t.videoId !in downloaded) continue
             if (profile.hasProfile && profile.fit(MusicRegion.classify(t, artistRegions, trackRegions)) < 0.5) continue
             pool[t.videoId] = t
         }
         val loved = pool.values.sortedByDescending { taste.songScore(it.videoId) + if (it.videoId in likedIds) 1.0 else 0.0 }
         val songs = ArrayList(loved)
-        if (songs.size < count * 2 && loved.isNotEmpty()) {
+        if (!offline && songs.size < count * 2 && loved.isNotEmpty()) {
             // Not enough of them: the radios of the two that suit best bring songs alike
             for (seed in loved.take(2)) {
                 try {
@@ -215,16 +232,19 @@ class SuggestionFeed(
             activeChipLabel = label.ifEmpty { null }
             chipHold = if (anchor != null && label.isNotEmpty()) hold else null
         }
-        val picked = pickFromChip(hold, exclude, count)
+        val picked = pickFromChip(hold, exclude, count, previousArtist)
         hold.given += picked.size
+        noteBatchEnd(anchor, picked)
         noteReasons(picked.associate { it.videoId to "familiar" })
-        val downloaded = store.downloads().filter { it.state == LibraryStore.DONE }.mapTo(HashSet()) { it.track.videoId }
         EventLog.k("suggest", "familiar chip: ${picked.size} songs (${picked.count { it.videoId in downloaded }} from downloads)")
         return picked
     }
 
-    /** Up to [count] songs of the chip's radio that were not heard, queued or left, the way the first batch is made. */
-    private suspend fun pickFromChip(hold: ChipHold, exclude: Set<String>, count: Int): List<TrackRef> {
+    /**
+     * Up to [count] songs of the chip's radio that were not heard, queued or left, the way the first batch is made: at the
+     * discovery level chosen (G12), and none by [previousArtist] or by the artist of the song before it (G7).
+     */
+    private suspend fun pickFromChip(hold: ChipHold, exclude: Set<String>, count: Int, previousArtist: String?): List<TrackRef> {
         val taste = taste()
         val block = blocklist()
         val out = session.songsOut(now())
@@ -233,29 +253,47 @@ class SuggestionFeed(
             listOf(hold.tracks), exclude + out.first, count * POOL_FACTOR, excludeKeys = out.second,
             allow = { Suggestions.welcome(it, taste, block) && (resting.isEmpty() || Taste.artistKey(it.artist) !in resting) },
         )
-        val aim = synchronized(tasteLock) { cachedAim.every }
-        return Suggestions.rank(pool, taste, strangerEvery = aim).take(count)
+        val ranked = Suggestions.rank(pool, taste, strangerEvery = strangerAim(), affinityScale = affinityScale())
+        val (spread, apart) = Suggestions.keepApart(ranked, previousArtist, count)
+        if (apart > 0) EventLog.k("suggest", "$apart songs moved apart so no artist plays twice in a row")
+        return spread.take(count)
+    }
+
+    /** One song in how many is by an artist new to the person: what Settings asks for, or what fits how they listen (G12). */
+    private fun strangerAim(): Int = when (discovery) {
+        DISCOVERY_FAMILIAR -> 8
+        DISCOVERY_NEW -> 3
+        else -> synchronized(tasteLock) { cachedAim.every }
+    }
+
+    /** How much the fondness for an artist counts: half when the person asked for what is new (G12). */
+    private fun affinityScale(): Double = if (discovery == DISCOVERY_NEW) 0.5 else 1.0
+
+    /** The batch for [anchor] ended with the last of [picked]: the next one does not start with that artist (G7). */
+    private fun noteBatchEnd(anchor: String?, picked: List<TrackRef>) {
+        val last = picked.lastOrNull() ?: return
+        if (anchor != null) synchronized(contextLock) { lastBatch = anchor to last.artist }
     }
 
     /**
      * The next batch from the chip kept for [anchor], from what its radio still has and then its next page. Null when no
      * chip is kept for this song, or its radio ran out: autoplay then goes back to the radio of the song (G6).
      */
-    private suspend fun chipBatch(anchor: String, exclude: Set<String>, count: Int): List<TrackRef>? {
+    private suspend fun chipBatch(anchor: String, exclude: Set<String>, count: Int, previousArtist: String?): List<TrackRef>? {
         val hold = synchronized(contextLock) {
             val kept = chipHold
             // The person chose another song or list: the chip was for the one before
             if (kept != null && kept.anchor != anchor) { chipHold = null; activeChipLabel = null }
             chipHold
         } ?: return null
-        var picked = pickFromChip(hold, exclude, count)
+        var picked = pickFromChip(hold, exclude, count, previousArtist)
         val next = hold.continuation
         if (picked.size < count && next != null) {
             try {
                 val page = music.watchNextMore(next)
                 val more = page.tracks.map { TrackRef(it.videoId, it.title, it.artist, it.thumbUrl, it.durationSec * 1000, it.explicit, it.year) }
                 synchronized(contextLock) { hold.tracks = hold.tracks + more; hold.continuation = page.continuation }
-                picked = pickFromChip(hold, exclude, count)
+                picked = pickFromChip(hold, exclude, count, previousArtist)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -268,6 +306,7 @@ class SuggestionFeed(
             return null
         }
         hold.given += picked.size
+        noteBatchEnd(anchor, picked)
         session.batchDone()
         noteReasons(picked.associate { it.videoId to if (hold.playlistId == FAMILIAR_ID) "familiar" else "chip|${hold.label}" })
         EventLog.k("suggest", "autoplay keeps the chip ${hold.label} for ${picked.size} more songs")
@@ -488,7 +527,9 @@ class SuggestionFeed(
         count: Int,
         contextTracks: List<TrackRef> = emptyList(),
     ): List<TrackRef> {
-        chipBatch(anchor, exclude, count)?.let { return it }
+        // The song before this batch is the last one of the batch before it, or the chosen song when this is the first
+        val previous = synchronized(contextLock) { lastBatch?.takeIf { it.first == anchor }?.second } ?: contextTracks.firstOrNull { it.videoId == anchor }?.artist
+        chipBatch(anchor, exclude, count, previous)?.let { return it }
         val heard = store.heardSince(now() - SESSION_MS)
         val streak = Suggestions.skipStreak(played, heard)
         val baseSeeds = Suggestions.carryOnSeeds(anchor, played, heard)
@@ -540,10 +581,8 @@ class SuggestionFeed(
                 else -> "autoplay carries on from the chosen song"
             },
         )
-        // The song before this batch is the last one of the batch before it, or the chosen song when this is the first
-        val previous = synchronized(contextLock) { lastBatch?.takeIf { it.first == anchor }?.second } ?: contextTracks.firstOrNull { it.videoId == anchor }?.artist
         val batch = afterMany(seeds, exclude, count, weights = weights, contextTracks = contextTracks, strictOffContext = strict, repCount = repSeeds.size, useSession = true, previousArtist = previous)
-        batch.lastOrNull()?.let { last -> synchronized(contextLock) { lastBatch = anchor to last.artist } }
+        noteBatchEnd(anchor, batch)
         return batch
     }
 
@@ -805,7 +844,7 @@ class SuggestionFeed(
         val (votes, radioCounts) = Suggestions.vote(lists, listWeights, activeExclude, activeExcludeKeys, activeAllow)
         val bestPos = Suggestions.bestPositions(lists, activeExclude, activeExcludeKeys, activeAllow)
         // What the person asked for in Settings: songs they know, or new ones (G12)
-        val aim = when (discovery) { DISCOVERY_FAMILIAR -> 8; DISCOVERY_NEW -> 3; else -> synchronized(tasteLock) { cachedAim.every } }
+        val aim = strangerAim()
         val regionFn: (TrackRef) -> String = { MusicRegion.classify(it, artistRegions, trackRegions) }
         val activeProfile = if (profile.hasProfile) profile else null
         val unknownFit = if (profile.pure && chipIds.isNotEmpty()) 0.35 else 0.5
@@ -828,7 +867,7 @@ class SuggestionFeed(
             contextArtists = contextArtists,
             unknownFit = unknownFit,
             familiarShare = if (discovery == DISCOVERY_FAMILIAR) 2 else 1,
-            affinityScale = if (discovery == DISCOVERY_NEW) 0.5 else 1.0,
+            affinityScale = affinityScale(),
             group = group,
         )
         // The songs of one artist or one album's artist are meant to come together: only a mix is spread
@@ -920,8 +959,7 @@ class SuggestionFeed(
             EventLog.w("suggest", "autoplay is offline and nothing is downloaded to carry on with")
             return emptyList()
         }
-        val aim = synchronized(tasteLock) { cachedAim.every }
-        val picked = Suggestions.rank(candidates, taste, strangerEvery = aim).take(count)
+        val picked = Suggestions.rank(candidates, taste, strangerEvery = strangerAim(), affinityScale = affinityScale()).take(count)
         EventLog.k("suggest", "autoplay is offline: ${picked.size} downloaded songs like the chosen song")
         return picked
     }

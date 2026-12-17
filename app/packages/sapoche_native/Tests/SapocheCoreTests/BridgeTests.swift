@@ -1724,6 +1724,57 @@ final class GroupControllerTests: XCTestCase {
         XCTAssertEqual(engine.loaded?.videoId, "more0000001", "the song after it is the one that was lined up: nothing is looked for at the end")
     }
 
+    /// A controller whose search for songs takes [searchMs], and that writes down when the app is kept going in the background.
+    private func slow(_ searchMs: Int64, held: @escaping (String) -> Void) -> GroupController {
+        controller.release()
+        let more = TrackRef(videoId: "more0000001", title: "More", artist: "A", thumb: nil, durMs: 200_000)
+        return GroupController(
+            engine: engine, prefs: MemoryStore(), queueFile: QueueFile(url: dir.appendingPathComponent("queue3.json")),
+            config: { ServerConfig() }, time: time,
+            moreLike: { [unowned self] ids, _, _ in
+                self.asked.append(contentsOf: ids)
+                try await self.time.sleep(ms: searchMs)
+                return [more]
+            },
+            awake: { work in
+                held("begin")
+                await work()
+                held("end")
+            }
+        )
+    }
+
+    func testWhenTheQueueEndsWhileSongsAheadAreStillLookedForTheAppKeepsGoingUntilTheyCome() async {
+        var held: [String] = []
+        controller = slow(5_000) { held.append($0) }
+        controller.requestAddMany([song(1)], playNext: false)
+        await time.advance(100)
+        XCTAssertEqual(asked, ["video000001"], "looked for while the song plays")
+        XCTAssertEqual(held, [], "the music plays: nothing else keeps the app going")
+        engine.onEnded?()
+        await time.advance(100)
+        XCTAssertEqual(held, ["begin"], "the music stopped before the songs came: the app is kept going for them")
+        XCTAssertEqual(asked, ["video000001"], "the search ahead is the one waited for, not a second")
+        await time.advance(5_000)
+        XCTAssertEqual(held, ["begin", "end"])
+        XCTAssertEqual(engine.loaded?.videoId, "more0000001")
+    }
+
+    func testSongsDroppedBecauseAnotherSongWasChosenDoNotHoldBackTheNextSearch() async {
+        controller = slow(5_000) { _ in }
+        controller.requestAddMany([song(1)], playNext: false)
+        await time.advance(100)
+        controller.requestAddMany([song(2)], playNext: false)
+        await time.advance(5_100)
+        XCTAssertEqual(controller.local.snapshot.value.queue.map(\.videoId), ["video000001", "video000002"], "found for a song no longer the last chosen: dropped")
+        // Repeat on, then off again: the queue runs low, and the search for the song chosen since is not made to wait
+        controller.requestRepeat("all")
+        controller.requestRepeat("off")
+        await time.advance(5_100)
+        XCTAssertEqual(asked, ["video000001", "video000002"])
+        XCTAssertEqual(controller.local.snapshot.value.queue.map(\.auto), [false, false, true])
+    }
+
     func testDislikeTakesTheSongsLinedUpOfItOffAndSkipsTheSongPlayingOnlyWhenTheChoiceSaysSo() async {
         controller = carrying(3)
         controller.requestAddMany([song(1)], playNext: false)

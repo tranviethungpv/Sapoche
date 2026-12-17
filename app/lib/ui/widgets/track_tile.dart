@@ -44,6 +44,7 @@ class TrackTile extends StatefulWidget {
     this.leading,
     this.leadingOverlay,
     this.badge,
+    this.mark,
     this.highlight = false,
     this.dimmed = false,
     this.dense = false,
@@ -71,6 +72,9 @@ class TrackTile extends StatefulWidget {
 
   /// Small, on the corner of the cover, e.g. the picture of the person who added the song.
   final Widget? badge;
+
+  /// Small, at the start of the line under the title, e.g. "New" for an artist new to the person.
+  final Widget? mark;
   final bool highlight;
   final bool dimmed;
 
@@ -102,6 +106,7 @@ class _TrackTileState extends State<TrackTile> {
       :leading,
       :leadingOverlay,
       :badge,
+      :mark,
       :highlight,
       :dimmed,
       :dense,
@@ -159,7 +164,8 @@ class _TrackTileState extends State<TrackTile> {
         // A song with nothing to say about it (an album's, by the one artist) has the title alone
         if ((subtitle ?? track.artist).isNotEmpty ||
             meta != null ||
-            track.explicit) ...[
+            track.explicit ||
+            mark != null) ...[
           const SizedBox(height: 2),
           Row(
             children: [
@@ -168,6 +174,8 @@ class _TrackTileState extends State<TrackTile> {
                 listenable: AppScope.of(context).library.downloadNews,
                 builder: (context, _) => _DownloadMark(track.videoId),
               ),
+              if (mark != null)
+                Padding(padding: const EdgeInsets.only(right: 6), child: mark),
               if (track.explicit)
                 Padding(
                   padding: const EdgeInsets.only(right: 4),

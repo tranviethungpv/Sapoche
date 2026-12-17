@@ -1649,6 +1649,8 @@ async function autoplayEarlySection(fillMs) {
   const ask = await a.waitFor(isFill);
   check("a device that said ahead is asked while the room plays, with the last song", ask.early === true && ask.videoId === VIDEO_B && ask.title === "Two");
   check("an app that did not say it is not asked", await b.stays(isFill, 400));
+  b.send({ t: "queue.addMany", tracks: [track(VIDEO_D, "Not asked")], auto: true });
+  check("a device that was not asked cannot answer", await a.stays((m) => m.t === "state" && m.state.queue.length > 2, 500));
 
   // The answer is taken while the room plays, behind the songs there, and once
   a.inbox.length = 0;
@@ -1660,6 +1662,23 @@ async function autoplayEarlySection(fillMs) {
   a.inbox.length = 0;
   a.send({ t: "queue.addMany", tracks: [track(VIDEO_A, "Again")], auto: true });
   check("a second answer is not taken: the question is over", await a.stays((m) => m.t === "state" && m.state.queue.length > 4, 500));
+  // Autoplay's songs that were played make way when the next early answer comes, so the queue does not grow batch by batch
+  a.send({ t: "next" });
+  await playing([a, b]);
+  a.inbox.length = 0;
+  a.send({ t: "next" });
+  await playing([a, b]);
+  const third = await a.waitFor(isFill);
+  check("the next early question is about the new last song", third.early === true && third.videoId === VIDEO_D);
+  a.send({ t: "next" });
+  await playing([a, b]);
+  a.inbox.length = 0;
+  a.send({ t: "queue.addMany", tracks: [track(VIDEO_A, "Five")], auto: true });
+  const trimmed = await a.waitFor((m) => m.t === "state" && m.state.queue.some((q) => q.title === "Five"));
+  check(
+    "the autoplay song played leaves, the one playing and the members' songs stay",
+    trimmed.state.queue.map((q) => q.title).join(",") === "One,Two,Four,Five" && trimmed.state.queue[trimmed.state.index].title === "Four" && trimmed.state.phase === "playing",
+  );
   clearInterval(beat);
 
   // An answer nobody asked for is not taken either, and neither is one for a last song that is no more

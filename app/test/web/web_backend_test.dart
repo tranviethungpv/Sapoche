@@ -42,6 +42,7 @@ Future<(WebBackend, List<http.Request>)> backendWith(
   SocketOpener? opener,
   FakePlayer? player,
   void Function(String line)? sink,
+  Duration? answerAfter,
 }) async {
   SharedPreferences.setMockInitialValues(prefs);
   final seen = <http.Request>[];
@@ -61,6 +62,8 @@ Future<(WebBackend, List<http.Request>)> backendWith(
     transparency: transparency,
     client: MockClient((request) async {
       seen.add(request);
+      // A slow network: the answer comes this much later
+      if (answerAfter != null) await Future<void>.delayed(answerAfter);
       return handler(request);
     }),
   );
@@ -343,6 +346,40 @@ void main() {
     expect(state.queue.length, greaterThan(2));
     expect(state.queue.skip(2).every((e) => e.auto), isTrue, reason: 'what was found goes after the list, as autoplay\'s');
     expect(await backend.prepareAutoplay(), isTrue, reason: 'songs are already lined up: nothing more is looked for');
+  });
+
+  test('songs found for a song no longer the last chosen are dropped, and the next search does not wait for that', () async {
+    final (backend, _) = await backendWith(
+      (_) => ok(fixture('next_song')),
+      prefs: {'web.key': 'k'},
+      answerAfter: const Duration(milliseconds: 100),
+    );
+    final events = <BackendEvent>[];
+    backend.events.listen(events.add);
+    await backend.playList(const [Track(videoId: 'aaaaaaaaaaa', title: 'One', artist: 'A', durMs: 200000)]);
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    // Another song is chosen while the songs like the first are looked for
+    await backend.add(const Track(videoId: 'bbbbbbbbbbb', title: 'Two', artist: 'B', durMs: 200000));
+    await Future<void>.delayed(const Duration(milliseconds: 600));
+    expect(events.whereType<StateEvent>().last.snapshot.queue.map((e) => e.videoId), ['aaaaaaaaaaa', 'bbbbbbbbbbb']);
+    // Repeat on and off again: the queue runs low, and autoplay looks again at once, for the song chosen since
+    await backend.setRepeat(Repeat.all);
+    await backend.setRepeat(Repeat.off);
+    await Future<void>.delayed(const Duration(milliseconds: 600));
+    final queue = events.whereType<StateEvent>().last.snapshot.queue;
+    expect(queue.length, greaterThan(2));
+    expect(queue.skip(2).every((e) => e.auto), isTrue);
+  });
+
+  test('with the sleep timer at the end of the song nothing is lined up after it', () async {
+    final (backend, seen) = await backendWith((_) => ok(fixture('next_song')), prefs: {'web.key': 'k'});
+    final events = <BackendEvent>[];
+    backend.events.listen(events.add);
+    await backend.setSleep(SleepMode.song);
+    await backend.playList(const [Track(videoId: 'aaaaaaaaaaa', title: 'One', artist: 'A', durMs: 200000)]);
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    expect(events.whereType<StateEvent>().last.snapshot.queue.length, 1);
+    expect(await backend.prepareAutoplay(), isFalse);
   });
 
   test('a queue that repeats is not lined up: it never runs out', () async {

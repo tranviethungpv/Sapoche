@@ -1046,7 +1046,9 @@ final class Bridge {
                 let ctx = Queues.contextTracks(Array(snap.queue.prefix(snap.index + 1)), isQueued: { snap.queued.contains($0.id) })
                 fetched = try await suggestions.carryOn(trail.anchor, played: trail.played, exclude: exclude, count: 5, contextTracks: ctx)
             } else {
-                fetched = try await suggestions.filterByChip(playlistId, params: params, label: label, anchor: controller.autoplayAnchor(), exclude: exclude, count: 5)
+                // The chip's songs follow the last song that is not autoplay's: its artist does not open them (G7)
+                fetched = try await suggestions.filterByChip(playlistId, params: params, label: label, anchor: controller.autoplayAnchor(), exclude: exclude, count: 5,
+                                                             previousArtist: snap.queue.last(where: { !$0.auto })?.artist)
             }
             // The radio can take long on a slow network and the music goes on meanwhile: what is ahead, and what is
             // already played, is read again now, or the song that has since started would be taken out from under the ear

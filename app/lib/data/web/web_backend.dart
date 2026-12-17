@@ -84,6 +84,7 @@ class WebBackend extends BackendDefaults {
     Random? random,
     this._opener,
     this.region = _usa,
+    this.online = _alwaysOnline,
     this.invite,
     this.openChat = false,
     this.inviteSecret,
@@ -195,6 +196,7 @@ class WebBackend extends BackendDefaults {
   static void _ignore(String _) {}
   static List<String> _noEnvironment() => const [];
   static String _usa() => 'US';
+  static bool _alwaysOnline() => true;
 
   final PlayerPort player;
   final SharedPreferences prefs;
@@ -209,6 +211,9 @@ class WebBackend extends BackendDefaults {
 
   /// The country whose music YouTube Music shows first, as a code like "VN"; follows the browser.
   final String Function() region;
+
+  /// Whether the browser reaches the internet, as it says itself.
+  final bool Function() online;
 
   /// The room of the link the page was opened with, which the screen offers to join once.
   final String? invite;
@@ -1156,7 +1161,8 @@ class WebBackend extends BackendDefaults {
   Future<void>? _lineUp(QueueEntry last, {required bool early, bool retryOfDebt = false, String why = ''}) {
     final running = _autoplaying;
     if (running != null) return running;
-    if (!_autoplayOn || _session != null) return null;
+    // Nothing after the song the sleep timer stops at, as on the phones
+    if (!_autoplayOn || _session != null || _sleep.state.mode == SleepMode.song) return null;
     final start = _local.snapshot;
     if (early && (start.finished || start.repeat != 'off')) return null;
     final like = last;
@@ -1167,9 +1173,10 @@ class WebBackend extends BackendDefaults {
       if (early) {
         // The same song still stands for the context: nothing else was chosen meanwhile
         final snap = _local.snapshot;
-        return _autoplayOn && _session == null && snap.repeat == 'off' && Queues.carryOn(snap.queue, _fromAutoplay)?.anchor == anchorAtStart;
+        return _autoplayOn && _session == null && _sleep.state.mode != SleepMode.song && snap.repeat == 'off' &&
+            Queues.carryOn(snap.queue, _fromAutoplay)?.anchor == anchorAtStart;
       }
-      return _autoplayOn && _session == null && _local.snapshot.finished;
+      return _autoplayOn && _session == null && _sleep.state.mode != SleepMode.song && _local.snapshot.finished;
     }
 
     final done = () async {
@@ -1193,8 +1200,9 @@ class WebBackend extends BackendDefaults {
         );
         if (more.isEmpty || !wanted()) {
           if (early) {
-            _lineUpFailedAt = _now();
+            // Only a search that found nothing waits before the next: songs dropped because another song was chosen do not
             if (more.isEmpty) {
+              _lineUpFailedAt = _now();
               _note('local: autoplay could not line up songs ahead: no songs', LogLevel.warn);
             } else {
               _note('local: autoplay dropped songs lined up for a song no longer playing', LogLevel.main);
@@ -1899,6 +1907,7 @@ class WebBackend extends BackendDefaults {
     watchNext: _feed.watchNext,
     watchNextChip: _feed.watchNextChip,
     watchNextMore: _feed.watchNextMore,
+    online: online,
     log: (line) => _note('suggestions: $line'),
   );
 
@@ -1944,7 +1953,16 @@ class WebBackend extends BackendDefaults {
       final ctx = Queues.contextTracks(snap.queue.take(snap.index + 1).toList(), fromAutoplay: _fromAutoplay, isQueued: (e) => snap.queued.contains(e.id));
       fetched = await _suggestions.carryOn(trail.anchor, trail.played, exclude, _autoplayCount, contextTracks: ctx);
     } else {
-      fetched = await _suggestions.filterByChip(playlistId, params, label, Queues.carryOn(snap.queue, _fromAutoplay)?.anchor, exclude, _autoplayCount);
+      // The chip's songs follow the last song that is not autoplay's: its artist does not open them (G7)
+      fetched = await _suggestions.filterByChip(
+        playlistId,
+        params,
+        label,
+        Queues.carryOn(snap.queue, _fromAutoplay)?.anchor,
+        exclude,
+        _autoplayCount,
+        previousArtist: snap.queue.where((e) => !e.auto).lastOrNull?.artist,
+      );
     }
     if (_session != null) return;
     // The radio can take long on a slow network and the music goes on meanwhile: what is ahead, and what is already

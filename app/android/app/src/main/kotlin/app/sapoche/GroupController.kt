@@ -488,8 +488,21 @@ class GroupController(
     private fun autoplay(last: QueueItem, retryOfDebt: Boolean = false) {
         forgetOwedAutoplay("autoplay starts")
         if (silentSince == null) silentSince = SystemClock.elapsedRealtime()
-        if (lineUp(last, early = false, retryOfDebt = retryOfDebt) == null) silentSince = null
+        val job = lineUp(last, early = false, retryOfDebt = retryOfDebt)
+        if (job == null) {
+            silentSince = null
+        } else if (autoplayJobEarly && !earlyHeldForEnd) {
+            // The music stopped while the songs ahead are still looked for: the device stays awake for them, as for its own tries
+            earlyHeldForEnd = true
+            awake.hold("autoplay")
+        }
     }
+
+    /** The search running is one for songs ahead ([lineUp] with `early`). */
+    private var autoplayJobEarly = false
+
+    /** The queue ran out while a search for songs ahead ran, and the device is held awake until it ends. */
+    private var earlyHeldForEnd = false
 
     /** Few songs are left after the one playing: autoplay's are lined up now, so the music does not stop first (G2). */
     private fun runningLow(last: QueueItem) {
@@ -530,6 +543,7 @@ class GroupController(
         val like = if (!LocalMusic.isLocal(last.videoId)) last else start.queue.lastOrNull { !LocalMusic.isLocal(it.videoId) } ?: return null
         val anchorAtStart = Queues.carryOn(start.queue, ::fromAutoplay)?.first
         val count = if (!early || start.queue.drop(start.index + 1).any { it.auto }) AUTOPLAY_COUNT else AUTOPLAY_AHEAD
+        autoplayJobEarly = early
         autoplayJob = ownScope.launch {
             // Still wanted: the person did not turn it off, join a room or ask for something else while the songs are looked for
             val wanted: () -> Boolean = if (early) {
@@ -561,8 +575,13 @@ class GroupController(
                 }
                 if (more.isEmpty() || !wanted()) {
                     if (early) {
-                        lineUpFailedAt = SystemClock.elapsedRealtime()
-                        if (more.isEmpty()) EventLog.w("local", "autoplay could not line up songs ahead: no songs") else EventLog.k("local", "autoplay dropped songs lined up for a song no longer playing")
+                        // Only a search that found nothing waits before the next: songs dropped because another song was chosen do not
+                        if (more.isEmpty()) {
+                            lineUpFailedAt = SystemClock.elapsedRealtime()
+                            EventLog.w("local", "autoplay could not line up songs ahead: no songs")
+                        } else {
+                            EventLog.k("local", "autoplay dropped songs lined up for a song no longer playing")
+                        }
                     } else {
                         silentSince = null
                         // Nothing found though still wanted: one more round when the network comes back, if that is soon
@@ -592,7 +611,10 @@ class GroupController(
                     silentSince = null
                     awake.release("autoplay gave up")
                 }
-                // The queue ran out while the songs were being looked for, and none came: the ended queue has its own tries
+                val heldForEnd = early && earlyHeldForEnd
+                if (early) earlyHeldForEnd = false
+                // Songs came: the hold goes when the first of them plays. None came: let go, the ended queue has its own tries
+                if (heldForEnd && !added) awake.release("autoplay gave up")
                 if (early && !added) {
                     val ended = local.snapshot.value
                     if (ended.finished) {
