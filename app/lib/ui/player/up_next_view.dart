@@ -837,7 +837,7 @@ class _AutoplayContextBarState extends State<_AutoplayContextBar> {
       for (final c in _info.chips)
         if (c.label.toLowerCase() != 'all') c,
     ].take(7).toList();
-    final list = widget.controller.snapshot.label;
+    final about = S.autoplayContext(region, widget.controller.snapshot.label);
 
     final on = _picked ?? _info.activeChip ?? '';
     return Padding(
@@ -845,13 +845,21 @@ class _AutoplayContextBarState extends State<_AutoplayContextBar> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // The one heading of autoplay: where its songs are from and what they follow, with the filters under it
-          SectionHeading(
-            [S.autoplayContextHeader(region), if (list != null && list.isNotEmpty) S.autoplayLike(list)].join(' · '),
-            icon: CupertinoIcons.sparkles,
-          ),
+          // The one heading of autoplay, the size of the other headings; where its songs are from and what they follow
+          // go whole on a smaller line under it (a long list name cut the heading short), with the filters under that
+          SectionHeading(S.autoplay, icon: CupertinoIcons.sparkles),
+          if (about != null)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              child: Text(
+                about,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: context.palette.textSecondary),
+              ),
+            ),
           if (chips.isNotEmpty) ...[
-            const SizedBox(height: 6),
+            const SizedBox(height: 10),
             SingleChildScrollView(
               scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.symmetric(horizontal: 20),

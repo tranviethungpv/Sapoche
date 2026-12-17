@@ -1056,9 +1056,16 @@ abstract final class S {
     'es' => _t('Latin music', 'Nhạc Mỹ Latinh'),
     _ => null,
   };
-  static String autoplayContextHeader(String? region) => region == null
-      ? S.autoplay
-      : _t('Autoplay · $region', 'Tự phát · $region');
+  /// The line under the autoplay heading in Up next: the music its songs keep to and the list they follow (C1), if any.
+  static String? autoplayContext(String? region, String? list) {
+    final like = list == null || list.isEmpty
+        ? null
+        : region == null
+        ? _t('Like $list', 'Giống $list')
+        : autoplayLike(list);
+    if (region == null) return like;
+    return like == null ? region : '$region · $like';
+  }
   static String get addToPlaylist =>
       _t('Add to playlist', 'Thêm vào danh sách phát');
   static String addedToPlaylist(String name) =>

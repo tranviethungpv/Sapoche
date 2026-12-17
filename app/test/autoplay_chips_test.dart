@@ -41,6 +41,38 @@ void main() {
     return (backend, controller);
   }
 
+  testWidgets('the heading says Autoplay, and a long list name is read whole on the smaller line under it', (tester) async {
+    final (backend, _) = await pumpApp(tester);
+    backend.nextAutoplayContext = const AutoplayContextInfo(
+      region: 'zh',
+      chips: [RadioChipInfo(label: 'Mandopop', playlistId: 'RDAT1', params: 'p1')],
+    );
+    const list = 'Nhạc Hoa nghe khi làm việc buổi tối';
+    backend.emit(StateEvent(sampleRoom(local: true, label: list)));
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump(const Duration(milliseconds: 500));
+    await tapMiniPlayer(tester);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 700));
+    await tester.tap(find.byTooltip('Up next'));
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump(const Duration(milliseconds: 500));
+
+    expect(find.text(S.autoplay), findsWidgets, reason: 'the heading is only the name of the section');
+    final about = S.autoplayContext(S.regionLabel('zh'), list)!;
+    expect(about, contains(list));
+    final line = find.text(about);
+    expect(line, findsOneWidget);
+    final text = tester.widget<Text>(line);
+    expect(text.maxLines, 2, reason: 'room for the whole name, not one cut line');
+    final painter = TextPainter(
+      text: TextSpan(text: about, style: text.style),
+      textDirection: TextDirection.ltr,
+      maxLines: 2,
+    )..layout(maxWidth: tester.getSize(line).width);
+    expect(painter.didExceedMaxLines, isFalse, reason: 'read whole at the width it has');
+  });
+
   testWidgets('a chip is lit the moment it is touched, even when its radio is slow', (tester) async {
     final (backend, _) = await openUpNext(tester);
     backend.filterGate = Completer<void>();
