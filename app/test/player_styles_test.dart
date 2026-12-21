@@ -358,12 +358,13 @@ void main() {
 
   group('full cover', () {
     testWidgets(
-      'on a phone on its side the picture is a square as wide as the card, not a wide crop with the black of a 16:9 frame',
+      'in the small player the picture is a square as wide as the card, not a wide crop with the black of a 16:9 frame',
       (tester) async {
         // A song whose thumbnail is a square cover held in the black of a 16:9 frame shows the black at the sides of
         // the card, and the square's edges, if the picture is cropped wide
         await openStyled(tester, PlayerStyle.appleMusic);
-        await resize(tester, 844, 390);
+        // Too narrow to be laid out on its side
+        await resize(tester, 540, 360);
         final picture = find.descendant(
           of: find.byType(AppleMusicPlayer),
           matching: find.byType(Artwork),
@@ -576,7 +577,8 @@ void main() {
     }
   });
 
-  group('on its side every style has the buttons of its look, in a card beside the pages', () {
+  // Too narrow to be laid out on its side (`landscape_player_test.dart`): the small player
+  group('the small player of each style has the buttons of its look', () {
     /// What is in the card of the player: the pages beside it have buttons of their own.
     Finder inCard(Finder finder) =>
         find.descendant(of: find.byType(NowPlayingPage), matching: finder);
@@ -584,7 +586,7 @@ void main() {
     for (final style in PlayerStyle.values) {
       testWidgets('$style', (tester) async {
         await openStyled(tester, style);
-        await resize(tester, 844, 390);
+        await resize(tester, 540, 360);
         expect(tester.takeException(), isNull);
         expect(find.byType(NowPlayingPage), findsOneWidget);
         // No row of icons and no volume: the comments, where the sound goes and the sleep timer are in the "…"
@@ -615,7 +617,7 @@ void main() {
       'the cards: a touch on the lyrics card opens the lyrics, and the small cover goes back',
       (tester) async {
         await openStyled(tester, PlayerStyle.spotify);
-        await resize(tester, 844, 390);
+        await resize(tester, 540, 360);
         // The cards are under the cover and the song: only the top edge of the first shows until the column is scrolled
         await tester.drag(
           find.descendant(
@@ -634,7 +636,7 @@ void main() {
         await tester.pump(const Duration(milliseconds: 400));
         await tester.pump(const Duration(milliseconds: 400));
         expect(find.byType(LyricsView), findsOneWidget);
-        await tester.tap(find.bySemanticsLabel(S.showCover));
+        await tester.tap(find.byWidgetPredicate((w) => w is Semantics && w.properties.label == S.showCover));
         await tester.pump(const Duration(milliseconds: 400));
         await tester.pump(const Duration(milliseconds: 400));
         expect(find.byType(LyricsView), findsNothing);

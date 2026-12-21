@@ -63,6 +63,9 @@ abstract final class S {
   );
   static String get nowPlaying => _t('Now playing', 'Đang phát');
   static String get upNext => _t('Up next', 'Tiếp theo');
+
+  /// Beside the first song of the queue in the column of a wide screen: the one that plays when this ends.
+  static String get playsNext => _t('Next', 'Kế tiếp');
   static String get nextInQueue =>
       _t('Next in queue', 'Tiếp theo trong hàng đợi');
   static String nextFrom(String list) =>

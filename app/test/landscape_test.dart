@@ -7,20 +7,19 @@ import 'package:sapoche/data/models.dart';
 import 'package:sapoche/strings.dart';
 import 'package:sapoche/ui/home_shell.dart';
 import 'package:sapoche/ui/now_playing_page.dart';
+import 'package:sapoche/ui/player/landscape_player.dart';
 import 'package:sapoche/ui/player/lyrics_view.dart';
 import 'package:sapoche/ui/player/up_next_view.dart';
 import 'package:sapoche/ui/player/video_controls.dart' show VideoFullScreen;
 import 'package:sapoche/ui/player_sheet.dart';
 import 'package:sapoche/ui/settings_page.dart' show SettingsScreen;
 import 'package:sapoche/ui/widgets/artwork.dart';
-import 'package:sapoche/ui/widgets/like_button.dart';
 import 'package:sapoche/ui/widgets/marquee_text.dart';
 import 'package:sapoche/ui/widgets/mini_player.dart';
 import 'package:sapoche/ui/widgets/player_bar.dart';
 import 'package:sapoche/ui/widgets/playback_bar.dart';
 import 'package:sapoche/ui/widgets/transport.dart';
 import 'package:sapoche/ui/widgets/video_view.dart';
-import 'package:sapoche/ui/widgets/volume_bar.dart';
 
 import 'fake_backend.dart';
 import 'player_panels_test.dart' show openPanel, openPlayer;
@@ -48,135 +47,66 @@ Rect inside(WidgetTester tester, double width, double height, Finder finder) {
 }
 
 void main() {
-  group('the player beside the pages', () {
-    // A phone on its side, then a tablet and a computer: the player is a card at the right, as tall as the rail at the left
-    for (final (width, height, dock) in [
-      (844.0, 390.0, 337.6),
-      (915.0, 412.0, 360.0),
-      (1024.0, 768.0, 360.0),
-      (1180.0, 820.0, 377.6),
-      (1280.0, 800.0, 409.6),
-      (1440.0, 900.0, 440.0),
+  group('the player on its side', () {
+    // A phone on its side, then a tablet and a computer: the player is the whole window, as it is upright
+    for (final (width, height) in [
+      (844.0, 390.0),
+      (640.0, 360.0),
+      (1024.0, 768.0),
+      (1180.0, 820.0),
+      (1440.0, 900.0),
     ]) {
-      testWidgets(
-        '${width}x$height: a card of $dock at the right, nothing leaves it',
-        (tester) async {
-          await openPlayer(tester, snapshot: sampleRoom());
-          await resize(tester, width, height);
-          expect(tester.takeException(), isNull);
-          final card = tester.getRect(find.byType(NowPlayingPage));
-          expect(card.width, closeTo(dock, 0.5));
-          expect(card.right, lessThan(width));
-          expect(card.right, greaterThan(width - 24));
-          expect(card.top, greaterThanOrEqualTo(0));
-          expect(card.bottom, lessThanOrEqualTo(height));
-          // There is no bar or mini player: the player is already there, and it has no way out
-          expect(find.byType(MiniPlayer), findsNothing);
-          expect(find.byType(PlayerBar), findsNothing);
-          expect(find.byTooltip(S.close), findsNothing);
-          for (final finder in [
-            find.byType(PlaybackBar),
-            find.byTooltip(S.lyrics),
-            find.byTooltip(S.upNext),
-            find.byType(CoverSlot),
-          ]) {
-            final r = tester.getRect(finder);
-            expect(card.contains(r.topLeft), isTrue, reason: '$finder');
-            expect(
-              r.right,
-              lessThanOrEqualTo(card.right + 0.5),
-              reason: '$finder',
-            );
-            expect(
-              r.bottom,
-              lessThanOrEqualTo(card.bottom + 0.5),
-              reason: '$finder',
-            );
-          }
-          final cover = tester.getRect(find.byType(CoverSlot));
-          final bar = tester.getRect(find.byType(PlaybackBar));
-          expect(
-            cover.bottom,
-            lessThan(bar.top + 1),
-            reason: 'cover above the seek bar',
-          );
-          // The pages have what is left of the window
-          final page = tester.getRect(find.byType(Navigator).first);
-          expect(page.right, lessThanOrEqualTo(width));
-        },
-      );
+      testWidgets('${width}x$height: the whole window, laid out on its side, nothing leaves it', (tester) async {
+        await openPlayer(tester, snapshot: sampleRoom());
+        await resize(tester, width, height);
+        expect(tester.takeException(), isNull);
+        expect(tester.getRect(find.byType(NowPlayingPage)), Rect.fromLTWH(0, 0, width, height));
+        expect(find.byType(LandscapePlayer), findsOneWidget);
+        inside(tester, width, height, find.byTooltip(S.close));
+        final bar = inside(tester, width, height, find.byType(PlaybackBar));
+        inside(tester, width, height, find.byTooltip(S.lyrics));
+        inside(tester, width, height, find.byTooltip(S.upNext));
+        // The cover at the left, the controls at the right
+        final cover = inside(tester, width, height, find.byType(CoverSlot));
+        expect(cover.right, lessThan(bar.left + 1));
+        expect(cover.height, greaterThan(height * 0.5));
+      });
     }
 
-    testWidgets(
-      'on a phone the cover is not smaller than the player leaves it',
-      (tester) async {
-        await openPlayer(tester, snapshot: sampleRoom());
-        await resize(tester, 844, 390);
-        final cover = tester.getRect(find.byType(CoverSlot));
-        expect(cover.height, greaterThan(150));
-        // No volume and no row of icons of their own: the small player has the buttons of a phone on its side
-        expect(find.byType(VolumeBar), findsNothing);
-      },
-    );
+    testWidgets('upright the player is the upright one again, and the same song is on it', (tester) async {
+      await openPlayer(tester, snapshot: sampleRoom());
+      await resize(tester, 844, 390);
+      await resize(tester, 390, 844);
+      expect(tester.takeException(), isNull);
+      expect(find.byType(LandscapePlayer), findsNothing);
+      expect(tester.getRect(find.byType(NowPlayingPage)), const Rect.fromLTWH(0, 0, 390, 844));
+    });
 
-    testWidgets(
-      'upright the player is the sheet again, and the same song is on it',
-      (tester) async {
-        await openPlayer(tester, snapshot: sampleRoom());
-        await resize(tester, 844, 390);
-        await resize(tester, 390, 844);
-        expect(tester.takeException(), isNull);
-        // The sheet fills the screen again
-        expect(
-          tester.getRect(find.byType(NowPlayingPage)),
-          const Rect.fromLTWH(0, 0, 390, 844),
-        );
-      },
-    );
+    testWidgets('closed, the pages have the mini player again', (tester) async {
+      await openPlayer(tester, snapshot: sampleRoom());
+      await resize(tester, 844, 390);
+      await tester.tap(find.byTooltip(S.close));
+      await tester.pumpAndSettle();
+      expect(find.byType(MiniPlayer), findsOneWidget);
+      await resize(tester, 1440, 900);
+      expect(find.byType(PlayerBar), findsOneWidget);
+    });
 
-    testWidgets(
-      'a window too narrow for it keeps the sheet, in the small player',
-      (tester) async {
-        await openPlayer(tester, snapshot: sampleRoom());
-        await resize(tester, 667, 375);
-        expect(tester.takeException(), isNull);
-        final cover = inside(tester, 667, 375, find.byType(CoverSlot));
-        final bar = inside(tester, 667, 375, find.byType(PlaybackBar));
-        inside(tester, 667, 375, find.byTooltip(S.lyrics));
-        inside(tester, 667, 375, find.byTooltip(S.upNext));
-        expect(cover.bottom, lessThan(bar.top + 1));
-        expect(find.byType(VolumeBar), findsNothing);
-      },
-    );
+    testWidgets('the lyrics take the place of the cover, with the cover small above the song', (tester) async {
+      await openPlayer(tester, snapshot: sampleRoom());
+      await resize(tester, 844, 390);
+      await openPanel(tester, S.lyrics);
+      expect(tester.takeException(), isNull);
+      expect(find.byType(LyricsView), findsOneWidget);
+      expect(find.byWidgetPredicate((w) => w is Semantics && w.properties.label == S.showCover), findsOneWidget);
+      expect(find.byType(PlaybackBar), findsOneWidget);
+      // The same button again goes back to the cover
+      await openPanel(tester, S.lyrics);
+      expect(find.byType(LyricsView), findsNothing);
+      expect(find.byType(CoverSlot), findsOneWidget);
+    });
 
-    testWidgets(
-      'the lyrics take the place of the cover, under a line with the song',
-      (tester) async {
-        await openPlayer(tester, snapshot: sampleRoom());
-        await resize(tester, 844, 390);
-        await openPanel(tester, S.lyrics);
-        expect(tester.takeException(), isNull);
-        expect(find.byType(LyricsView), findsOneWidget);
-        // The seek bar and the buttons stay where they are; the cover is the small one in the line of the song
-        expect(find.byType(PlaybackBar), findsOneWidget);
-        expect(find.byType(CoverSlot), findsNothing);
-        expect(
-          find.descendant(
-            of: find.byType(NowPlayingPage),
-            matching: find.byType(LikeButton),
-          ),
-          findsOneWidget,
-        );
-        // The same button again goes back to the cover
-        await openPanel(tester, S.lyrics);
-        expect(find.byType(LyricsView), findsNothing);
-        expect(find.byType(CoverSlot), findsOneWidget);
-      },
-    );
-
-    testWidgets('the buttons and the seek bar stay put when a panel opens', (
-      tester,
-    ) async {
+    testWidgets('the buttons and the seek bar stay put when a panel opens', (tester) async {
       await openPlayer(tester, snapshot: sampleRoom());
       await resize(tester, 844, 390);
       final bar = tester.getRect(find.byType(PlaybackBar));
@@ -187,18 +117,12 @@ void main() {
         expect(tester.takeException(), isNull);
         expect(tester.getRect(find.byType(PlaybackBar)), bar, reason: panel);
         expect(tester.getRect(find.byTooltip(S.lyrics)), lyrics, reason: panel);
-        expect(
-          tester.getRect(find.byType(PlayPauseButton).last),
-          play,
-          reason: panel,
-        );
+        expect(tester.getRect(find.byType(PlayPauseButton).last), play, reason: panel);
         await openPanel(tester, panel);
       }
     });
 
-    testWidgets('turning the phone keeps the panel that is open', (
-      tester,
-    ) async {
+    testWidgets('turning the phone keeps the panel that is open', (tester) async {
       await openPlayer(tester, snapshot: sampleRoom());
       await openPanel(tester, S.upNext);
       await resize(tester, 844, 390);
@@ -209,18 +133,27 @@ void main() {
       expect(find.byType(UpNextView), findsOneWidget);
     });
 
-    testWidgets('a video is across the card, over the seek bar', (
-      tester,
-    ) async {
+    testWidgets('Back closes a panel, then the player', (tester) async {
+      await openPlayer(tester, snapshot: sampleRoom());
+      await resize(tester, 844, 390);
+      await openPanel(tester, S.lyrics);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.byType(LyricsView), findsNothing);
+      expect(find.byType(LandscapePlayer), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.byType(MiniPlayer), findsOneWidget);
+    });
+
+    testWidgets('a video is at the left, beside the seek bar', (tester) async {
       await openPlayer(tester, snapshot: sampleRoom(video: true));
       await resize(tester, 844, 390);
       expect(tester.takeException(), isNull);
-      final card = tester.getRect(find.byType(NowPlayingPage));
       final bar = inside(tester, 844, 390, find.byType(PlaybackBar));
-      final picture = tester.getRect(find.byType(VideoView));
-      expect(card.contains(picture.topLeft), isTrue);
-      expect(picture.bottom, lessThan(bar.top + 1));
-      expect(picture.width, greaterThan(200));
+      final picture = inside(tester, 844, 390, find.byType(VideoView));
+      expect(picture.right, lessThan(bar.left + 1));
+      expect(picture.width, greaterThan(300));
     });
 
     testWidgets(
@@ -286,7 +219,6 @@ void main() {
     ) async {
       final (backend, _) = await pumpApp(tester);
       backend.emit(StateEvent(sampleRoom()));
-      // Too narrow for the player to stand beside the pages: the mini player is there
       await resize(tester, 660, 360);
       await tester.pump(const Duration(milliseconds: 700));
       expect(
@@ -305,7 +237,6 @@ void main() {
       (tester) async {
         final (backend, _) = await pumpApp(tester);
         backend.emit(StateEvent(sampleRoom()));
-        // Too narrow for the player to stand beside the pages: the mini player is there
         await resize(tester, 660, 360);
         await tester.pump(const Duration(milliseconds: 700));
         expect(tester.takeException(), isNull);
@@ -394,7 +325,6 @@ void main() {
     testWidgets('are lower, and lists clear them', (tester) async {
       final (backend, _) = await pumpApp(tester);
       backend.emit(StateEvent(sampleRoom()));
-      // Too narrow for the player to stand beside the pages: the mini player is there
       await resize(tester, 660, 360);
       await tester.pump(const Duration(milliseconds: 700));
       expect(tester.takeException(), isNull);

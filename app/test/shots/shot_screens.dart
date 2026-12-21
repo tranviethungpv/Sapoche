@@ -25,6 +25,7 @@ import 'package:sapoche/ui/chat_sheet.dart';
 import 'package:sapoche/ui/collection_screen.dart';
 import 'package:sapoche/ui/home_shell.dart';
 import 'package:sapoche/ui/player/spotify_player.dart';
+import 'package:sapoche/ui/player/landscape_player.dart';
 import 'package:sapoche/ui/scope.dart';
 import 'package:sapoche/ui/widgets/reactions.dart' show showReactionPicker;
 import 'package:sapoche/ui/widgets/player_bar.dart';
@@ -80,11 +81,6 @@ Finder _chatList() => find.descendant(of: find.byType(ChatSheet), matching: find
 
 Future<void> _openPlayer(WidgetTester t, {bool settle = true}) async {
   final bar = find.byType(PlayerBar);
-  // Beside the pages the player is there already
-  if (find.byType(NowPlayingPage).evaluate().isNotEmpty) {
-    await _settle(t);
-    return;
-  }
   if (bar.evaluate().isNotEmpty) {
     await t.tapAt(t.getTopLeft(bar.first) + const Offset(40, 30));
   } else {
@@ -1000,8 +996,8 @@ final shotScreens = <ShotScreen>[
       await _tab(t, S.tabLibrary);
       await _tab(t, 'Road trip');
     }),
-  // The pages beside the docked player: a playlist, with Play and its round buttons in the room that is left
-  ShotScreen('playlist-dock', windows: shotDockPages, listen: true, prepare: (b) => _keptPlaylist(b, kept: true, done: 2), (t, b) async {
+  // The pages of a tablet on its side with a song playing: a playlist, with Play and its round buttons over the player bar
+  ShotScreen('playlist-wide', windows: shotWidePages, listen: true, prepare: (b) => _keptPlaylist(b, kept: true, done: 2), (t, b) async {
     await _playing(t, b);
     await _tab(t, S.tabLibrary);
     await _tab(t, 'Road trip');
@@ -1358,7 +1354,7 @@ final shotScreens = <ShotScreen>[
     await t.tap(row);
     await _settle(t);
   }),
-  ..._dockScreens(),
+  ..._wideScreens(),
   ..._tvScreens(),
   ..._playerStyleScreens(PlayerStyle.spotify, 'spotify'),
   ..._playerStyleScreens(PlayerStyle.appleMusic, 'apple'),
@@ -1398,6 +1394,12 @@ Future<void> _openPanel(WidgetTester t, String title) async {
   final button = find.descendant(of: find.byType(NowPlayingPage), matching: find.byTooltip(title));
   if (button.evaluate().isNotEmpty) {
     await t.tap(button);
+    return _settle(t);
+  }
+  // The cards of a window on its side are beside the face, in sight
+  final card = find.descendant(of: find.byType(LandscapePlayer), matching: find.text(title));
+  if (card.evaluate().isNotEmpty) {
+    await t.tap(card.first);
     return _settle(t);
   }
   var scroll = find.descendant(of: find.byType(SpotifyPlayer), matching: find.byType(CustomScrollView));
@@ -1449,20 +1451,22 @@ List<ShotScreen> _tvScreens() => [
   ],
 ];
 
-/// The player beside the pages on a tablet and a computer: the upright player of each style, with the cover, the lyrics
-/// and the queue.
-List<ShotScreen> _dockScreens() => [
+/// The player on its side on a tablet and a computer, in each style: with the cover (and on a computer the third column),
+/// the lyrics and the queue.
+List<ShotScreen> _wideScreens() => [
   for (final (style, suffix) in [
     (PlayerStyle.classic, ''),
     (PlayerStyle.spotify, '-spotify'),
     (PlayerStyle.appleMusic, '-apple'),
   ]) ...[
-    ShotScreen('player-dock$suffix', style: style, windows: shotDock, prepare: (b) => b.lyricsResult = lyricsData, listen: true, (t, b) async {
+    ShotScreen('player-wide$suffix', style: style, windows: shotWide, prepare: (b) => b.lyricsResult = lyricsData, listen: true, (t, b) async {
       await _playing(t, b);
+      await _openPlayer(t);
     }),
-    ShotScreen('player-dock-queue$suffix', style: style, windows: shotDock, listen: true, (t, b) async {
+    ShotScreen('player-wide-lyrics$suffix', style: style, windows: shotWide, prepare: (b) => b.lyricsResult = lyricsData, listen: true, (t, b) async {
       await _playing(t, b);
-      await _openPanel(t, S.upNext);
+      await _openPlayer(t);
+      await _openPanel(t, S.lyrics);
     }),
   ],
 ];

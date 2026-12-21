@@ -37,15 +37,18 @@ class ShotSize {
   final double bottom;
 }
 
-/// A phone turned on its side: wide enough for the player to stand beside the pages (844 by 390), and too narrow for it
-/// (732 by 360), where it is a sheet in its small layout.
+/// A phone turned on its side: the player laid out on its side, on a large phone (844 by 390) and a small one (732 by 360).
 const shotLandscape = [ShotSize('l844', 844, 390), ShotSize('l732', 732, 360)];
 
-/// A tablet and a computer, where the player beside the pages is the upright one of its style.
-const shotDock = [ShotSize('t1180', 1180, 820, dpr: 1), ShotSize('t1024', 1024, 768, dpr: 1)];
+/// A tablet and a computer, where the player on its side has room for the cover to grow, and the computer's a third column.
+const shotWide = [
+  ShotSize('t1180', 1180, 820, dpr: 1),
+  ShotSize('t1024', 1024, 768, dpr: 1),
+  ShotSize('w1440', 1440, 900, dpr: 1),
+];
 
-/// Tablets on their side with a song playing: the pages beside the player (a Galaxy Tab's 1280 by 800 and an iPad's).
-const shotDockPages = [
+/// Tablets on their side with a song playing: the pages over the player bar (a Galaxy Tab's 1280 by 800 and an iPad's).
+const shotWidePages = [
   ShotSize('t1280', 1280, 800, dpr: 1),
   ShotSize('t1180', 1180, 820, dpr: 1),
   ShotSize('t1024', 1024, 768, dpr: 1),

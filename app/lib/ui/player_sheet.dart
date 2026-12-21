@@ -106,26 +106,11 @@ class PlayerSheetController extends ChangeNotifier {
         : Curves.easeOutCubic.transform(v);
   }
 
-  /// Whether the player stands beside the page (a window that is wider than it is tall): it is always there, there is
-  /// no sheet to open or close, and the sheet keeps what it was while the window is turned. Set by the home screen.
-  final docked = ValueNotifier<bool>(false);
-
-  /// Says that the home screen has put the player beside the page, or taken it away again.
-  void setDocked(bool value) {
-    if (_disposed || docked.value == value) return;
-    docked.value = value;
-    // Turned back to upright with the sheet closed, the player opens on the cover, not on what was shown beside the page
-    if (!value && !_open) panel.value = NowPlayingPanel.cover;
-  }
-
   /// What the middle of the player shows: the cover, or lyrics, the queue, the comments in its place. It lives here and
-  /// not in the page of the player, so that it stays when the phone is turned and the player changes from a sheet to
-  /// the docked one.
+  /// not in the page of the player, so that it stays when the phone is turned and the player is laid out on its side.
   final panel = ValueNotifier<NowPlayingPanel>(NowPlayingPanel.cover);
 
   void open() {
-    // A player that is docked is open already; a sheet opened behind it would be there when the phone is turned back
-    if (docked.value) return;
     _setOpen(true);
     _animate(1, ms: _openMs, byFinger: false);
   }
@@ -182,7 +167,6 @@ class PlayerSheetController extends ChangeNotifier {
     _disposed = true;
     position.dispose();
     miniHidden.dispose();
-    docked.dispose();
     panel.dispose();
     super.dispose();
   }

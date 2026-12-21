@@ -13,7 +13,6 @@ import 'package:http/http.dart' as http;
 import 'package:package_info_plus/package_info_plus.dart';
 
 import '../data/app_log.dart';
-import '../data/connect/connect_controller.dart';
 import '../data/ios_update.dart';
 import '../data/page_reload.dart';
 import '../data/glass_config.dart';
@@ -28,13 +27,12 @@ import 'chat_sheet.dart';
 import 'focus_zones.dart';
 import 'home_page.dart';
 import 'library_page.dart';
-import 'now_playing_page.dart';
 import 'player/video_controls.dart' show VideoFullScreen, openVideoFullScreen;
 import 'player_sheet.dart';
 import 'recap/recap_page.dart' show openRecap;
 import 'room_page.dart';
 import 'rooms_sheet.dart';
-import 'connect_ui.dart' show RemoteVolumeKeys, connectOf, roomOffered, roomOfferedTo;
+import 'connect_ui.dart' show RemoteVolumeKeys, connectOf, roomOffered;
 import 'scope.dart';
 import 'setup_dialog.dart';
 import 'ios_update_sheet.dart';
@@ -75,28 +73,18 @@ enum ShellLayout {
   sidebar,
 }
 
-/// The window the home screen is laid out for, whole, and how much of it the docked player takes. The pages beside the
-/// docked player see a [MediaQuery] of the room they have; what is decided for the window (rail or sidebar, the size
-/// of a card of a row) reads this, so that it does not change with the player.
+/// The window the home screen is laid out for, whole: what is decided for the window (rail or sidebar, the size of a
+/// card of a row) reads this, not the [MediaQuery] of a page, which may be narrower.
 class ShellWindow extends InheritedWidget {
-  const ShellWindow({
-    super.key,
-    required this.size,
-    required this.dock,
-    required super.child,
-  });
+  const ShellWindow({super.key, required this.size, required super.child});
 
   final Size size;
-
-  /// Width of the docked player, 0 with none.
-  final double dock;
 
   static ShellWindow? maybeOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<ShellWindow>();
 
   @override
-  bool updateShouldNotify(ShellWindow old) =>
-      size != old.size || dock != old.dock;
+  bool updateShouldNotify(ShellWindow old) => size != old.size;
 }
 
 /// How far a phone's bars are folded away, for a page that has something fixed over its foot and must follow the mini
@@ -122,27 +110,9 @@ class BarsFold extends InheritedNotifier<Animation<double>> {
 class HomeShell extends StatefulWidget {
   const HomeShell({super.key});
 
-  /// The window as the layout sees it: the whole of it, also from a page that has a narrower [MediaQuery] beside the
-  /// docked player.
+  /// The window as the layout sees it: the whole of it, also from a page that has a narrower [MediaQuery].
   static Size windowOf(BuildContext context) =>
       ShellWindow.maybeOf(context)?.size ?? MediaQuery.sizeOf(context);
-
-  /// How wide the player is that stands beside the pages of a window wider than it is tall (0 for a window that is not),
-  /// when a song is playing: a quarter more than a third of a tablet's width, and on a phone, which has little height,
-  /// enough for the column of controls.
-  static double dockWidthFor(Size size) {
-    if (size.width <= size.height || size.width < 700) return 0;
-    return size.height < 480
-        ? (size.width * 0.40).clamp(300.0, 360.0)
-        : (size.width * 0.32).clamp(360.0, 440.0);
-  }
-
-  /// The width of the docked player in this window, 0 with none (no song, or a window that is not wide).
-  static double dockOf(BuildContext context) =>
-      ShellWindow.maybeOf(context)?.dock ?? 0;
-
-  /// Whether the player stands beside the pages, as a second screen.
-  static bool isDocked(BuildContext context) => dockOf(context) > 0;
 
   /// Whether the screen is wider than it is tall, where the bars are lower to leave room for the page.
   static bool isWide(BuildContext context) {
@@ -150,22 +120,15 @@ class HomeShell extends StatefulWidget {
     return size.width > size.height;
   }
 
-  /// The least the pages keep when a sidebar and the docked player share a window: narrower than this the tabs go to a
-  /// rail.
-  static const _leastPage = 560.0;
-
-  /// The room beside the pages that a sidebar takes (its width and the gaps at either side).
-  static const _sidebarSpan = 12 + 256 + 12;
-
   static ShellLayout layoutOf(BuildContext context) =>
-      layoutFor(windowOf(context), dockOf(context), tv: TvScope.of(context));
+      layoutFor(windowOf(context), tv: TvScope.of(context));
 
   /// Whether the app is drawn for a TV: the rail is the TV's, the player is the whole screen and not a card, and what is
   /// reached is reached with a remote.
   static bool isTv(BuildContext context) => TvScope.of(context);
 
-  static ShellLayout layoutFor(Size size, double dock, {bool tv = false}) {
-    // A TV has a rail of its own that opens, and no card beside the pages
+  static ShellLayout layoutFor(Size size, {bool tv = false}) {
+    // A TV has a rail of its own that opens
     if (tv) return ShellLayout.rail;
     // A phone on its side is wide but short: two bars stacked along its foot would take a quarter of what height it
     // has, so the tabs go up the side, as a rail of icons, and the mini player floats alone
@@ -176,10 +139,6 @@ class HomeShell extends StatefulWidget {
     }
     if (size.width < 600) return ShellLayout.bars;
     if (size.width < 840) return ShellLayout.rail;
-    // Beside the docked player the pages need room of their own: a sidebar that leaves them less is a rail
-    if (dock > 0 && size.width - dock - 24 - _sidebarSpan < _leastPage) {
-      return ShellLayout.rail;
-    }
     return ShellLayout.sidebar;
   }
 
@@ -197,23 +156,20 @@ class HomeShell extends StatefulWidget {
   /// little room: made for the open bars, the end of every page was a long empty band under the folded ones. Scrolled
   /// back up, the open mini player covers the last rows, as glass that shows them.
   static double bottomInsetOf(BuildContext context) =>
-      // With the player beside the pages there is no mini player or bar over their foot
-      isDocked(context)
-      ? math.max(_systemBottomOf(context), 0) + 24
-      : switch (layoutOf(context)) {
-          ShellLayout.bars =>
-            math.max(_systemBottomOf(context), _barsBottom) +
-                MiniPlayer.heightOf(context) +
-                16,
-          ShellLayout.rail =>
-            compactOf(context)
-                ? math.max(_systemBottomOf(context), 0) +
-                      MiniPlayer.heightOf(context) +
-                      _Side.compactBottom +
-                      16
-                : 120,
-          ShellLayout.sidebar => 112,
-        };
+      switch (layoutOf(context)) {
+        ShellLayout.bars =>
+          math.max(_systemBottomOf(context), _barsBottom) +
+              MiniPlayer.heightOf(context) +
+              16,
+        ShellLayout.rail =>
+          compactOf(context)
+              ? math.max(_systemBottomOf(context), 0) +
+                    MiniPlayer.heightOf(context) +
+                    _Side.compactBottom +
+                    16
+              : 120,
+        ShellLayout.sidebar => 112,
+      };
 
   /// Like [bottomInsetOf], but with the mini player open above the tabs: the room a page needs under its last line when
   /// that line must be seen with the bars as they are, because the page is too short to scroll and so never folds them.
@@ -235,9 +191,7 @@ class HomeShell extends StatefulWidget {
         folded + (extra > 0 ? extra + 12 : 0) * BarsFold.openOf(context);
     // A tablet's rail has a mini player that floats alone, over the system's bar: a fixed room does not clear it where that
     // bar is there (a navigation bar of 56 dp lifts the mini player by as much)
-    if (layoutOf(context) == ShellLayout.rail &&
-        !compactOf(context) &&
-        !isDocked(context)) {
+    if (layoutOf(context) == ShellLayout.rail && !compactOf(context)) {
       return math.max(
         inset,
         _systemBottomOf(context) +
@@ -357,7 +311,6 @@ class _HomeShellState extends State<HomeShell>
   ValueNotifier<int>? _dropped;
   ValueNotifier<String?>? _invited;
   RoomController? _watched;
-  ConnectController? _connectWatched;
   UpdateController? _update;
   Timer? _nudgeTimer;
   Timer? _versionTimer;
@@ -387,7 +340,6 @@ class _HomeShellState extends State<HomeShell>
     super.didChangeDependencies();
     if (_messages != null) return;
     final room = _watched = AppScope.roomOf(context);
-    _hasSong = _songDocked(room);
     _messages = room.messages.listen((text) {
       if (!mounted) return;
       // A room that wants a sign-in offers it on the spot
@@ -455,7 +407,7 @@ class _HomeShellState extends State<HomeShell>
     TabNavigation._top = () => _watchers[_tab].top;
     TabNavigation._has = (name) => _watchers[_tab].contains(name);
     TabNavigation._closePlayer = () {
-      if (_sheet.isOpen && !_sheet.docked.value) _sheet.close();
+      if (_sheet.isOpen) _sheet.close();
     };
     TabNavigation._search = _search;
     room.invite.addListener(_onInvite);
@@ -465,9 +417,6 @@ class _HomeShellState extends State<HomeShell>
     room.syncLink.addListener(_onSyncLink);
     room.addListener(_precacheCover);
     room.addListener(_watchRoom);
-    // What takes the place of the song is the room of another device: that changes with it, and with the song's playing
-    room.playState.addListener(_watchRoom);
-    _connectWatched = AppScope.of(context).connect?..addListener(_watchRoom);
     room.addListener(_askForKey);
     WidgetsBinding.instance.addPostFrameCallback((_) => _precacheCover());
     WidgetsBinding.instance.addPostFrameCallback((_) => _askForKey());
@@ -478,7 +427,6 @@ class _HomeShellState extends State<HomeShell>
     update.addListener(_scheduleNudge);
     _sheet.addListener(_scheduleNudge);
     _sheet.position.addListener(_syncBackdropCovered);
-    _sheet.docked.addListener(_syncBackdropCovered);
     WidgetsBinding.instance.addObserver(this);
     _scheduleNudge();
     if (kIsWeb) {
@@ -574,8 +522,7 @@ class _HomeShellState extends State<HomeShell>
   /// The sheet about a new version waits for a quiet moment: a few seconds after the app is opened or comes back, after
   /// the player is closed, or after the version turned up.
   void _syncBackdropCovered() {
-    AmbientBackdrop.covered.value =
-        _sheet.position.value == 1 && !_sheet.docked.value;
+    AmbientBackdrop.covered.value = _sheet.position.value == 1;
   }
 
   void _scheduleNudge() {
@@ -610,7 +557,6 @@ class _HomeShellState extends State<HomeShell>
     _update?.removeListener(_scheduleNudge);
     _sheet.removeListener(_scheduleNudge);
     _sheet.position.removeListener(_syncBackdropCovered);
-    _sheet.docked.removeListener(_syncBackdropCovered);
     AmbientBackdrop.covered.value = false;
     HardwareKeyboard.instance.removeHandler(_onKey);
     VideoFullScreen.open.removeListener(_fullScreenChanged);
@@ -630,8 +576,6 @@ class _HomeShellState extends State<HomeShell>
     _watched?.syncLink.removeListener(_onSyncLink);
     _watched?.removeListener(_precacheCover);
     _watched?.removeListener(_watchRoom);
-    _watched?.playState.removeListener(_watchRoom);
-    _connectWatched?.removeListener(_watchRoom);
     _watched?.removeListener(_askForKey);
     _messages?.cancel();
     _playProblems?.cancel();
@@ -666,23 +610,13 @@ class _HomeShellState extends State<HomeShell>
   }
 
   bool _inRoom = false;
-  bool _hasSong = false;
 
-  /// Entering or leaving a room renames the fourth tab, in the rail and the sidebar as well as the capsule. A first song
-  /// or the last one gone brings the docked player or takes it away.
+  /// Entering or leaving a room renames the fourth tab, in the rail and the sidebar as well as the capsule.
   void _watchRoom() {
     final now = _watched?.snapshot.inRoom ?? false;
-    final song = _watched != null && _songDocked(_watched!);
-    if ((now == _inRoom && song == _hasSong) || !mounted) return;
-    setState(() {
-      _inRoom = now;
-      _hasSong = song;
-    });
+    if (now == _inRoom || !mounted) return;
+    setState(() => _inRoom = now);
   }
-
-  /// A song to dock the player for: one that the room of another device of the person has not taken the place of (see
-  /// [roomOfferedTo]), else the capsule that offers the room would have no bar to be in.
-  bool _songDocked(RoomController room) => room.snapshot.current != null && roomOfferedTo(connectOf(context), room) == null;
 
   var _askedForKey = false;
 
@@ -909,10 +843,7 @@ class _HomeShellState extends State<HomeShell>
     final key = event.logicalKey;
     // The first press of an arrow, with nothing yet that has the focus: it lands on the page (a TV remote has no touch
     // to start from). Not under the full player, which keeps the focus in itself
-    if (once &&
-        _arrows.contains(key) &&
-        !(_sheet.isOpen && !_sheet.docked.value) &&
-        _zones.start()) {
+    if (once && _arrows.contains(key) && !_sheet.isOpen && _zones.start()) {
       return true;
     }
     switch (key) {
@@ -967,8 +898,7 @@ class _HomeShellState extends State<HomeShell>
         _search();
       case LogicalKeyboardKey.keyF when ctrl && once:
         _search();
-      case LogicalKeyboardKey.escape
-          when once && _sheet.isOpen && !_sheet.docked.value:
+      case LogicalKeyboardKey.escape when once && _sheet.isOpen:
         _sheet.close();
       default:
         return false;
@@ -1022,9 +952,6 @@ class _HomeShellState extends State<HomeShell>
   /// Whether the window was on its side at the last look, to see the phone being turned.
   bool? _wasLandscape;
 
-  /// What the sheet is told once the frame is built: whether the player stands beside the pages.
-  bool _dockWanted = false;
-
   /// Whether the status bar of the system is hidden as things are: a phone on its side has no height to spare. A swipe
   /// from the top edge brings it back for a moment. An iPhone does it by itself, and a browser has none.
   bool _statusWanted = false;
@@ -1054,7 +981,7 @@ class _HomeShellState extends State<HomeShell>
   }
 
   /// A phone turned on its side while the picture plays and the player is open shows the picture across the whole
-  /// screen, as video apps do. A tablet has room for the picture in the player beside the pages.
+  /// screen, as video apps do. A tablet has room for the picture in the player on its side.
   void _watchTurn(Size window, RoomController room) {
     final landscape = window.width > window.height;
     final turned = _wasLandscape == false && landscape;
@@ -1075,20 +1002,11 @@ class _HomeShellState extends State<HomeShell>
   Widget build(BuildContext context) {
     final controller = AppScope.roomOf(context);
     final window = MediaQuery.sizeOf(context);
-    // The player stands beside the pages in a window that is wider than it is tall, while a song is on
     final tv = TvScope.of(context);
-    final dock = _hasSong && !tv ? HomeShell.dockWidthFor(window) : 0.0;
-    final docked = dock > 0;
-    final layout = HomeShell.layoutFor(window, dock, tv: tv);
+    final layout = HomeShell.layoutFor(window, tv: tv);
     _watchTurn(window, controller);
     _statusWanted = window.height < 480 && window.width > window.height;
     WidgetsBinding.instance.addPostFrameCallback((_) => _applyStatus());
-    _dockWanted = docked;
-    if (_sheet.docked.value != docked) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _sheet.setDocked(_dockWanted);
-      });
-    }
     // Which part lies next to which, for the arrows of a remote
     _zones.neighbours = layout == ShellLayout.bars
         ? const {
@@ -1097,20 +1015,13 @@ class _HomeShellState extends State<HomeShell>
           }
         : {
             FocusZone.nav: const {TraversalDirection.right: FocusZone.page},
-            FocusZone.page: {
+            FocusZone.page: const {
               TraversalDirection.left: FocusZone.nav,
-              if (docked)
-                TraversalDirection.right: FocusZone.player
-              else
-                TraversalDirection.down: FocusZone.player,
+              TraversalDirection.down: FocusZone.player,
             },
-            FocusZone.player: {
-              if (docked)
-                TraversalDirection.left: FocusZone.page
-              else ...{
-                TraversalDirection.up: FocusZone.page,
-                TraversalDirection.left: FocusZone.nav,
-              },
+            FocusZone.player: const {
+              TraversalDirection.up: FocusZone.page,
+              TraversalDirection.left: FocusZone.nav,
             },
           };
     final pages = BarsFold(
@@ -1174,7 +1085,6 @@ class _HomeShellState extends State<HomeShell>
                       listenable: _stack,
                       builder: (context, _) => _Side(
                         layout: layout,
-                        dock: dock,
                         controller: controller,
                         index: _tab,
                         where: _watchers[_tab].top,
@@ -1206,27 +1116,8 @@ class _HomeShellState extends State<HomeShell>
             )
           : null,
     );
-    // A toast floats over the pages, clear of the player beside them, with no mini player to lift it over
-    final theme = Theme.of(context);
-    final shown = docked
-        ? Theme(
-            data: theme.copyWith(
-              snackBarTheme: theme.snackBarTheme.copyWith(
-                width: null,
-                insetPadding: EdgeInsets.fromLTRB(
-                  15,
-                  5,
-                  15 + dock + 32,
-                  10 + MediaQuery.viewPaddingOf(context).bottom,
-                ),
-              ),
-            ),
-            child: home,
-          )
-        : home;
     return ShellWindow(
       size: window,
-      dock: dock,
       child: ZoneArrows(
         zones: _zones,
         child: PlayerSheetScope(
@@ -1239,15 +1130,14 @@ class _HomeShellState extends State<HomeShell>
               // With keys, the bottom of a page's pages is the tabs: Back goes to them before it goes anywhere else
               final inPage = keysAreInUse && _zones.current == FocusZone.page;
               return PopScope(
-                // Beside the pages the player is not a layer to go back out of: Back is the pages'
                 canPop:
-                    !(_sheet.isOpen && !docked) &&
+                    !_sheet.isOpen &&
                     !(_current?.canPop() ?? false) &&
                     _tab == 0 &&
                     !inPage,
                 onPopInvokedWithResult: (didPop, _) {
                   if (didPop) return;
-                  if (_sheet.isOpen && !docked) {
+                  if (_sheet.isOpen) {
                     _sheet.back();
                   } else if (_current?.canPop() ?? false) {
                     _current?.maybePop();
@@ -1271,11 +1161,10 @@ class _HomeShellState extends State<HomeShell>
                   // Nothing to draw behind a fully open player
                   AnimatedBuilder(
                     animation: _sheet.position,
-                    child: shown,
-                    // Hidden behind the full player: not drawn, and its small animations stand still too. Not when the
-                    // player stands beside the pages: they show
+                    child: home,
+                    // Hidden behind the full player: not drawn, and its small animations stand still too
                     builder: (context, home) {
-                      final covered = _sheet.position.value == 1 && !docked;
+                      final covered = _sheet.position.value == 1;
                       // A page that is hidden must not keep the arrow keys either
                       return TickerMode(
                         enabled: !covered,
@@ -1286,8 +1175,7 @@ class _HomeShellState extends State<HomeShell>
                       );
                     },
                   ),
-                  if (!docked)
-                    PlayerSheetLayer(controller: _sheet, folded: _drop),
+                  PlayerSheetLayer(controller: _sheet, folded: _drop),
                   if (kIsWeb) VideoFrameHost(sheet: _sheet),
                   // While another device plays, the buttons of the phone's volume are for it
                   const RemoteVolumeKeys(),
@@ -1301,12 +1189,10 @@ class _HomeShellState extends State<HomeShell>
   }
 }
 
-/// The pages of a large window beside a rail or a sidebar, with the player floating over their bottom, or, in a window
-/// that is wider than it is tall, standing beside them on the right.
+/// The pages of a large window beside a rail or a sidebar, with the player floating over their bottom.
 class _Side extends StatelessWidget {
   const _Side({
     required this.layout,
-    required this.dock,
     required this.controller,
     required this.index,
     required this.where,
@@ -1319,9 +1205,6 @@ class _Side extends StatelessWidget {
   });
 
   final ShellLayout layout;
-
-  /// Width of the player that stands beside the pages, 0 with none.
-  final double dock;
   final RoomController controller;
   final int index;
 
@@ -1364,33 +1247,21 @@ class _Side extends StatelessWidget {
     final right = padding.right;
     final inset =
         left + (rail ? edge + railWidth + edge : _gap + _Sidebar.width + _gap);
-    // The player beside the pages stands as far from the window's foot as it does from its top, over the system's bar
-    // rather than above it (the pages go under it too): above it the card left a band the height of a tablet's
-    // navigation bar. What is in the card keeps above the bar (`bottomInset`). The rail and the sidebar keep above it:
-    // Settings is at their foot and would be under the bar
+    // The rail and the sidebar keep above the system's bar: Settings is at their foot and would be under it
     final frame = compact
         ? compactBottom
         : rail
         ? railBottom
         : _gap;
     final bottom = padding.bottom + frame;
-    // The player beside the pages: its width, and the space between it and the window's edge and the pages, which is the
-    // one the rail has
-    final edgeSide = rail ? edge : _gap;
-    final slot = dock > 0 ? dock + 2 * edgeSide : 0.0;
     return LayoutBuilder(
       builder: (context, box) {
-        final content = box.maxWidth - inset - right - slot;
+        final content = box.maxWidth - inset - right;
         final mini = (content - 32).clamp(0.0, compact ? 400.0 : 460.0);
-        // The pages are laid out for what is left of the window: what they read of its size is that
-        final media = MediaQuery.of(context)
-            .removePadding(removeLeft: true, removeRight: true);
-        final pages = MediaQuery(
-          data: slot > 0
-              ? media.copyWith(
-                  size: Size(media.size.width - slot, media.size.height),
-                )
-              : media,
+        final pages = MediaQuery.removePadding(
+          context: context,
+          removeLeft: true,
+          removeRight: true,
           child: child,
         );
         return Stack(
@@ -1399,7 +1270,7 @@ class _Side extends StatelessWidget {
             Positioned.fill(
               child: SideInset(
                 left: inset,
-                right: right + slot,
+                right: right,
                 // What the pages are inset by is said once: a safe area inside a page is not to take it again
                 child: pages,
               ),
@@ -1444,47 +1315,30 @@ class _Side extends StatelessWidget {
                   ),
                 ),
               ),
-            // The player beside the pages: a card with its own colours, as tall as the rail
-            if (dock > 0)
-              Positioned(
-                right: right + edgeSide,
-                top: padding.top + edgeSide,
-                bottom: frame,
-                width: dock,
+            // The mini player floats in the middle of the pages, the player bar runs along them
+            Positioned(
+              left: rail ? inset + (content - mini) / 2 : inset,
+              right: rail ? null : right + _gap,
+              width: rail ? mini : null,
+              bottom: bottom,
+              child: GlassLayer(
+                backdropKey: _backdrop,
                 child: zones.zone(
                   FocusZone.player,
-                  NowPlayingPage(
-                    docked: true,
-                    bottomInset: math.max(0.0, padding.bottom - frame),
-                  ),
-                ),
-              ),
-            // The mini player floats in the middle of the pages, the player bar runs along them. Not with the player
-            // beside them, which has all of it
-            if (dock == 0)
-              Positioned(
-                left: rail ? inset + (content - mini) / 2 : inset,
-                right: rail ? null : right + _gap,
-                width: rail ? mini : null,
-                bottom: bottom,
-                child: GlassLayer(
-                  backdropKey: _backdrop,
-                  child: zones.zone(
-                    FocusZone.player,
-                    rail
-                        ? MiniPlayer(controller: controller)
-                        // A wide window can be wider than the song and its buttons need: the bar stays a capsule in the
-                        // middle of the pages instead of running across all of them
-                        : Align(
-                            heightFactor: 1,
-                            child: ConstrainedBox(
-                              constraints: const BoxConstraints(maxWidth: 740),
-                              child: PlayerBar(controller: controller),
-                            ),
+                  rail
+                      ? MiniPlayer(controller: controller)
+                      // A wide window can be wider than the song and its buttons need: the bar stays a capsule in the
+                      // middle of the pages instead of running across all of them
+                      : Align(
+                          heightFactor: 1,
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 740),
+                            child: PlayerBar(controller: controller),
                           ),
-                  ),
+                        ),
                 ),
               ),
+            ),
           ],
         );
       },

@@ -89,7 +89,8 @@ void main() {
 
   testWidgets('the "..." menu of the small player says the hour while one is set', (tester) async {
     final backend = await openStyled(tester, PlayerStyle.classic);
-    await resize(tester, 844, 390);
+    // Too narrow to be laid out on its side: the small player, which has the timer in its menu
+    await resize(tester, 540, 360);
     backend.emit(SleepEvent(SleepState(mode: SleepMode.time, endsAt: now.add(const Duration(minutes: 30)))));
     await tester.pump(const Duration(milliseconds: 50));
     await tester.tap(find.descendant(of: find.byType(NowPlayingPage), matching: find.byType(PlayerMoreButton)));

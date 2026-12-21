@@ -19,7 +19,7 @@ class AmbientBackdrop extends StatefulWidget {
   /// How far down the page the glow reaches.
   static const glowHeight = 0.34;
 
-  /// True while the full player sheet covers the whole screen (not docked), so the hidden backdrop skips CoverGlow.top work.
+  /// True while the full player sheet covers the whole screen, so the hidden backdrop skips CoverGlow.top work.
   static final covered = ValueNotifier<bool>(false);
 
   @override

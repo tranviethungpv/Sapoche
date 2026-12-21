@@ -586,7 +586,9 @@ void main() {
           tester,
           snapshot: sampleRoom(roomAutoplay: true),
         );
-        backend.radioResult = const SongRadio(tracks: [song]);
+        backend.radioResult = const SongRadio(
+          tracks: [song, MusicTrack(videoId: 'radioSongaa', title: 'Another one', artist: 'Someone', durMs: 200000)],
+        );
         await openPanel(tester, 'Up next');
 
         // The room has lined nothing up yet: the radio is only offered, under "Suggested"; the button has the icon alone
@@ -597,6 +599,16 @@ void main() {
         expect(backend.calls.last, 'roomAutoplay false');
       },
     );
+
+    testWidgets('with nothing to suggest there is no "Suggested" heading over nothing', (tester) async {
+      final backend = await openPlayer(tester, snapshot: sampleRoom(roomAutoplay: true));
+      // The radio has only the song playing, which is not suggested after itself
+      backend.radioResult = const SongRadio(tracks: [song]);
+      await openPanel(tester, 'Up next');
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text('Suggested'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
 
     testWidgets(
       'guests that may only add songs see the room\'s autoplay but cannot change it',

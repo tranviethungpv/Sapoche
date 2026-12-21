@@ -196,9 +196,10 @@ void main() {
   });
 
   group('the player in a wide window', () {
-    testWidgets('stands beside the pages, with the lyrics when asked, and the queue when asked', (tester) async {
+    testWidgets('opens from the player bar, with the lyrics when asked, and the queue when asked', (tester) async {
       await pumpAt(tester, 1280, 800);
-      expect(find.byType(PlayerBar), findsNothing);
+      await tester.tapAt(tester.getTopLeft(find.byType(PlayerBar)) + const Offset(40, 30));
+      await tester.pumpAndSettle();
       await tester.tap(find.byTooltip(S.lyrics));
       await tester.pump(const Duration(milliseconds: 400));
       await tester.pump(const Duration(milliseconds: 400));
@@ -219,7 +220,6 @@ void main() {
 
   testWidgets('the last row of a long list, scrolled to the end, is above the player bar in a wide window', (tester) async {
     final (backend, _) = await pumpApp(tester);
-    // Taller than it is wide: a window on its side has the player beside the pages, with no bar
     await resize(tester, 1400, 1500);
     backend.emit(StateEvent(sampleRoom(songs: 16)));
     backend.emit(const PositionEvent(PlayerPosition(playing: true, positionMs: 4000, durationMs: 200000)));

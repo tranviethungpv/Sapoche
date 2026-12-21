@@ -15,7 +15,6 @@ import '../widgets/playback_bar.dart';
 import '../widgets/volume_bar.dart';
 import '../widgets/whole_pixel_clip.dart';
 import 'classic_player.dart';
-import 'look.dart';
 import '../connect_ui.dart';
 import 'lyrics_ticker.dart';
 import 'parts.dart';
@@ -155,11 +154,7 @@ class AppleMusicPlayer extends StatelessWidget {
                   clipBehavior: Clip.none,
                   alignment: Alignment.center,
                   children: [
-                    // Beside the pages the player is not pulled down: no handle
-                    if (!PlayerLookScope.dockedOf(context))
-                      PlayerGrabber(
-                        color: p.textTertiary.withValues(alpha: 0.5),
-                      ),
+                    PlayerGrabber(color: p.textTertiary.withValues(alpha: 0.5)),
                     Positioned(
                       right: 12,
                       child: ModeToggle(controller: controller),
@@ -213,7 +208,7 @@ class AppleMusicPlayer extends StatelessWidget {
                     controller: controller,
                     middle: controller.snapshot.video || kIsWeb
                         ? null
-                        : _Quality(controller: controller),
+                        : PlayerQuality(controller: controller),
                   ),
                   const SizedBox(height: 6),
                   TransportRow(controller: controller),
@@ -326,7 +321,7 @@ class _FullCover extends StatelessWidget {
                   ).createShader(rect),
                   child: CoverSlot(
                     controller: sheet,
-                    child: _CoverPicture(
+                    child: FullCoverPicture(
                       pageCover: sheet.pageCover,
                       url: current.thumb,
                       width: box.maxWidth,
@@ -417,16 +412,15 @@ class _FullCover extends StatelessWidget {
                 right: 12,
                 child: ModeToggle(controller: controller, onPicture: true),
               ),
-              // The way out, on the picture: not beside the pages, where the player is not pulled down
-              if (!PlayerLookScope.dockedOf(context))
-                Positioned(
-                  top: top + 6,
-                  left: 0,
-                  right: 0,
-                  child: const Center(
-                    child: PlayerGrabber(color: Color(0xB3FFFFFF)),
-                  ),
+              // The way out, on the picture
+              Positioned(
+                top: top + 6,
+                left: 0,
+                right: 0,
+                child: const Center(
+                  child: PlayerGrabber(color: Color(0xB3FFFFFF)),
                 ),
+              ),
               Positioned(
                 left: _margin,
                 right: _margin,
@@ -444,18 +438,23 @@ class _FullCover extends StatelessWidget {
 /// The picture of the full cover, [width] by [height]. A place wider than tall (the card of a tablet, or beside the
 /// pages on a phone on its side) shows the picture square, as wide as the place and cut at the top and foot: a wide crop
 /// of a square cover held in the black of a 16:9 thumbnail would show the black at the sides, and the square's edges.
-class _CoverPicture extends StatelessWidget {
-  const _CoverPicture({
+class FullCoverPicture extends StatelessWidget {
+  const FullCoverPicture({
+    super.key,
     required this.pageCover,
     required this.url,
     required this.width,
     required this.height,
+    this.axis = Axis.vertical,
   });
 
   final GlobalKey pageCover;
   final String? url;
   final double width;
   final double height;
+
+  /// The edge the mask over the picture melts away at: the foot, or the right edge on a screen on its side.
+  final Axis axis;
 
   @override
   Widget build(BuildContext context) {
@@ -465,6 +464,7 @@ class _CoverPicture extends StatelessWidget {
     // and what is drawn there shows as a line across the cover (on the phone and the Tab S7)
     return WholePixelClip(
       key: pageCover,
+      axis: axis,
       child: OverflowBox(
         minHeight: side,
         maxHeight: side,
@@ -570,7 +570,7 @@ class _CompactCover extends StatelessWidget {
                 ).createShader(rect),
                 child: CoverSlot(
                   controller: sheet,
-                  child: _CoverPicture(
+                  child: FullCoverPicture(
                     pageCover: sheet.pageCover,
                     url: current.thumb,
                     width: box.maxWidth,
@@ -600,8 +600,8 @@ class _CompactCover extends StatelessWidget {
 
 /// The actual codec, bitrate and sample rate of the stream or file playing right now, in the line between the two
 /// times. Hidden until the player knows what it is playing (and never shown on the web, where YouTube's frame hides it).
-class _Quality extends StatelessWidget {
-  const _Quality({required this.controller});
+class PlayerQuality extends StatelessWidget {
+  const PlayerQuality({super.key, required this.controller});
 
   final RoomController controller;
 

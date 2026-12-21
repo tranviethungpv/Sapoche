@@ -171,8 +171,6 @@ class _TallState extends State<_Tall> {
   /// where the pull had put it.
   bool _onScroll(ScrollNotification n) {
     final sheet = PlayerSheetScope.of(context);
-    // Beside the pages the player is not pulled down
-    if (PlayerLookScope.dockedOf(context)) return false;
     if (n is OverscrollNotification &&
         n.dragDetails != null &&
         (n.overscroll < 0 || _pulling)) {
@@ -198,9 +196,7 @@ class _TallState extends State<_Tall> {
     final theme = Theme.of(context).textTheme;
     final panel = widget.panel;
     final current = widget.current;
-    // Beside the pages the card is narrow, and the cover is all it has to show
-    final docked = PlayerLookScope.dockedOf(context);
-    final margin = docked ? playerDockMargin : _margin;
+    const margin = _margin;
     return Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: playerColumnMax),
@@ -213,11 +209,7 @@ class _TallState extends State<_Tall> {
               child: Row(
                 children: [
                   const SizedBox(width: 6),
-                  // Beside the pages the player has no way out; the room it takes keeps the line in the middle
-                  if (PlayerLookScope.dockedOf(context))
-                    const SizedBox(width: 48)
-                  else
-                    const PlayerCloseButton(),
+                  const PlayerCloseButton(),
                   Expanded(
                     // The album, when YouTube Music has said which it is (the queue knows only the song)
                     child: FutureBuilder<SongRadio>(
@@ -275,7 +267,7 @@ class _TallState extends State<_Tall> {
                     margin: margin,
                     showMore: false,
                     // The cover is as wide as the title: what the rest of the face costs is kept to a little
-                    gap: docked ? 10 : 14,
+                    gap: 14,
                     // The running line of the lyrics stands between the cover and the title, and costs its height
                     bottom: _c.snapshot.video ? 4 : 4 + 28 + 24,
                     lowered: true,
@@ -295,7 +287,7 @@ class _TallState extends State<_Tall> {
               ),
             ),
             Padding(
-              padding: EdgeInsets.symmetric(horizontal: margin),
+              padding: const EdgeInsets.symmetric(horizontal: margin),
               child: Column(
                 children: [
                   const SizedBox(height: 2),
@@ -317,7 +309,7 @@ class _TallState extends State<_Tall> {
                     const SizedBox(height: 6),
                     RoomStrip(controller: _c),
                   ],
-                  SizedBox(height: docked ? 4 : 12),
+                  const SizedBox(height: 12),
                 ],
               ),
             ),
@@ -331,7 +323,7 @@ class _TallState extends State<_Tall> {
   Widget build(BuildContext context) {
     // A page held open (a panel) is one screen: the cards are for the cover
     if (widget.panel != NowPlayingPanel.cover) return _face();
-    final cards = _Cards(
+    final cards = PlayerCards(
       controller: _c,
       current: widget.current,
       onChoose: widget.onChoose,
@@ -557,7 +549,7 @@ class _Scrolling extends StatelessWidget {
                   showMore: false,
                   extra: ModeToggle(controller: controller),
                 ),
-                _Cards(
+                PlayerCards(
                   controller: controller,
                   current: current,
                   onChoose: onChoose,
@@ -624,12 +616,14 @@ class _StickyHeader extends StatelessWidget {
 }
 
 /// The cards under the face. Each is a way into a page of the player, with a little of what is on it.
-class _Cards extends StatelessWidget {
-  const _Cards({
+class PlayerCards extends StatelessWidget {
+  const PlayerCards({
+    super.key,
     required this.controller,
     required this.current,
     required this.onChoose,
     this.margin = _margin - 6,
+    this.columns = 1,
   });
 
   final RoomController controller;
@@ -639,35 +633,47 @@ class _Cards extends StatelessWidget {
   /// The space at each side of the cards.
   final double margin;
 
+  /// Two on a wide screen on its side: the lyrics and the artist at the left, more of the queue and the comments at the
+  /// right.
+  final int columns;
+
   @override
   Widget build(BuildContext context) {
     final upNext = controller.snapshot.upNext;
+    final two = columns > 1;
+    final first = [
+      _LyricsCard(
+        controller: controller,
+        current: current,
+        onTap: () => onChoose(NowPlayingPanel.lyrics),
+      ),
+      if (!current.isLocal)
+        _ArtistCard(key: ValueKey('artist-${current.videoId}'), track: current),
+    ];
+    final second = [
+      if (upNext.isNotEmpty)
+        _UpNextCard(
+          songs: upNext.take(two ? 5 : 3).toList(),
+          onTap: () => onChoose(NowPlayingPanel.upNext),
+        ),
+      _CommentsCard(
+        key: ValueKey('comments-${current.videoId}'),
+        current: current,
+        onTap: () => onChoose(NowPlayingPanel.comments),
+      ),
+    ];
     return Padding(
       padding: EdgeInsets.fromLTRB(margin, 8, margin, 32),
-      child: Column(
-        children: [
-          _LyricsCard(
-            controller: controller,
-            current: current,
-            onTap: () => onChoose(NowPlayingPanel.lyrics),
-          ),
-          if (!current.isLocal)
-            _ArtistCard(
-              key: ValueKey('artist-${current.videoId}'),
-              track: current,
-            ),
-          if (upNext.isNotEmpty)
-            _UpNextCard(
-              songs: upNext.take(3).toList(),
-              onTap: () => onChoose(NowPlayingPanel.upNext),
-            ),
-          _CommentsCard(
-            key: ValueKey('comments-${current.videoId}'),
-            current: current,
-            onTap: () => onChoose(NowPlayingPanel.comments),
-          ),
-        ],
-      ),
+      child: two
+          ? Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(child: Column(children: first)),
+                const SizedBox(width: 14),
+                Expanded(child: Column(children: second)),
+              ],
+            )
+          : Column(children: [...first, ...second]),
     );
   }
 }

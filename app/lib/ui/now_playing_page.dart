@@ -9,6 +9,7 @@ import '../theme/palette.dart';
 import '../theme/theme.dart';
 import 'player/apple_music_player.dart';
 import 'player/classic_player.dart';
+import 'player/landscape_player.dart';
 import 'player/look.dart';
 import 'player/parts.dart';
 import 'player/spotify_player.dart';
@@ -20,16 +21,10 @@ import 'widgets/flat_backdrop.dart';
 import 'widgets/player_backdrop.dart';
 import 'widgets/reactions.dart';
 
-/// The full player. [docked] is the one that stands beside the pages of a window wider than it is tall, a card of its
-/// own: it is always there, so it has no handle to pull it down and no way out, and it is laid out for its own size.
+/// The full player, a sheet over the whole window; on a window wider than it is tall, laid out on its side
+/// ([LandscapePlayer]).
 class NowPlayingPage extends StatelessWidget {
-  const NowPlayingPage({super.key, this.docked = false, this.bottomInset = 0});
-
-  final bool docked;
-
-  /// For the docked card: how far up the system's bar comes into it, when the card stands lower than the bar's top (it
-  /// is to be as far from the edge of the window as it is at the top). What is in the card keeps above it.
-  final double bottomInset;
+  const NowPlayingPage({super.key});
 
   /// Dark theme kept for the full-cover player while the app is in the light theme, built again only when the accent
   /// or effects level changes so `_BodyState._onCoverTheme` keeps its cached copy.
@@ -71,20 +66,13 @@ class NowPlayingPage extends StatelessWidget {
         final dark = appDark || forceDark;
         // Icons in the status bar and the navigation bar: light on a dark player, dark on a light one
         final icons = dark ? Brightness.light : Brightness.dark;
-        Widget page = _PlayerPage(
-          style: style,
-          appTheme: appTheme,
-          docked: docked,
-          bottomInset: docked ? bottomInset : 0,
-        );
+        Widget page = _PlayerPage(style: style, appTheme: appTheme);
         if (forceDark && !appDark) {
           page = Theme(
             data: _darkFor(settings.accent, Calm.level.value),
             child: page,
           );
         }
-        // Beside the pages the status bar is theirs
-        if (docked) return page;
         return AnnotatedRegion<SystemUiOverlayStyle>(
           value: SystemUiOverlayStyle(
             statusBarBrightness: dark ? Brightness.dark : Brightness.light,
@@ -99,20 +87,10 @@ class NowPlayingPage extends StatelessWidget {
 }
 
 class _PlayerPage extends StatelessWidget {
-  const _PlayerPage({
-    required this.style,
-    required this.appTheme,
-    required this.docked,
-    this.bottomInset = 0,
-  });
+  const _PlayerPage({required this.style, required this.appTheme});
 
   final PlayerStyle style;
   final ThemeData appTheme;
-  final bool docked;
-  final double bottomInset;
-
-  /// The corners of the card the docked player is.
-  static const cardRadius = 26.0;
 
   @override
   Widget build(BuildContext context) {
@@ -124,9 +102,7 @@ class _PlayerPage extends StatelessWidget {
         final current = controller.snapshot.current;
         if (current == null) {
           // The queue emptied while the sheet was open
-          if (!docked) {
-            WidgetsBinding.instance.addPostFrameCallback((_) => sheet.close());
-          }
+          WidgetsBinding.instance.addPostFrameCallback((_) => sheet.close());
           return const SizedBox.shrink();
         }
         return _Body(
@@ -134,32 +110,10 @@ class _PlayerPage extends StatelessWidget {
           current: current,
           style: style,
           appTheme: appTheme,
-          docked: docked,
         );
       },
     );
-    if (docked) {
-      // A card of its own size: what is inside it reads that size, with no notch or bar of the window's, but the one
-      // that is under the foot of it
-      return LayoutBuilder(
-        builder: (context, box) => MediaQuery(
-          data: MediaQuery.of(context).copyWith(
-            size: box.biggest,
-            padding: EdgeInsets.only(bottom: bottomInset),
-            viewPadding: EdgeInsets.only(bottom: bottomInset),
-            viewInsets: EdgeInsets.zero,
-          ),
-          child: Material(
-            color: Theme.of(context).scaffoldBackgroundColor,
-            clipBehavior: Clip.antiAlias,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(cardRadius),
-            ),
-            child: body,
-          ),
-        ),
-      );
-    }
+
     return PlayerPull(
       child: KeyedSubtree(
         key: sheet.pageRoot,
@@ -175,7 +129,6 @@ class _Body extends StatefulWidget {
     required this.current,
     required this.style,
     required this.appTheme,
-    required this.docked,
   });
 
   final RoomController controller;
@@ -184,7 +137,6 @@ class _Body extends StatefulWidget {
 
   /// The theme of the app outside the player, for the sheets and dialogs opened from it ([_PopupTheme]).
   final ThemeData appTheme;
-  final bool docked;
 
   @override
   State<_Body> createState() => _BodyState();
@@ -210,7 +162,7 @@ class _BodyState extends State<_Body> {
   }
 
   /// A second touch on the button of the panel that is open goes back to the cover. The panel is the sheet's, so that it
-  /// stays through the turning of the phone, when the player is a sheet and then a card beside the pages.
+  /// stays through the turning of the phone, when the player is laid out upright and then on its side.
   void _show(NowPlayingPanel panel) {
     final shown = PlayerSheetScope.of(context).panel;
     shown.value = shown.value == panel ? NowPlayingPanel.cover : panel;
@@ -222,16 +174,30 @@ class _BodyState extends State<_Body> {
   @override
   Widget build(BuildContext context) {
     final look = PlayerLook.of(widget.style);
-    final docked = widget.docked;
     final shown = PlayerSheetScope.of(context).panel;
     // The full cover runs up under the status bar, whose icons are then on the picture: light ones
     final bleed =
         widget.style == PlayerStyle.appleMusic &&
-        !docked &&
         MediaQuery.orientationOf(context) == Orientation.portrait;
     final tv = TvScope.of(context);
+    final media = MediaQuery.of(context);
+    // On its side the player keeps clear of the system's bars and a notch itself, as the TV's does: the full cover runs
+    // to the window's edge (a safe area pushed it in and left a seam on the TV, 2026-12-03)
+    final wide =
+        media.size.width > media.size.height &&
+        media.size.width >= landscapeMinWidth;
+    final landscape = !tv && playerIsLandscape(media.size, media.padding);
+    if (!tv && wide && !landscape) tellLandscapeTooShort(media.size);
     Widget player(NowPlayingPanel panel) => tv
         ? TvPlayer(
+            controller: _c,
+            current: widget.current,
+            panel: panel,
+            onPanel: _show,
+            onChoose: _choose,
+          )
+        : landscape
+        ? LandscapePlayer(
             controller: _c,
             current: widget.current,
             panel: panel,
@@ -266,7 +232,6 @@ class _BodyState extends State<_Body> {
       builder: (context, panel, _) => PlayerLookScope(
         look: look,
         onPanel: _choose,
-        docked: docked,
         child: Stack(
           fit: StackFit.expand,
           children: [
@@ -294,8 +259,9 @@ class _BodyState extends State<_Body> {
                 theme: Theme.of(context),
                 child: ReactionShower(
                   controller: _c,
-                  // The TV player keeps itself clear of the system bars: its cover runs to the edges
-                  child: tv
+                  // The TV player and the one on its side keep themselves clear of the system bars: their covers run
+                  // to the edges
+                  child: tv || landscape
                       ? player(panel)
                       : SafeArea(top: !bleed, child: player(panel)),
                 ),

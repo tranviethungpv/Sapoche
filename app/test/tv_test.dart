@@ -81,7 +81,6 @@ void main() {
         final context = tester.element(find.byType(HomeShell));
         expect(MediaQuery.sizeOf(context).height, 540);
         expect(HomeShell.layoutOf(context), ShellLayout.rail);
-        expect(HomeShell.isDocked(context), isFalse);
         expect(tester.takeException(), isNull);
       });
     }

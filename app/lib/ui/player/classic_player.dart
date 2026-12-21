@@ -25,11 +25,8 @@ import '../widgets/motion.dart';
 
 /// Side of the full player's cover. It depends only on the screen, so the cover can be decoded
 /// at this size before the player is ever opened.
-double coverSize(MediaQueryData media, {double margin = playerMargin, bool docked = false}) {
+double coverSize(MediaQueryData media, {double margin = playerMargin}) {
   final across = min(media.size.width, playerColumnMax) - 2 * margin;
-  // Beside the pages the card is as tall as the window and the stage that holds the cover measures what height is left
-  // (`PlayerCoverStage`): only the width is asked here
-  if (docked) return across.clamp(140.0, playerColumnMax - 2 * margin);
   // Everything except the cover needs about this much height (the seek bar, the buttons, the volume, the icons); the
   // cover takes what is left. Its side margins are the ones of Apple Music, 32 on each side
   final otherContent = 460.0 * playerScale(media);
@@ -39,9 +36,6 @@ double coverSize(MediaQueryData media, {double margin = playerMargin, bool docke
 
 /// The side margin of the full player: the cover, the title, the seek bar and the buttons all start and end on it.
 const playerMargin = 32.0;
-
-/// The same beside the pages, in a card that is only a third of a tablet's width.
-const playerDockMargin = 16.0;
 
 /// How wide the upright player's column gets. On a tablet it does not stretch across the screen: a cover that is a
 /// third of the screen is out of proportion with buttons the size of a phone's.
@@ -53,17 +47,9 @@ const playerBottomGap = 28.0;
 /// A player shorter than this (a phone on its side) has no height for the upright column and draws the small one.
 const playerCompactHeight = 480.0;
 
-/// The card beside the pages is short in a window that is wide and not tall (a laptop, a TV at 960x540 dp): under this
-/// the upright column would leave the cover a few dp, so it draws the small player too, which has the volume and the icons
-/// in the "…" of the song.
-const playerDockCompactHeight = 620.0;
-
 /// Whether a player [height] dp tall, drawn here, is the small one.
 bool playerIsCompact(BuildContext context, double height) =>
-    height <
-    (PlayerLookScope.dockedOf(context)
-        ? playerDockCompactHeight
-        : playerCompactHeight);
+    height < playerCompactHeight;
 
 /// The most the small player grows across: beside a wide window it stays a column.
 const playerCompactWidthMax = 560.0;
@@ -184,35 +170,23 @@ class ClassicPlayer extends StatelessWidget {
 
   Widget _tall(BuildContext context) {
     final p = context.palette;
-    final docked = PlayerLookScope.dockedOf(context);
 
     // On a tablet held upright the column does not stretch across the screen
     return Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: playerColumnMax),
-        child: _tallColumn(context, p, current, docked: docked),
+        child: _tallColumn(context, p, current),
       ),
     );
   }
 
-  Widget _tallColumn(
-    BuildContext context,
-    Palette p,
-    QueueEntry current, {
-    required bool docked,
-  }) {
-    // Beside the pages the card is narrow and the cover is all it has to show: its margins are smaller
-    final margin = docked ? playerDockMargin : playerMargin;
+  Widget _tallColumn(BuildContext context, Palette p, QueueEntry current) {
+    const margin = playerMargin;
     return Column(
       children: [
-        // Beside the pages the player is not pulled down: no handle
-        if (docked)
-          const SizedBox(height: 14)
-        else ...[
-          const SizedBox(height: 6),
-          PlayerGrabber(color: p.textTertiary.withValues(alpha: 0.5)),
-          const SizedBox(height: 10),
-        ],
+        const SizedBox(height: 6),
+        PlayerGrabber(color: p.textTertiary.withValues(alpha: 0.5)),
+        const SizedBox(height: 10),
         ModePill(controller: _c),
         Expanded(
           child: AnimatedSwitcher(
@@ -225,9 +199,8 @@ class ClassicPlayer extends StatelessWidget {
                 controller: _c,
                 current: current,
                 margin: margin,
-                // The card has no height to spare: the cover has what these would take
-                gap: docked ? 16 : _coverGap,
-                bottom: docked ? 6 : 16,
+                gap: _coverGap,
+                bottom: 16,
               ),
               _ => PlayerPanelStage(
                 key: ValueKey(panel),
@@ -240,12 +213,12 @@ class ClassicPlayer extends StatelessWidget {
           ),
         ),
         Padding(
-          padding: EdgeInsets.symmetric(horizontal: margin),
+          padding: const EdgeInsets.symmetric(horizontal: margin),
           child: Column(
             children: [
-              SizedBox(height: docked ? 8 : 14),
+              const SizedBox(height: 14),
               PlaybackBar(controller: _c),
-              SizedBox(height: docked ? 8 : 14),
+              const SizedBox(height: 14),
               TransportRow(controller: _c),
               const SizedBox(height: 6),
               // A browser has no volume of its own to set: the tab follows the computer's
@@ -260,7 +233,7 @@ class ClassicPlayer extends StatelessWidget {
                 const SizedBox(height: 6),
                 RoomStrip(controller: _c),
               ],
-              SizedBox(height: docked ? 14 : playerBottomGap),
+              const SizedBox(height: playerBottomGap),
             ],
           ),
         ),
@@ -310,8 +283,7 @@ class PlayerCoverStage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final docked = PlayerLookScope.dockedOf(context);
-    final artSize = coverSize(MediaQuery.of(context), margin: margin, docked: docked);
+    final artSize = coverSize(MediaQuery.of(context), margin: margin);
     if (controller.snapshot.video) {
       // The picture takes all the height there is and keeps its own shape in it: a wide one is as wide as the
       // column, an upright one as tall as the place, never over the title and the controls
@@ -459,7 +431,7 @@ class PlayerPanelStage extends StatelessWidget {
     final p = context.palette;
     final theme = Theme.of(context).textTheme;
     final look = PlayerLookScope.of(context);
-    final margin = PlayerLookScope.dockedOf(context) ? playerDockMargin : playerMargin;
+    const margin = playerMargin;
     final side = compact ? 16.0 : margin;
     return Column(
       children: [

@@ -64,14 +64,12 @@ void main() {
       (599.0, 900.0, ShellLayout.bars),
       (540.0, 360.0, ShellLayout.bars),
       (820.0, 1180.0, ShellLayout.rail),
-      // With the player beside the pages a sidebar stays only where the pages keep 560 dp
       (915.0, 412.0, ShellLayout.rail),
-      (1024.0, 768.0, ShellLayout.rail),
-      (1180.0, 820.0, ShellLayout.rail),
+      (1024.0, 768.0, ShellLayout.sidebar),
+      (1180.0, 820.0, ShellLayout.sidebar),
       (1280.0, 800.0, ShellLayout.sidebar),
       (1440.0, 900.0, ShellLayout.sidebar),
       (1920.0, 1080.0, ShellLayout.sidebar),
-      // Tall, a window has no player beside the pages and keeps the sidebar it had
       (1180.0, 1500.0, ShellLayout.sidebar),
     ]) {
       testWidgets('${width}x$height is $layout', (tester) async {
@@ -106,94 +104,45 @@ void main() {
     );
   }
 
-  group('the player beside the pages', () {
-    // The pages have what is left of the window: the rail or the sidebar, the card and the gaps round it
-    for (final (width, height, dock, gap) in [
-      (844.0, 390.0, 337.6, 12.0),
-      (915.0, 412.0, 360.0, 12.0),
-      (1024.0, 768.0, 360.0, 16.0),
-      (1180.0, 820.0, 377.6, 16.0),
-      (1280.0, 800.0, 409.6, 12.0),
-      (1440.0, 900.0, 440.0, 12.0),
+  group('a window on its side with a song playing', () {
+    // No player beside the pages: they have the whole window, and the song is in the mini player or the player bar
+    for (final (width, height, bar) in [
+      (844.0, 390.0, false),
+      (1024.0, 768.0, true),
+      (1180.0, 820.0, true),
+      (1280.0, 800.0, true),
+      (1440.0, 900.0, true),
     ]) {
-      testWidgets(
-        '${width}x$height: the pages have what is left of the window',
-        (tester) async {
-          await pumpAt(tester, width, height);
-          expect(find.byType(NowPlayingPage), findsOneWidget);
-          expect(find.byType(MiniPlayer), findsNothing);
-          expect(find.byType(PlayerBar), findsNothing);
-          // What a page reads of its window is what is left of it, after the card and the space on both sides of it
-          final page = tester.element(find.byType(HomePage).first);
-          expect(
-            MediaQuery.sizeOf(page).width,
-            closeTo(width - dock - 2 * gap, 1),
-          );
-          expect(MediaQuery.sizeOf(page).height, height);
-          // And what is decided for the window is not changed by it
-          expect(HomeShell.windowOf(page), Size(width, height));
-          expect(tester.takeException(), isNull);
-        },
-      );
-    }
-
-    for (final (width, height) in [
-      (390.0, 844.0),
-      (640.0, 360.0),
-      (1180.0, 1500.0),
-    ]) {
-      testWidgets('${width}x$height: not beside the pages', (tester) async {
+      testWidgets('${width}x$height: the pages have the window, the song is in the ${bar ? 'player bar' : 'mini player'}', (
+        tester,
+      ) async {
         await pumpAt(tester, width, height);
         expect(find.byType(NowPlayingPage), findsNothing);
+        expect(find.byType(bar ? PlayerBar : MiniPlayer), findsOneWidget);
+        final page = tester.element(find.byType(HomePage).first);
+        expect(MediaQuery.sizeOf(page), Size(width, height));
+        expect(HomeShell.windowOf(page), Size(width, height));
         expect(tester.takeException(), isNull);
       });
     }
 
-    testWidgets('with no song there is none, and the pages have the window', (
-      tester,
-    ) async {
-      final (backend, _) = await pumpApp(tester, listen: false);
-      backend.emit(const StateEvent(RoomSnapshot()));
-      await resize(tester, 1280, 800);
-      expect(find.byType(NowPlayingPage), findsNothing);
-      expect(tester.takeException(), isNull);
-    });
-
-    testWidgets(
-      'the first song brings it, and the last one gone takes it away',
-      (tester) async {
-        final (backend, _) = await pumpApp(tester, listen: false);
-        backend.emit(const StateEvent(RoomSnapshot()));
-        await resize(tester, 1280, 800);
-        backend.emit(StateEvent(sampleRoom()));
-        await tester.pump(const Duration(milliseconds: 600));
-        expect(find.byType(NowPlayingPage), findsOneWidget);
-        backend.emit(const StateEvent(RoomSnapshot()));
-        await tester.pump(const Duration(milliseconds: 600));
-        expect(find.byType(NowPlayingPage), findsNothing);
-        expect(tester.takeException(), isNull);
-      },
-    );
-
-    testWidgets('Back goes back in the pages, not in the player', (
-      tester,
-    ) async {
+    testWidgets('the player opens over the whole window, and Back and Escape close it', (tester) async {
       await pumpAt(tester, 1280, 800);
+      await tester.tapAt(tester.getTopLeft(find.byType(PlayerBar)) + const Offset(40, 30));
+      await tester.pumpAndSettle();
+      expect(tester.getRect(find.byType(NowPlayingPage)), const Rect.fromLTWH(0, 0, 1280, 800));
       await tester.tap(find.byTooltip(S.lyrics));
       await tester.pump(const Duration(milliseconds: 400));
       expect(find.byType(LyricsView), findsOneWidget);
-      // The panel is the player's own: Back leaves it open
+      // Back closes the panel first, then the player
       await tester.binding.handlePopRoute();
-      await tester.pump(const Duration(milliseconds: 400));
-      expect(find.byType(LyricsView), findsOneWidget);
+      await tester.pumpAndSettle();
+      expect(find.byType(LyricsView), findsNothing);
       expect(find.byType(NowPlayingPage), findsOneWidget);
-    });
-
-    testWidgets('Escape does not close it', (tester) async {
-      await pumpAt(tester, 1280, 800);
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-      await tester.pump(const Duration(milliseconds: 400));
-      expect(find.byType(NowPlayingPage), findsOneWidget);
+      await tester.pumpAndSettle();
+      expect(find.byType(PlayerBar), findsOneWidget);
+      expect(find.byType(NowPlayingPage), findsNothing);
     });
   });
 

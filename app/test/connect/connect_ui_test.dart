@@ -160,17 +160,23 @@ void main() {
         expect(tester.takeException(), isNull);
       });
 
-      uiTest('on its side the menu has the line of the devices', (tester) async {
+      uiTest('on its side the device it plays on is in sight, and the devices a touch away', (tester) async {
         await openApp(tester, style, remotePlays: true);
         await resize(tester, 844, 390);
         expect(tester.takeException(), isNull);
-        await tester.tap(find.descendant(of: find.byType(NowPlayingPage), matching: find.byType(PlayerMoreButton)));
-        await tester.pumpAndSettle();
-        expect(find.text(S.playOnDevice('Living room')), findsOneWidget);
-        // The menu is longer than the screen on its side
-        await tester.ensureVisible(find.text(S.playOnDevice('Living room')));
-        await tester.pumpAndSettle();
-        await tester.tap(find.text(S.playOnDevice('Living room')));
+        final page = find.byType(NowPlayingPage);
+        expect(find.descendant(of: page, matching: find.text(S.playingOn('Living room'))), findsOneWidget);
+        final button = find.descendant(of: page, matching: find.byType(ConnectButton));
+        if (button.evaluate().isNotEmpty) {
+          await tester.tap(button);
+        } else {
+          // The face of the cards has no row of icons on a phone: the devices are in the menu of the song
+          await tester.tap(find.descendant(of: page, matching: find.byType(PlayerMoreButton)));
+          await tester.pumpAndSettle();
+          await tester.ensureVisible(find.text(S.playOnDevice('Living room')));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text(S.playOnDevice('Living room')));
+        }
         await tester.pumpAndSettle();
         expect(find.byType(ConnectSheet), findsOneWidget);
       });
@@ -555,25 +561,22 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    uiTest('in a wide window the player is not docked for a song that the room has taken the place of', (tester) async {
+    uiTest('in a wide window the player bar offers the room that has taken the place of a paused song', (tester) async {
       final (backend, remote) = await pair(tester);
       await resize(tester, 1280, 800);
       backend.emit(StateEvent(sampleRoom(local: true, members: const [])));
       backend.emit(const PositionEvent(PlayerPosition(positionMs: 4000, durationMs: 200000)));
       await tester.pump(const Duration(milliseconds: 500));
-      expect(find.byType(NowPlayingPage), findsOneWidget, reason: 'a song of its own is docked beside the pages');
       remote.backend.emit(StateEvent(inRoom()));
       await tester.pump();
       await waitReal(tester, () => mine!.roomNearby != null, why: 'the room is told');
       await tester.pump(const Duration(milliseconds: 500));
       await tester.pump(const Duration(milliseconds: 500));
-      expect(find.byType(NowPlayingPage), findsNothing);
       expect(find.byKey(const ValueKey('room-nearby-join')), findsOneWidget);
-      // It plays: the player is docked again, and the room is not in the way
+      // It plays: the room is not in the way
       backend.emit(const PositionEvent(PlayerPosition(playing: true, positionMs: 4000, durationMs: 200000)));
       await tester.pump(const Duration(milliseconds: 500));
       await tester.pump(const Duration(milliseconds: 500));
-      expect(find.byType(NowPlayingPage), findsOneWidget);
       expect(find.byKey(const ValueKey('room-nearby-join')), findsNothing);
       expect(tester.takeException(), isNull);
     });

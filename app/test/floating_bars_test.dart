@@ -50,7 +50,7 @@ void main() {
 
     // Each reading of the page is of the whole screen, every frame: a tablet stuttered with one for the rail or the
     // sidebar, another for the player under the pages and a third for the search field on the sidebar's glass
-    for (final (name, size, layers) in [('rail', Size(820, 1180), 2), ('sidebar', Size(1280, 800), 1)]) {
+    for (final (name, size, layers) in [('rail', Size(820, 1180), 2), ('sidebar', Size(1280, 800), 2)]) {
       testWidgets('of the $name and of the player read the page once between them, with no glass on their glass', (
         tester,
       ) async {
