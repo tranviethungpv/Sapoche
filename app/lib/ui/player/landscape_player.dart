@@ -284,8 +284,12 @@ class FullLandscape {
     final u = c.width, g = f.gap;
     final l = f.tier == LandscapeTier.l;
     final side = l ? (u * 0.27).clamp(340.0, 480.0) : 0.0;
-    final b = math.min(f.size.height, f.size.width * (l ? 0.36 : 0.5));
-    final start = b + g;
+    // Below a wide screen the cover is a little wider than the window is high (its top and foot cropped), and the
+    // controls start over the last tenth of it, where the melt has let most of it go
+    final b = l
+        ? math.min(f.size.height, f.size.width * 0.36)
+        : math.min(f.size.height * 1.2, f.size.width * 0.56);
+    final start = (l ? b : b * 0.9) + g;
     final end = c.right - (l ? side + g : 0);
     final ctl = math.min(
       end - start,
@@ -1057,7 +1061,7 @@ class _Full extends StatelessWidget {
   /// A mask that lets the cover through at its left and none of it at its right edge.
   static Shader _melt(Rect rect) => const LinearGradient(
     colors: [Color(0xFF000000), Color(0xFF000000), Color(0x00000000)],
-    stops: [0, 0.58, 1],
+    stops: [0, 0.66, 1],
   ).createShader(rect);
 
   @override
