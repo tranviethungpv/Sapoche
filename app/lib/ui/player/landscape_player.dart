@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 
@@ -106,18 +107,20 @@ class ClassicLandscape {
     required this.cover,
     required this.controls,
     this.side,
-    required this.panelInCover,
+    required this.panelBeside,
   });
 
-  /// The cover, or the picture, or the panel that takes the cover's place.
+  /// The cover, or the picture: where it is and as large as it is whether a panel is open or not.
   final Rect cover;
+
+  /// The song's controls, or, with [panelBeside], the panel over a short row of them, all the height.
   final Rect controls;
 
-  /// The third column: always on a wide screen, and from 1100 dp for a panel that is open.
+  /// The third column of a wide screen.
   final Rect? side;
 
-  /// A panel stands where the cover was, and a small cover goes above the title.
-  final bool panelInCover;
+  /// Below a wide screen an open panel takes the controls' column and the cover stays as it was.
+  final bool panelBeside;
 
   factory ClassicLandscape.of(
     LandscapeFrame f, {
@@ -129,14 +132,8 @@ class ClassicLandscape {
     final c = f.content;
     final u = c.width, v = c.height, g = f.gap;
     final tier = f.tier;
-    final sideOn =
-        tier == LandscapeTier.l ||
-        (tier == LandscapeTier.m && f.size.width >= 1100 && panel);
-    final side = !sideOn
-        ? 0.0
-        : tier == LandscapeTier.l
-        ? (u * 0.24).clamp(320.0, 400.0)
-        : (u * 0.3).clamp(320.0, 400.0);
+    final sideOn = tier == LandscapeTier.l;
+    final side = sideOn ? (u * 0.24).clamp(320.0, 400.0) : 0.0;
     final uc = u - (sideOn ? side + g : 0);
     final ctl = switch (tier) {
       LandscapeTier.s => (uc * 0.46).clamp(260.0, 380.0),
@@ -160,17 +157,12 @@ class ClassicLandscape {
     final comp = aw + g + ctl + (sideOn ? g + side : 0);
     final block = math.min(v, math.max(math.max(ah, ctlH), 420.0));
     final x = c.left + (u - comp) / 2;
-    final inCover = panel && !sideOn;
+    final beside = panel && !sideOn;
     return ClassicLandscape(
-      cover: snapRect(
-        inCover
-            ? Rect.fromLTWH(x, c.top, aw, v)
-            : Rect.fromLTWH(x, c.top + (v - ah) / 2, aw, ah),
-        ratio,
-      ),
-      // With a panel in the cover's place the column has all the height, for the small cover over the song
+      cover: snapRect(Rect.fromLTWH(x, c.top + (v - ah) / 2, aw, ah), ratio),
+      // With a panel the column has all the height: the panel over a short row of controls
       controls: snapRect(
-        inCover
+        beside
             ? Rect.fromLTWH(x + aw + g, c.top, ctl, v)
             : Rect.fromLTWH(x + aw + g, c.top + (v - ctlH) / 2, ctl, ctlH),
         ratio,
@@ -187,7 +179,7 @@ class ClassicLandscape {
               ratio,
             )
           : null,
-      panelInCover: inCover,
+      panelBeside: beside,
     );
   }
 }
@@ -198,9 +190,14 @@ class CardsLandscape {
     required this.face,
     required this.cards,
     required this.twoColumns,
+    this.cover,
   });
 
   final Rect face;
+
+  /// On a phone with a panel open: the face gives way to the cover, as tall as the window leaves it, and the panel is
+  /// beside it over a short row of controls.
+  final Rect? cover;
 
   /// The cards, or the panel opened from one of them.
   final Rect cards;
@@ -210,10 +207,27 @@ class CardsLandscape {
     LandscapeFrame f, {
     required bool inRoom,
     required double ratio,
+    bool panel = false,
   }) {
     final c = f.content;
     final u = c.width, v = c.height, g = f.gap;
-    if (f.tier == LandscapeTier.s || f.size.width < 900) {
+    final narrow = f.tier == LandscapeTier.s || f.size.width < 900;
+    if (narrow && panel) {
+      final side = math.min(v, u * 0.5);
+      return CardsLandscape(
+        face: Rect.zero,
+        cover: snapRect(
+          Rect.fromLTWH(c.left, c.top + (v - side) / 2, side, side),
+          ratio,
+        ),
+        cards: snapRect(
+          Rect.fromLTRB(c.left + side + g, c.top, c.right, c.bottom),
+          ratio,
+        ),
+        twoColumns: false,
+      );
+    }
+    if (narrow) {
       // A phone: a short face at the left, the cards beside it
       final fw = (u * 0.46).clamp(300.0, 380.0);
       return CardsLandscape(
@@ -247,7 +261,7 @@ class FullLandscape {
   const FullLandscape({
     required this.bleed,
     required this.controls,
-    required this.over,
+    required this.panel,
     required this.picture,
     this.side,
   });
@@ -256,8 +270,8 @@ class FullLandscape {
   final Rect bleed;
   final Rect controls;
 
-  /// Where a panel stands over the blurred cover.
-  final Rect over;
+  /// Below a wide screen, where an open panel stands over a short row of controls, right of the sharp cover.
+  final Rect panel;
 
   /// Where the picture of a video stands over the blurred cover.
   final Rect picture;
@@ -277,7 +291,10 @@ class FullLandscape {
       end - start,
       f.tier == LandscapeTier.s ? 380.0 : 440.0,
     );
-    final over = Rect.fromLTRB(c.left, c.top, b - 24, c.bottom);
+    final panelW = math.min(
+      end - start,
+      f.tier == LandscapeTier.s ? 420.0 : 600.0,
+    );
     final pw = math.max(0.0, b - c.left - 16);
     final ph = math.min(pw * 9 / 16, c.height);
     return FullLandscape(
@@ -287,7 +304,15 @@ class FullLandscape {
         Rect.fromLTWH(start + (end - start - ctl) / 2, c.top, ctl, c.height),
         ratio,
       ),
-      over: snapRect(over, ratio),
+      panel: snapRect(
+        Rect.fromLTWH(
+          start + (end - start - panelW) / 2,
+          c.top,
+          panelW,
+          c.height,
+        ),
+        ratio,
+      ),
       picture: snapRect(
         Rect.fromLTWH(c.left, (f.size.height - ph) / 2, ph * 16 / 9, ph),
         ratio,
@@ -333,8 +358,8 @@ String _lookName(PlayerStyle style) => switch (style) {
 
 /// The full player on a screen wider than it is tall: the cover at the left and the song's controls at the right, laid
 /// out for a phone on its side, a tablet or a computer, in the manner of each style (`docs/plans/2026-12-21-landscape-player.md`).
-/// A panel never takes the cover away: it takes its place with a small cover above the title, a third column, the
-/// place of the cards, or lies over the blurred full cover.
+/// A panel never takes the cover away nor shrinks it: below a wide screen it takes the column right of the cover, over a
+/// short row of controls; on a wide screen it is the third column (or the cards' place).
 class LandscapePlayer extends StatelessWidget {
   const LandscapePlayer({
     super.key,
@@ -477,21 +502,126 @@ Widget _sideBody(
   ),
 };
 
-/// The cover in small and sharp while a panel has the place of the big one: a touch on it brings the big one back.
-Widget _backToCover(
+/// What an open panel shows in the column right of the cover: the lyrics fading out at the top and the foot (their name
+/// is in the row above), or the queue and the comments as the third column of a wide screen has them.
+Widget _columnBody(
+  BuildContext context,
+  RoomController c,
   QueueEntry current,
-  double side,
-  double radius,
-  VoidCallback onTap,
-) => Semantics(
-  button: true,
-  label: S.showCover,
-  excludeSemantics: true,
-  child: GestureDetector(
-    onTap: onTap,
-    child: Artwork(url: current.thumb, size: side, radius: radius, sharp: true),
-  ),
-);
+  NowPlayingPanel panel,
+) => panel == NowPlayingPanel.lyrics
+    ? EdgeFade(
+        top: 32,
+        bottom: 32,
+        child: LyricsView(controller: c, track: current),
+      )
+    : _sideBody(context, c, current, panel);
+
+/// Below a wide screen, an open panel in the column right of the cover, which stays where it was and as large: the way
+/// out and [actions] at the top, the panel, and under it a short row of the song's controls with the buttons of the
+/// lyrics and the queue (or the comments, while they are open), a second touch on the lit one going back.
+class _PanelColumn extends StatelessWidget {
+  const _PanelColumn({
+    required this.player,
+    required this.small,
+    required this.actions,
+    required this.body,
+    this.showMore = true,
+  });
+
+  final LandscapePlayer player;
+  final bool small;
+  final List<Widget> actions;
+  final Widget body;
+
+  /// Whether the song's "…" is after its heart, as against in [actions].
+  final bool showMore;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = player.controller;
+    final panel = player.panel;
+    final p = context.palette;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            const PlayerCloseButton(),
+            Expanded(
+              child: panel == NowPlayingPanel.lyrics
+                  ? Semantics(
+                      header: true,
+                      child: Text(
+                        S.lyrics,
+                        textAlign: TextAlign.center,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w700,
+                          color: p.text.withValues(alpha: 0.72),
+                        ),
+                      ),
+                    )
+                  : const SizedBox.shrink(),
+            ),
+            ...actions,
+          ],
+        ),
+        Expanded(
+          child: LayoutBuilder(
+            builder: (context, box) => _overFoot(
+              body,
+              _fitted(box.maxWidth, [
+                // A phone has no height for the song's name under a panel: the cover beside it says what plays
+                if (small)
+                  const SizedBox(height: 4)
+                else ...[
+                  const SizedBox(height: 12),
+                  PlayerTitleRow(
+                    controller: c,
+                    current: player.current,
+                    showMore: showMore,
+                  ),
+                  const SizedBox(height: 6),
+                ],
+                PlaybackBar(controller: c, inline: true),
+                CompactTransport(
+                  controller: c,
+                  leading: PanelButton(
+                    icon: CupertinoIcons.quote_bubble,
+                    label: S.lyrics,
+                    target: NowPlayingPanel.lyrics,
+                    panel: panel,
+                    onPanel: player.onPanel,
+                  ),
+                  trailing: panel == NowPlayingPanel.comments
+                      ? PanelButton(
+                          icon: CupertinoIcons.chat_bubble,
+                          label: S.youtubeComments,
+                          target: NowPlayingPanel.comments,
+                          panel: panel,
+                          onPanel: player.onPanel,
+                        )
+                      : PanelButton(
+                          icon: CupertinoIcons.list_bullet,
+                          label: S.upNext,
+                          target: NowPlayingPanel.upNext,
+                          panel: panel,
+                          onPanel: player.onPanel,
+                        ),
+                ),
+                // On a phone the room's line waits for the panel to close: the panel needs the height
+                if (c.snapshot.inRoom && !small)
+                  RoomStrip(controller: c, compact: true),
+              ]),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
 
 /// A panel on a flat surface of its own: its name at the top (the buttons that choose it are in the row of icons), and
 /// in the cards' style a way back to the cards.
@@ -502,6 +632,7 @@ class _PanelCard extends StatelessWidget {
     required this.panel,
     required this.small,
     this.onBack,
+    this.named = true,
   });
 
   final RoomController controller;
@@ -510,13 +641,17 @@ class _PanelCard extends StatelessWidget {
   final bool small;
   final VoidCallback? onBack;
 
+  /// Whether the card names the lyrics at its top: not where the row above it does.
+  final bool named;
+
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
     final theme = Theme.of(context).textTheme;
     final radius = small ? 16.0 : 22.0;
     // The queue and the comments have a heading of their own
-    final titled = panel == NowPlayingPanel.lyrics;
+    final lyrics = panel == NowPlayingPanel.lyrics;
+    final titled = named && lyrics;
     return DecoratedBox(
       decoration: BoxDecoration(
         color: p.text.withValues(alpha: 0.06),
@@ -568,7 +703,7 @@ class _PanelCard extends StatelessWidget {
                   ? BorderRadius.vertical(bottom: Radius.circular(radius))
                   : BorderRadius.circular(radius),
               // The lyrics are bare lines: the card gives them its margins
-              child: titled
+              child: lyrics
                   ? Padding(
                       padding: EdgeInsets.symmetric(
                         horizontal: small ? 16 : 22,
@@ -638,117 +773,86 @@ class _Classic extends StatelessWidget {
       children: [
         _at(
           z.cover,
-          z.panelInCover
-              ? _PanelCard(
-                  controller: c,
-                  current: current,
-                  panel: panel,
-                  small: small,
-                )
-              : Center(
-                  child: PlayerCoverArt(
-                    controller: c,
-                    current: current,
-                    size: z.cover.width,
-                  ),
-                ),
-        ),
-        _at(
-          z.controls,
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  const PlayerCloseButton(),
-                  // A phone has no height over the song for it: the small cover is beside the way out
-                  if (small && z.panelInCover)
-                    _backToCover(
-                      current,
-                      40,
-                      8,
-                      () => player.onChoose(NowPlayingPanel.cover),
-                    ),
-                  const Spacer(),
-                  ModePill(controller: c),
-                ],
-              ),
-              // The small cover of a panel open in the cover's place, as large as the column leaves it
-              Expanded(
-                child: _overFoot(
-                  z.panelInCover && !small
-                      ? LayoutBuilder(
-                          builder: (context, box) {
-                            final side =
-                                (math.min(
-                                          140.0,
-                                          // Under it the gap of 4 to the song
-                                          box.maxHeight - 4,
-                                        ) *
-                                        ratio)
-                                    .floorToDouble() /
-                                ratio;
-                            // Smaller than a touch is worth, it is not drawn: the panel's own heading is still there
-                            if (side < 44) return const SizedBox.shrink();
-                            return Align(
-                              alignment: Alignment.bottomLeft,
-                              child: Padding(
-                                padding: const EdgeInsets.only(bottom: 4),
-                                child: _backToCover(
-                                  current,
-                                  side,
-                                  10,
-                                  () => player.onChoose(NowPlayingPanel.cover),
-                                ),
-                              ),
-                            );
-                          },
-                        )
-                      : const SizedBox.shrink(),
-                  _fitted(z.controls.width, [
-                    PlayerTitleRow(
-                      controller: c,
-                      current: current,
-                      wrapLines: small ? 1 : 2,
-                    ),
-                    SizedBox(height: small ? 4 : 12),
-                    PlaybackBar(controller: c, inline: small),
-                    SizedBox(height: small ? 2 : 10),
-                    TransportRow(
-                      controller: c,
-                      playSize: small
-                          ? 56
-                          : frame.tier == LandscapeTier.m
-                          ? 72
-                          : 76,
-                    ),
-                    if (!small && (!kIsWeb || controllingAnother(context))) ...[
-                      const SizedBox(height: 6),
-                      VolumeBar(controller: c),
-                    ],
-                    SizedBox(height: small ? 2 : 8),
-                    PlayerToolbar(
-                      controller: c,
-                      panel: shown,
-                      onPanel: always
-                          ? _choosing(
-                              shown,
-                              NowPlayingPanel.upNext,
-                              player.onChoose,
-                            )
-                          : player.onPanel,
-                    ),
-                    if (controllingAnother(context)) DeviceLine(controller: c),
-                    if (inRoom) ...[
-                      SizedBox(height: small ? 2 : 6),
-                      RoomStrip(controller: c, compact: small),
-                    ],
-                  ]),
-                ),
-              ),
-            ],
+          Center(
+            child: PlayerCoverArt(
+              controller: c,
+              current: current,
+              size: z.cover.width,
+            ),
           ),
         ),
+        if (z.panelBeside)
+          _at(
+            z.controls,
+            _PanelColumn(
+              player: player,
+              small: small,
+              actions: [ModePill(controller: c)],
+              body: _columnBody(context, c, current, panel),
+            ),
+          )
+        else
+          _at(
+            z.controls,
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    const PlayerCloseButton(),
+                    const Spacer(),
+                    ModePill(controller: c),
+                  ],
+                ),
+                Expanded(
+                  child: _overFoot(
+                    const SizedBox.shrink(),
+                    _fitted(z.controls.width, [
+                      PlayerTitleRow(
+                        controller: c,
+                        current: current,
+                        wrapLines: small ? 1 : 2,
+                      ),
+                      SizedBox(height: small ? 4 : 12),
+                      PlaybackBar(controller: c, inline: small),
+                      SizedBox(height: small ? 2 : 10),
+                      TransportRow(
+                        controller: c,
+                        playSize: small
+                            ? 56
+                            : frame.tier == LandscapeTier.m
+                            ? 72
+                            : 76,
+                      ),
+                      if (!small &&
+                          (!kIsWeb || controllingAnother(context))) ...[
+                        const SizedBox(height: 6),
+                        VolumeBar(controller: c),
+                      ],
+                      SizedBox(height: small ? 2 : 8),
+                      PlayerToolbar(
+                        controller: c,
+                        panel: shown,
+                        onPanel: always
+                            ? _choosing(
+                                shown,
+                                NowPlayingPanel.upNext,
+                                player.onChoose,
+                              )
+                            : player.onPanel,
+                      ),
+                      if (controllingAnother(context))
+                        DeviceLine(controller: c),
+                      if (inRoom) ...[
+                        SizedBox(height: small ? 2 : 6),
+                        RoomStrip(controller: c, compact: small),
+                      ],
+                    ]),
+                  ),
+                ),
+              ],
+            ),
+          ),
         if (z.side != null) _at(z.side!, _sideBody(context, c, current, shown)),
       ],
     );
@@ -773,9 +877,62 @@ class _Cards extends StatelessWidget {
     final panel = player.panel;
     final inRoom = c.snapshot.inRoom;
     final small = frame.tier == LandscapeTier.s;
-    final z = CardsLandscape.of(frame, inRoom: inRoom, ratio: ratio);
     final open = panel != NowPlayingPanel.cover;
+    final z = CardsLandscape.of(
+      frame,
+      inRoom: inRoom,
+      ratio: ratio,
+      panel: open,
+    );
     _tell(frame, PlayerStyle.spotify, open ? 'panel' : 'none');
+    final card = _PanelCard(
+      controller: c,
+      current: current,
+      panel: panel,
+      small: small,
+      onBack: () => player.onChoose(NowPlayingPanel.cover),
+    );
+    final cover = z.cover;
+    if (cover != null) {
+      return Stack(
+        children: [
+          _at(
+            cover,
+            Center(
+              child: PlayerCoverArt(
+                controller: c,
+                current: current,
+                size: cover.width,
+              ),
+            ),
+          ),
+          _at(
+            z.cards,
+            _PanelColumn(
+              player: player,
+              small: small,
+              showMore: false,
+              actions: [
+                ModeToggle(controller: c),
+                PlayerMoreButton(
+                  controller: c,
+                  current: current,
+                  compact: true,
+                ),
+              ],
+              // The lit button under it goes back to the cards: the card has no "Show less", nor a name the row above has
+              body: _PanelCard(
+                controller: c,
+                current: current,
+                panel: panel,
+                small: small,
+                named: false,
+              ),
+            ),
+          ),
+        ],
+      );
+    }
     return Stack(
       children: [
         _at(
@@ -785,13 +942,7 @@ class _Cards extends StatelessWidget {
         _at(
           z.cards,
           open
-              ? _PanelCard(
-                  controller: c,
-                  current: current,
-                  panel: panel,
-                  small: small,
-                  onBack: () => player.onChoose(NowPlayingPanel.cover),
-                )
+              ? card
               // The cards scroll; their foot fades out, to say there is more below
               : EdgeFade(
                   bottom: 28,
@@ -918,18 +1069,18 @@ class _Full extends StatelessWidget {
     final small = frame.tier == LandscapeTier.s;
     final z = FullLandscape.of(frame, ratio: ratio);
     final open = panel != NowPlayingPanel.cover;
-    // The lyrics of a wide screen are a column of their own; elsewhere a panel lies over the cover, blurred
+    // The lyrics of a wide screen are a column of their own; elsewhere a panel takes the controls' column and the cover
+    // stays sharp
     final always = z.side != null;
     final shown = always && !open ? NowPlayingPanel.lyrics : panel;
-    final over = !always && open;
-    final blurred = over || video;
+    final beside = !always && open;
+    final blurred = video;
     final sheet = PlayerSheetScope.of(context);
     _tell(
       frame,
       PlayerStyle.appleMusic,
       always ? (open ? 'panel' : 'lyrics') : 'none',
     );
-    final thumbSide = small ? 52.0 : 72.0;
     return Stack(
       children: [
         // The cover runs from the window's left edge, top to foot, and melts into the colours at its right. The box is
@@ -997,85 +1148,80 @@ class _Full extends StatelessWidget {
               size: z.picture.width,
             ),
           ),
-        if (over && !video) _at(z.over, _panelBody(c, current, panel)),
-        _at(
-          z.controls,
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  const PlayerCloseButton(),
-                  const Spacer(),
-                  ModeToggle(controller: c),
-                ],
-              ),
-              Expanded(
-                child: Center(
-                  child: _fitted(z.controls.width, [
-                    Row(
-                      children: [
-                        // The cover in small and sharp, beside the song, while the big one is blurred under a panel
-                        if (over) ...[
-                          _backToCover(
-                            current,
-                            thumbSide,
-                            8,
-                            () => player.onChoose(NowPlayingPanel.cover),
-                          ),
-                          const SizedBox(width: 12),
-                        ],
-                        Expanded(
-                          child: PlayerTitleRow(
-                            controller: c,
-                            current: current,
-                            wrapLines: small ? 1 : 2,
-                          ),
-                        ),
-                      ],
-                    ),
-                    if (!open && !video && !always) ...[
-                      SizedBox(height: small ? 2 : 8),
-                      LyricsTicker(controller: c, track: current),
-                    ],
-                    SizedBox(height: small ? 4 : 10),
-                    PlaybackBar(
-                      controller: c,
-                      inline: small,
-                      middle: video || kIsWeb || small
-                          ? null
-                          : PlayerQuality(controller: c),
-                    ),
-                    SizedBox(height: small ? 2 : 8),
-                    TransportRow(controller: c, playSize: small ? 48 : 72),
-                    if (!small && (!kIsWeb || controllingAnother(context))) ...[
-                      const SizedBox(height: 6),
-                      VolumeBar(controller: c),
-                    ],
-                    SizedBox(height: small ? 2 : 8),
-                    PlayerToolbar(
-                      controller: c,
-                      panel: shown,
-                      onPanel: always
-                          ? _choosing(
-                              shown,
-                              NowPlayingPanel.lyrics,
-                              player.onChoose,
-                            )
-                          : player.onPanel,
-                    ),
-                    if (!(small && c.snapshot.inRoom))
-                      DeviceLine(controller: c),
-                    if (c.snapshot.inRoom) ...[
-                      SizedBox(height: small ? 2 : 6),
-                      RoomStrip(controller: c, compact: small),
-                    ],
-                  ]),
+        if (beside)
+          _at(
+            z.panel,
+            _PanelColumn(
+              player: player,
+              small: small,
+              actions: [ModeToggle(controller: c)],
+              body: _columnBody(context, c, current, panel),
+            ),
+          )
+        else
+          _at(
+            z.controls,
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    const PlayerCloseButton(),
+                    const Spacer(),
+                    ModeToggle(controller: c),
+                  ],
                 ),
-              ),
-            ],
+                Expanded(
+                  child: Center(
+                    child: _fitted(z.controls.width, [
+                      PlayerTitleRow(
+                        controller: c,
+                        current: current,
+                        wrapLines: small ? 1 : 2,
+                      ),
+                      if (!open && !video && !always) ...[
+                        SizedBox(height: small ? 2 : 8),
+                        LyricsTicker(controller: c, track: current),
+                      ],
+                      SizedBox(height: small ? 4 : 10),
+                      PlaybackBar(
+                        controller: c,
+                        inline: small,
+                        middle: video || kIsWeb || small
+                            ? null
+                            : PlayerQuality(controller: c),
+                      ),
+                      SizedBox(height: small ? 2 : 8),
+                      TransportRow(controller: c, playSize: small ? 48 : 72),
+                      if (!small &&
+                          (!kIsWeb || controllingAnother(context))) ...[
+                        const SizedBox(height: 6),
+                        VolumeBar(controller: c),
+                      ],
+                      SizedBox(height: small ? 2 : 8),
+                      PlayerToolbar(
+                        controller: c,
+                        panel: shown,
+                        onPanel: always
+                            ? _choosing(
+                                shown,
+                                NowPlayingPanel.lyrics,
+                                player.onChoose,
+                              )
+                            : player.onPanel,
+                      ),
+                      if (!(small && c.snapshot.inRoom))
+                        DeviceLine(controller: c),
+                      if (c.snapshot.inRoom) ...[
+                        SizedBox(height: small ? 2 : 6),
+                        RoomStrip(controller: c, compact: small),
+                      ],
+                    ]),
+                  ),
+                ),
+              ],
+            ),
           ),
-        ),
         if (z.side != null)
           _at(
             z.side!,
