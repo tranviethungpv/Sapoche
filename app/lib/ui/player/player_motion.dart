@@ -239,13 +239,35 @@ class CoverMorph extends ChangeNotifier {
         vsync: vsync,
         duration: const Duration(milliseconds: PlayerMotion.coverMs),
       ) {
-    anim.addListener(notifyListeners);
+    anim.addListener(() {
+      _follow();
+      notifyListeners();
+    });
     anim.addStatusListener((s) {
       if (s == AnimationStatus.completed) {
         _flight = null;
+        _root = null;
         notifyListeners();
       }
     });
+  }
+
+  /// The space the flight is measured in, while one flies.
+  RenderBox? _root;
+
+  /// Where the place it flies to is now. It moves while the cover flies (the panel it is in rises as it shows, a
+  /// layout settles), and a cover flying to where the place was when it left lands beside it and jumps in (owner
+  /// 2026-12-22): so it flies to where the place is each frame, as laid out in the last one.
+  void _follow() {
+    final f = _flight;
+    final root = _root;
+    final box = f?.target?.box;
+    if (f == null || root == null || box == null || !root.attached) return;
+    final to = MatrixUtils.transformRect(
+      box.getTransformTo(root),
+      Offset.zero & box.size,
+    );
+    if (to != f.to) _flight = f.towards(to);
   }
 
   final AnimationController anim;
@@ -340,6 +362,7 @@ class CoverMorph extends ChangeNotifier {
   void _stop() {
     anim.stop();
     _flight = null;
+    _root = null;
     notifyListeners();
   }
 
@@ -385,6 +408,7 @@ class CoverMorph extends ChangeNotifier {
       natural: target.widget.natural,
       target: target,
     );
+    _root = root;
     anim.forward(from: 0);
     notifyListeners();
   }
@@ -426,6 +450,21 @@ class CoverFlight {
   /// The size the picture is decoded at where it lands, so that the flying one is that very picture.
   final double natural;
   final MorphSlotState? target;
+
+  /// The same flight to where its place has gone.
+  CoverFlight towards(Rect place) => CoverFlight(
+    from: from,
+    fromRadius: fromRadius,
+    to: place,
+    toRadius: toRadius,
+    fromMelt: fromMelt,
+    toMelt: toMelt,
+    fromShadows: fromShadows,
+    toShadows: toShadows,
+    url: url,
+    natural: natural,
+    target: target,
+  );
 
   /// The place at [t], on whole pixels of a screen of [ratio]: a box between two pixels leaves a line under a mask.
   Rect rectAt(double t, double ratio) {

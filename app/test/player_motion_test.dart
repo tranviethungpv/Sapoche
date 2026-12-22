@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sapoche/data/app_log.dart';
@@ -178,6 +180,38 @@ void main() {
       expect(flying(), findsNothing);
       expect(tester.takeException(), isNull);
     });
+
+    // Owner 2026-12-22: the cover jumped into its place as it landed, as the panel it lands in still rose
+    for (final style in PlayerStyle.values) {
+      for (final (w, h) in [(393.0, 852.0), (852.0, 393.0)]) {
+        testWidgets('${style.name} ${w.toInt()}x${h.toInt()}: the cover lands where its place is, both ways', (tester) async {
+          addTearDown(tester.view.reset);
+          await openOnSide(tester, style, w, h);
+          await moving(tester);
+          for (final panel in [NowPlayingPanel.upNext, NowPlayingPanel.cover]) {
+            await choose(tester, panel);
+            Rect? last;
+            for (var i = 0; i < 60 && flying().evaluate().isNotEmpty; i++) {
+              last = tester.getRect(flying());
+              await tester.pump(const Duration(milliseconds: 16));
+            }
+            expect(flying(), findsNothing, reason: 'landed');
+            if (last == null) continue;
+            final shown = find.byWidgetPredicate((x) => x is Opacity && x.opacity == 1);
+            final place = tester
+                .elementList(find.byType(MorphSlot))
+                .map((e) => tester.getRect(find.byElementPredicate((x) => identical(x, e))))
+                .where((r) => r.width > 0)
+                .toList();
+            expect(shown, findsWidgets);
+            final near = place.map((r) => (r.center - last!.center).distance + (r.width - last.width).abs()).reduce(math.min);
+            expect(near, lessThan(1.5), reason: '$panel: last frame $last, places $place');
+            await settle(tester);
+          }
+          expect(tester.takeException(), isNull);
+        });
+      }
+    }
 
     testWidgets('a paused Classic cover leaves from the size it is seen at', (tester) async {
       addTearDown(tester.view.reset);
