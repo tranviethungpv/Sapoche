@@ -152,7 +152,7 @@ class _BodyState extends State<_Body> with TickerProviderStateMixin {
   /// Runs for as long as a change does, to count its slow frames ([PlayerMotion.judge]).
   late final _sampler = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: PlayerMotion.fullMs),
+    duration: const Duration(milliseconds: PlayerMotion.coverMs),
   );
   late final _watch = FrameGapWatch(_sampler, 'change');
   final _root = GlobalKey();

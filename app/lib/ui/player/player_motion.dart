@@ -8,14 +8,25 @@ import '../../data/calm.dart';
 import '../widgets/artwork.dart';
 
 /// How the full player moves between what it shows (a panel opened, the phone turned): the cover flying to its new
-/// place and the columns gliding ([full]), a cross-fade alone ([fade]), or nothing ([none]).
+/// place on a spring and the parts fading out where they stand and in rising ([full]), a cross-fade alone ([fade]), or
+/// nothing ([none]).
 /// `docs/plans/2026-12-22-player-motion.md`.
 enum PlayerMotionLevel { full, fade, none }
 
 abstract final class PlayerMotion {
-  /// How long a change takes at [PlayerMotionLevel.full] and at [PlayerMotionLevel.fade].
-  static const fullMs = 280;
+  /// How long a change of what a place shows takes at [PlayerMotionLevel.full] (the old gone in [outMs], the new in
+  /// after [inDelayMs]) and at [PlayerMotionLevel.fade]. Taken from Apple Music (owner's recording, 2026-12-22).
+  static const fullMs = 400;
+  static const outMs = 140;
+  static const inDelayMs = 100;
   static const fadeMs = 180;
+
+  /// How long the cover's flight takes: a spring that is past its place by a few hundredths at about 300 ms and settled
+  /// at about 460 ms; the rest only lets it rest exactly.
+  static const coverMs = 600;
+
+  /// How far a new part rises as it comes in.
+  static const rise = 16.0;
 
   /// The frames of a change slower than this are counted as slow: twice a frame of 60 Hz.
   static const slowFrame = Duration(milliseconds: 33);
@@ -146,13 +157,87 @@ class PlayerMotionScope extends InheritedWidget {
       epoch != old.epoch || morph != old.morph;
 }
 
+/// A damped spring through [PlayerMotion.coverMs]: past 1 by about 2.5% and back, like Apple Music's covers.
+class SpringCurve extends Curve {
+  const SpringCurve();
+
+  static const _z = 0.76, _w = 13.0;
+
+  @override
+  double transformInternal(double t) {
+    final s = t * PlayerMotion.coverMs / 1000;
+    final wd = _w * math.sqrt(1 - _z * _z);
+    return 1 -
+        math.exp(-_z * _w * s) *
+            (math.cos(wd * s) + (_z * _w / wd) * math.sin(wd * s));
+  }
+}
+
+/// Where a cover melts into the colours behind it: from [footSolid] of its height down to [footClear] it fades out, and
+/// from [rightSolid] of its width to [rightClear]. 1 and 1 is no melt on that edge.
+@immutable
+class CoverMelt {
+  const CoverMelt({
+    this.footSolid = 1,
+    this.footClear = 1,
+    this.rightSolid = 1,
+    this.rightClear = 1,
+  });
+
+  static const none = CoverMelt();
+
+  final double footSolid, footClear, rightSolid, rightClear;
+
+  bool get melts => footSolid < 0.999 || rightSolid < 0.999;
+
+  static CoverMelt lerp(CoverMelt a, CoverMelt b, double t) {
+    double l(double x, double y) => (x + (y - x) * t).clamp(0.0, 1.0);
+    return CoverMelt(
+      footSolid: l(a.footSolid, b.footSolid),
+      footClear: l(a.footClear, b.footClear),
+      rightSolid: l(a.rightSolid, b.rightSolid),
+      rightClear: l(a.rightClear, b.rightClear),
+    );
+  }
+
+  /// The mask of one edge, for a [ShaderMask] with [BlendMode.dstIn].
+  static Shader _edge(Rect rect, bool foot, double solid, double clear) =>
+      LinearGradient(
+        begin: foot ? Alignment.topCenter : Alignment.centerLeft,
+        end: foot ? Alignment.bottomCenter : Alignment.centerRight,
+        colors: const [Color(0xFF000000), Color(0xFF000000), Color(0x00000000)],
+        stops: [0, solid, math.max(solid, clear)],
+      ).createShader(rect);
+
+  /// [child] under this melt.
+  Widget wrap(Widget child) {
+    var w = child;
+    if (footSolid < 0.999) {
+      w = ShaderMask(
+        blendMode: BlendMode.dstIn,
+        shaderCallback: (r) => _edge(r, true, footSolid, footClear),
+        child: w,
+      );
+    }
+    if (rightSolid < 0.999) {
+      w = ShaderMask(
+        blendMode: BlendMode.dstIn,
+        shaderCallback: (r) => _edge(r, false, rightSolid, rightClear),
+        child: w,
+      );
+    }
+    return w;
+  }
+}
+
 /// The places a cover stands in the full player, and the one cover that flies between two of them when the player
-/// changes: from where the cover was to where it is now, its corners going from the one to the other.
+/// changes: from where the cover was to where it is now, its corners, shadow and melting edges going from the one to the
+/// other, so that it is the same picture in the same shape where it leaves and where it lands.
 class CoverMorph extends ChangeNotifier {
   CoverMorph(TickerProvider vsync)
     : anim = AnimationController(
         vsync: vsync,
-        duration: const Duration(milliseconds: PlayerMotion.fullMs),
+        duration: const Duration(milliseconds: PlayerMotion.coverMs),
       ) {
     anim.addListener(notifyListeners);
     anim.addStatusListener((s) {
@@ -172,10 +257,7 @@ class CoverMorph extends ChangeNotifier {
   /// Where the cover is drawn now while it flies, in the space of [root].
   CoverFlight? get flight => _flight;
 
-  /// When the cover goes from flying to standing: the place it lands in shows from here, and the flying one fades.
-  static const landAt = 0.7;
-
-  double get t => Curves.easeInOutCubic.transform(anim.value);
+  double get t => const SpringCurve().transform(anim.value);
 
   int _register(MorphSlotState slot) {
     _slots.add(slot);
@@ -194,21 +276,20 @@ class CoverMorph extends ChangeNotifier {
     return best;
   }
 
-  /// How [slot] shows: hidden while a cover flies, except the place it lands in near the end.
-  double opacityOf(MorphSlotState slot) {
-    final f = _flight;
-    if (f == null) return 1;
-    return identical(slot, f.target) && anim.value >= landAt ? 1 : 0;
-  }
+  /// How [slot] shows: hidden while a cover flies. The flying one lands exactly on its place, in its shape, and the
+  /// place shows in the same frame as it goes, so that two covers are never seen at once (a cross-fade between a flat
+  /// card and the melting full cover flashed, owner 2026-12-22).
+  double opacityOf(MorphSlotState slot) => _flight == null ? 1 : 0;
 
   /// Before the player is laid out anew: where the cover stands now (or where it is in its flight), in [root]'s space.
   /// [from] and [to] are the window's sizes when the phone turned, so that the place is carried over in proportion.
   void capture(RenderBox root, {Size? from, Size? to}) {
-    var start = _flight == null
-        ? null
-        : Rect.lerp(_flight!.from, _flight!.to, t);
-    var radius = _flight?.radiusAt(t);
-    final current = _flight?.target ?? _newest();
+    final flying = _flight;
+    var start = flying == null ? null : Rect.lerp(flying.from, flying.to, t);
+    var radius = flying?.radiusAt(t);
+    var melt = flying?.meltAt(t);
+    var shadows = flying?.shadowsAt(t);
+    final current = flying?.target ?? _newest();
     if (start == null) {
       final box = current?.box;
       if (box == null || !box.attached || !box.hasSize) {
@@ -220,6 +301,8 @@ class CoverMorph extends ChangeNotifier {
         Offset.zero & box.size,
       );
       radius = current!.widget.radius;
+      melt = current.widget.melt;
+      shadows = current.widget.shadows;
     }
     if (from != null && to != null && from != to) {
       // The window turned: the place in proportion to the window, its shape kept
@@ -239,6 +322,10 @@ class CoverMorph extends ChangeNotifier {
       fromRadius: radius ?? 0,
       to: start,
       toRadius: radius ?? 0,
+      fromMelt: melt ?? CoverMelt.none,
+      toMelt: melt ?? CoverMelt.none,
+      fromShadows: shadows ?? const [],
+      toShadows: shadows ?? const [],
       url: current?.widget.url,
       natural: current?.widget.natural ?? start.longestSide,
       target: null,
@@ -290,6 +377,10 @@ class CoverMorph extends ChangeNotifier {
       fromRadius: p.fromRadius,
       to: end,
       toRadius: target.widget.radius,
+      fromMelt: p.fromMelt,
+      toMelt: target.widget.melt,
+      fromShadows: p.fromShadows,
+      toShadows: target.widget.shadows,
       url: target.widget.url,
       natural: target.widget.natural,
       target: target,
@@ -313,6 +404,10 @@ class CoverFlight {
     required this.fromRadius,
     required this.to,
     required this.toRadius,
+    required this.fromMelt,
+    required this.toMelt,
+    required this.fromShadows,
+    required this.toShadows,
     required this.url,
     required this.natural,
     required this.target,
@@ -322,6 +417,10 @@ class CoverFlight {
   final double fromRadius;
   final Rect to;
   final double toRadius;
+  final CoverMelt fromMelt;
+  final CoverMelt toMelt;
+  final List<BoxShadow> fromShadows;
+  final List<BoxShadow> toShadows;
   final String? url;
 
   /// The size the picture is decoded at where it lands, so that the flying one is that very picture.
@@ -335,23 +434,40 @@ class CoverFlight {
     return Rect.fromLTRB(s(r.left), s(r.top), s(r.right), s(r.bottom));
   }
 
-  double radiusAt(double t) => fromRadius + (toRadius - fromRadius) * t;
+  double radiusAt(double t) =>
+      math.max(0, fromRadius + (toRadius - fromRadius) * t);
+
+  /// The melting edges at [t], held between the two ends while the spring is past its place.
+  CoverMelt meltAt(double t) =>
+      CoverMelt.lerp(fromMelt, toMelt, t.clamp(0.0, 1.0));
+
+  List<BoxShadow> shadowsAt(double t) =>
+      BoxShadow.lerpList(fromShadows, toShadows, t.clamp(0.0, 1.0)) ??
+      const [];
 }
 
 /// A place a cover stands in: hidden while a cover flies to it or from it, so that the two are never seen at once.
-/// [url], [radius] and [natural] are what the flying cover is drawn with.
+/// [url], [radius], [natural], [melt] and [shadows] are what the flying cover is drawn with, so that it looks as the
+/// place does where it leaves it and where it lands. The box measured is this widget's own: put it inside any scale the
+/// cover is drawn at.
 class MorphSlot extends StatefulWidget {
   const MorphSlot({
     super.key,
     required this.url,
     required this.radius,
     required this.natural,
+    this.melt = CoverMelt.none,
+    this.shadows = const [],
     required this.child,
   });
 
   final String? url;
   final double radius;
   final double natural;
+
+  /// The mask the place is drawn under, over the same box as this widget.
+  final CoverMelt melt;
+  final List<BoxShadow> shadows;
   final Widget child;
 
   @override
@@ -415,33 +531,38 @@ class CoverFlightLayer extends StatelessWidget {
         if (f == null) return const SizedBox.shrink();
         final t = morph.t;
         final rect = f.rectAt(t, ratio);
-        final v = morph.anim.value;
-        final fade = v < CoverMorph.landAt
-            ? 1.0
-            : 1 - (v - CoverMorph.landAt) / (1 - CoverMorph.landAt);
+        final radius = BorderRadius.circular(f.radiusAt(t));
+        final shadows = f.shadowsAt(t);
+        // The picture decoded at the size it lands at, cut to the place as the full cover cuts it, under the melting
+        // edges going from the ones of where it left to the ones of where it lands
+        Widget cover = ClipRRect(
+          borderRadius: radius,
+          child: f
+              .meltAt(t)
+              .wrap(
+                FittedBox(
+                  fit: BoxFit.cover,
+                  clipBehavior: Clip.hardEdge,
+                  child: Artwork(
+                    url: f.url,
+                    size: f.natural,
+                    radius: 0,
+                    sharp: true,
+                  ),
+                ),
+              ),
+        );
+        if (shadows.isNotEmpty) {
+          cover = DecoratedBox(
+            decoration: BoxDecoration(borderRadius: radius, boxShadow: shadows),
+            child: cover,
+          );
+        }
         return Stack(
           children: [
             Positioned.fromRect(
               rect: rect,
-              child: IgnorePointer(
-                child: Opacity(
-                  opacity: fade.clamp(0.0, 1.0),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(f.radiusAt(t)),
-                    // The picture decoded at the size it lands at, cut to the place as the full cover cuts it
-                    child: FittedBox(
-                      fit: BoxFit.cover,
-                      clipBehavior: Clip.hardEdge,
-                      child: Artwork(
-                        url: f.url,
-                        size: f.natural,
-                        radius: 0,
-                        sharp: true,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
+              child: IgnorePointer(child: cover),
             ),
           ],
         );
@@ -598,24 +719,26 @@ class _FadeThrough extends AnimatedWidget {
   final double ratio;
   final Widget child;
 
-  /// The old one is gone in the first third; the new one comes in the last two.
-  static const _split = 0.32;
-
   @override
   Widget build(BuildContext context) {
     final a = listenable as Animation<double>;
-    final v = a.value;
+    const all = PlayerMotion.fullMs;
     final leaving = a.status == AnimationStatus.reverse;
     final double opacity;
     double rise = 0;
     if (leaving) {
-      opacity = ((v - (1 - _split)) / _split).clamp(0.0, 1.0);
+      // Gone where it stands in the first [outMs], not moving
+      final gone = (1 - a.value) * all / PlayerMotion.outMs;
+      opacity = 1 - Curves.easeIn.transform(gone.clamp(0.0, 1.0));
     } else {
+      // In after [inDelayMs], rising into its place
       final k = Curves.easeOutCubic.transform(
-        ((v - _split) / (1 - _split)).clamp(0.0, 1.0),
+        ((a.value * all - PlayerMotion.inDelayMs) /
+                (all - PlayerMotion.inDelayMs))
+            .clamp(0.0, 1.0),
       );
       opacity = k;
-      rise = 8 * (1 - k);
+      rise = PlayerMotion.rise * (1 - k);
     }
     return Opacity(
       opacity: opacity,
@@ -642,6 +765,7 @@ class EntranceFade extends StatefulWidget {
 class _EntranceFadeState extends State<EntranceFade>
     with SingleTickerProviderStateMixin {
   AnimationController? _anim;
+  Animation<double>? _shown;
 
   @override
   void didChangeDependencies() {
@@ -653,6 +777,17 @@ class _EntranceFadeState extends State<EntranceFade>
       vsync: this,
       duration: PlayerMotion.duration(level),
     )..forward();
+    // At full, the new layout comes in a little after the cover sets off, as a panel's contents do
+    _shown = level == PlayerMotionLevel.full
+        ? CurvedAnimation(
+            parent: _anim!,
+            curve: const Interval(
+              PlayerMotion.inDelayMs / PlayerMotion.fullMs,
+              1,
+              curve: Curves.easeOut,
+            ),
+          )
+        : _anim;
   }
 
   @override
@@ -663,8 +798,37 @@ class _EntranceFadeState extends State<EntranceFade>
 
   @override
   Widget build(BuildContext context) {
-    final a = _anim;
+    final a = _shown;
     if (a == null) return widget.child;
     return FadeTransition(opacity: a, child: widget.child);
+  }
+}
+
+/// A part of the upright controls that an open panel does not need (the volume, the running line of the lyrics): it
+/// fades out where it stands and keeps its room, so that the controls over and under it stay still when a panel opens,
+/// as Apple Music's do (owner 2026-12-22). Taken out of the tree, it moved them by its height at once.
+class PanelHides extends StatelessWidget {
+  const PanelHides({super.key, required this.hidden, required this.child});
+
+  final bool hidden;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final level = PlayerMotion.of(context);
+    return AnimatedOpacity(
+      opacity: hidden ? 0 : 1,
+      duration: level == PlayerMotionLevel.none
+          ? Duration.zero
+          : const Duration(milliseconds: PlayerMotion.outMs),
+      child: IgnorePointer(
+        ignoring: hidden,
+        // Hidden, what runs in it (the line of the lyrics repaints every frame) stops
+        child: TickerMode(
+          enabled: !hidden,
+          child: ExcludeSemantics(excluding: hidden, child: child),
+        ),
+      ),
+    );
   }
 }

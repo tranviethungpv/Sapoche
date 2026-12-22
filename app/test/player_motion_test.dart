@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sapoche/data/app_log.dart';
 import 'package:sapoche/data/app_settings.dart' show PlayerStyle;
+import 'package:sapoche/data/backend.dart';
 import 'package:sapoche/data/calm.dart';
+import 'package:sapoche/data/models.dart' show PlayerPosition;
 import 'package:sapoche/ui/player/landscape_player.dart';
 import 'package:sapoche/ui/player/parts.dart' show NowPlayingPanel;
 import 'package:sapoche/ui/player/player_motion.dart';
@@ -28,9 +30,9 @@ Future<void> choose(WidgetTester tester, NowPlayingPanel panel) async {
   await tester.pump(const Duration(milliseconds: 16));
 }
 
-/// Lets a change run out.
+/// Lets a change run out: the cover's spring is the longest of it ([PlayerMotion.coverMs]).
 Future<void> settle(WidgetTester tester) async {
-  for (var i = 0; i < 3; i++) {
+  for (var i = 0; i < 4; i++) {
     await tester.pump(const Duration(milliseconds: 200));
   }
 }
@@ -153,6 +155,43 @@ void main() {
       expect((back.center - there.center).distance, lessThan(40));
       await settle(tester);
       expect(flying(), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('the full cover flies with its melting foot, which goes as it lands small, and lands alone', (
+      tester,
+    ) async {
+      addTearDown(tester.view.reset);
+      await openUpright(tester, PlayerStyle.appleMusic);
+      await choose(tester, NowPlayingPanel.lyrics);
+      Finder melts() => find.descendant(of: find.byType(CoverFlightLayer), matching: find.byType(ShaderMask));
+      expect(melts(), findsOneWidget, reason: 'leaves as the full cover is drawn, melting at its foot');
+      // Near the end of the spring the cover is still the flying one, and every place stays hidden: no two covers
+      await tester.pump(const Duration(milliseconds: 450));
+      expect(flying(), findsOneWidget);
+      expect(melts(), findsNothing, reason: 'the small cover does not melt');
+      final places = tester.widgetList<Opacity>(
+        find.descendant(of: find.byType(MorphSlot), matching: find.byType(Opacity)),
+      );
+      expect(places.every((o) => o.opacity == 0), isTrue);
+      await settle(tester);
+      expect(flying(), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('a paused Classic cover leaves from the size it is seen at', (tester) async {
+      addTearDown(tester.view.reset);
+      final (backend, _) = await openUpright(tester, PlayerStyle.classic);
+      backend.emit(
+        const PositionEvent(PlayerPosition(playing: false, positionMs: 4000, durationMs: 200000)),
+      );
+      await tester.pump();
+      await settle(tester);
+      final seen = tester.getRect(find.byType(MorphSlot).first);
+      await choose(tester, NowPlayingPanel.lyrics);
+      final start = tester.getRect(flying());
+      expect((start.width - seen.width).abs(), lessThan(4), reason: '$start / $seen');
+      await settle(tester);
       expect(tester.takeException(), isNull);
     });
 

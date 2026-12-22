@@ -206,6 +206,19 @@ void main() {
       }
     });
 
+    test('the full cover leaves air at the right edge, past the margin', () {
+      for (final (size, air) in [
+        (const Size(844, 390), 32.0),
+        (const Size(1280, 800), 64.0),
+        (const Size(1440, 900), 72.0),
+      ]) {
+        final z = FullLandscape.of(LandscapeFrame(size, EdgeInsets.zero), ratio: 1);
+        final words = z.side ?? z.panel;
+        expect(size.width - words.right, greaterThanOrEqualTo(air), reason: '$size');
+        expect(size.width - z.controls.right, greaterThanOrEqualTo(air), reason: '$size');
+      }
+    });
+
     test('the cards: two columns of them on a wide screen, one on a phone', () {
       expect(
         CardsLandscape.of(

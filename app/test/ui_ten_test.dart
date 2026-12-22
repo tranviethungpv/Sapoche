@@ -1,6 +1,7 @@
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sapoche/ui/player/player_motion.dart' show PanelHides;
 import 'package:sapoche/data/backend.dart';
 import 'package:sapoche/data/music_controller.dart';
 import 'package:sapoche/data/models.dart';
@@ -269,7 +270,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 400));
     }
 
-    testWidgets('names its three buttons and gives the volume bar up', (
+    testWidgets('names its three buttons and fades the volume bar', (
       tester,
     ) async {
       // The font of a test is twice as wide as a real one: the three words fit with the text a little smaller
@@ -281,7 +282,14 @@ void main() {
       for (final name in ['Shuffle', 'Repeat', 'Autoplay']) {
         expect(find.text(name), findsWidgets, reason: name);
       }
-      expect(find.byType(VolumeBar), findsNothing);
+      // Faded where it stands, its room kept so that the buttons over it stay still (owner 2026-12-22)
+      expect(
+        find.ancestor(
+          of: find.byType(VolumeBar),
+          matching: find.byWidgetPredicate((w) => w is PanelHides && w.hidden),
+        ),
+        findsOneWidget,
+      );
 
       await tester.tap(find.byTooltip('Up next'));
       await tester.pump();

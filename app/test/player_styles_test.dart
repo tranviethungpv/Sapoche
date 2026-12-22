@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sapoche/ui/player/player_motion.dart' show PanelHides;
 import 'package:sapoche/data/app_settings.dart';
 import 'package:sapoche/data/backend.dart';
 import 'package:sapoche/data/models.dart';
@@ -706,9 +707,12 @@ void main() {
         await tester.tap(ticker);
         await tester.pump(const Duration(milliseconds: 600));
         expect(find.byType(LyricsView), findsOneWidget);
+        // Gone, or faded with its room kept so that the buttons stay still
         expect(
-          find.byType(LyricsTicker),
-          findsNothing,
+          find.byType(LyricsTicker).evaluate().where(
+            (e) => e.findAncestorWidgetOfExactType<PanelHides>()?.hidden != true,
+          ),
+          isEmpty,
           reason: 'the page has them',
         );
       });

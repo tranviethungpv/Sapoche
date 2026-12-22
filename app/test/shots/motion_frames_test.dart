@@ -32,6 +32,9 @@ void main() {
     }
   }
 
+  // Frames enough for the cover's spring to rest ([PlayerMotion.coverMs])
+  const n = 32;
+
   void panel(WidgetTester t, NowPlayingPanel p) =>
       PlayerSheetScope.of(t.element(find.byType(CoverFlightLayer))).panel.value = p;
 
@@ -47,10 +50,21 @@ void main() {
     await shoot(t, 'full-tablet', 0, 1);
     panel(t, NowPlayingPanel.lyrics);
     await t.pump();
-    await shoot(t, 'full-tablet', 1, 18);
+    await shoot(t, 'full-tablet', 1, n);
     panel(t, NowPlayingPanel.cover);
     await t.pump();
-    await shoot(t, 'full-tablet', 19, 18);
+    await shoot(t, 'full-tablet', 1 + n, n);
+  });
+
+  testWidgets('full cover upright: the melting cover shrinks over the lyrics, then back', (t) async {
+    await start(t, 'player-apple', const ShotSize('w393', 393, 852));
+    await shoot(t, 'full-phone', 0, 1);
+    panel(t, NowPlayingPanel.lyrics);
+    await t.pump();
+    await shoot(t, 'full-phone', 1, n);
+    panel(t, NowPlayingPanel.cover);
+    await t.pump();
+    await shoot(t, 'full-phone', 1 + n, n);
   });
 
   testWidgets('classic upright: the cover shrinks over the lyrics, then back', (t) async {
@@ -58,10 +72,10 @@ void main() {
     await shoot(t, 'classic-phone', 0, 1);
     panel(t, NowPlayingPanel.lyrics);
     await t.pump();
-    await shoot(t, 'classic-phone', 1, 18);
+    await shoot(t, 'classic-phone', 1, n);
     panel(t, NowPlayingPanel.cover);
     await t.pump();
-    await shoot(t, 'classic-phone', 19, 18);
+    await shoot(t, 'classic-phone', 1 + n, n);
   });
 
   testWidgets('full cover turned on its side', (t) async {
@@ -69,9 +83,9 @@ void main() {
     await shoot(t, 'full-turn', 0, 1);
     t.view.physicalSize = const Size(1280, 800);
     await t.pump();
-    await shoot(t, 'full-turn', 1, 18);
+    await shoot(t, 'full-turn', 1, n);
     t.view.physicalSize = const Size(800, 1280);
     await t.pump();
-    await shoot(t, 'full-turn', 19, 18);
+    await shoot(t, 'full-turn', 1 + n, n);
   });
 }

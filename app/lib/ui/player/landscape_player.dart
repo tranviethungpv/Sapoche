@@ -287,14 +287,18 @@ class FullLandscape {
     final c = f.content;
     final u = c.width, g = f.gap;
     final l = f.tier == LandscapeTier.l;
-    final side = l ? (u * 0.27).clamp(340.0, 480.0) : 0.0;
+    // The cover takes the left edge, so the words keep more air at the right one than the margin gives (owner
+    // 2026-12-22: the controls and the lyrics sat too close to it)
+    final air = f.tier == LandscapeTier.m ? 24.0 : 16.0;
+    final right = c.right - air;
+    final side = l ? ((u - air) * 0.27).clamp(340.0, 480.0) : 0.0;
     // Below a wide screen the cover is a little wider than the window is high (its top and foot cropped), and the
     // controls start over the last tenth of it, where the melt has let most of it go
     final b = l
         ? math.min(f.size.height, f.size.width * 0.36)
         : math.min(f.size.height * 1.2, f.size.width * 0.56);
     final start = (l ? b : b * 0.9) + g;
-    final end = c.right - (l ? side + g : 0);
+    final end = right - (l ? side + g : 0);
     final ctl = math.min(
       end - start,
       f.tier == LandscapeTier.s ? 380.0 : 440.0,
@@ -309,7 +313,16 @@ class FullLandscape {
       // To the window's own foot, which is a whole pixel; its right edge, where the mask melts it away, on one too
       bleed: Rect.fromLTRB(0, 0, snapToPixels(b, ratio), f.size.height),
       controls: snapRect(
-        Rect.fromLTWH(start + (end - start - ctl) / 2, c.top, ctl, c.height),
+        Rect.fromLTWH(
+          // Clear of the cover's right edge where there is room, now that the right edge keeps its air
+          math.max(
+            start + (end - start - ctl) / 2,
+            math.min(snapToPixels(b, ratio) + 8, end - ctl),
+          ),
+          c.top,
+          ctl,
+          c.height,
+        ),
         ratio,
       ),
       panel: snapRect(
@@ -327,7 +340,7 @@ class FullLandscape {
       ),
       side: l
           ? snapRect(
-              Rect.fromLTWH(c.right - side, c.top, side, c.height),
+              Rect.fromLTWH(right - side, c.top, side, c.height),
               ratio,
             )
           : null,
@@ -444,6 +457,20 @@ Widget _overFoot(Widget above, Widget foot) => LayoutBuilder(
         child: foot,
       ),
     ],
+  ),
+);
+
+/// The controls of a closed panel, at the middle of their column's height, across from the middle of the cover. A
+/// panel opening takes their column and puts its own short row at the foot: the controls fade out where they stand and
+/// the row fades in, so nothing slides across the screen (owner 2026-12-22, after Apple Music; resting them at the foot
+/// left the top half of the column empty on tablets). Held to the column's height, so that they shrink rather than run
+/// over it.
+Widget _middle(Widget controls) => LayoutBuilder(
+  builder: (context, box) => Center(
+    child: ConstrainedBox(
+      constraints: BoxConstraints(maxHeight: box.maxHeight),
+      child: controls,
+    ),
   ),
 );
 
@@ -829,8 +856,7 @@ class _Classic extends StatelessWidget {
                     ],
                   ),
                   Expanded(
-                    child: _overFoot(
-                      const SizedBox.shrink(),
+                    child: _middle(
                       _fitted(z.controls.width, [
                         PlayerTitleRow(
                           controller: c,
@@ -1109,7 +1135,8 @@ class _Full extends StatelessWidget {
   final LandscapeFrame frame;
   final double ratio;
 
-  /// A mask that lets the cover through at its left and none of it at its right edge.
+  /// A mask that lets the cover through at its left and none of it at its right edge: [FullCoverPicture.rightMelt],
+  /// which the cover flying to or from here takes on.
   static Shader _melt(Rect rect) => const LinearGradient(
     colors: [Color(0xFF000000), Color(0xFF000000), Color(0x00000000)],
     stops: [0, 0.66, 1],
@@ -1191,6 +1218,7 @@ class _Full extends StatelessWidget {
                       width: z.bleed.width,
                       height: z.bleed.height,
                       axis: Axis.horizontal,
+                      melt: FullCoverPicture.rightMelt,
                     ),
                   ),
           ),
@@ -1236,8 +1264,7 @@ class _Full extends StatelessWidget {
                     ],
                   ),
                   Expanded(
-                    child: _overFoot(
-                      const SizedBox.shrink(),
+                    child: _middle(
                       _fitted(z.controls.width, [
                         PlayerTitleRow(
                           controller: c,

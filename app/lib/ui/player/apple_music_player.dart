@@ -195,9 +195,12 @@ class AppleMusicPlayer extends StatelessWidget {
                 children: [
                   const SizedBox(height: 4),
                   // The lines of the lyrics, running, above the seek bar
-                  if (panel == NowPlayingPanel.cover &&
-                      !controller.snapshot.video)
-                    LyricsTicker(controller: controller, track: current),
+                  // Faded while a panel is open, its room kept so that the buttons under it stay still
+                  if (!controller.snapshot.video)
+                    PanelHides(
+                      hidden: panel != NowPlayingPanel.cover,
+                      child: LyricsTicker(controller: controller, track: current),
+                    ),
                   const SizedBox(height: 6),
                   PlaybackBar(
                     controller: controller,
@@ -208,8 +211,11 @@ class AppleMusicPlayer extends StatelessWidget {
                   const SizedBox(height: 6),
                   TransportRow(controller: controller),
                   const SizedBox(height: 6),
-                  if ((!kIsWeb || controllingAnother(context)) && panel == NowPlayingPanel.cover)
-                    VolumeBar(controller: controller),
+                  if (!kIsWeb || controllingAnother(context))
+                    PanelHides(
+                      hidden: panel != NowPlayingPanel.cover,
+                      child: VolumeBar(controller: controller),
+                    ),
                   const SizedBox(height: 4),
                   PlayerToolbar(
                     controller: controller,
@@ -302,25 +308,15 @@ class _FullCover extends StatelessWidget {
                 right: 0,
                 top: 0,
                 height: height,
-                child: ShaderMask(
-                  blendMode: BlendMode.dstIn,
-                  shaderCallback: (rect) => const LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [
-                      Color(0xFF000000),
-                      Color(0xFF000000),
-                      Color(0x00000000),
-                    ],
-                    stops: [0, 0.45, 0.9],
-                  ).createShader(rect),
-                  child: CoverSlot(
+                child: FullCoverPicture.footMelt.wrap(
+                  CoverSlot(
                     controller: sheet,
                     child: FullCoverPicture(
                       pageCover: sheet.pageCover,
                       url: current.thumb,
                       width: box.maxWidth,
                       height: height,
+                      melt: FullCoverPicture.footMelt,
                     ),
                   ),
                 ),
@@ -441,7 +437,17 @@ class FullCoverPicture extends StatelessWidget {
     required this.width,
     required this.height,
     this.axis = Axis.vertical,
+    this.melt = CoverMelt.none,
   });
+
+  /// The mask over the full cover of a phone held upright: its foot melts into the colours behind it.
+  static const footMelt = CoverMelt(footSolid: 0.45, footClear: 0.9);
+
+  /// The mask over it on a screen on its side: its right edge melts.
+  static const rightMelt = CoverMelt(rightSolid: 0.66, rightClear: 1);
+
+  /// The mask the picture is drawn under, which the cover flying from or to it takes on (`player_motion.dart`).
+  final CoverMelt melt;
 
   final GlobalKey pageCover;
   final String? url;
@@ -461,6 +467,7 @@ class FullCoverPicture extends StatelessWidget {
       url: url,
       radius: 0,
       natural: side,
+      melt: melt,
       child: WholePixelClip(
         key: pageCover,
         axis: axis,
@@ -497,6 +504,9 @@ class _CompactCover extends StatelessWidget {
 
   /// The song stands this high over the foot of the cover.
   static const _overlap = 34.0;
+
+  /// The foot of this smaller cover melts over more of it.
+  static const melt = CoverMelt(footSolid: 0.52, footClear: 1);
 
   /// The song's line: the title and the artist.
   static const _titleHeight = 48.0;
@@ -556,25 +566,15 @@ class _CompactCover extends StatelessWidget {
               right: 0,
               top: 0,
               height: height,
-              child: ShaderMask(
-                blendMode: BlendMode.dstIn,
-                shaderCallback: (rect) => const LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [
-                    Color(0xFF000000),
-                    Color(0xFF000000),
-                    Color(0x00000000),
-                  ],
-                  stops: [0, 0.52, 1],
-                ).createShader(rect),
-                child: CoverSlot(
+              child: _CompactCover.melt.wrap(
+                CoverSlot(
                   controller: sheet,
                   child: FullCoverPicture(
                     pageCover: sheet.pageCover,
                     url: current.thumb,
                     width: box.maxWidth,
                     height: height,
+                    melt: _CompactCover.melt,
                   ),
                 ),
               ),
