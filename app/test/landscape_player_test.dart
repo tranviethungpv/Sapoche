@@ -547,7 +547,10 @@ void main() {
       expect(find.byType(LyricsView), findsOneWidget);
       expect(find.byType(CoverSlot), findsOneWidget);
       await tester.tap(find.text(S.showLess));
+      // The panel fades out beside the cards coming back, and is gone once it has
+      await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
+      await tester.pump();
       expect(find.byType(LyricsView), findsNothing);
     });
 

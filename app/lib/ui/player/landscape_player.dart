@@ -24,6 +24,7 @@ import 'look.dart';
 import 'lyrics_ticker.dart';
 import 'lyrics_view.dart';
 import 'parts.dart';
+import 'player_motion.dart';
 import 'spotify_player.dart' show PlayerCards, PlayingFromLine;
 import 'up_next_view.dart';
 
@@ -413,14 +414,22 @@ class LandscapePlayer extends StatelessWidget {
   }
 }
 
-/// A rectangle of the window as a place in a [Stack].
-Widget _at(Rect r, Widget child) => Positioned(
+/// A rectangle of the window as a place in a [Stack]. A place with a [role] keeps it through a change of the player (a
+/// panel opened, a third column shown), so that what it shows fades from one to the other ([_switch]) rather than being
+/// built anew. It does not slide: its width changes with what it shows, and a column sliding in from the right was cut
+/// at the window's edge.
+Widget _at(Rect r, Widget child, {String? role}) => Positioned(
+  key: role == null ? null : ValueKey(role),
   left: r.left,
   top: r.top,
   width: r.width,
   height: r.height,
   child: child,
 );
+
+/// What a place shows, changed with a fade ([PlayerSwitcher]) when [key] changes.
+Widget _switch(Object key, Widget child) =>
+    PlayerSwitcher(child: KeyedSubtree(key: ValueKey(key), child: child));
 
 /// The song's controls under one another, shrunk as a whole rather than spilling when the text is large.
 /// [above] takes the height [foot] leaves it; [foot] is given no more than all of it, so that a [_fitted] in it shrinks
@@ -578,7 +587,7 @@ class _PanelColumn extends StatelessWidget {
         Expanded(
           child: LayoutBuilder(
             builder: (context, box) => _overFoot(
-              body,
+              _switch(panel, body),
               _fitted(box.maxWidth, [
                 // A phone has no height for the song's name under a panel: the cover beside it says what plays
                 if (small)
@@ -780,6 +789,7 @@ class _Classic extends StatelessWidget {
       children: [
         _at(
           z.cover,
+          role: 'cover',
           Center(
             child: PlayerCoverArt(
               controller: c,
@@ -791,76 +801,89 @@ class _Classic extends StatelessWidget {
         if (z.panelBeside)
           _at(
             z.controls,
-            _PanelColumn(
-              player: player,
-              small: small,
-              actions: [ModePill(controller: c)],
-              body: _columnBody(context, c, current, panel),
+            role: 'column',
+            _switch(
+              'panel',
+              _PanelColumn(
+                player: player,
+                small: small,
+                actions: [ModePill(controller: c)],
+                body: _columnBody(context, c, current, panel),
+              ),
             ),
           )
         else
           _at(
             z.controls,
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  children: [
-                    const PlayerCloseButton(),
-                    const Spacer(),
-                    ModePill(controller: c),
-                  ],
-                ),
-                Expanded(
-                  child: _overFoot(
-                    const SizedBox.shrink(),
-                    _fitted(z.controls.width, [
-                      PlayerTitleRow(
-                        controller: c,
-                        current: current,
-                        wrapLines: small ? 1 : 2,
-                      ),
-                      SizedBox(height: small ? 4 : 12),
-                      PlaybackBar(controller: c, inline: small),
-                      SizedBox(height: small ? 2 : 10),
-                      TransportRow(
-                        controller: c,
-                        playSize: small
-                            ? 56
-                            : frame.tier == LandscapeTier.m
-                            ? 72
-                            : 76,
-                      ),
-                      if (!small &&
-                          (!kIsWeb || controllingAnother(context))) ...[
-                        const SizedBox(height: 6),
-                        VolumeBar(controller: c),
-                      ],
-                      SizedBox(height: small ? 2 : 8),
-                      PlayerToolbar(
-                        controller: c,
-                        panel: shown,
-                        onPanel: always
-                            ? _choosing(
-                                shown,
-                                NowPlayingPanel.upNext,
-                                player.onChoose,
-                              )
-                            : player.onPanel,
-                      ),
-                      if (controllingAnother(context))
-                        DeviceLine(controller: c),
-                      if (inRoom) ...[
-                        SizedBox(height: small ? 2 : 6),
-                        RoomStrip(controller: c, compact: small),
-                      ],
-                    ]),
+            role: 'column',
+            _switch(
+              'controls',
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      const PlayerCloseButton(),
+                      const Spacer(),
+                      ModePill(controller: c),
+                    ],
                   ),
-                ),
-              ],
+                  Expanded(
+                    child: _overFoot(
+                      const SizedBox.shrink(),
+                      _fitted(z.controls.width, [
+                        PlayerTitleRow(
+                          controller: c,
+                          current: current,
+                          wrapLines: small ? 1 : 2,
+                        ),
+                        SizedBox(height: small ? 4 : 12),
+                        PlaybackBar(controller: c, inline: small),
+                        SizedBox(height: small ? 2 : 10),
+                        TransportRow(
+                          controller: c,
+                          playSize: small
+                              ? 56
+                              : frame.tier == LandscapeTier.m
+                              ? 72
+                              : 76,
+                        ),
+                        if (!small &&
+                            (!kIsWeb || controllingAnother(context))) ...[
+                          const SizedBox(height: 6),
+                          VolumeBar(controller: c),
+                        ],
+                        SizedBox(height: small ? 2 : 8),
+                        PlayerToolbar(
+                          controller: c,
+                          panel: shown,
+                          onPanel: always
+                              ? _choosing(
+                                  shown,
+                                  NowPlayingPanel.upNext,
+                                  player.onChoose,
+                                )
+                              : player.onPanel,
+                        ),
+                        if (controllingAnother(context))
+                          DeviceLine(controller: c),
+                        if (inRoom) ...[
+                          SizedBox(height: small ? 2 : 6),
+                          RoomStrip(controller: c, compact: small),
+                        ],
+                      ]),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
-        if (z.side != null) _at(z.side!, _sideBody(context, c, current, shown)),
+        if (z.side != null)
+          _at(
+            z.side!,
+            role: 'side',
+            _switch(shown, _sideBody(context, c, current, shown)),
+          ),
       ],
     );
   }
@@ -905,7 +928,8 @@ class _Cards extends StatelessWidget {
         children: [
           _at(
             cover,
-            Center(
+            role: 'cover',
+              Center(
               child: PlayerCoverArt(
                 controller: c,
                 current: current,
@@ -915,6 +939,7 @@ class _Cards extends StatelessWidget {
           ),
           _at(
             z.cards,
+            role: 'cards',
             _PanelColumn(
               player: player,
               small: small,
@@ -944,6 +969,7 @@ class _Cards extends StatelessWidget {
       children: [
         _at(
           z.face,
+          role: 'face',
           _face(
             context,
             z.face.width,
@@ -953,7 +979,10 @@ class _Cards extends StatelessWidget {
         ),
         _at(
           z.cards,
-          open
+          role: 'cards',
+          _switch(
+            open ? panel : 'cards',
+            open
               ? card
               // The cards scroll; their foot fades out, to say there is more below
               : EdgeFade(
@@ -968,6 +997,7 @@ class _Cards extends StatelessWidget {
                     ),
                   ),
                 ),
+          ),
         ),
       ],
     );
@@ -1113,6 +1143,7 @@ class _Full extends StatelessWidget {
         // nothing through: a column the mask covers only in part showed as a line on tablets (`docs/systems/ui-player.md`)
         _at(
           z.bleed,
+          role: 'bleed',
           ShaderMask(
             blendMode: BlendMode.dstIn,
             shaderCallback: _melt,
@@ -1167,7 +1198,8 @@ class _Full extends StatelessWidget {
         if (video)
           _at(
             z.picture,
-            PlayerCoverArt(
+            role: 'picture',
+              PlayerCoverArt(
               controller: c,
               current: current,
               size: z.picture.width,
@@ -1176,88 +1208,100 @@ class _Full extends StatelessWidget {
         if (beside)
           _at(
             z.panel,
-            _PanelColumn(
-              player: player,
-              small: small,
-              actions: [ModeToggle(controller: c)],
-              body: _columnBody(context, c, current, panel),
+            role: 'column',
+            _switch(
+              'panel',
+              _PanelColumn(
+                player: player,
+                small: small,
+                actions: [ModeToggle(controller: c)],
+                body: _columnBody(context, c, current, panel),
+              ),
             ),
           )
         else
           _at(
             z.controls,
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  children: [
-                    const PlayerCloseButton(),
-                    const Spacer(),
-                    ModeToggle(controller: c),
-                  ],
-                ),
-                Expanded(
-                  child: _overFoot(
-                    const SizedBox.shrink(),
-                    _fitted(z.controls.width, [
-                      PlayerTitleRow(
-                        controller: c,
-                        current: current,
-                        wrapLines: small ? 1 : 2,
-                      ),
-                      if (!open && !video && !always) ...[
-                        SizedBox(height: small ? 2 : 8),
-                        LyricsTicker(controller: c, track: current),
-                      ],
-                      SizedBox(height: small ? 4 : 10),
-                      PlaybackBar(
-                        controller: c,
-                        inline: small,
-                        middle: video || kIsWeb || small
-                            ? null
-                            : PlayerQuality(controller: c),
-                      ),
-                      SizedBox(height: small ? 2 : 8),
-                      TransportRow(controller: c, playSize: small ? 48 : 72),
-                      if (!small &&
-                          (!kIsWeb || controllingAnother(context))) ...[
-                        const SizedBox(height: 6),
-                        VolumeBar(controller: c),
-                      ],
-                      SizedBox(height: small ? 2 : 8),
-                      PlayerToolbar(
-                        controller: c,
-                        panel: shown,
-                        onPanel: always
-                            ? _choosing(
-                                shown,
-                                NowPlayingPanel.lyrics,
-                                player.onChoose,
-                              )
-                            : player.onPanel,
-                      ),
-                      if (!(small && c.snapshot.inRoom))
-                        DeviceLine(controller: c),
-                      if (c.snapshot.inRoom) ...[
-                        SizedBox(height: small ? 2 : 6),
-                        RoomStrip(controller: c, compact: small),
-                      ],
-                    ]),
+            role: 'column',
+            _switch(
+              'controls',
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      const PlayerCloseButton(),
+                      const Spacer(),
+                      ModeToggle(controller: c),
+                    ],
                   ),
-                ),
-              ],
+                  Expanded(
+                    child: _overFoot(
+                      const SizedBox.shrink(),
+                      _fitted(z.controls.width, [
+                        PlayerTitleRow(
+                          controller: c,
+                          current: current,
+                          wrapLines: small ? 1 : 2,
+                        ),
+                        if (!open && !video && !always) ...[
+                          SizedBox(height: small ? 2 : 8),
+                          LyricsTicker(controller: c, track: current),
+                        ],
+                        SizedBox(height: small ? 4 : 10),
+                        PlaybackBar(
+                          controller: c,
+                          inline: small,
+                          middle: video || kIsWeb || small
+                              ? null
+                              : PlayerQuality(controller: c),
+                        ),
+                        SizedBox(height: small ? 2 : 8),
+                        TransportRow(controller: c, playSize: small ? 48 : 72),
+                        if (!small &&
+                            (!kIsWeb || controllingAnother(context))) ...[
+                          const SizedBox(height: 6),
+                          VolumeBar(controller: c),
+                        ],
+                        SizedBox(height: small ? 2 : 8),
+                        PlayerToolbar(
+                          controller: c,
+                          panel: shown,
+                          onPanel: always
+                              ? _choosing(
+                                  shown,
+                                  NowPlayingPanel.lyrics,
+                                  player.onChoose,
+                                )
+                              : player.onPanel,
+                        ),
+                        if (!(small && c.snapshot.inRoom))
+                          DeviceLine(controller: c),
+                        if (c.snapshot.inRoom) ...[
+                          SizedBox(height: small ? 2 : 6),
+                          RoomStrip(controller: c, compact: small),
+                        ],
+                      ]),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         if (z.side != null)
           _at(
             z.side!,
-            shown == NowPlayingPanel.lyrics
-                ? EdgeFade(
-                    top: 32,
-                    bottom: 32,
-                    child: LyricsView(controller: c, track: current),
-                  )
-                : _sideBody(context, c, current, shown),
+            role: 'side',
+            _switch(
+              shown,
+              shown == NowPlayingPanel.lyrics
+                  ? EdgeFade(
+                      top: 32,
+                      bottom: 32,
+                      child: LyricsView(controller: c, track: current),
+                    )
+                  : _sideBody(context, c, current, shown),
+            ),
           ),
       ],
     );

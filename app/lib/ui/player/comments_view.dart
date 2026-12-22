@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import '../widgets/glass.dart';
 import 'package:flutter/material.dart';
@@ -72,7 +74,13 @@ class _CommentsViewState extends State<CommentsView> {
         widget.controller.removeListener(_ask);
       }
     }
-    if (!starting) _feed?.start();
+    // Once the build is over: starting tells the feed's listeners, and one of them may be the card fading out beside
+    // this view, which is not being built
+    if (!starting) {
+      scheduleMicrotask(() {
+        if (mounted) _feed?.start();
+      });
+    }
   }
 
   @override

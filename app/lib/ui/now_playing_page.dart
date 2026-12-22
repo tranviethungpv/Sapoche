@@ -12,6 +12,7 @@ import 'player/classic_player.dart';
 import 'player/landscape_player.dart';
 import 'player/look.dart';
 import 'player/parts.dart';
+import 'player/player_motion.dart';
 import 'player/spotify_player.dart';
 import 'player_sheet.dart';
 import 'scope.dart';
@@ -142,8 +143,62 @@ class _Body extends StatefulWidget {
   State<_Body> createState() => _BodyState();
 }
 
-class _BodyState extends State<_Body> {
+class _BodyState extends State<_Body> with TickerProviderStateMixin {
   RoomController get _c => widget.controller;
+
+  /// The cover flying between its places when the player changes (`docs/plans/2026-12-22-player-motion.md`).
+  late final _morph = CoverMorph(this);
+
+  /// Runs for as long as a change does, to count its slow frames ([PlayerMotion.judge]).
+  late final _sampler = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: PlayerMotion.fullMs),
+  );
+  late final _watch = FrameGapWatch(_sampler, 'change');
+  final _root = GlobalKey();
+
+  /// A new one each time the panel or the layout's turn changes: what makes the player's parts move.
+  int _epoch = 0;
+  (NowPlayingPanel, bool)? _shape;
+  Size? _size;
+
+  /// Whether the last change was the phone turning, which lays the player out anew and fades it in.
+  bool _turned = false;
+
+  @override
+  void dispose() {
+    _watch.dispose();
+    _sampler.dispose();
+    _morph.dispose();
+    super.dispose();
+  }
+
+  /// Called as the player is built: when the panel or the layout's turn changed, a new epoch, and at the full level the
+  /// cover's place is taken now, while the old layout still stands, and its flight starts once the new one is laid out.
+  void _changed(NowPlayingPanel panel, bool landscape, Size size, bool tv) {
+    final before = _shape;
+    final oldSize = _size;
+    _shape = (panel, landscape);
+    _size = size;
+    if (before == null || before == _shape) return;
+    _epoch++;
+    _turned = before.$2 != landscape;
+    if (tv) return;
+    if (PlayerMotion.of(context) != PlayerMotionLevel.full) return;
+    _sampler.forward(from: 0);
+    final root = _root.currentContext?.findRenderObject();
+    if (root is! RenderBox || !root.hasSize) return;
+    _morph.capture(
+      root,
+      from: _turned ? oldSize : null,
+      to: _turned ? size : null,
+    );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final root = _root.currentContext?.findRenderObject();
+      if (!mounted || root is! RenderBox || !root.hasSize) return;
+      _morph.land(root);
+    });
+  }
 
   ThemeData? _baseTheme;
   ThemeData? _coverTheme;
@@ -229,47 +284,61 @@ class _BodyState extends State<_Body> {
     };
     return ValueListenableBuilder<NowPlayingPanel>(
       valueListenable: shown,
-      builder: (context, panel, _) => PlayerLookScope(
-        look: look,
-        onPanel: _choose,
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            // The colours drift while the song plays, as Apple Music's do
-            if (look.flatBackdrop)
-              FlatBackdrop(coverUrl: widget.current.thumb)
-            else
-              ListenableBuilder(
-                listenable: _c.playState,
-                builder: (context, _) => PlayerBackdrop(
-                  coverUrl: widget.current.thumb,
-                  moving: _c.isPlaying,
-                  vivid: widget.style == PlayerStyle.appleMusic,
+      builder: (context, panel, _) {
+        _changed(panel, landscape, media.size, tv);
+        return PlayerMotionScope(
+          epoch: _epoch,
+          morph: _morph,
+          child: PlayerLookScope(
+            look: look,
+            onPanel: _choose,
+            child: Stack(
+              key: _root,
+              fit: StackFit.expand,
+              children: [
+                // The colours drift while the song plays, as Apple Music's do
+                if (look.flatBackdrop)
+                  FlatBackdrop(coverUrl: widget.current.thumb)
+                else
+                  ListenableBuilder(
+                    listenable: _c.playState,
+                    builder: (context, _) => PlayerBackdrop(
+                      coverUrl: widget.current.thumb,
+                      moving: _c.isPlaying,
+                      vivid: widget.style == PlayerStyle.appleMusic,
+                    ),
+                  ),
+                // The safe area keeps the player clear of a notch at the side. Reactions in the room fly up over all of
+                // it. What is on the colours of the cover is in the colours made for it (`Palette.onCover`), not in the
+                // greys of a plain page
+                Theme(
+                  data: _onCoverTheme(context),
+                  child: _PopupTheme(
+                    // Plain-page theme matching the player's own brightness: dark glass over the dark full-cover player
+                    // even when the app is light (light glass over a dark cover turns hazy and loses contrast), and the
+                    // plain light theme for classic/cards
+                    theme: Theme.of(context),
+                    child: ReactionShower(
+                      controller: _c,
+                      // The TV player and the one on its side keep themselves clear of the system bars: their covers run
+                      // to the edges
+                      // Laid out anew when the phone turns: faded in under the cover flying to its new place
+                      child: EntranceFade(
+                        key: ValueKey(landscape),
+                        animate: _turned && !tv,
+                        child: tv || landscape
+                            ? player(panel)
+                            : SafeArea(top: !bleed, child: player(panel)),
+                      ),
+                    ),
+                  ),
                 ),
-              ),
-            // The safe area keeps the player clear of a notch at the side. Reactions in the room fly up over all of
-            // it. What is on the colours of the cover is in the colours made for it (`Palette.onCover`), not in the
-            // greys of a plain page
-            Theme(
-              data: _onCoverTheme(context),
-              child: _PopupTheme(
-                // Plain-page theme matching the player's own brightness: dark glass over the dark full-cover player
-                // even when the app is light (light glass over a dark cover turns hazy and loses contrast), and the
-                // plain light theme for classic/cards
-                theme: Theme.of(context),
-                child: ReactionShower(
-                  controller: _c,
-                  // The TV player and the one on its side keep themselves clear of the system bars: their covers run
-                  // to the edges
-                  child: tv || landscape
-                      ? player(panel)
-                      : SafeArea(top: !bleed, child: player(panel)),
-                ),
-              ),
+                if (!tv) CoverFlightLayer(morph: _morph),
+              ],
             ),
-          ],
-        ),
-      ),
+          ),
+        );
+      },
     );
   }
 }

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import '../widgets/glass.dart';
 import 'dart:math';
 
@@ -26,6 +28,7 @@ import 'classic_player.dart';
 import 'look.dart';
 import 'lyrics_ticker.dart';
 import 'parts.dart';
+import 'player_motion.dart';
 import 'up_next_view.dart' show RepeatButton, ShuffleButton;
 import '../widgets/motion.dart';
 
@@ -253,12 +256,7 @@ class _TallState extends State<_Tall> {
               ),
             ),
             Expanded(
-              child: AnimatedSwitcher(
-                duration: Motion.of(context, 240),
-                layoutBuilder: (current, previous) => Stack(
-                  fit: StackFit.expand,
-                  children: [...previous, ?current],
-                ),
+              child: PlayerSwitcher(
                 child: switch (panel) {
                   NowPlayingPanel.cover => PlayerCoverStage(
                     key: const ValueKey('cover'),
@@ -445,12 +443,7 @@ class _Compact extends StatelessWidget {
                   child: _header(context),
                 ),
               Expanded(
-                child: AnimatedSwitcher(
-                  duration: Motion.of(context, 240),
-                  layoutBuilder: (current, previous) => Stack(
-                    fit: StackFit.expand,
-                    children: [...previous, ?current],
-                  ),
+                child: PlayerSwitcher(
                   child: cover
                       ? _Scrolling(
                           key: const ValueKey('cover'),
@@ -1132,7 +1125,11 @@ class _CommentsCardState extends State<_CommentsCard> {
     // Asked for when the card is built, which is when the page is scrolled near it
     if (_feed == null) {
       _feed = AppScope.of(context).comments.feed(widget.current.videoId);
-      _feed!.start();
+      // Once the build is over: starting tells the feed's listeners, and one of them may be the card or the panel
+      // fading out beside this one, which is not being built
+      scheduleMicrotask(() {
+        if (mounted) _feed?.start();
+      });
     }
   }
 

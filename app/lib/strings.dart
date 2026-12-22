@@ -2466,8 +2466,8 @@ abstract final class S {
   );
   static String get effectsLight => _t('Light', 'Nhẹ');
   static String get effectsLightAbout => _t(
-    'Solid bars, still player background, quieter motion',
-    'Thanh đặc, nền trình phát đứng yên, bớt hoạt ảnh',
+    'Solid bars, still player background, fades instead of motion',
+    'Thanh đặc, nền trình phát đứng yên, mờ dần thay cho chuyển động',
   );
   static String get effectsMinimal => _t('Minimal', 'Tối giản');
   static String get effectsMinimalAbout => _t(

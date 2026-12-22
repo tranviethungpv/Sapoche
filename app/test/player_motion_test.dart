@@ -1,0 +1,269 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:sapoche/data/app_log.dart';
+import 'package:sapoche/data/app_settings.dart' show PlayerStyle;
+import 'package:sapoche/data/calm.dart';
+import 'package:sapoche/ui/player/landscape_player.dart';
+import 'package:sapoche/ui/player/parts.dart' show NowPlayingPanel;
+import 'package:sapoche/ui/player/player_motion.dart';
+import 'package:sapoche/ui/player_sheet.dart';
+
+import 'fake_backend.dart';
+import 'landscape_player_test.dart' show onWholePixel, openOnSide;
+
+/// The cover drawn in flight, if one flies.
+Finder flying() => find.descendant(
+  of: find.byType(CoverFlightLayer),
+  matching: find.byType(Positioned),
+);
+
+/// Opens [panel] from the sheet, as its button does, and draws the first frame of the change and the one after it,
+/// where a flight starts.
+Future<void> choose(WidgetTester tester, NowPlayingPanel panel) async {
+  PlayerSheetScope.of(tester.element(find.byType(CoverFlightLayer)))
+          .panel
+          .value =
+      panel;
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 16));
+}
+
+/// Lets a change run out.
+Future<void> settle(WidgetTester tester) async {
+  for (var i = 0; i < 3; i++) {
+    await tester.pump(const Duration(milliseconds: 200));
+  }
+}
+
+void main() {
+  setUp(PlayerMotion.reset);
+  tearDown(() {
+    Calm.chosen = null;
+    Calm.warm = false;
+    PlayerMotion.reset();
+  });
+
+  group('the level', () {
+    Future<PlayerMotionLevel> levelIn(
+      WidgetTester tester, {
+      bool reduce = false,
+    }) async {
+      late PlayerMotionLevel level;
+      await tester.pumpWidget(
+        MediaQuery(
+          data: MediaQueryData(disableAnimations: reduce),
+          child: Builder(
+            builder: (context) {
+              level = PlayerMotion.of(context);
+              return const SizedBox();
+            },
+          ),
+        ),
+      );
+      return level;
+    }
+
+    testWidgets('follows the effects of Settings, the system and the phone', (
+      tester,
+    ) async {
+      expect(await levelIn(tester), PlayerMotionLevel.full);
+      expect(await levelIn(tester, reduce: true), PlayerMotionLevel.fade);
+      Calm.warm = true;
+      expect(await levelIn(tester), PlayerMotionLevel.fade);
+      Calm.warm = false;
+      Calm.chosen = EffectsLevel.light;
+      expect(await levelIn(tester), PlayerMotionLevel.fade);
+      Calm.chosen = EffectsLevel.minimal;
+      expect(await levelIn(tester), PlayerMotionLevel.none);
+      expect(await levelIn(tester, reduce: true), PlayerMotionLevel.none);
+      Calm.chosen = EffectsLevel.full;
+      expect(await levelIn(tester), PlayerMotionLevel.full);
+    });
+
+    testWidgets('a session whose changes were too slow only fades', (
+      tester,
+    ) async {
+      const fast = Duration(milliseconds: 16);
+      const slow = Duration(milliseconds: 50);
+      // The first two frames build the new layout and are not counted
+      PlayerMotion.judge([slow, slow, fast, fast, fast, fast, slow, fast], 'x');
+      expect(await levelIn(tester), PlayerMotionLevel.full);
+      PlayerMotion.judge([fast, fast, slow, slow, slow, slow, fast, fast], 'x');
+      expect(await levelIn(tester), PlayerMotionLevel.fade);
+      expect(PlayerMotion.header, contains('slowed'));
+    });
+  });
+
+  testWidgets('the log says the level once, and why it was slowed', (
+    tester,
+  ) async {
+    final lines = <String>[];
+    AppLog.attach((line, {tag = '', level}) async => lines.add('$tag $line'));
+    addTearDown(() => AppLog.attach((_, {tag = '', level}) async {}));
+    for (var i = 0; i < 2; i++) {
+      await tester.pumpWidget(
+        Builder(
+          builder: (context) {
+            PlayerMotion.of(context);
+            return const SizedBox();
+          },
+        ),
+      );
+    }
+    expect(lines.where((l) => l.contains('player motion: level=full')).length, 1);
+    const slow = Duration(milliseconds: 60);
+    PlayerMotion.judge(List.filled(10, slow), 'rotate');
+    expect(
+      lines.last,
+      'ui player motion slowed: 8/8 frames over 33 ms (worst 60 ms) during rotate, fade until restart',
+    );
+  });
+
+  group('a panel opened', () {
+    testWidgets('the cover shrinks to the small one over the panel, upright', (
+      tester,
+    ) async {
+      addTearDown(tester.view.reset);
+      final (_, _) = await openUpright(tester, PlayerStyle.classic);
+      await choose(tester, NowPlayingPanel.lyrics);
+      expect(flying(), findsOneWidget, reason: 'one cover in flight');
+      final start = tester.getRect(flying());
+      await tester.pump(const Duration(milliseconds: 140));
+      final middle = tester.getRect(flying());
+      expect(middle.width, lessThan(start.width));
+      final ratio = tester.view.devicePixelRatio;
+      expect(onWholePixel(middle.left, ratio), isTrue);
+      expect(onWholePixel(middle.top, ratio), isTrue);
+      await settle(tester);
+      expect(flying(), findsNothing, reason: 'landed');
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('a second touch in the middle goes back from where it is', (
+      tester,
+    ) async {
+      addTearDown(tester.view.reset);
+      await openUpright(tester, PlayerStyle.appleMusic);
+      await choose(tester, NowPlayingPanel.upNext);
+      await tester.pump(const Duration(milliseconds: 100));
+      final there = tester.getRect(flying());
+      await choose(tester, NowPlayingPanel.cover);
+      expect(flying(), findsOneWidget);
+      final back = tester.getRect(flying());
+      expect((back.center - there.center).distance, lessThan(40));
+      await settle(tester);
+      expect(flying(), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    for (final style in PlayerStyle.values) {
+      testWidgets('${style.name} on a tablet on its side: the place stays and what it shows fades', (
+        tester,
+      ) async {
+        addTearDown(tester.view.reset);
+        await openOnSide(tester, style, 1280, 800);
+        await moving(tester);
+        final before = tester.stateList(find.byType(PlayerSwitcher)).toSet();
+        await choose(tester, NowPlayingPanel.lyrics);
+        await tester.pump(const Duration(milliseconds: 60));
+        // Built anew, the place would show the panel at once, with no fade
+        expect(
+          tester.stateList(find.byType(PlayerSwitcher)).toSet().intersection(before),
+          isNotEmpty,
+        );
+        final faded = tester
+            .widgetList<Opacity>(
+              find.descendant(of: find.byType(PlayerSwitcher), matching: find.byType(Opacity)),
+            )
+            .where((o) => o.opacity > 0 && o.opacity < 1);
+        expect(faded, isNotEmpty, reason: 'part-way through the fade');
+        await settle(tester);
+        expect(tester.takeException(), isNull);
+      });
+    }
+
+    testWidgets('at the Minimal effects nothing flies', (tester) async {
+      addTearDown(tester.view.reset);
+      await openUpright(tester, PlayerStyle.classic);
+      // After the app is up, which sets the level saved in its settings
+      Calm.chosen = EffectsLevel.minimal;
+      await tester.pump();
+      await choose(tester, NowPlayingPanel.lyrics);
+      expect(flying(), findsNothing);
+      await choose(tester, NowPlayingPanel.cover);
+      expect(flying(), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('at the Light effects it only fades', (tester) async {
+      addTearDown(tester.view.reset);
+      await openUpright(tester, PlayerStyle.classic);
+      Calm.chosen = EffectsLevel.light;
+      await tester.pump();
+      await choose(tester, NowPlayingPanel.lyrics);
+      expect(flying(), findsNothing);
+      expect(
+        find.descendant(
+          of: find.byType(PlayerSwitcher),
+          matching: find.byType(FadeTransition),
+        ),
+        findsWidgets,
+      );
+      await settle(tester);
+      expect(tester.takeException(), isNull);
+    });
+  });
+
+  group('the window', () {
+    testWidgets('turned on its side: the cover flies and the player fades in', (
+      tester,
+    ) async {
+      addTearDown(tester.view.reset);
+      await openUpright(tester, PlayerStyle.appleMusic);
+      tester.view.physicalSize = const Size(1280 * 2, 800 * 2);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(find.byType(LandscapePlayer), findsOneWidget);
+      expect(flying(), findsOneWidget);
+      expect(
+        find.ancestor(
+          of: find.byType(LandscapePlayer),
+          matching: find.byType(FadeTransition),
+        ),
+        findsWidgets,
+      );
+      await settle(tester);
+      expect(flying(), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('dragged to another size, nothing moves but at once', (
+      tester,
+    ) async {
+      addTearDown(tester.view.reset);
+      await openOnSide(tester, PlayerStyle.classic, 1280, 800);
+      await moving(tester);
+      tester.view.physicalSize = const Size(1180 * 2, 820 * 2);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(flying(), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+  });
+}
+
+/// Opens the player upright on a phone: [openOnSide] at a phone's size held up, with the system's motion on.
+Future<(FakeBackend, void)> openUpright(
+  WidgetTester tester,
+  PlayerStyle style,
+) async {
+  final backend = await openOnSide(tester, style, 393, 852);
+  await moving(tester);
+  return (backend, null);
+}
+
+/// Turns the system's "reduce motion" off, which the tests' app has on so that running titles do not keep it busy.
+Future<void> moving(WidgetTester tester) async {
+  tester.platformDispatcher.clearAccessibilityFeaturesTestValue();
+  await tester.pump();
+}

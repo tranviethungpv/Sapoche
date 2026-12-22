@@ -18,7 +18,7 @@ import 'classic_player.dart';
 import '../connect_ui.dart';
 import 'lyrics_ticker.dart';
 import 'parts.dart';
-import '../widgets/motion.dart';
+import 'player_motion.dart';
 
 /// The player of the style of the full cover: the cover runs across the whole width at the top and melts into the
 /// colours behind it, the buttons are plain glyphs with no disc, and the row of icons has the lyrics, where the sound
@@ -164,12 +164,7 @@ class AppleMusicPlayer extends StatelessWidget {
               ),
             ],
             Expanded(
-              child: AnimatedSwitcher(
-                duration: Motion.of(context, 240),
-                layoutBuilder: (current, previous) => Stack(
-                  fit: StackFit.expand,
-                  children: [...previous, ?current],
-                ),
+              child: PlayerSwitcher(
                 child: switch (panel) {
                   // A picture keeps its own frame, with margins, as in the classic player
                   NowPlayingPanel.cover when controller.snapshot.video =>
@@ -462,19 +457,24 @@ class FullCoverPicture extends StatelessWidget {
     // The key is on the part that shows, which is where the cover flies to
     // The foot is left undrawn by a pixel row or two: the mask ends in a part row where the box stands at a half pixel,
     // and what is drawn there shows as a line across the cover (on the phone and the Tab S7)
-    return WholePixelClip(
-      key: pageCover,
-      axis: axis,
-      child: OverflowBox(
-        minHeight: side,
-        maxHeight: side,
-        child: Artwork(
-          url: url,
-          size: side,
-          width: width,
-          radius: 0,
-          sharp: true,
-          crossfade: true,
+    return MorphSlot(
+      url: url,
+      radius: 0,
+      natural: side,
+      child: WholePixelClip(
+        key: pageCover,
+        axis: axis,
+        child: OverflowBox(
+          minHeight: side,
+          maxHeight: side,
+          child: Artwork(
+            url: url,
+            size: side,
+            width: width,
+            radius: 0,
+            sharp: true,
+            crossfade: true,
+          ),
         ),
       ),
     );

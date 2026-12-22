@@ -21,7 +21,7 @@ import '../widgets/volume_bar.dart';
 import '../connect_ui.dart';
 import 'look.dart';
 import 'parts.dart';
-import '../widgets/motion.dart';
+import 'player_motion.dart';
 
 /// Side of the full player's cover. It depends only on the screen, so the cover can be decoded
 /// at this size before the player is ever opened.
@@ -101,12 +101,7 @@ class ClassicPlayer extends StatelessWidget {
           child: Column(
             children: [
               Expanded(
-                child: AnimatedSwitcher(
-                  duration: Motion.of(context, 240),
-                  layoutBuilder: (current, previous) => Stack(
-                    fit: StackFit.expand,
-                    children: [...previous, ?current],
-                  ),
+                child: PlayerSwitcher(
                   child: cover
                       ? Padding(
                           key: const ValueKey('cover'),
@@ -189,10 +184,7 @@ class ClassicPlayer extends StatelessWidget {
         const SizedBox(height: 10),
         ModePill(controller: _c),
         Expanded(
-          child: AnimatedSwitcher(
-            duration: Motion.of(context, 240),
-            layoutBuilder: (current, previous) =>
-                Stack(fit: StackFit.expand, children: [...previous, ?current]),
+          child: PlayerSwitcher(
             child: switch (panel) {
               NowPlayingPanel.cover => PlayerCoverStage(
                 key: const ValueKey('cover'),
@@ -449,10 +441,16 @@ class PlayerPanelStage extends StatelessWidget {
                   onTap: onCover,
                   // Even in a browser's Video mode: YouTube asks for a frame of 200 pixels, which is not the room a small
                   // cover has, so the frame is hidden here (it plays on) as it is in Audio and under the closed player
-                  child: Artwork(
+                  // Where the large cover shrinks to when a panel opens
+                  child: MorphSlot(
                     url: current.thumb,
-                    size: compact ? 40 : 56,
                     radius: compact ? 6 : 10,
+                    natural: compact ? 40 : 56,
+                    child: Artwork(
+                      url: current.thumb,
+                      size: compact ? 40 : 56,
+                      radius: compact ? 6 : 10,
+                    ),
                   ),
                 ),
               ),

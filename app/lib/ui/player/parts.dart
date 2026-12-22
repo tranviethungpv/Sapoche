@@ -19,6 +19,7 @@ import '../../theme/theme.dart';
 import '../chat_sheet.dart';
 import '../members_sheet.dart';
 import 'look.dart';
+import 'player_motion.dart';
 import 'up_next_view.dart' show RepeatButton, ShuffleButton;
 import 'video_controls.dart';
 import '../player_sheet.dart';
@@ -176,40 +177,46 @@ class PlayerCoverArt extends StatelessWidget {
       );
     }
     final radius = look.coverRadius;
-    return ListenableBuilder(
-      listenable: controller.playState,
-      // Paused covers shrink, like in Apple Music; the shadow settles with the cover rather than jumping ahead of it
-      builder: (context, _) => TweenAnimationBuilder<double>(
-        tween: Tween(end: controller.isPlaying || !look.coverShrinks ? 1 : 0),
-        duration: Motion.of(context, 420),
-        curve: Curves.easeOutBack,
-        builder: (context, t, child) => Transform.scale(
-          scale: 0.86 + 0.14 * t,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(radius),
-              // A cover that does not shrink lies flat on the ground, with no shadow under it
-              boxShadow: context.shadowsOf([
-                if (look.coverShrinks)
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.14 + 0.14 * t),
-                    blurRadius: 18 + 18 * t,
-                    offset: Offset(0, 8 + 10 * t),
-                  ),
-              ]),
+    // The place the cover flies to and from when the player changes, its shadow with it
+    return MorphSlot(
+      url: current.thumb,
+      radius: radius,
+      natural: size,
+      child: ListenableBuilder(
+        listenable: controller.playState,
+        // Paused covers shrink, like in Apple Music; the shadow settles with the cover rather than jumping ahead of it
+        builder: (context, _) => TweenAnimationBuilder<double>(
+          tween: Tween(end: controller.isPlaying || !look.coverShrinks ? 1 : 0),
+          duration: Motion.of(context, 420),
+          curve: Curves.easeOutBack,
+          builder: (context, t, child) => Transform.scale(
+            scale: 0.86 + 0.14 * t,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(radius),
+                // A cover that does not shrink lies flat on the ground, with no shadow under it
+                boxShadow: context.shadowsOf([
+                  if (look.coverShrinks)
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.14 + 0.14 * t),
+                      blurRadius: 18 + 18 * t,
+                      offset: Offset(0, 8 + 10 * t),
+                    ),
+                ]),
+              ),
+              child: child,
             ),
-            child: child,
           ),
-        ),
-        child: CoverSlot(
-          controller: sheet,
-          child: Artwork(
-            key: sheet.pageCover,
-            url: current.thumb,
-            size: size,
-            radius: radius,
-            sharp: true,
-            crossfade: true,
+          child: CoverSlot(
+            controller: sheet,
+            child: Artwork(
+              key: sheet.pageCover,
+              url: current.thumb,
+              size: size,
+              radius: radius,
+              sharp: true,
+              crossfade: true,
+            ),
           ),
         ),
       ),

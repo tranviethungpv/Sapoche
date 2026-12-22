@@ -42,6 +42,7 @@ import 'data/update_controller.dart';
 import 'frame_boost.dart';
 import 'frame_stats.dart';
 import 'frame_watch.dart';
+import 'ui/player/player_motion.dart';
 import 'ui/scope.dart';
 import 'ui/widgets/cached_cover.dart';
 
@@ -160,6 +161,7 @@ Future<void> main() async {
         : 'devices: off',
   );
   AppLog.head(() => 'tv layout: ${Tv.on.value ? 'on' : 'off'}');
+  AppLog.head(() => 'player motion: ${PlayerMotion.header}');
   AppLog.head(() => 'downloads: ${library.downloaded.length} songs, ${library.downloadedBytes >> 20} MB');
   registerStickerLicenses();
   // The packs are files of the room server, which the room controller knows the address of

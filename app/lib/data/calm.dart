@@ -76,6 +76,15 @@ abstract final class Calm {
     on.value = _warm || light.value;
   }
 
+  /// Why the effects are at [level], for the log: the person's choice, a TV, a weak phone, or the default.
+  static String get why => _chosen != null
+      ? 'settings'
+      : _tv
+      ? 'tv'
+      : _veryWeak || _weak
+      ? 'weak'
+      : 'default';
+
   /// How many times slower things move; [LowRateTimer] stretches its period by this.
   static int get slowdown => on.value ? 2 : 1;
 }
