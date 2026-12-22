@@ -243,10 +243,13 @@ class CardsLandscape {
     final l = f.tier == LandscapeTier.l;
     final faceControls = 340.0 + (inRoom ? 56 : 0);
     final cap = l ? 600.0 : (f.size.height * 0.6).clamp(420.0, 600.0);
-    final fw = math
-        .min(math.max(v - 52 - faceControls - 16, 0.0), cap)
-        .clamp(360.0, 600.0);
-    final cardsW = math.min(u - fw - g, l ? 840.0 : 600.0);
+    // A tablet: the face and the cards are two columns of one width, so neither side looks the poorer
+    final fw = l
+        ? math
+              .min(math.max(v - 52 - faceControls - 16, 0.0), cap)
+              .clamp(360.0, 600.0)
+        : math.min((u - g) / 2, 520.0);
+    final cardsW = l ? math.min(u - fw - g, 840.0) : fw;
     final x = c.left + (u - (fw + g + cardsW)) / 2;
     return CardsLandscape(
       face: snapRect(Rect.fromLTWH(x, c.top, fw, v), ratio),
@@ -941,7 +944,12 @@ class _Cards extends StatelessWidget {
       children: [
         _at(
           z.face,
-          _face(context, z.face.width, small || frame.size.width < 900),
+          _face(
+            context,
+            z.face.width,
+            small || frame.size.width < 900,
+            tight: frame.tier == LandscapeTier.m,
+          ),
         ),
         _at(
           z.cards,
@@ -967,7 +975,13 @@ class _Cards extends StatelessWidget {
 
   /// The face of the song: its head, the cover (or the picture) as large as the column leaves it, the song, the bar,
   /// the buttons with shuffle and repeat, and on a tablet or a computer the row of icons of the face.
-  Widget _face(BuildContext context, double width, bool short) {
+  /// [tight]: a tablet, where the height is the cover's limit: the song on one line and smaller buttons leave it more.
+  Widget _face(
+    BuildContext context,
+    double width,
+    bool short, {
+    bool tight = false,
+  }) {
     final c = player.controller;
     final current = player.current;
     final video = c.snapshot.video;
@@ -1022,12 +1036,19 @@ class _Cards extends StatelessWidget {
                 controller: c,
                 current: current,
                 showMore: false,
-                wrapLines: short ? 1 : 2,
+                wrapLines: short || tight ? 1 : 2,
               ),
-              SizedBox(height: short ? 2 : 10),
+              SizedBox(height: short ? 2 : tight ? 6 : 10),
               PlaybackBar(controller: c, inline: short),
-              SizedBox(height: short ? 0 : 6),
-              TransportRow(controller: c, playSize: short ? 56 : 72),
+              SizedBox(height: short || tight ? 0 : 6),
+              TransportRow(
+                controller: c,
+                playSize: short
+                    ? 56
+                    : tight
+                    ? 64
+                    : 72,
+              ),
               if (!short)
                 PlayerToolbar(
                   controller: c,
@@ -1176,8 +1197,9 @@ class _Full extends StatelessWidget {
                   ],
                 ),
                 Expanded(
-                  child: Center(
-                    child: _fitted(z.controls.width, [
+                  child: _overFoot(
+                    const SizedBox.shrink(),
+                    _fitted(z.controls.width, [
                       PlayerTitleRow(
                         controller: c,
                         current: current,

@@ -42,6 +42,7 @@ const shotLandscape = [ShotSize('l844', 844, 390), ShotSize('l732', 732, 360)];
 
 /// A tablet and a computer, where the player on its side has room for the cover to grow, and the computer's a third column.
 const shotWide = [
+  ShotSize('t1280', 1280, 800, dpr: 1),
   ShotSize('t1180', 1180, 820, dpr: 1),
   ShotSize('t1024', 1024, 768, dpr: 1),
   ShotSize('w1440', 1440, 900, dpr: 1),
