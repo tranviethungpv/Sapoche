@@ -180,6 +180,10 @@ class ForwardingBackend implements Backend {
   @override
   Future<void> setVideoWatching(bool on, {int width = 0, int height = 0}) => inner.setVideoWatching(on, width: width, height: height);
 
+  // The screen of this phone, whichever player the music is on
+  @override
+  Future<void> setScreenKept(bool on) => inner.setScreenKept(on);
+
   @override
   Future<bool> pictureInPictureSupported() => inner.pictureInPictureSupported();
 

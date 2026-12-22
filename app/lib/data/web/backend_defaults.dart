@@ -85,6 +85,9 @@ abstract class BackendDefaults implements Backend {
   Future<void> setVideoWatching(bool on, {int width = 0, int height = 0}) async {}
 
   @override
+  Future<void> setScreenKept(bool on) async {}
+
+  @override
   Future<bool> pictureInPictureSupported() async => false;
 
   @override

@@ -72,6 +72,10 @@ protocol PlayerEngine: PlayerPort {
     /// on, and leaving the app moves the picture into a small window where the phone can do that.
     func setVideoWatching(_ on: Bool, width: Int, height: Int)
 
+    /// Somebody reads the words of the song as it plays ([on]): the screen stays on, as under a picture watched; the two
+    /// are kept apart so that one ending does not let the screen go dark under the other.
+    func setScreenKept(_ on: Bool)
+
     /// Whether the phone can show the picture in a small window over other apps.
     func pictureInPictureSupported() -> Bool
 
@@ -89,6 +93,7 @@ extension PlayerEngine {
     func videoQualityChanged() {}
     func videoSurface() throws -> Int64 { throw VideoUnavailable() }
     func setVideoWatching(_ on: Bool, width: Int, height: Int) {}
+    func setScreenKept(_ on: Bool) {}
     func pictureInPictureSupported() -> Bool { false }
     func startPictureInPicture() {}
 }
@@ -1115,6 +1120,7 @@ final class GroupController {
     func videoSurface() throws -> Int64 { try engine.videoSurface() }
 
     func setVideoWatching(_ on: Bool, width: Int, height: Int) { engine.setVideoWatching(on, width: width, height: height) }
+    func setScreenKept(_ on: Bool) { engine.setScreenKept(on) }
     func pictureInPictureSupported() -> Bool { engine.pictureInPictureSupported() }
     func startPictureInPicture() { engine.startPictureInPicture() }
 

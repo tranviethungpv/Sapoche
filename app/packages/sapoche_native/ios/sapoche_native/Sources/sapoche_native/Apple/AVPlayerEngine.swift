@@ -89,6 +89,9 @@ final class AVPlayerEngine: NSObject, PlayerEngine {
 
     /// The picture is on screen and playing, so leaving the app moves it into the small window.
     private var watching = false
+
+    /// The words of the song are on screen and the music plays (the UI says so).
+    private var reading = false
     private var pipHost: UIView?
     private var pipLayer: AVPlayerLayer?
     private var pip: AVPictureInPictureController?
@@ -856,10 +859,21 @@ final class AVPlayerEngine: NSObject, PlayerEngine {
 
     func pictureInPictureSupported() -> Bool { AVPictureInPictureController.isPictureInPictureSupported() }
 
+    func setScreenKept(_ on: Bool) {
+        guard reading != on else { return }
+        reading = on
+        keepScreen()
+    }
+
+    /// A video plays or the lyrics are read: the screen must not go dark, as it would for music. Either one ending
+    /// leaves it on for the other.
+    private func keepScreen() {
+        UIApplication.shared.isIdleTimerDisabled = watching || reading
+    }
+
     func setVideoWatching(_ on: Bool, width: Int, height: Int) {
         watching = on
-        // A video plays: the screen must not go dark under it, as it would for music
-        UIApplication.shared.isIdleTimerDisabled = on
+        keepScreen()
         guard pictureInPictureSupported() else { return }
         if on { preparePictureInPicture() }
         syncPipLayer()

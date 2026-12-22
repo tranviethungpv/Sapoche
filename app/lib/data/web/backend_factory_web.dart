@@ -13,6 +13,7 @@ import 'library_disk_web.dart';
 import 'library_store.dart';
 import 'media_controls_web.dart';
 import 'push_port_web.dart';
+import 'screen_wake_port_web.dart';
 import 'transparency_port_web.dart';
 import 'web_backend.dart';
 import 'youtube_player_web.dart';
@@ -82,6 +83,7 @@ Future<Backend> createBackend() async {
     media: BrowserMediaControls(),
     push: createPushPort(),
     transparency: createTransparencyPort(),
+    screenWake: createScreenWakePort(),
     appVersion: appVersion,
     sink: (line) => web.console.log(line.toJS),
     environment: () => [

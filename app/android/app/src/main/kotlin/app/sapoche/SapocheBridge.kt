@@ -1085,6 +1085,10 @@ class SapocheBridge(
                 share(call.argument<String>("text").orEmpty())
                 return null
             }
+            "screenKept" -> {
+                pip.setReading(call.argument<Boolean>("on") == true)
+                return null
+            }
             "pipSupported" -> return pip.supported
             "pipEnter" -> {
                 pip.enter()

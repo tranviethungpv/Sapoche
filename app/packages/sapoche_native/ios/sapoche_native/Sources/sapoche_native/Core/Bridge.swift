@@ -1166,6 +1166,8 @@ final class Bridge {
             emitState()
         case "videoWatching":
             controller.setVideoWatching(bool("on"), width: int("width"), height: int("height"))
+        case "screenKept":
+            controller.setScreenKept(bool("on"))
         case "pipSupported":
             return controller.pictureInPictureSupported()
         case "pipEnter":

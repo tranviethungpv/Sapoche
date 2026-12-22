@@ -221,6 +221,9 @@ class FakeBackend implements Backend {
   Future<void> setVideoWatching(bool on, {int width = 0, int height = 0}) =>
       _record('watching $on ${width}x$height');
 
+  @override
+  Future<void> setScreenKept(bool on) => _record('screenKept $on');
+
   /// Whether this phone can show the picture in a small window.
   bool pipSupportedValue = true;
 

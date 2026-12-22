@@ -26,6 +26,7 @@ import 'together.dart';
 import 'local_session.dart';
 import 'lyrics_client.dart';
 import 'push_port.dart';
+import 'screen_wake_port.dart';
 import 'transparency_port.dart';
 import 'music_client.dart';
 import 'music_feed.dart';
@@ -94,6 +95,7 @@ class WebBackend extends BackendDefaults {
     this.media,
     this.push,
     this.transparency,
+    this.screenWake,
     this.appVersion,
     this.sink = _ignore,
     this.environment = _noEnvironment,
@@ -227,6 +229,9 @@ class WebBackend extends BackendDefaults {
 
   /// The setting of the browser that asks for less transparency, which turns the glass of the bars solid.
   final TransparencyPort? transparency;
+
+  /// Keeps the screen on while the words of the song are read; null where there is no browser (the tests).
+  final ScreenWakePort? screenWake;
 
   /// The version of this app, like `1.26.0`, which the room shows to the other members; null when the page cannot say.
   final String? appVersion;
@@ -995,6 +1000,10 @@ class WebBackend extends BackendDefaults {
     if (songs.isEmpty) _note('local: smart shuffle found no songs to add', LogLevel.warn);
     _local.setSmartShuffle(true, songs);
   }
+
+  /// The screen kept on while the words of the song are read, where the browser can.
+  @override
+  Future<void> setScreenKept(bool on) async => screenWake?.keep(on);
 
   /// Faster or slower than normal, outside a room only: in one the speed keeps the phones in step.
   @override

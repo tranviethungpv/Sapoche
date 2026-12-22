@@ -68,12 +68,67 @@ class _LyricsViewState extends State<LyricsView> {
         if (lyrics == null) {
           return PlayerMessage(icon: CupertinoIcons.quote_bubble, text: S.noLyrics);
         }
-        return lyrics.synced
-            ? _SyncedLyrics(controller: widget.controller, lyrics: lyrics)
-            : _PlainLyrics(text: lyrics.plain ?? '');
+        return _Reading(
+          controller: widget.controller,
+          child: lyrics.synced
+              ? _SyncedLyrics(controller: widget.controller, lyrics: lyrics)
+              : _PlainLyrics(text: lyrics.plain ?? ''),
+        );
       },
     );
   }
+}
+
+/// Words on screen that somebody reads: while they are, with the app in front and the music playing, the screen stays
+/// on ([RoomController.setLyricsSeen]). A song with no words, or words still on their way, keeps nothing on. The open
+/// player is the only place this is built: a closed one is taken out of the tree.
+class _Reading extends StatefulWidget {
+  const _Reading({required this.controller, required this.child});
+
+  final RoomController controller;
+  final Widget child;
+
+  @override
+  State<_Reading> createState() => _ReadingState();
+}
+
+class _ReadingState extends State<_Reading> with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _tell(WidgetsBinding.instance.lifecycleState);
+  }
+
+  @override
+  void didUpdateWidget(_Reading old) {
+    super.didUpdateWidget(old);
+    if (old.controller != widget.controller) {
+      old.controller.setLyricsSeen(this, false);
+      _tell(WidgetsBinding.instance.lifecycleState);
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    widget.controller.setLyricsSeen(this, false);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) => _tell(state);
+
+  /// As for a picture: a control centre or a call coming in leaves the app inactive for a moment, still seen.
+  void _tell(AppLifecycleState? state) => widget.controller.setLyricsSeen(
+    this,
+    state == null ||
+        state == AppLifecycleState.resumed ||
+        state == AppLifecycleState.inactive,
+  );
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }
 
 class _PlainLyrics extends StatelessWidget {

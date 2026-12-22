@@ -102,6 +102,7 @@ class RoomController extends ChangeNotifier {
     player.addListener(_updatePlayState);
     addListener(_updatePlayState);
     playState.addListener(_updateWatching);
+    playState.addListener(_updateKept);
   }
 
   final Backend _backend;
@@ -1648,6 +1649,40 @@ class RoomController extends ChangeNotifier {
     if (next == _watching) return;
     _watching = next;
     _run(() => _backend.setVideoWatching(on, width: next.$2, height: next.$3));
+  }
+
+  /// The views of the lyrics that are seen now, with words in them: on screen in the open player, the app in front.
+  final Set<Object> _lyricsSeen = {};
+
+  /// Whether [view], a view of the song's words, is seen.
+  void setLyricsSeen(Object view, bool seen) {
+    if (seen) {
+      _lyricsSeen.add(view);
+    } else {
+      _lyricsSeen.remove(view);
+    }
+    _updateKept();
+  }
+
+  /// What the native side was last told by [_updateKept].
+  bool? _kept;
+
+  /// Keeps the screen on while somebody reads the words of the song as it plays, like a picture watched; lets it go dark
+  /// again as the system would when the words are closed, the music stops or the app goes behind another (owner
+  /// 2026-12-22; Apple Music and Spotify let the screen go dark under the lyrics, which their users ask about).
+  void _updateKept() {
+    final on = _lyricsSeen.isNotEmpty && isPlaying;
+    if (on == _kept) return;
+    final first = _kept == null;
+    _kept = on;
+    if (first && !on) return;
+    AppLog.k(
+      'ui',
+      on
+          ? 'screen kept on: lyrics shown, playing'
+          : 'screen let go: ${_lyricsSeen.isEmpty ? 'lyrics not shown' : 'not playing'}',
+    );
+    _run(() => _backend.setScreenKept(on));
   }
 
   /// Plays faster or slower than normal (1). Only outside a room: in one the speed keeps the phones in step.

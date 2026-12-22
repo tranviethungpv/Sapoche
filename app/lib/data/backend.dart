@@ -340,6 +340,11 @@ abstract class Backend {
   /// stays on, and leaving the app moves the picture into a small window where the phone can do that.
   Future<void> setVideoWatching(bool on, {int width = 0, int height = 0});
 
+  /// Somebody reads the words of the song now ([on]: they are on screen and the music plays): the screen stays on, as
+  /// it does for a picture watched. The two are kept apart, so that one ending does not let the screen go dark under the
+  /// other.
+  Future<void> setScreenKept(bool on);
+
   /// Whether the phone can show the picture in a small window over other apps.
   Future<bool> pictureInPictureSupported();
 
@@ -1116,6 +1121,9 @@ class NativeBackend implements Backend {
   @override
   Future<void> setVideoWatching(bool on, {int width = 0, int height = 0}) =>
       _call('videoWatching', {'on': on, 'width': width, 'height': height});
+
+  @override
+  Future<void> setScreenKept(bool on) => _call('screenKept', {'on': on});
 
   @override
   Future<bool> pictureInPictureSupported() async =>
