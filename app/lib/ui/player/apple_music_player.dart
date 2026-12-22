@@ -211,11 +211,9 @@ class AppleMusicPlayer extends StatelessWidget {
                   const SizedBox(height: 6),
                   TransportRow(controller: controller),
                   const SizedBox(height: 6),
+                  // Shown with a panel open too: faded in its kept room it gave nothing (owner 2026-12-22)
                   if (!kIsWeb || controllingAnother(context))
-                    PanelHides(
-                      hidden: panel != NowPlayingPanel.cover,
-                      child: VolumeBar(controller: controller),
-                    ),
+                    VolumeBar(controller: controller),
                   const SizedBox(height: 4),
                   PlayerToolbar(
                     controller: controller,

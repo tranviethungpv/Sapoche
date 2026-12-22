@@ -7,7 +7,7 @@ import 'package:sapoche/data/models.dart';
 import 'package:sapoche/strings.dart';
 import 'package:sapoche/ui/player/landscape_player.dart';
 import 'package:sapoche/ui/player/lyrics_view.dart';
-import 'package:sapoche/ui/player/parts.dart' show NowPlayingPanel;
+import 'package:sapoche/ui/player/parts.dart' show NowPlayingPanel, PlayerToolbar, TransportRow;
 import 'package:sapoche/ui/player/up_next_view.dart';
 import 'package:sapoche/ui/player_sheet.dart';
 import 'package:sapoche/ui/widgets/playback_bar.dart';
@@ -218,6 +218,54 @@ void main() {
         expect(size.width - z.controls.right, greaterThanOrEqualTo(air), reason: '$size');
       }
     });
+
+    test('the full cover keeps a whole gap before the controls and the lyrics, a camera at the left or not', () {
+      for (final (size, pad) in [
+        // Sharp SH-51G on its side, its camera at the left
+        (const Size(891.4, 411.4), const EdgeInsets.only(left: 39.6, bottom: 24)),
+        (const Size(844, 390), EdgeInsets.zero),
+        (const Size(640, 360), EdgeInsets.zero),
+        (const Size(1280, 800), EdgeInsets.zero),
+        (const Size(1440, 900), EdgeInsets.zero),
+      ]) {
+        final f = LandscapeFrame(size, pad);
+        final z = FullLandscape.of(f, ratio: 2.625);
+        expect(z.controls.left - z.bleed.right, greaterThanOrEqualTo(f.gap - 0.5), reason: '$size');
+        expect(z.panel.left - z.bleed.right, greaterThanOrEqualTo(f.gap - 0.5), reason: '$size');
+        expect(z.controls.width, greaterThanOrEqualTo(280), reason: '$size');
+        if (f.tier != LandscapeTier.l) {
+          expect(z.bleed.right, greaterThanOrEqualTo(size.height * 0.8 - 0.5), reason: '$size: the cover stays big');
+        }
+      }
+      // The controls keep their whole width on a phone
+      final phone = FullLandscape.of(
+        LandscapeFrame(const Size(891.4, 411.4), const EdgeInsets.only(left: 39.6, bottom: 24)),
+        ratio: 2.625,
+      );
+      expect(phone.controls.width, closeTo(380, 0.5));
+    });
+
+    // Owner 2026-12-22 on the SH-51G: the rows sat too close together
+    for (final (w, h, pad, least) in [
+      (891.4, 411.4, const FakeViewPadding(left: 104, bottom: 63), 10.0),
+      (640.0, 360.0, FakeViewPadding.zero, 2.0),
+    ]) {
+      testWidgets('the full cover on its side at ${w.toInt()}x${h.toInt()} spaces its rows by the room, unscaled', (tester) async {
+        addTearDown(tester.view.reset);
+        tester.view.padding = pad;
+        await openOnSide(tester, PlayerStyle.appleMusic, w, h, ratio: 2.625);
+        final bar = tester.getRect(find.byType(PlaybackBar));
+        final buttons = tester.getRect(find.byType(TransportRow));
+        expect(buttons.top - bar.bottom, greaterThanOrEqualTo(least));
+        final tools = tester.getRect(find.byType(PlayerToolbar));
+        final z = FullLandscape.of(
+          LandscapeFrame(Size(w, h), EdgeInsets.fromLTRB(pad.left / 2.625, 0, 0, pad.bottom / 2.625)),
+          ratio: 2.625,
+        );
+        expect(tools.width, closeTo(z.controls.width, 1), reason: 'not scaled down to fit');
+        expect(tester.takeException(), isNull);
+      });
+    }
 
     test('the cards: two columns of them on a wide screen, one on a phone', () {
       expect(

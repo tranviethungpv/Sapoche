@@ -292,17 +292,22 @@ class FullLandscape {
     final air = f.tier == LandscapeTier.m ? 24.0 : 16.0;
     final right = c.right - air;
     final side = l ? ((u - air) * 0.27).clamp(340.0, 480.0) : 0.0;
-    // Below a wide screen the cover is a little wider than the window is high (its top and foot cropped), and the
-    // controls start over the last tenth of it, where the melt has let most of it go
-    final b = l
-        ? math.min(f.size.height, f.size.width * 0.36)
-        : math.min(f.size.height * 1.2, f.size.width * 0.56);
-    final start = (l ? b : b * 0.9) + g;
     final end = right - (l ? side + g : 0);
-    final ctl = math.min(
-      end - start,
-      f.tier == LandscapeTier.s ? 380.0 : 440.0,
+    final want = f.tier == LandscapeTier.s ? 380.0 : 440.0;
+    // Below a wide screen the cover is a little wider than the window is high (its top and foot cropped), but never so
+    // wide that the controls lose their width: they and the lyrics start a whole gap past it, clear of its melting edge
+    // (owner 2026-12-22 on a phone: they sat on it)
+    final b = snapToPixels(
+      l
+          ? math.min(f.size.height, f.size.width * 0.36)
+          : math.min(
+              math.min(f.size.height * 1.2, f.size.width * 0.56),
+              math.max(end - want - g, f.size.height * 0.8),
+            ),
+      ratio,
     );
+    final start = b + g;
+    final ctl = math.min(end - start, want);
     final panelW = math.min(
       end - start,
       f.tier == LandscapeTier.s ? 420.0 : 600.0,
@@ -311,14 +316,10 @@ class FullLandscape {
     final ph = math.min(pw * 9 / 16, c.height);
     return FullLandscape(
       // To the window's own foot, which is a whole pixel; its right edge, where the mask melts it away, on one too
-      bleed: Rect.fromLTRB(0, 0, snapToPixels(b, ratio), f.size.height),
+      bleed: Rect.fromLTRB(0, 0, b, f.size.height),
       controls: snapRect(
         Rect.fromLTWH(
-          // Clear of the cover's right edge where there is room, now that the right edge keeps its air
-          math.max(
-            start + (end - start - ctl) / 2,
-            math.min(snapToPixels(b, ratio) + 8, end - ctl),
-          ),
+          start + (end - start - ctl) / 2,
           c.top,
           ctl,
           c.height,
@@ -1150,6 +1151,9 @@ class _Full extends StatelessWidget {
     final video = c.snapshot.video;
     final small = frame.tier == LandscapeTier.s;
     final z = FullLandscape.of(frame, ratio: ratio);
+    // On a phone the rows take the height the column has over what they need, up to 10 more between each two (owner
+    // 2026-12-22: too close together); a short window keeps them close, so that the column is not scaled down
+    final air = small ? ((z.controls.height - 300) / 6).clamp(0.0, 10.0) : 0.0;
     final open = panel != NowPlayingPanel.cover;
     // The lyrics of a wide screen are a column of their own; elsewhere a panel takes the controls' column and the cover
     // stays sharp
@@ -1275,7 +1279,7 @@ class _Full extends StatelessWidget {
                           SizedBox(height: small ? 2 : 8),
                           LyricsTicker(controller: c, track: current),
                         ],
-                        SizedBox(height: small ? 4 : 10),
+                        SizedBox(height: small ? 4 + air : 10),
                         PlaybackBar(
                           controller: c,
                           inline: small,
@@ -1283,14 +1287,14 @@ class _Full extends StatelessWidget {
                               ? null
                               : PlayerQuality(controller: c),
                         ),
-                        SizedBox(height: small ? 2 : 8),
+                        SizedBox(height: small ? 2 + air : 8),
                         TransportRow(controller: c, playSize: small ? 48 : 72),
                         if (!small &&
                             (!kIsWeb || controllingAnother(context))) ...[
                           const SizedBox(height: 6),
                           VolumeBar(controller: c),
                         ],
-                        SizedBox(height: small ? 2 : 8),
+                        SizedBox(height: small ? 2 + air : 8),
                         PlayerToolbar(
                           controller: c,
                           panel: shown,

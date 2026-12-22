@@ -270,7 +270,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 400));
     }
 
-    testWidgets('names its three buttons and fades the volume bar', (
+    testWidgets('names its three buttons and keeps the volume bar', (
       tester,
     ) async {
       // The font of a test is twice as wide as a real one: the three words fit with the text a little smaller
@@ -282,13 +282,14 @@ void main() {
       for (final name in ['Shuffle', 'Repeat', 'Autoplay']) {
         expect(find.text(name), findsWidgets, reason: name);
       }
-      // Faded where it stands, its room kept so that the buttons over it stay still (owner 2026-12-22)
+      // Shown with the panel open: faded in its kept room it gave nothing (owner 2026-12-22)
+      expect(find.byType(VolumeBar), findsOneWidget);
       expect(
         find.ancestor(
           of: find.byType(VolumeBar),
           matching: find.byWidgetPredicate((w) => w is PanelHides && w.hidden),
         ),
-        findsOneWidget,
+        findsNothing,
       );
 
       await tester.tap(find.byTooltip('Up next'));

@@ -214,12 +214,9 @@ class ClassicPlayer extends StatelessWidget {
               TransportRow(controller: _c),
               const SizedBox(height: 6),
               // A browser has no volume of its own to set: the tab follows the computer's
-              // Faded while the lyrics or the queue are open, its room kept so that the buttons over it stay still
+              // Shown with a panel open too: faded in its kept room it gave nothing (owner 2026-12-22)
               if (!kIsWeb || controllingAnother(context))
-                PanelHides(
-                  hidden: panel != NowPlayingPanel.cover,
-                  child: VolumeBar(controller: _c),
-                ),
+                VolumeBar(controller: _c),
               const SizedBox(height: 4),
               PlayerToolbar(controller: _c, panel: panel, onPanel: onPanel),
               if (controllingAnother(context)) DeviceLine(controller: _c),

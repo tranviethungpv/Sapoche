@@ -909,6 +909,8 @@ class DeviceLine extends StatelessWidget {
       padding: const EdgeInsets.only(top: 10),
       child: Row(
         mainAxisSize: MainAxisSize.min,
+        // Under the buttons' middle also where the column stretches it (the player on its side)
+        mainAxisAlignment: MainAxisAlignment.center,
         children: [
           Icon(
             elsewhere

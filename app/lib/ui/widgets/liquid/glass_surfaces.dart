@@ -37,7 +37,10 @@ Future<T?> showGlassSheet<T>({
   final light = Theme.of(context).brightness == Brightness.light;
   return showModalBottomSheet<T>(
     context: context,
-    builder: (context) => GlassSheet(handle: handle, child: builder(context)),
+    builder: (context) => SheetInsets(
+      // Built under the trimmed insets, so that what the sheet reads of them is what falls on it
+      child: GlassSheet(handle: handle, child: Builder(builder: builder)),
+    ),
     isScrollControlled: isScrollControlled,
     useRootNavigator: useRootNavigator,
     useSafeArea: useSafeArea,
@@ -49,6 +52,35 @@ Future<T?> showGlassSheet<T>({
     barrierColor: light ? Colors.black.withValues(alpha: 0.24) : null,
     elevation: 0,
     constraints: constraints,
+  );
+}
+
+/// The side insets of the window as they fall on a sheet narrower than it, which stands in the middle: a phone on its
+/// side keeps room for its camera at one edge, and a sheet far from that edge must not keep it inside (owner 2026-12-22:
+/// the account sheet's content sat off to one side).
+class SheetInsets extends StatelessWidget {
+  const SheetInsets({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final media = MediaQuery.of(context);
+      final edge = math.max(0.0, (media.size.width - box.maxWidth) / 2);
+      if (edge == 0 || !box.hasBoundedWidth) return child;
+      EdgeInsets fall(EdgeInsets e) => e.copyWith(
+        left: math.max(0.0, e.left - edge),
+        right: math.max(0.0, e.right - edge),
+      );
+      return MediaQuery(
+        data: media.copyWith(
+          padding: fall(media.padding),
+          viewPadding: fall(media.viewPadding),
+        ),
+        child: child,
+      );
+    },
   );
 }
 
