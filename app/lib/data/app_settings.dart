@@ -15,7 +15,7 @@ export 'tv_mode.dart' show TvMode;
 
 /// How the full player is drawn: laid out like the players of two other music apps. A phone that still has the name of
 /// the style removed in 2026 (`classic`) stored gets [defaultStyle].
-/// The app names them without a brand (`S.playerStyleCards`, `S.playerStyleFullCover`).
+/// The settings name them after those apps: what each looks like differs from a phone to a tablet.
 enum PlayerStyle {
   spotify,
   appleMusic;

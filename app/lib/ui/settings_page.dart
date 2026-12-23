@@ -377,13 +377,13 @@ class _SettingsPageState extends State<SettingsPage> {
               for (final (style, label, about) in [
                 (
                   PlayerStyle.spotify,
-                  S.playerStyleCards,
-                  S.playerStyleCardsAbout,
+                  S.playerStyleSpotify,
+                  S.playerStyleSpotifyAbout,
                 ),
                 (
                   PlayerStyle.appleMusic,
-                  S.playerStyleFullCover,
-                  S.playerStyleFullCoverAbout,
+                  S.playerStyleAppleMusic,
+                  S.playerStyleAppleMusicAbout,
                 ),
               ])
                 _Row(

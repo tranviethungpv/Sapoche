@@ -2426,15 +2426,15 @@ abstract final class S {
     'How the full player looks on this phone. The song bar and the small player stay as they are.',
     'Dáng của trình phát đầy đủ trên máy này. Thanh bài hát và trình phát nhỏ giữ nguyên.',
   );
-  static String get playerStyleCards => _t('Cards', 'Thẻ');
-  static String get playerStyleFullCover => _t('Full cover', 'Tràn bìa');
-  static String get playerStyleCardsAbout => _t(
+  static String get playerStyleSpotify => 'Spotify';
+  static String get playerStyleAppleMusic => 'Apple Music';
+  static String get playerStyleSpotifyAbout => _t(
     'Shuffle and repeat by the play button; lyrics, the artist, the queue and comments in cards below',
     'Xáo trộn và lặp cạnh nút phát; lời, nghệ sĩ, hàng đợi và bình luận thành thẻ bên dưới',
   );
-  static String get playerStyleFullCoverAbout => _t(
-    'The cover across the whole width, plain buttons, big lyrics',
-    'Bìa tràn hết bề ngang, nút trơn, lời chữ to',
+  static String get playerStyleAppleMusicAbout => _t(
+    'A large cover, plain buttons, big lyrics',
+    'Bìa lớn, nút trơn, lời chữ to',
   );
   static String get accentColor => _t('Accent colour', 'Màu chủ đạo');
   static String get accentCustom => _t('Custom', 'Tùy chỉnh');

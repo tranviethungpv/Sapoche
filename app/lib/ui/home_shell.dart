@@ -1015,11 +1015,19 @@ class _HomeShellState extends State<HomeShell>
 
   bool _phone = false;
 
-  /// The screen is free to turn once the player stands open, and upright again from the moment it starts to close.
-  void _turn() => ScreenTurn.follow(
-    phone: _phone,
-    player: _sheet.isOpen && _sheet.position.value == 1,
-  );
+  /// Whether the player has stood open and is not all the way down yet.
+  bool _playerStands = false;
+
+  /// The screen is free to turn once the player stands open, and upright again once it is closed: a finger that pulls the
+  /// player down may still change its mind, and the screen does not turn under it, nor while the player glides.
+  void _turn() {
+    if (_sheet.isOpen && _sheet.position.value == 1) {
+      _playerStands = true;
+    } else if (!_sheet.isOpen && _sheet.position.value == 0) {
+      _playerStands = false;
+    }
+    ScreenTurn.follow(phone: _phone, player: _playerStands);
+  }
 
   /// The last layout told to the diary, so that one is written only when it changes.
   ShellLayout? _toldLayout;

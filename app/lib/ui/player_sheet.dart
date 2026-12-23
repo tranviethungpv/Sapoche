@@ -284,7 +284,7 @@ abstract final class ScreenTurn {
   static List<DeviceOrientation> _asked = const [];
   static bool _told = false;
 
-  /// The window is a phone's, or not; [player] is the full player, open and settled.
+  /// The window is a phone's, or not; [player] is the full player, from when it stands open until it is closed.
   static void follow({required bool phone, required bool player}) {
     _phone = phone;
     if (player != _player) {

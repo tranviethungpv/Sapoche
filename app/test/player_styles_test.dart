@@ -169,7 +169,8 @@ void main() {
     await tester.pumpAndSettle();
     final model = AppScope.of(tester.element(find.byType(Scaffold).first));
     expect(model.settings.playerStyle, PlayerStyle.appleMusic);
-    expect(find.text('Full cover'), findsOneWidget);
+    expect(find.text('Spotify'), findsOneWidget);
+    expect(find.text('Apple Music'), findsOneWidget);
   });
 
   group('cards', () {

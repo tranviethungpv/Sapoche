@@ -379,7 +379,7 @@ void main() {
       await tapMiniPlayer(tester);
       await tester.pumpAndSettle();
       expect(asked, [upright, <Object?>[]]);
-      // On its side in the player, then closed there: the phone is told to stand up as the player leaves
+      // On its side in the player, then closed there: the phone is told to stand up once the player is gone
       await resize(tester, 844, 390);
       await tester.tap(find.byTooltip(S.close));
       await tester.pump();
@@ -391,6 +391,52 @@ void main() {
         ['orientation: portrait-only reason=phone', 'orientation: free reason=no-sensor first=null'],
         reason: 'each told once',
       );
+    });
+
+    testWidgets('pulled down on its side, the screen turns only once the player is closed', (tester) async {
+      final (backend, _) = await pumpApp(tester);
+      backend.emit(StateEvent(sampleRoom()));
+      await tester.pump(const Duration(milliseconds: 600));
+      await tapMiniPlayer(tester);
+      await tester.pumpAndSettle();
+      await resize(tester, 844, 390);
+      // The app of the tests stands still
+      tester.platformDispatcher.clearAccessibilityFeaturesTestValue();
+      await tester.pump();
+      asked.clear();
+      final sheet = PlayerSheetScope.of(tester.element(find.byType(NowPlayingPage)));
+
+      Future<void> settle() async {
+        for (var i = 0; i < 60; i++) {
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+      }
+
+      // Down a little, all the way, and up again: the finger has not let go
+      sheet.beginDrag();
+      for (final dy in [40.0, 1000.0, -300.0]) {
+        sheet.dragBy(dy, const Size(844, 390));
+        await tester.pump(const Duration(milliseconds: 16));
+        expect(asked, isEmpty, reason: 'pulled by $dy');
+      }
+      sheet.endDrag(-1500, startedClosed: false);
+      await settle();
+      expect(sheet.position.value, 1);
+      expect(asked, isEmpty, reason: 'it went back up, on its side as before');
+
+      sheet.beginDrag();
+      sheet.dragBy(60, const Size(844, 390));
+      sheet.endDrag(1500, startedClosed: false);
+      await tester.pump();
+      var gliding = 0;
+      while (sheet.position.value > 0) {
+        expect(asked, isEmpty, reason: 'still on its way down');
+        gliding++;
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      expect(gliding, greaterThan(3));
+      await settle();
+      expect(asked, [upright]);
     });
 
     group('with a phone that tells how it is held', () {
