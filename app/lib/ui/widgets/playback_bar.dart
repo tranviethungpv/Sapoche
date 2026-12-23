@@ -143,9 +143,7 @@ class _PlaybackBarState extends State<PlaybackBar> {
                                 widthFactor: fraction,
                                 child: Container(
                                   height: height,
-                                  color: dragging
-                                      ? p.primary
-                                      : p.primary.withValues(alpha: 0.9),
+                                  color: p.played,
                                 ),
                               ),
                             ],
@@ -240,7 +238,9 @@ class _PlaybackBarState extends State<PlaybackBar> {
   TextStyle? _timeStyle(BuildContext context) =>
       Theme.of(context).textTheme.labelMedium?.copyWith(
         fontFeatures: const [FontFeature.tabularFigures()],
-        color: context.palette.textSecondary,
+        color: widget.compact
+            ? context.palette.glassWords
+            : context.palette.textSecondary,
       );
 
   void _finish(int duration) {

@@ -565,6 +565,16 @@ void main() {
       },
     );
 
+    testWidgets('a quick pick that is held opens its menu, and does not play', (tester) async {
+      final backend = await openHome(tester, prepare: heardSongs);
+      final before = backend.calls.length;
+      await tester.longPress(find.text('A Quick Pick'));
+      await tester.pumpAndSettle();
+      expect(find.text(S.playNext), findsOneWidget);
+      expect(find.text(S.notInterested), findsOneWidget);
+      expect(backend.calls.skip(before).where((c) => c.startsWith('play')), isEmpty);
+    });
+
     testWidgets('a row that is always touched comes before the rest', (
       tester,
     ) async {

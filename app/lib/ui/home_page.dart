@@ -31,10 +31,8 @@ import 'starter_artists_sheet.dart';
 import 'widgets/artwork.dart';
 import 'widgets/avatars.dart';
 import 'widgets/cached_cover.dart';
-import 'widgets/explicit_badge.dart';
 import 'widgets/focus_nav.dart';
 import 'widgets/kept_alive.dart';
-import 'widgets/meta_line.dart';
 import 'widgets/on_screen.dart';
 import 'widgets/play_actions.dart';
 import 'widgets/pull_refresh.dart';
@@ -43,6 +41,9 @@ import 'widgets/scroll_edge.dart';
 import 'widgets/song_card.dart';
 import 'widgets/touch_box.dart';
 import 'widgets/spinner.dart';
+import 'widgets/queue_actions.dart';
+import 'widgets/track_menu.dart';
+import 'widgets/track_tile.dart';
 
 /// The rows below the ones that are always on top. The order here is the one the page was made in; the order shown is
 /// drawn from what the person touches (see `ShelfStats`).
@@ -1420,7 +1421,11 @@ class _QuickPicks extends StatelessWidget {
               children: [
                 for (var r = 0; r < _rows; r++)
                   if (column * _rows + r < tracks.length)
-                    _QuickRow(track: tracks[column * _rows + r])
+                    // The row of every list, so that holding it (or its "…") opens the song's menu here as well
+                    SizedBox(
+                      height: _rowHeight,
+                      child: _row(context, tracks[column * _rows + r]),
+                    )
                   else
                     const SizedBox(height: _QuickPicks._rowHeight),
               ],
@@ -1430,73 +1435,16 @@ class _QuickPicks extends StatelessWidget {
       ],
     );
   }
-}
 
-class _QuickRow extends StatelessWidget {
-  const _QuickRow({required this.track});
-
-  final Track track;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.palette;
-    final theme = Theme.of(context).textTheme;
-    final views = AppScope.of(context).music.viewsFor(track);
-    final artistStyle = theme.bodySmall?.copyWith(color: p.textSecondary);
-    return InkWell(
-      onTap: () => playNow(context, track, source: ListenSource.shelf),
-      child: SizedBox(
-        height: _QuickPicks._rowHeight,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 7),
-          child: Row(
-            children: [
-              Artwork(url: track.thumb, size: 50, radius: 8),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      track.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.titleSmall,
-                    ),
-                    // The count goes after the artist, and gives way before the artist is cut
-                    Row(
-                      children: [
-                        if (track.explicit)
-                          Padding(
-                            padding: const EdgeInsets.only(right: 4),
-                            child: ExplicitBadge(size: 13, color: p.textSecondary),
-                          ),
-                        Expanded(
-                          child: views == null
-                              ? Text(
-                                  track.artist,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: artistStyle,
-                                )
-                              : MetaLine(
-                                  text: track.artist,
-                                  meta: views,
-                                  style: artistStyle,
-                                ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
+  Widget _row(BuildContext context, Track track) => TrackTile(
+    track: track,
+    onTap: () => playNow(context, track, source: ListenSource.shelf),
+    trailing: TrackMenu(
+      track: track,
+      onAdd: () => queueTrack(context, track),
+      onPlayNext: () => queueTrack(context, track, playNext: true),
+    ),
+  );
 }
 
 /// Artists like the one the person plays most. Asked for when the page shows, and left out if it fails.

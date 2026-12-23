@@ -196,7 +196,7 @@ class PlayerBarBody extends StatelessWidget {
                                     ? '${current.artist} · ${S.onYourOwn}'
                                     : current.artist,
                                 style: theme.bodySmall?.copyWith(
-                                  color: p.textSecondary,
+                                  color: p.glassWords,
                                 ),
                                 rounds: MarqueeText.barRounds,
                               ),

@@ -75,9 +75,7 @@ class _VolumeBarState extends State<VolumeBar> {
                                       widthFactor: level,
                                       child: Container(
                                         height: height,
-                                        color: _dragging
-                                            ? p.primary
-                                            : p.primary.withValues(alpha: 0.9),
+                                        color: p.played,
                                       ),
                                     ),
                                   ],

@@ -114,6 +114,29 @@ class Palette {
 
   static const _pinkLink = Color(0xFFFFCFDD);
 
+  /// The part of a bar that is done (the seek bar, the volume). On the colours of a cover it is the accent, moved just
+  /// as far as 3:1 asks on the ground nearest to it that a cover can make (`test/on_cover_test.dart`): it was 2.7:1 on a
+  /// pink, a peach and a white one.
+  Color get played => overCover
+      ? _readable(
+          primary,
+          brightness == Brightness.light
+              ? const Color(0xFFB6B6B6)
+              : const Color(0xFF616161),
+          3,
+        )
+      : primary;
+
+  /// Quiet words and icons on the glass of the bars, which lets a dark cover through as a middle grey: a grey of its own
+  /// was 2.5:1 there. Thinned text, as in [onCover].
+  Color get glassWords => overCover ? textSecondary : _quietWords;
+  Color get glassIcons => overCover ? textSecondary : _quietIcons;
+
+  Color get _quietWords =>
+      text.withValues(alpha: brightness == Brightness.light ? 0.88 : 0.9);
+  Color get _quietIcons =>
+      text.withValues(alpha: brightness == Brightness.light ? 0.68 : 0.72);
+
   /// The words of a button that deletes or signs out (an alert's `DestructiveAction`): in the light theme a deeper red
   /// than [error], which measured 3.3:1 on the grey capsule of an alert over a dimmed page (4.9:1 for this one).
   Color get destructive =>
@@ -124,7 +147,6 @@ class Palette {
   /// 1.4:1 to 3:1 on the colours of a cover; the text colour over a cover keeps what it has over any ground the cover
   /// can make (see `test/on_cover_test.dart`: words 4.5:1, icons 3:1).
   Palette get onCover {
-    final pale = brightness == Brightness.light;
     return Palette._(
       brightness: brightness,
       base: base,
@@ -135,8 +157,8 @@ class Palette {
       primaryContainer: primaryContainer,
       onPrimaryContainer: onPrimaryContainer,
       text: text,
-      textSecondary: text.withValues(alpha: pale ? 0.88 : 0.9),
-      textTertiary: text.withValues(alpha: pale ? 0.68 : 0.72),
+      textSecondary: _quietWords,
+      textTertiary: _quietIcons,
       outline: outline,
       outlineSoft: outlineSoft,
       separator: separator,

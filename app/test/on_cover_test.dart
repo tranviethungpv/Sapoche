@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -5,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sapoche/theme/accents.dart';
 import 'package:sapoche/theme/palette.dart';
 import 'package:sapoche/ui/cover_glow.dart';
+import 'package:sapoche/ui/widgets/glass.dart';
 import 'package:sapoche/ui/widgets/player_backdrop.dart';
 
 import 'cover_glow_test.dart' show painted, solid;
@@ -182,6 +184,37 @@ void main() {
       });
     });
   }
+
+  // The seek bar and the volume, in every accent there is
+  for (final (light, vivid) in [(false, true), (false, false), (true, false)]) {
+    testWidgets('on the colours of a cover, the part of a bar that is done keeps 3:1 (light: $light, vivid: $vivid)', (tester) async {
+      await tester.runAsync(() async {
+        final under = await grounds(light: light, vivid: vivid);
+        for (final (id, accent) in accentPresets) {
+          final played = Palette.forAccent(accent, light ? Brightness.light : Brightness.dark).onCover.played;
+          expect(under.map((g) => contrast(played, g)).reduce(math.min), greaterThanOrEqualTo(3), reason: id);
+        }
+      });
+    });
+  }
+
+  test('the bar stays as pink as it was, and only on a cover is it moved at all', () {
+    for (final p in [Palette.light, Palette.dark]) {
+      expect(p.played, p.primary);
+      final was = HSLColor.fromColor(p.primary), now = HSLColor.fromColor(p.onCover.played);
+      expect(now.hue, closeTo(was.hue, 1));
+      expect(now.lightness, closeTo(was.lightness, 0.09));
+    }
+  });
+
+  test('on the glass of the bars over a black cover in the light theme, quiet words keep 4.5:1 and icons 3:1', () {
+    const p = Palette.light;
+    // What the glass is over black, measured on a tablet; the older look of it is a little darker
+    for (final glass in [const Color(0xFFA1A0A1), Color.alphaBlend(Glass.tintOf(p), Colors.black)]) {
+      expect(contrast(p.glassWords, glass), greaterThanOrEqualTo(4.5));
+      expect(contrast(p.glassIcons, glass), greaterThanOrEqualTo(3));
+    }
+  });
 
   test('only the quiet colours change on a cover', () {
     final p = Palette.light;

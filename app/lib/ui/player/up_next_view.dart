@@ -515,7 +515,7 @@ class _ShuffleButtonState extends State<ShuffleButton> {
     final color = on
         ? (widget.bare ? p.primary : p.onPrimary)
         : enabled
-        ? p.textSecondary
+        ? (widget.bare ? p.glassIcons : p.textSecondary)
         : p.textTertiary.withValues(alpha: 0.5);
     return _Pill(
       bare: widget.bare,
@@ -578,7 +578,11 @@ class RepeatButton extends StatelessWidget {
     final p = context.palette;
     final mode = controller.snapshot.repeat;
     final on = mode != Repeat.off;
-    final color = on ? (bare ? p.primary : p.onPrimary) : p.textSecondary;
+    final color = on
+        ? (bare ? p.primary : p.onPrimary)
+        : bare
+        ? p.glassIcons
+        : p.textSecondary;
     return _Pill(
       bare: bare,
       onPressed: controller.cycleRepeat,
