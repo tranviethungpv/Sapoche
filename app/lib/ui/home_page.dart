@@ -176,8 +176,6 @@ class _HomePageState extends State<HomePage> {
   @override
   Widget build(BuildContext context) {
     final library = AppScope.of(context).library;
-    // The page scrolls up under the status bar, where its glass edge blurs it away
-    final top = ScrollEdge.topOf(context);
     return ScrollEdge(
       child: ListenableBuilder(
         listenable: library,
@@ -227,6 +225,9 @@ class _HomePageState extends State<HomePage> {
           _warm(home.quickPicks);
           return _made = LayoutBuilder(
             builder: (context, box) {
+              // The page scrolls up under the status bar and the tabs of a tablet. Read in here: what is around this is
+              // kept as it was made ([_made]), and the room at the top changes when the window is turned
+              final top = ScrollEdge.topOf(context);
               // Mixes of the artists go across the top of a wide page, unless the mixes made for the person are
               // already there
               final heroes = home.dailyMixes.isEmpty

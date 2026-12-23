@@ -257,6 +257,20 @@ void main() {
     });
   }
 
+  testWidgets('a turned window has Home where a window opened that way has it', (tester) async {
+    for (final (first, then) in const [(Size(1180, 820), Size(820, 1180)), (Size(820, 1180), Size(1180, 820))]) {
+      await pumpAt(tester, first.width, first.height);
+      double top() => tester.getTopLeft(find.descendant(of: find.byKey(const ValueKey('home-list')), matching: find.text(S.tabHome)).first).dy;
+      await resize(tester, then.width, then.height);
+      await tester.pump(const Duration(milliseconds: 600));
+      final turned = top();
+      await tester.pumpWidget(const SizedBox());
+      await pumpAt(tester, then.width, then.height);
+      expect(turned, top());
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
   testWidgets('beside the sidebar of the smallest window, the song still has room for its name', (
     tester,
   ) async {
