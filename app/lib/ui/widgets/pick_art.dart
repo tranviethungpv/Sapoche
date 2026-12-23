@@ -13,13 +13,119 @@ import 'playlist_cover.dart';
 /// one way and its stations another (owner, 2026-12-13: one mould of cover and name for every card was too stiff).
 /// Words stand only on grounds drawn here, never on a cover, so no cover has to be veiled for them
 /// (`docs/systems/ui.md`, K22). Every picture is [size] wide and [pickTall] times as tall, and still: nothing moves, so it costs one
-/// drawing.
+/// drawing. What the card says ([PickWords]) stands at its foot, inside it.
 
-/// How much taller than wide the pictures are (4:5): large like the cards of the row before them, not squares.
-const pickTall = 1.25;
+/// How much taller than wide the cards are: 3:4, as Apple Music's.
+const pickTall = 4 / 3;
 
-/// A mix of a taste: its artists' names set large on its own colour ([MixArt]), the way Apple's mixes carry their
-/// name in the picture.
+/// What a card says at its foot, at the person's text size: why it is there, its name and a line about it. A name that
+/// its picture already carries is not said twice ([title] null).
+class PickWords {
+  const PickWords({required this.kicker, this.title, required this.subtitle});
+
+  final String kicker;
+  final String? title;
+  final String subtitle;
+}
+
+/// The foot of a card: [words] on [ground], which comes over the picture little by little above them. [above] stands
+/// where it does.
+class _Foot extends StatelessWidget {
+  const _Foot({
+    required this.size,
+    required this.ground,
+    required this.words,
+    this.ink = Colors.white,
+    this.above,
+  });
+
+  final double size;
+  final Color ground;
+  final PickWords? words;
+  final Color ink;
+  final Widget? above;
+
+  /// How far above the words their ground begins to rise, of the width of the card.
+  static const _rise = 0.24;
+
+  @override
+  Widget build(BuildContext context) {
+    final words = this.words;
+    if (words == null) return above ?? const SizedBox.shrink();
+    final theme = Theme.of(context).textTheme;
+    final pad = size * 0.075;
+    Widget line(String text, TextStyle? style, {double alpha = 1}) => Text(
+      text,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: style?.copyWith(color: ink.withValues(alpha: alpha)),
+    );
+    return CustomPaint(
+      painter: _Ground(ground, size * _rise),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            height: size * _rise,
+            child: Align(
+              alignment: Alignment.bottomLeft,
+              widthFactor: 1,
+              child: above,
+            ),
+          ),
+          Padding(
+            padding: EdgeInsets.fromLTRB(pad, size * 0.04, pad, pad * 0.9),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                line(words.kicker, theme.bodySmall, alpha: 0.8),
+                if (words.title case final title?) line(title, theme.titleSmall),
+                line(words.subtitle, theme.bodySmall),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The ground of the words at the foot of a card, in one piece, so that no seam shows where it stops rising: nothing at
+/// its top, whole from [rise] down.
+class _Ground extends CustomPainter {
+  const _Ground(this.color, this.rise);
+
+  final Color color;
+  final double rise;
+
+  /// How much of the ground there is under the words; what is left of the picture still shows through.
+  static const _cover = 0.94;
+
+  @override
+  void paint(Canvas canvas, Size size) => canvas.drawRect(
+    Offset.zero & size,
+    Paint()
+      ..shader = LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        stops: const [0, 0.35, 0.7, 1],
+        colors: [
+          for (final alpha in const [0.0, 0.3, 0.8, 1.0])
+            color.withValues(alpha: _cover * alpha),
+        ],
+      ).createShader(Rect.fromLTWH(0, 0, size.width, rise)),
+  );
+
+  @override
+  bool shouldRepaint(_Ground old) => old.color != color || old.rise != rise;
+}
+
+Widget _atFoot(Widget foot) =>
+    Positioned(left: 0, right: 0, bottom: 0, child: foot);
+
+/// A mix of a taste: the artists it is named after set large on its own colour ([MixArt]), the way Apple's mixes carry
+/// their name in the picture.
 class TypeArt extends StatelessWidget {
   const TypeArt({
     super.key,
@@ -28,6 +134,7 @@ class TypeArt extends StatelessWidget {
     required this.number,
     required this.names,
     this.cover,
+    this.words,
   });
 
   final double size;
@@ -38,11 +145,15 @@ class TypeArt extends StatelessWidget {
   /// A cover of its songs, printed in its own colour ([CoverHue], [Duotone]) under the names; none, and the colour of
   /// the mix alone.
   final String? cover;
+  final PickWords? words;
 
   @override
   Widget build(BuildContext context) {
     final big = size * 0.16;
     final pad = size * 0.075;
+    final own = MixArt.colorsFor(seed, context.palette.primary)[1];
+    Widget foot(Color hue) =>
+        _atFoot(_Foot(size: size, ground: CoverHue.inks(hue).$1, words: words));
     return SizedBox(
       width: size,
       height: size * pickTall,
@@ -53,10 +164,17 @@ class TypeArt extends StatelessWidget {
           if (cover case final cover?)
             CoverHueBuilder(
               url: cover,
-              fallback: MixArt.colorsFor(seed, context.palette.primary)[1],
-              builder: (context, hue) =>
-                  hue == null ? const SizedBox.shrink() : Stack(fit: StackFit.expand, children: _tinted(cover, hue)),
-            ),
+              fallback: own,
+              builder: (context, hue) => Stack(
+                fit: StackFit.expand,
+                children: [
+                  if (hue != null) ..._tinted(cover, hue),
+                  foot(hue ?? own),
+                ],
+              ),
+            )
+          else
+            foot(own),
           Padding(
             padding: EdgeInsets.fromLTRB(pad, pad, pad, 0),
             child: Column(
@@ -65,7 +183,7 @@ class TypeArt extends StatelessWidget {
                 _mark(S.dailyMix(number).toUpperCase(), size, Colors.white.withValues(alpha: 0.82)),
                 SizedBox(height: size * 0.03),
                 // A long name is made smaller to fit its line, not cut
-                for (final name in names.take(3))
+                for (final name in names.take(2))
                   FittedBox(
                     fit: BoxFit.scaleDown,
                     alignment: Alignment.centerLeft,
@@ -85,17 +203,12 @@ class TypeArt extends StatelessWidget {
               ],
             ),
           ),
-          Positioned(
-            left: pad,
-            bottom: pad,
-            child: _mark(S.appName, size, Colors.white.withValues(alpha: 0.86), spacing: 0.3),
-          ),
         ],
       ),
     );
   }
 
-  /// The cover printed in its own [hue], its deep ink coming over its upper part and its foot, where the words are.
+  /// The cover printed in its own [hue], its deep ink coming over its upper part, where the names are.
   List<Widget> _tinted(String cover, Color hue) {
     final (ground, bright) = CoverHue.inks(hue);
     return [
@@ -105,14 +218,12 @@ class TypeArt extends StatelessWidget {
           gradient: LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
-            // Deep over all three names, which reach down to near the middle, however light the cover is there
-            stops: const [0, 0.42, 0.66, 0.8, 1],
+            // Deep over both names, however light the cover is there
+            stops: const [0, 0.4, 0.62],
             colors: [
               ground.withValues(alpha: 0.92),
               ground.withValues(alpha: 0.72),
               ground.withValues(alpha: 0),
-              ground.withValues(alpha: 0),
-              ground.withValues(alpha: 0.75),
             ],
           ),
         ),
@@ -172,9 +283,16 @@ class Duotone extends StatelessWidget {
   );
 }
 
-/// The mix of this time of day: the sky of that hour, its sun or its moon, and three of its covers along the bottom.
+/// The mix of this time of day: the sky of that hour, its sun or its moon, and three of its covers over the words.
 class SkyArt extends StatelessWidget {
-  const SkyArt({super.key, required this.size, required this.part, required this.covers, this.cover});
+  const SkyArt({
+    super.key,
+    required this.size,
+    required this.part,
+    required this.covers,
+    this.cover,
+    this.words,
+  });
 
   final double size;
 
@@ -184,6 +302,7 @@ class SkyArt extends StatelessWidget {
 
   /// Seen through the sky, printed in its own colour ([CoverHue], [Duotone]), the sky turned a little towards it.
   final String? cover;
+  final PickWords? words;
 
   /// From the top down. The upper half, where the words are, is deep enough for white words on every sky.
   static List<Color> colorsOf(String part) => switch (part) {
@@ -260,26 +379,40 @@ class SkyArt extends StatelessWidget {
               ],
             ),
           ),
-          if (covers.isNotEmpty)
-            Positioned(
-              left: pad,
-              bottom: pad,
-              child: Row(
-                children: [
-                  for (final cover in covers.where((c) => c != this.cover).take(3)) ...[
-                    DecoratedBox(
-                      position: DecorationPosition.foreground,
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(tile * 0.22),
-                        border: Border.all(color: Colors.white.withValues(alpha: 0.45)),
+          // The land under the sky is as deep as the top of it: white words read there on every sky
+          _atFoot(
+            _Foot(
+              size: size,
+              ground: Color.lerp(colors.first, Colors.black, 0.25)!,
+              words: words,
+              above: Padding(
+                padding: EdgeInsets.only(left: pad, bottom: size * 0.02),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    for (final cover
+                        in covers.where((c) => c != this.cover).take(3)) ...[
+                      DecoratedBox(
+                        position: DecorationPosition.foreground,
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(tile * 0.22),
+                          border: Border.all(
+                            color: Colors.white.withValues(alpha: 0.45),
+                          ),
+                        ),
+                        child: PlaylistCover(
+                          thumbs: [cover],
+                          size: tile,
+                          radius: tile * 0.22,
+                        ),
                       ),
-                      child: PlaylistCover(thumbs: [cover], size: tile, radius: tile * 0.22),
-                    ),
-                    SizedBox(width: size * 0.028),
+                      SizedBox(width: size * 0.028),
+                    ],
                   ],
-                ],
+                ),
               ),
             ),
+          ),
         ],
       ),
     );
@@ -334,16 +467,22 @@ class _Disc extends CustomPainter {
 }
 
 /// Favourites not heard for long: three of their covers fanned out like old record sleeves on a sheet of paper, a
-/// little faded, with the name under them.
+/// little faded.
 class RecordsArt extends StatelessWidget {
-  const RecordsArt({super.key, required this.size, required this.title, required this.covers, this.cover});
+  const RecordsArt({
+    super.key,
+    required this.size,
+    required this.covers,
+    this.cover,
+    this.words,
+  });
 
   final double size;
-  final String title;
   final List<String> covers;
 
   /// Printed faintly in the paper, in sepia ([Duotone]).
   final String? cover;
+  final PickWords? words;
 
   static const paper = Color(0xFFE9DFCF);
   static const ink = Color(0xFF2B2118);
@@ -359,7 +498,6 @@ class RecordsArt extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final sleeve = size * 0.52;
-    final pad = size * 0.075;
     Widget record(int i, double turn, double dx, double dy) {
       final picture = i < covers.length
           ? PlaylistCover(thumbs: [covers[i]], size: sleeve, radius: sleeve * 0.05)
@@ -405,23 +543,7 @@ class RecordsArt extends StatelessWidget {
             record(1, -12, -size * 0.17, size * 0.02),
             record(2, 11, size * 0.17, size * 0.02),
             record(0, 0, 0, -size * 0.03),
-            Positioned(
-              left: pad,
-              right: size * 0.42,
-              bottom: pad * 0.9,
-              child: Text(
-                title,
-                maxLines: 2,
-                textScaler: TextScaler.noScaling,
-                style: TextStyle(
-                  color: ink,
-                  fontSize: size * 0.098,
-                  fontStyle: FontStyle.italic,
-                  fontWeight: FontWeight.w400,
-                  height: 1.08,
-                ),
-              ),
-            ),
+            _atFoot(_Foot(size: size, ground: paper, ink: ink, words: words)),
           ],
         ),
       ),
@@ -432,21 +554,26 @@ class RecordsArt extends StatelessWidget {
 /// Something new: covers of artists the person has not heard, as round stars of different sizes joined by faint
 /// lines, on the blue of the night.
 class StarsArt extends StatelessWidget {
-  const StarsArt({super.key, required this.size, required this.title, required this.covers, this.cover});
+  const StarsArt({
+    super.key,
+    required this.size,
+    required this.covers,
+    this.cover,
+    this.words,
+  });
 
   final double size;
-  final String title;
   final List<String> covers;
 
   /// The night they are in, printed in its own colour ([CoverHue], [Duotone]) under the blue of the night.
   final String? cover;
+  final PickWords? words;
 
   /// Where the stars are, as fractions of the side: centre and diameter.
   static const _stars = [(0.23, 0.27, 0.25), (0.53, 0.17, 0.18), (0.79, 0.42, 0.28), (0.45, 0.56, 0.16)];
 
   @override
   Widget build(BuildContext context) {
-    final pad = size * 0.075;
     return SizedBox(
       width: size,
       height: size * pickTall,
@@ -495,30 +622,13 @@ class StarsArt extends StatelessWidget {
               ),
             Positioned.fill(child: CustomPaint(painter: _Lines(_stars))),
             for (final (i, (x, y, d)) in _stars.indexed)
-              Positioned(left: (x - d / 2) * size, top: (y * pickTall - d / 2) * size, child: _star(i, d * size)),
-            Positioned(
-              left: pad,
-              right: size * 0.3,
-              bottom: pad * 0.9,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _mark(S.discoverMark, size, const Color(0xFF8FB7FF)),
-                  SizedBox(height: size * 0.015),
-                  Text(
-                    title,
-                    maxLines: 2,
-                    textScaler: TextScaler.noScaling,
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: size * 0.095,
-                      fontWeight: FontWeight.w800,
-                      height: 1.05,
-                      letterSpacing: -size * 0.0015,
-                    ),
-                  ),
-                ],
+              Positioned(
+                left: (x - d / 2) * size,
+                top: (y * pickTall - d / 2) * size,
+                child: _star(i, d * size),
               ),
+            _atFoot(
+              _Foot(size: size, ground: const Color(0xFF070B16), words: words),
             ),
           ],
         ),

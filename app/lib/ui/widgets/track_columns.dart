@@ -35,9 +35,9 @@ class TrackColumns extends InheritedWidget {
   static bool lengthOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<TrackColumns>()?.length ?? true;
 
-  /// The window is wide and the row long enough for columns: the sidebar layout, and a row of [minRow] dp or more.
+  /// The window is wide and the row long enough for columns: a tablet or a computer, and a row of [minRow] dp or more.
   static bool fits(BuildContext context, double rowWidth) =>
-      HomeShell.layoutOf(context) == ShellLayout.sidebar && rowWidth >= minRow;
+      HomeShell.hasPlayerBarOf(context) && rowWidth >= minRow;
 
   static const minRow = 720.0;
 
@@ -68,10 +68,14 @@ class TrackColumnsScope extends StatelessWidget {
     super.key,
     required this.tracks,
     this.contentMax,
+    this.album = true,
     required this.child,
   });
 
   final Iterable<Object> tracks;
+
+  /// Not in the page of an album, where every row would say its name again.
+  final bool album;
 
   /// How wide the rows may be, where it is not the usual cap of a list with no album: a list that has rows of other
   /// kinds as wide as the page (search) has its songs as wide as they are.
@@ -80,7 +84,7 @@ class TrackColumnsScope extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => TrackColumns(
-    album: tracks.any((t) => t is MusicTrack && (t.album ?? '').isNotEmpty),
+    album: album && tracks.any((t) => t is MusicTrack && (t.album ?? '').isNotEmpty),
     length: tracks.any((t) => t is Track && t.durMs > 0),
     contentMax: contentMax,
     child: child,
@@ -108,7 +112,7 @@ class TrackColumnsHeader extends StatelessWidget {
         // With no album and no length to head, "Title" alone over the rows would say nothing
         if (!album && !length) return const SizedBox.shrink();
         final style = Theme.of(context).textTheme.labelMedium
-            ?.copyWith(color: p.textTertiary, letterSpacing: 0.4);
+            ?.copyWith(color: p.textSecondary, letterSpacing: 0.4);
         return Padding(
           padding: const EdgeInsets.fromLTRB(
             _titleAt,
@@ -146,7 +150,7 @@ class TrackColumnsHeader extends StatelessWidget {
                           child: Icon(
                             CupertinoIcons.clock,
                             size: 15,
-                            color: p.textTertiary,
+                            color: p.textSecondary,
                           ),
                         ),
                       ),

@@ -1336,7 +1336,7 @@ class _Side extends StatelessWidget {
         left +
         switch (layout) {
           ShellLayout.rail => _edge + TvRail.width + _edge,
-          ShellLayout.sidebar => _Sidebar.width + _gap,
+          ShellLayout.sidebar => _Sidebar.width,
           ShellLayout.bars || ShellLayout.tabs => 0,
         };
     final top = layout == ShellLayout.tabs ? _TopTabs.room : 0.0;
@@ -1360,6 +1360,7 @@ class _Side extends StatelessWidget {
               child: SideInset(
                 left: inset,
                 right: right,
+                gap: layout == ShellLayout.sidebar ? _gap : 0,
                 // What the pages are inset by is said once: a safe area inside a page is not to take it again. The tabs
                 // at the top are to a page what the status bar is: it starts below them and scrolls up under them
                 child: MediaQuery(

@@ -100,7 +100,7 @@ class PlayRow extends StatelessWidget {
   /// Beside a cover, on a wide screen: the row is no wider than [_inlineMax], and starts at the left.
   final bool inline;
 
-  /// Artist pages (Apple Music iOS 27): Play is a large round button centered between Shuffle and More.
+  /// Artist pages (Apple Music iOS 27): Play is a large round button centered between Shuffle and More. Not with [inline].
   final bool roundPlay;
 
   final VoidCallback onPlay;
@@ -189,16 +189,14 @@ class PlayRow extends StatelessWidget {
         final room = box.maxWidth - others * (slot + _gap);
         final wide = HomeShell.isWide(context);
         // Beside a cover in a wide window Play keeps its word, as the Play of Music on a Mac or an iPad does, unless the
-        // column leaves it less than [_playLeast]. A phone on its side (under 480 dp high) keeps the round one there
-        final sideways = MediaQuery.sizeOf(context).height < 480;
+        // column leaves it less than [_playLeast]
         final round =
             roundPlay ||
-            (inline && wide && sideways) ||
             // Upright, the pill is never narrower than [_compactPlayMin]: with less room than that it would overflow
             room < (inline ? _playLeast : (wide ? _playRoomy : _compactPlayMin));
-        final playSize = roundPlay && !inline ? _artistPlay : _round;
-        final playIconSize = roundPlay && !inline ? 38.0 : 28.0;
-        final gap = roundPlay && !inline ? 16.0 : _gap;
+        final playSize = roundPlay ? _artistPlay : _round;
+        final playIconSize = roundPlay ? 38.0 : 28.0;
+        final gap = roundPlay ? 16.0 : _gap;
         return Row(
           mainAxisAlignment: !inline
               ? MainAxisAlignment.center
@@ -248,35 +246,39 @@ class PlayRow extends StatelessWidget {
     }
     return Padding(
       padding: const EdgeInsets.only(top: 18),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: _inlineMax),
-        child: LayoutBuilder(
-          builder: (context, box) {
-            // Four buttons in a column as narrow as the cover leave Play little: it takes the whole width, and the
-            // round ones go under it. Not on a phone on its side, which has no height to spare, and not in a window on
-            // its side at all (a tablet, a browser): there Play is a round button among the others, whatever the height
-            final stacked =
-                !roundPlay &&
-                box.maxWidth < _stackBelow &&
-                (download != null || more != null) &&
-                MediaQuery.sizeOf(context).height >= 480 &&
-                !HomeShell.isWide(context);
-            if (!stacked) return buttons(narrow: true);
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                playButton(narrow: false),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    shuffle,
-                    if (download != null) ...[const SizedBox(width: 12), download!],
-                    if (more != null) ...[const SizedBox(width: 12), more!],
-                  ],
-                ),
-              ],
-            );
-          },
+      // A page may give it its whole width
+      child: Align(
+        alignment: Alignment.centerLeft,
+        heightFactor: 1,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: _inlineMax),
+          child: LayoutBuilder(
+            builder: (context, box) {
+              // Four buttons in a column as narrow as the cover leave Play little: it takes the whole width, and the
+              // round ones go under it. Not on a phone on its side, which has no height to spare, and not in a window on
+              // its side at all (a tablet, a browser): there Play is a round button among the others, whatever the height
+              final stacked =
+                  box.maxWidth < _stackBelow &&
+                  (download != null || more != null) &&
+                  MediaQuery.sizeOf(context).height >= 480 &&
+                  !HomeShell.isWide(context);
+              if (!stacked) return buttons(narrow: true);
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  playButton(narrow: false),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      shuffle,
+                      if (download != null) ...[const SizedBox(width: 12), download!],
+                      if (more != null) ...[const SizedBox(width: 12), more!],
+                    ],
+                  ),
+                ],
+              );
+            },
+          ),
         ),
       ),
     );

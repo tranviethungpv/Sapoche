@@ -187,11 +187,9 @@ class _MadeForYouState extends State<MadeForYou> {
             final cardWidth = narrow
                 ? (box.maxWidth * 0.56).clamp(176.0, 232.0)
                 : 205.0;
-            // The kicker over the picture, the tall picture, the name and a line under it, at the person's size
-            final words = MediaQuery.textScalerOf(context).scale(49) + 18;
             final covers = pickCovers(picks);
             return SizedBox(
-              height: cardWidth * pickTall + words,
+              height: cardWidth * pickTall,
               child: ListView.separated(
                 scrollDirection: Axis.horizontal,
                 padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -292,11 +290,16 @@ class _WidePick extends StatelessWidget {
   }
 }
 
-/// A card of "Made for you" (Apple Music iOS 27 Top Picks, four fifths of its size): why it is there in small capitals
-/// above, a tall picture (4:5) that has the look of its kind ([PickArt]), its name and a line under it, as Apple Music
-/// sets the name of a mix under its picture. ~56% of the screen wide on phones.
+/// A card of "Made for you" (Apple Music iOS 27 Top Picks, four fifths of its size): a tall card (3:4) in the look of
+/// its kind ([PickArt]), what it says at its foot: why it is there, its name and a line about it. A touch anywhere plays
+/// it. ~56% of the screen wide on phones.
 class _TopPickCard extends StatelessWidget {
-  const _TopPickCard({required this.pick, required this.cover, required this.width, required this.onPlay});
+  const _TopPickCard({
+    required this.pick,
+    required this.cover,
+    required this.width,
+    required this.onPlay,
+  });
 
   final TopPick pick;
 
@@ -307,56 +310,24 @@ class _TopPickCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context).textTheme;
-    final p = context.palette;
     return FocusScale(
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          key: ValueKey(pick.id),
-          onTap: onPlay,
+      child: Semantics(
+        button: true,
+        label: [pick.kicker, pick.title, pick.subtitle].join(', '),
+        onTap: onPlay,
+        excludeSemantics: true,
+        child: ClipRRect(
           borderRadius: BorderRadius.circular(18),
-          child: SizedBox(
-            width: width,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  pick.kicker.toUpperCase(),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.labelSmall?.copyWith(color: p.textSecondary, letterSpacing: 0.4),
+          child: Stack(
+            children: [
+              PickArt(pick: pick, cover: cover, size: width, words: true),
+              Positioned.fill(
+                child: Material(
+                  type: MaterialType.transparency,
+                  child: InkWell(key: ValueKey(pick.id), onTap: onPlay),
                 ),
-                const SizedBox(height: 6),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(18),
-                  child: Stack(
-                    children: [
-                      PickArt(pick: pick, cover: cover, size: width),
-                      Positioned(
-                        right: 10,
-                        bottom: 10,
-                        child: _PlayDot(dark: pick.kind == 'forgotten'),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  pick.title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.titleSmall,
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  pick.subtitle,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.bodySmall,
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),
@@ -367,7 +338,13 @@ class _TopPickCard extends StatelessWidget {
 /// The picture of a card of "Made for you", in the look of its kind: the name of a mix of a taste set on its colour,
 /// the sky of the time of day, old record sleeves for the favourites not heard for long, stars for something new.
 class PickArt extends StatelessWidget {
-  const PickArt({super.key, required this.pick, required this.size, this.cover});
+  const PickArt({
+    super.key,
+    required this.pick,
+    required this.size,
+    this.cover,
+    this.words = false,
+  });
 
   final TopPick pick;
   final double size;
@@ -375,41 +352,53 @@ class PickArt extends StatelessWidget {
   /// The cover the picture is made from, in the colours of its kind; none, and the drawn picture alone.
   final String? cover;
 
-  // Only a picture: the name of the card, under it, is what a screen reader says
+  /// With what the card says at its foot.
+  final bool words;
+
+  // Only a picture: what a screen reader says is the card's
   @override
   Widget build(BuildContext context) => ExcludeSemantics(child: _look());
 
-  Widget _look() => switch (pick.kind) {
-    'context' => SkyArt(size: size, part: pick.part, covers: pick.covers, cover: cover),
-    'forgotten' => RecordsArt(size: size, title: pick.title, covers: pick.covers, cover: cover),
-    'new' => StarsArt(size: size, title: pick.title, covers: pick.covers, cover: cover),
-    // Each mix keeps its colour from day to day, whatever its place in the row
-    _ => TypeArt(size: size, seed: pick.number * 2 - 1, number: pick.number, names: pick.names, cover: cover),
-  };
-}
-
-/// The round button to play a card, at the corner of its picture: white, or ink on the paper of the old records.
-class _PlayDot extends StatelessWidget {
-  const _PlayDot({required this.dark});
-
-  final bool dark;
-
-  @override
-  Widget build(BuildContext context) => DecoratedBox(
-    decoration: BoxDecoration(
-      color: dark ? RecordsArt.ink : Colors.white.withValues(alpha: 0.94),
-      shape: BoxShape.circle,
-      boxShadow: context.shadowsOf(const [BoxShadow(color: Color(0x33000000), blurRadius: 8)]),
-    ),
-    child: Padding(
-      padding: const EdgeInsets.all(7),
-      child: Icon(
-        CupertinoIcons.play_fill,
-        size: 20,
-        color: dark ? RecordsArt.paper : const Color(0xFF22161A),
+  Widget _look() {
+    // The picture of a taste is its name
+    final said = words
+        ? PickWords(
+            kicker: pick.kicker,
+            title: pick.kind == 'taste' ? null : pick.title,
+            subtitle: pick.subtitle,
+          )
+        : null;
+    return switch (pick.kind) {
+      'context' => SkyArt(
+        size: size,
+        part: pick.part,
+        covers: pick.covers,
+        cover: cover,
+        words: said,
       ),
-    ),
-  );
+      'forgotten' => RecordsArt(
+        size: size,
+        covers: pick.covers,
+        cover: cover,
+        words: said,
+      ),
+      'new' => StarsArt(
+        size: size,
+        covers: pick.covers,
+        cover: cover,
+        words: said,
+      ),
+      // Each mix keeps its colour from day to day, whatever its place in the row
+      _ => TypeArt(
+        size: size,
+        seed: pick.number * 2 - 1,
+        number: pick.number,
+        names: pick.names,
+        cover: cover,
+        words: said,
+      ),
+    };
+  }
 }
 
 /// The newest album or single of the artists the person plays most, found on their pages. Nothing is drawn until some

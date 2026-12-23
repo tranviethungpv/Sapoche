@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:typed_data';
+import 'dart:ui' show SemanticsAction;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -108,15 +109,12 @@ void main() {
           tester.view.physicalSize.width / tester.view.devicePixelRatio;
       final mixSize = tester.getSize(find.byKey(const ValueKey('mix-1')));
       expect(mixSize.width, closeTo((screenWidth * 0.56).clamp(176.0, 232.0), 8));
-      expect(mixSize.height, greaterThan(mixSize.width));
+      expect(mixSize.height, closeTo(mixSize.width * 4 / 3, 0.5));
       // Named after the artists they are made of, not numbered; the rest of the artists or the songs below
       expect(find.text('Mix 1'), findsNothing);
-      expect(
-        find.textContaining(RegExp(r'^(Drake & Eminem|Eminem & Drake)$')),
-        findsOneWidget,
-      );
+      expect(find.bySemanticsLabel(RegExp(r'^Your taste, (Drake & Eminem|Eminem & Drake), ')), findsOneWidget);
       expect(find.textContaining(RegExp(r'^With ')), findsOneWidget);
-      expect(find.text(S.pickTaste.toUpperCase()), findsNWidgets(2));
+      expect(find.text(S.pickTaste), findsNWidgets(2));
       // The mixes of the artists are a row of radios further down, not the same thing twice
       expect(find.text('Mixed for you'), findsNothing);
       await tester.tap(find.byKey(const ValueKey('mix-2')));
@@ -126,17 +124,37 @@ void main() {
       expect(added, isNot(contains('adele')));
     });
 
-    testWidgets('carry their artists\' names on their own colour, with the name of the card under the picture', (
+    testWidgets('carry their artists\' names on their own colour, once, and what else is said at their foot', (
       tester,
     ) async {
+      final semantics = tester.ensureSemantics();
       await openHome(tester, prepare: _twoTastes);
-      final card = find.byKey(const ValueKey('mix-1'));
-      expect(find.descendant(of: card, matching: find.byType(TypeArt)), findsOneWidget);
+      final art = find.byType(TypeArt).first;
       // The names are part of the picture, drawn on the mix's colour, not a cover with words over it
-      expect(find.descendant(of: card, matching: find.byType(PlaylistCover)), findsNothing);
-      final title = tester.getRect(find.descendant(of: card, matching: find.textContaining(' & ')));
-      final picture = tester.getRect(find.descendant(of: card, matching: find.byType(TypeArt)));
-      expect(title.top, greaterThanOrEqualTo(picture.bottom));
+      expect(find.descendant(of: art, matching: find.byType(PlaylistCover)), findsNothing);
+      expect(find.textContaining(' & '), findsNothing);
+      final card = tester.getRect(find.byKey(const ValueKey('mix-1')));
+      expect(tester.getRect(art), card);
+      final kicker = tester.getRect(find.descendant(of: art, matching: find.text(S.pickTaste)));
+      final line = tester.getRect(find.descendant(of: art, matching: find.textContaining(RegExp(r'^With '))));
+      expect(kicker.top, greaterThan(card.center.dy));
+      expect(line.top, greaterThanOrEqualTo(kicker.bottom));
+      expect(line.bottom, lessThan(card.bottom));
+      // One button to a screen reader, with all of it, the name in the picture too
+      final said = tester.getSemantics(find.bySemanticsLabel(RegExp(r'^Your taste, .* & .*, With '))).getSemanticsData();
+      expect(said.flagsCollection.isButton, isTrue);
+      expect(said.hasAction(SemanticsAction.tap), isTrue);
+      semantics.dispose();
+    });
+
+    testWidgets('keep their words clear of their names at the largest text', (tester) async {
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await openHome(tester, prepare: _twoTastes);
+      expect(tester.takeException(), isNull);
+      final art = find.byType(TypeArt).first;
+      final names = tester.getRect(find.descendant(of: art, matching: find.byType(FittedBox)).last);
+      expect(tester.getRect(find.descendant(of: art, matching: find.text(S.pickTaste))).top, greaterThan(names.bottom));
     });
 
     testWidgets('of each kind have a picture of their own: the sky of the hour, old records, stars', (tester) async {
@@ -167,7 +185,7 @@ void main() {
           ),
         );
         expect(find.byType(look), findsOneWidget, reason: kind);
-        // The picture says nothing to a screen reader: the name under it does
+        // The picture says nothing to a screen reader: the card does
         expect(find.bySemanticsLabel(kind), findsNothing, reason: kind);
       }
       // The covers of the songs are in all but the mix of a taste

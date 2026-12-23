@@ -21,6 +21,7 @@ class TrackSection extends StatelessWidget {
     this.headerAction,
     this.asList = false,
     this.listLabel,
+    this.pair = false,
   });
 
   final String title;
@@ -34,26 +35,51 @@ class TrackSection extends StatelessWidget {
   /// Name of the list when [asList] is true; falls back to [title].
   final String? listLabel;
 
+  /// In a wide page the rows stand in two columns, the second going on from the first.
+  final bool pair;
+
   @override
   Widget build(BuildContext context) {
     if (tracks.isEmpty) return const SizedBox.shrink();
+    Widget row(int i) => TrackTile(
+      track: tracks[i],
+      onTap: asList
+          ? () => playFrom(context, tracks, i, label: listLabel ?? title)
+          : () => playNow(context, tracks[i]),
+      trailing: TrackMenu(
+        track: tracks[i],
+        onAdd: () => queueTrack(context, tracks[i]),
+        onPlayNext: () => queueTrack(context, tracks[i], playNext: true),
+      ),
+    );
+    final heading = title.isEmpty
+        ? null
+        : SectionHeading(title, action: headerAction);
+    if (pair) {
+      final half = (tracks.length + 1) ~/ 2;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          ?heading,
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (final (from, to) in [(0, half), (half, tracks.length)])
+                Expanded(
+                  child: Column(
+                    children: [for (var i = from; i < to; i++) row(i)],
+                  ),
+                ),
+            ],
+          ),
+        ],
+      );
+    }
     // The heading keeps to the width of the rows in a wide window, so that its button is above their "…" and not a screen away
     return ListWidth(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (title.isNotEmpty) SectionHeading(title, action: headerAction),
-          for (final (i, track) in tracks.indexed)
-            TrackTile(
-              track: track,
-              onTap: asList ? () => playFrom(context, tracks, i, label: listLabel ?? title) : () => playNow(context, track),
-              trailing: TrackMenu(
-                track: track,
-                onAdd: () => queueTrack(context, track),
-                onPlayNext: () => queueTrack(context, track, playNext: true),
-              ),
-            ),
-        ],
+        children: [?heading, for (var i = 0; i < tracks.length; i++) row(i)],
       ),
     );
   }

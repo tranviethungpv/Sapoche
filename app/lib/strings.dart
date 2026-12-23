@@ -2825,7 +2825,6 @@ abstract final class S {
   };
 
   /// Small, above the name on the stars drawn for something new.
-  static String get discoverMark => _t('DISCOVER', 'KHÁM PHÁ');
   static String get artistRadio =>
       _t('Radio from your artists', 'Radio từ nghệ sĩ của bạn');
   static String get latestFromArtists =>

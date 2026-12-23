@@ -15,6 +15,7 @@ import '../widgets/ambient_backdrop.dart';
 import '../widgets/page_width.dart';
 import '../widgets/play_actions.dart';
 import '../widgets/play_row.dart';
+import '../widgets/track_columns.dart';
 import '../widgets/track_tile.dart';
 import 'recap_page.dart';
 import '../widgets/spinner.dart';
@@ -123,48 +124,57 @@ class _RecapTopScreenState extends State<RecapTopScreen> {
                     );
                   }
                   final tracks = [for (final s in songs) s.track];
-                  return ListView(
-                    padding: EdgeInsets.only(bottom: HomeShell.bottomInsetOf(context) + 12),
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(20, 4, 20, 0),
-                        child: Text(S.songCount(songs.length), style: theme.bodyMedium?.copyWith(color: context.palette.textSecondary)),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
-                        child: PlayRow(
-                          inline: MediaQuery.sizeOf(context).width >= 720,
-                          onPlay: () => playRecapList(context, tracks, shuffle: false, label: title),
-                          onShuffle: () => playRecapList(context, tracks, shuffle: true, label: title),
+                  final wide = MediaQuery.sizeOf(context).width >= WidePage.least;
+                  return TrackColumnsScope(
+                    tracks: tracks,
+                    contentMax: wide ? double.infinity : null,
+                    child: ListView(
+                      padding: EdgeInsets.only(bottom: HomeShell.bottomInsetOf(context) + 12),
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(20, 4, 20, 0),
+                          child: Text(S.songCount(songs.length), style: theme.bodyMedium?.copyWith(color: context.palette.textSecondary)),
                         ),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(20, 8, 20, 4),
-                        child: Wrap(
-                          spacing: 8,
-                          runSpacing: 4,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          children: [
-                            GlassChip(key: const ValueKey('recap-by-plays'), label: Text(S.recapByPlays), selected: !_byTime, onSelected: (_) => setState(() => _byTime = false)),
-                            GlassChip(key: const ValueKey('recap-by-time'), label: Text(S.recapByTime), selected: _byTime, onSelected: (_) => setState(() => _byTime = true)),
-                            TextButton.icon(
-                              key: const ValueKey('recap-save-copy'),
-                              onPressed: _saving ? null : () => _save(songs),
-                              icon: const Icon(CupertinoIcons.text_badge_plus),
-                              label: Text(S.recapSaveCopy),
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+                          child: PlayRow(
+                            inline: wide,
+                            onPlay: () => playRecapList(context, tracks, shuffle: false, label: title),
+                            onShuffle: () => playRecapList(context, tracks, shuffle: true, label: title),
+                          ),
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(20, 8, 20, 4),
+                          child: Wrap(
+                            spacing: 8,
+                            runSpacing: 4,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              GlassChip(key: const ValueKey('recap-by-plays'), label: Text(S.recapByPlays), selected: !_byTime, onSelected: (_) => setState(() => _byTime = false)),
+                              GlassChip(key: const ValueKey('recap-by-time'), label: Text(S.recapByTime), selected: _byTime, onSelected: (_) => setState(() => _byTime = true)),
+                              TextButton.icon(
+                                key: const ValueKey('recap-save-copy'),
+                                onPressed: _saving ? null : () => _save(songs),
+                                icon: const Icon(CupertinoIcons.text_badge_plus),
+                                label: Text(S.recapSaveCopy),
+                              ),
+                            ],
+                          ),
+                        ),
+                        if (wide) RowLine.top(context),
+                        for (final (i, song) in songs.indexed)
+                          RowLine(
+                            key: ValueKey('recap-top-${song.track.videoId}'),
+                            on: wide,
+                            child: TrackTile(
+                              track: song.track,
+                              subtitle: S.recapSongMeta(song.plays, song.ms),
+                              leading: RankedCover(url: song.track.thumb, rank: i + 1),
+                              onTap: () => playFrom(context, tracks, i, label: title),
                             ),
-                          ],
-                        ),
-                      ),
-                      for (final (i, song) in songs.indexed)
-                        TrackTile(
-                          key: ValueKey('recap-top-${song.track.videoId}'),
-                          track: song.track,
-                          subtitle: S.recapSongMeta(song.plays, song.ms),
-                          leading: RankedCover(url: song.track.thumb, rank: i + 1),
-                          onTap: () => playFrom(context, tracks, i, label: title),
-                        ),
-                    ],
+                          ),
+                      ],
+                    ),
                   );
                 },
               ),

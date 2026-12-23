@@ -1,5 +1,4 @@
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
-import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -73,7 +72,7 @@ class _ArtistScreenState extends State<ArtistScreen> {
           children: [
             PlayerBackdrop(coverUrl: page?.thumb, mesh: true),
             Padding(
-              padding: SideInset.paddingOf(context),
+              padding: SideInset.flushOf(context),
               child: page != null && !failed
                   ? TitleOnScroll(
                       title: page.name,
@@ -188,21 +187,7 @@ class _ContentState extends State<_Content> {
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, box) {
-        final split = SplitLayout.of(box);
         final more = _moreAction(context);
-        if (split != null) {
-          return Scaffold(
-            appBar: AppBar(
-              clipBehavior: Clip.none,
-              toolbarHeight: RoundBackButton.barHeight,
-              leadingWidth: RoundBackButton.barWidth,
-              leading: const RoundBackButton(),
-              title: widget.title,
-              actions: [?more],
-            ),
-            body: _split(context, split),
-          );
-        }
         final hasCover = _page.thumb != null && _page.thumb!.isNotEmpty;
         return Scaffold(
           extendBodyBehindAppBar: true,
@@ -222,56 +207,13 @@ class _ContentState extends State<_Content> {
     );
   }
 
-  /// A browser, a tablet on its side, a television: the picture, the buttons and what the artist says of themselves stay
-  /// on the left, and the songs, the releases and the other artists take the rest, as the page of a playlist does.
-  Widget _split(BuildContext context, SplitLayout split) {
-    return Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: splitMax),
-        child: Padding(
-          padding: EdgeInsets.symmetric(horizontal: split.pad),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              SizedBox(
-                width: split.left,
-                child: SingleChildScrollView(
-                  padding: EdgeInsets.only(
-                    bottom: HomeShell.bottomInsetOf(context),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      _Hero(page: _page, available: split.cover, inset: 0),
-                      _playRow(inline: true),
-                      ..._about(context, inset: 0),
-                    ],
-                  ),
-                ),
-              ),
-              SizedBox(width: split.gap),
-              Expanded(
-                child: ListView(
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  padding: EdgeInsets.only(
-                    top: 8,
-                    bottom: HomeShell.bottomInsetOf(context),
-                  ),
-                  children: _shelves(context),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
+  /// The picture across the whole page with the name over its foot, and the songs and releases under it, at every size,
+  /// as Apple Music has it on the web.
   Widget _column(BuildContext context, double available) {
     final p = context.palette;
     final theme = Theme.of(context).textTheme;
-    // In a big window the page keeps to a readable width, in the middle
-    final gutter = ((available - 1100) / 2).clamp(0.0, double.infinity);
+    final wide = WidePage.fits(available);
+    final gutter = EdgeInsets.symmetric(horizontal: WidePage.gutter(available));
     final headerBottom = Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -297,21 +239,20 @@ class _ContentState extends State<_Content> {
               style: theme.bodySmall?.copyWith(color: p.textSecondary),
             ),
           ),
-        _playRow(roundPlay: true),
+        _playRow(),
       ],
     );
     return ListView(
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: EdgeInsets.fromLTRB(
-        gutter,
-        0,
-        gutter,
-        HomeShell.bottomInsetOf(context),
-      ),
+      padding: EdgeInsets.only(bottom: HomeShell.bottomInsetOf(context)),
       children: [
         CoverHeader(
           url: _page.thumb,
           overlap: 44,
+          maxHeight: wide ? 520 : 440,
+          share: wide ? 0.6 : 0.5,
+          // A little above the middle, where faces are
+          focus: const Alignment(0, -0.35),
           fallback: Padding(
             padding: const EdgeInsets.only(top: 4, bottom: 8),
             child: Container(
@@ -326,8 +267,11 @@ class _ContentState extends State<_Content> {
           ),
           bottom: headerBottom,
         ),
-        ..._shelves(context),
-        ..._about(context),
+        for (final part in [
+          ..._shelves(context, wide: wide),
+          ..._about(context, wide: wide),
+        ])
+          Padding(padding: gutter, child: part),
       ],
     );
   }
@@ -385,11 +329,9 @@ class _ContentState extends State<_Content> {
     );
   }
 
-  Widget _playRow({bool inline = false, bool roundPlay = false}) =>
-      _page.topSongs.isNotEmpty || _page.topSongsId != null
+  Widget _playRow() => _page.topSongs.isNotEmpty || _page.topSongsId != null
       ? PlayRow(
-          inline: inline,
-          roundPlay: roundPlay,
+          roundPlay: true,
           working: _working,
           onPlay: () => _play(shuffle: false),
           onShuffle: () => _play(shuffle: true),
@@ -397,15 +339,23 @@ class _ContentState extends State<_Content> {
       : const SizedBox.shrink();
 
   /// What the artist has: the latest release card, best known songs, releases, YouTube Music shelves, and similar artists.
-  List<Widget> _shelves(BuildContext context) {
+  List<Widget> _shelves(BuildContext context, {required bool wide}) {
     final page = _page;
     final latest = _latestRelease;
     return [
-      if (latest != null) _LatestReleaseCard(release: latest),
+      if (latest != null)
+        // As wide as one of the two columns of songs under it
+        FractionallySizedBox(
+          alignment: Alignment.centerLeft,
+          widthFactor: wide ? 0.5 : 1,
+          child: _LatestReleaseCard(release: latest),
+        ),
       TrackSection(
         title: S.topSongs,
         tracks: page.topSongs,
         asList: true,
+        // Two or fewer would leave the second column nearly empty, and what heads them far from them
+        pair: wide && page.topSongs.length > 2,
         listLabel: '${page.name} · ${S.topSongs}',
         headerAction: page.topSongsId == null
             ? null
@@ -438,28 +388,33 @@ class _ContentState extends State<_Content> {
     ];
   }
 
-  /// What they say of themselves, shortened until it is touched; [inset] is how far from the edge the text begins.
-  List<Widget> _about(BuildContext context, {double inset = 20}) {
+  /// What they say of themselves, shortened until it is touched.
+  List<Widget> _about(BuildContext context, {required bool wide}) {
+    const inset = 20.0;
     final page = _page;
     if (page.description == null) return const [];
     final p = context.palette;
     final theme = Theme.of(context).textTheme;
     return [
       Padding(
-        padding: EdgeInsets.fromLTRB(inset, 18, inset, 6),
+        padding: const EdgeInsets.fromLTRB(inset, 18, inset, 6),
         child: Text(S.aboutArtist, style: theme.titleLarge),
       ),
-      Padding(
-        padding: EdgeInsets.symmetric(horizontal: inset),
-        child: FocusTap(
-          onTap: () => setState(() => _open = !_open),
-          child: MotionSize(
-            alignment: Alignment.topCenter,
-            child: Text(
-              page.description!,
-              maxLines: _open ? null : 5,
-              overflow: _open ? TextOverflow.visible : TextOverflow.ellipsis,
-              style: theme.bodyMedium?.copyWith(color: p.textSecondary),
+      Container(
+        padding: const EdgeInsets.symmetric(horizontal: inset),
+        alignment: Alignment.centerLeft,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: wide ? 760 : double.infinity),
+          child: FocusTap(
+            onTap: () => setState(() => _open = !_open),
+            child: MotionSize(
+              alignment: Alignment.topCenter,
+              child: Text(
+                page.description!,
+                maxLines: _open ? null : 5,
+                overflow: _open ? TextOverflow.visible : TextOverflow.ellipsis,
+                style: theme.bodyMedium?.copyWith(color: p.textSecondary),
+              ),
             ),
           ),
         ),
@@ -467,7 +422,7 @@ class _ContentState extends State<_Content> {
       Align(
         alignment: Alignment.centerLeft,
         child: Padding(
-          padding: EdgeInsets.only(left: math.max(inset - 12, 0)),
+          padding: const EdgeInsets.only(left: inset - 12),
           child: TextButton(
             // Its words start where the text above them does: 12 of padding, taken off the inset
             style: TextButton.styleFrom(
@@ -617,105 +572,6 @@ class _LatestReleaseCardState extends State<_LatestReleaseCard> {
                         child: Spinner(color: p.onPrimary),
                       )
                     : const Icon(CupertinoIcons.play_fill, size: 24),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// The picture of the artist across the page, with the name and what is known of their reach on it.
-class _Hero extends StatelessWidget {
-  const _Hero({required this.page, required this.available, this.inset = 20});
-
-  final ArtistPage page;
-
-  /// The width the page has.
-  final double available;
-
-  /// The space kept clear on each side of the picture.
-  final double inset;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.palette;
-    final theme = Theme.of(context).textTheme;
-    // A square on a phone; a wide banner on a big screen, where a square would be taller than the window
-    final width = available - 2 * inset;
-    final size = width;
-    final height = width > 640 ? width * 0.36 : width;
-    return Padding(
-      padding: EdgeInsets.fromLTRB(inset, 4, inset, 0),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(20),
-        child: SizedBox(
-          width: width,
-          height: height,
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              page.thumb == null
-                  ? ColoredBox(
-                      color: p.primaryContainer,
-                      child: Icon(
-                        CupertinoIcons.person_fill,
-                        size: height * 0.3,
-                        color: p.primary,
-                      ),
-                    )
-                  // The picture is square, so a banner shows a band of it, from a little above its middle
-                  : OverflowBox(
-                      alignment: const Alignment(0, -0.35),
-                      minWidth: size,
-                      maxWidth: size,
-                      minHeight: size,
-                      maxHeight: size,
-                      child: Artwork(
-                        url: page.thumb,
-                        size: size,
-                        radius: 0,
-                        sharp: true,
-                      ),
-                    ),
-              // Dark at the bottom, so the name reads on any picture
-              const DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    stops: [0.45, 1],
-                    colors: [Color(0x00000000), Color(0xB3000000)],
-                  ),
-                ),
-              ),
-              Positioned(
-                left: 18,
-                right: 18,
-                bottom: 16,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      // A hyphen in a name ("Sơn Tùng M-TP") is not a place to break the line: "M-" above "TP"
-                      page.name.replaceAll('-', '\u2011'),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.headlineLarge?.copyWith(color: Colors.white),
-                    ),
-                    if (page.subscribers != null)
-                      Text(
-                        S.subscribers(
-                          page.subscribers!.replaceAll(' subscribers', ''),
-                        ),
-                        style: theme.bodyMedium?.copyWith(
-                          color: Colors.white.withValues(alpha: 0.85),
-                        ),
-                      ),
-                  ],
-                ),
               ),
             ],
           ),

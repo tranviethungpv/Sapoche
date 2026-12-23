@@ -10,7 +10,12 @@ import 'package:sapoche/ui/artist_page.dart';
 import 'package:sapoche/ui/collection_screen.dart';
 import 'package:sapoche/ui/home_shell.dart';
 import 'package:sapoche/ui/player/up_next_view.dart';
+import 'package:sapoche/strings.dart';
+import 'package:sapoche/ui/widgets/cover_header.dart';
+import 'package:sapoche/ui/widgets/page_width.dart';
 import 'package:sapoche/ui/widgets/player_backdrop.dart';
+import 'package:sapoche/ui/widgets/track_menu.dart';
+import 'package:sapoche/ui/widgets/track_tile.dart';
 
 import 'fake_backend.dart';
 import 'pump_app.dart';
@@ -396,6 +401,80 @@ void main() {
     });
   });
 
+  group('a wide window', () {
+    Future<void> open(WidgetTester tester, Size size, {String kind = 'album', String id = 'MPREb_wide'}) async {
+      final (backend, context) = await start(tester);
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = size;
+      await tester.pump();
+      backend.collectionResult = CollectionPage(
+        id: id,
+        kind: kind,
+        title: 'Wide One',
+        description: 'What it is about. ' * 30,
+        thumb: 'https://i.ytimg.com/vi/x/hqdefault.jpg',
+        tracks: [
+          for (var i = 1; i <= 3; i++)
+            MusicTrack(videoId: 'w${i}aaaaaaaaa', title: 'Song $i', artist: 'Zen', durMs: 60000, isSong: true, album: 'Wide One'),
+        ],
+      );
+      openCollection(context, id: id, title: 'Wide One');
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    }
+
+    for (final (size, side) in const [
+      (Size(820, 1180), 232.0),
+      (Size(1180, 820), 270.0),
+      (Size(1440, 900), 270.0),
+      (Size(2200, 1200), 270.0),
+    ]) {
+      testWidgets('of ${size.width.round()} has the cover beside what is said and the songs across the page under both', (
+        tester,
+      ) async {
+        await open(tester, size);
+        final left = HomeShell.layoutFor(size) == ShellLayout.sidebar ? 280.0 : 0.0;
+        final cover = tester.getRect(find.byType(CollectionCover));
+        expect(cover.width, side);
+        final name = tester.getRect(find.text('Wide One').hitTestable().first);
+        expect(name.left, cover.right + 32);
+        // The buttons are the last thing beside the cover, at its foot
+        final play = tester.getRect(find.widgetWithText(FilledButton, 'Play'));
+        expect(play.bottom, closeTo(cover.bottom, 2));
+        expect(play.top, greaterThan(tester.getRect(find.textContaining('What it is about')).bottom));
+        // Rows from the cover's edge to as far from the other edge of the page, under both
+        final row = tester.getRect(find.byType(TrackTile).first);
+        expect(row.top, greaterThan(cover.bottom));
+        expect(row.left + RowLine.inset, cover.left);
+        expect(row.left - left, closeTo(size.width - row.right, 0.5));
+        expect(row.width, lessThanOrEqualTo(WidePage.max));
+        final menu = tester.getRect(find.descendant(of: find.byType(TrackTile).first, matching: find.byType(TrackMenu)));
+        expect(row.right - menu.right, lessThan(40));
+        expect(find.text('1:00'), findsNWidgets(3));
+        expect(tester.widgetList<RowLine>(find.byType(RowLine)).every((r) => r.on), isTrue);
+      });
+    }
+
+    testWidgets('has the names of the columns over a playlist, and not over an album, which would say its own name in every row', (
+      tester,
+    ) async {
+      await open(tester, const Size(1440, 900));
+      expect(find.text(S.infoAlbum), findsNothing);
+      expect(find.text('Wide One').evaluate().length, lessThan(3));
+      await tester.tap(find.byTooltip('Back'));
+      await tester.pumpAndSettle();
+      await open(tester, const Size(1440, 900), kind: 'playlist', id: 'PLwide');
+      expect(find.text(S.infoAlbum), findsOneWidget);
+      expect(find.text(S.sortTitle), findsOneWidget);
+    });
+
+    testWidgets('is one column on a phone, with no lines between the rows', (tester) async {
+      await open(tester, const Size(390, 844));
+      expect(find.byType(WideHead), findsNothing);
+      expect(tester.widgetList<RowLine>(find.byType(RowLine)).any((r) => r.on), isFalse);
+    });
+  });
+
   group('an artist', () {
     final page = ArtistPage(
       id: 'UCzen',
@@ -502,43 +581,36 @@ void main() {
       expect(find.text('Next Hit'), findsOneWidget);
     });
 
-    testWidgets(
-      'in a wide window the picture and what is said stay beside the songs',
-      (tester) async {
-        final (backend, context) = await start(tester);
-        tester.view.physicalSize = const Size(2560, 1600);
-        await tester.pump();
-        backend.artistResult = page;
-        openArtist(context, 'UCzen');
-        await tester.pumpAndSettle();
-        expect(tester.takeException(), isNull);
-        // Play keeps its word beside the picture, as on Music for a Mac or an iPad
-        final play = tester.getRect(find.widgetWithText(FilledButton, 'Play'));
-        final hit = tester.getRect(find.text('Hit'));
-        // Beside each other, not one under the other: the buttons end where the songs have not begun
-        expect(play.right, lessThan(hit.left));
-        expect(
-          tester.getRect(find.text('1.2M subscribers')).right,
-          lessThan(hit.left),
-        );
-        // The artist's own words are on the left too, without scrolling to them
-        expect(find.text('About the artist'), findsOneWidget);
-        expect(
-          tester.getRect(find.text('About the artist')).right,
-          lessThan(hit.left),
-        );
-        // The releases are on the right, under the songs
-        await tester.scrollUntilVisible(
-          find.text('Debut'),
-          300,
-          scrollable: find.byType(Scrollable).last,
-        );
-        expect(
-          tester.getRect(find.text('Debut')).left,
-          greaterThan(play.right),
-        );
-      },
-    );
+    testWidgets('in a wide window has the picture across the page, the name in its middle and the songs in two columns', (
+      tester,
+    ) async {
+      final (backend, context) = await start(tester);
+      tester.view.physicalSize = const Size(2560, 1600);
+      await tester.pump();
+      backend.artistResult = ArtistPage(
+        id: 'UCzen',
+        name: 'Zen',
+        subscribers: '1.2M',
+        thumb: 'https://i.ytimg.com/vi/x/hqdefault.jpg',
+        topSongs: [for (var i = 1; i <= 5; i++) music('t${i}aaaaaaaaa', 'Hit $i')],
+      );
+      openArtist(context, 'UCzen');
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      // From the edge of the sidebar to the edge of the window
+      final header = tester.getRect(find.byType(CoverHeader));
+      expect(header.left, 280);
+      expect(header.right, 1280);
+      final name = tester.getRect(find.descendant(of: find.byType(CoverHeader), matching: find.text('Zen')));
+      expect(name.center.dx, closeTo(header.center.dx, 1));
+      expect(tester.getRect(find.byTooltip('Play').first).center.dx, greaterThan(header.center.dx - 60));
+      // Three and two, the second column going on from the first
+      Rect song(int i) => tester.getRect(find.text('Hit $i'));
+      expect(song(4).top, song(1).top);
+      expect(song(4).left, greaterThan(song(1).right));
+      expect(song(3).left, song(1).left);
+      expect(song(3).top, greaterThan(name.bottom));
+    });
 
     testWidgets('in a wide window "See all" is over the "…" of the songs, not at the far edge of the page', (tester) async {
       final (backend, context) = await start(tester);

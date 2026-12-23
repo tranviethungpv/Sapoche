@@ -26,6 +26,8 @@ class CoverHeader extends StatefulWidget {
     required this.bottom,
     this.overlap = 36,
     this.maxHeight = 440,
+    this.share = 0.5,
+    this.focus = Alignment.center,
   });
 
   /// Cover URL to show full-bleed; enlarged via [sharpThumbnail] with fallback to [barlessThumbnail]/original.
@@ -48,6 +50,12 @@ class CoverHeader extends StatefulWidget {
 
   /// Hard cap on the cover height so tall windows or low-resolution artwork are not over-stretched.
   final double maxHeight;
+
+  /// How much of the height of the window the cover takes at most.
+  final double share;
+
+  /// Which part of the square picture is kept where the header is lower than wide.
+  final Alignment focus;
 
   /// Light status-bar icons over the full-bleed cover and its subtle top dark scrim, even in Light theme.
   static const statusBarStyle = SystemUiOverlayStyle(
@@ -240,11 +248,11 @@ class _CoverHeaderState extends State<CoverHeader> {
     return LayoutBuilder(
       builder: (context, box) {
         final width = box.maxWidth.isFinite ? box.maxWidth : screen.width;
-        // Square up to half the window height (and maxHeight), snapped to whole device pixels so the alpha mask
+        // Square up to its [share] of the window height (and maxHeight), snapped to whole device pixels so the alpha mask
         // never leaks a thin unmasked line on fractional-DPR displays.
         final rawHeight = math.min(
           width,
-          math.min(screen.height * 0.50, widget.maxHeight),
+          math.min(screen.height * widget.share, widget.maxHeight),
         );
         final height = _wholePixels(context, math.max(180.0, rawHeight));
         final side = math.max(width, height);
@@ -257,6 +265,7 @@ class _CoverHeaderState extends State<CoverHeader> {
           artwork = RawImage(
             image: scopedImage,
             fit: BoxFit.cover,
+            alignment: widget.focus,
             filterQuality: FilterQuality.medium,
           );
         } else if (_image != null) {
@@ -271,6 +280,7 @@ class _CoverHeaderState extends State<CoverHeader> {
           // When height < width (e.g. shorter window), keep a square crop centered in OverflowBox so 16:9 thumbnails
           // containing a square cover do not reveal black pillars on the sides.
           artwork = OverflowBox(
+            alignment: widget.focus,
             minWidth: width,
             maxWidth: width,
             minHeight: side,

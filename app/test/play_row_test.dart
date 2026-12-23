@@ -31,12 +31,11 @@ void main() {
   });
 
   testWidgets('Play is a round button, with no word, where the round buttons leave it too little', (tester) async {
-    // Inline, a column that narrow puts the round buttons under Play, unless the phone is on its side
     tester.view.physicalSize = const Size(900, 360);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    for (final inline in [false, true]) {
-      await tester.pumpWidget(_row(300, inline: inline));
+    for (final (inline, width) in [(false, 300.0), (true, 270.0)]) {
+      await tester.pumpWidget(_row(width, inline: inline));
       expect(find.text(S.play), findsNothing, reason: 'inline: $inline');
       final play = find.byTooltip(S.play);
       expect(play, findsOneWidget);

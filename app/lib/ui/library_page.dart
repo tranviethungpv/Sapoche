@@ -45,6 +45,7 @@ import 'widgets/queue_actions.dart';
 import 'widgets/root_title.dart';
 import 'widgets/scroll_edge.dart';
 import 'widgets/text_dialog.dart';
+import 'widgets/track_columns.dart';
 import 'widgets/track_menu.dart';
 import 'widgets/track_tile.dart';
 import 'widgets/motion.dart';
@@ -1414,26 +1415,28 @@ class _FolderPage extends StatelessWidget {
           mesh: true,
         ),
         Padding(
-          padding: SideInset.paddingOf(context),
+          padding: SideInset.flushOf(context),
           child: LayoutBuilder(
             builder: (context, box) {
-              final split = SplitLayout.of(box);
-              final gutter = ((box.maxWidth - 1100) / 2).clamp(
-                0.0,
-                double.infinity,
-              );
-              final fullBleed = split == null && thumbs.isNotEmpty;
+              final wide = WidePage.fits(box.maxWidth);
+              final gutter = WidePage.gutter(box.maxWidth);
+              final fullBleed = !wide && thumbs.isNotEmpty;
               final headerInfo = Column(
+                crossAxisAlignment: wide
+                    ? CrossAxisAlignment.start
+                    : CrossAxisAlignment.center,
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(24, 18, 24, 0),
+                    padding: wide
+                        ? EdgeInsets.zero
+                        : const EdgeInsets.fromLTRB(24, 18, 24, 0),
                     child: Text(
                       folder?.name ?? '',
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      textAlign: TextAlign.center,
-                      style: theme.headlineSmall,
+                      textAlign: wide ? TextAlign.start : TextAlign.center,
+                      style: wide ? theme.headlineLarge : theme.headlineSmall,
                     ),
                   ),
                   Padding(
@@ -1445,6 +1448,7 @@ class _FolderPage extends StatelessWidget {
                   ),
                   if (playlists.isNotEmpty)
                     PlayRow(
+                      inline: wide,
                       onPlay: () => playPlaylists(
                         context,
                         playlists,
@@ -1474,10 +1478,22 @@ class _FolderPage extends StatelessWidget {
                         label: Text(S.addPlaylists),
                       ),
                     ),
-                  const SizedBox(height: 6),
+                  if (!wide) const SizedBox(height: 6),
                 ],
               );
-              final header = fullBleed
+              Widget picture(double side) => FolderCover(
+                thumbs: thumbs,
+                size: side,
+                radius: 16,
+                sharp: true,
+              );
+              final header = wide
+                  ? WideHead(
+                      page: box.maxWidth,
+                      picture: picture,
+                      info: headerInfo,
+                    )
+                  : fullBleed
                   ? CoverHeader(
                       url: thumbs.length < 4
                           ? barlessThumbnail(thumbs.first)
@@ -1501,30 +1517,13 @@ class _FolderPage extends StatelessWidget {
                           : null,
                       overlap: 36,
                       fallback: Center(
-                        child: CollectionCover(
-                          picture: (side) => FolderCover(
-                            thumbs: thumbs,
-                            size: side,
-                            radius: 16,
-                            sharp: true,
-                          ),
-                        ),
+                        child: CollectionCover(picture: picture),
                       ),
                       bottom: headerInfo,
                     )
                   : Column(
                       children: [
-                        Center(
-                          child: CollectionCover(
-                            side: split?.cover,
-                            picture: (side) => FolderCover(
-                              thumbs: thumbs,
-                              size: side,
-                              radius: 16,
-                              sharp: true,
-                            ),
-                          ),
-                        ),
+                        Center(child: CollectionCover(picture: picture)),
                         headerInfo,
                       ],
                     );
@@ -1553,28 +1552,31 @@ class _FolderPage extends StatelessWidget {
                     itemCount: playlists.length,
                     itemBuilder: (context, i) {
                       final playlist = playlists[i];
-                      return _CollectionRow(
-                        leading: PlaylistCover(
-                          thumbs: playlist.thumbs,
-                          size: 54,
+                      return RowLine(
+                        on: wide,
+                        child: _CollectionRow(
+                          leading: PlaylistCover(
+                            thumbs: playlist.thumbs,
+                            size: 54,
+                          ),
+                          title: playlist.name,
+                          subtitle: S.songCount(playlist.count),
+                          kept: library.isKept(playlist),
+                          onTap: () =>
+                              _openScreen(context, _Playlist(playlist.id)),
+                          trailing: _MoreButton([
+                            _MenuAction(
+                              Icons.drive_file_move_outlined,
+                              S.moveToFolder,
+                              () => showMoveToFolder(context, playlist),
+                            ),
+                            _MenuAction(
+                              Icons.folder_off_outlined,
+                              S.removeFromFolder,
+                              () => library.moveToFolder(playlist.id, null),
+                            ),
+                          ], round: false),
                         ),
-                        title: playlist.name,
-                        subtitle: S.songCount(playlist.count),
-                        kept: library.isKept(playlist),
-                        onTap: () =>
-                            _openScreen(context, _Playlist(playlist.id)),
-                        trailing: _MoreButton([
-                          _MenuAction(
-                            Icons.drive_file_move_outlined,
-                            S.moveToFolder,
-                            () => showMoveToFolder(context, playlist),
-                          ),
-                          _MenuAction(
-                            Icons.folder_off_outlined,
-                            S.removeFromFolder,
-                            () => library.moveToFolder(playlist.id, null),
-                          ),
-                        ], round: false),
                       );
                     },
                   ),
@@ -1613,57 +1615,20 @@ class _FolderPage extends StatelessWidget {
                       ),
                   ],
                 ),
-                // A browser with room: the folder on the left, its playlists on the right
-                body: split != null
-                    ? Center(
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: splitMax),
-                          child: Padding(
-                            padding: EdgeInsets.symmetric(
-                              horizontal: split.pad,
-                            ),
-                            child: Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                SizedBox(
-                                  width: split.left,
-                                  child: SingleChildScrollView(
-                                    padding: EdgeInsets.only(
-                                      bottom: HomeShell.bottomInsetOf(context),
-                                    ),
-                                    child: header,
-                                  ),
-                                ),
-                                SizedBox(width: split.gap),
-                                Expanded(
-                                  child: CustomScrollView(
-                                    slivers: [
-                                      const SliverToBoxAdapter(
-                                        child: SizedBox(height: 8),
-                                      ),
-                                      ...listSlivers,
-                                    ],
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      )
-                    : CustomScrollView(
-                        physics: const AlwaysScrollableScrollPhysics(),
+                body: CustomScrollView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  slivers: [
+                    SliverPadding(
+                      padding: EdgeInsets.symmetric(horizontal: gutter),
+                      sliver: SliverMainAxisGroup(
                         slivers: [
-                          SliverPadding(
-                            padding: EdgeInsets.symmetric(horizontal: gutter),
-                            sliver: SliverMainAxisGroup(
-                              slivers: [
-                                SliverToBoxAdapter(child: header),
-                                ...listSlivers,
-                              ],
-                            ),
-                          ),
+                          SliverToBoxAdapter(child: header),
+                          ...listSlivers,
                         ],
                       ),
+                    ),
+                  ],
+                ),
               );
             },
           ),
@@ -2112,16 +2077,12 @@ class _TrackList extends StatelessWidget {
               mesh: true,
             ),
             Padding(
-              padding: SideInset.paddingOf(context),
+              padding: SideInset.flushOf(context),
               child: LayoutBuilder(
                 builder: (context, box) {
-                  // Wide, the cover goes beside what is said of it, and the songs keep to a readable width
-                  final split = SplitLayout.of(box);
-                  final wide = split != null || box.maxWidth >= 720;
-                  final gutter = ((box.maxWidth - 1100) / 2).clamp(
-                    0.0,
-                    double.infinity,
-                  );
+                  // Wide, the cover goes beside what is said of it, and the songs take the whole width under them
+                  final wide = WidePage.fits(box.maxWidth);
+                  final gutter = WidePage.gutter(box.maxWidth);
                   final info = Column(
                     crossAxisAlignment: wide
                         ? CrossAxisAlignment.start
@@ -2173,6 +2134,15 @@ class _TrackList extends StatelessWidget {
                   final listSlivers = <Widget>[
                     if (filterBar != null)
                       SliverToBoxAdapter(child: filterBar),
+                    if (wide && tracks.isNotEmpty)
+                      SliverToBoxAdapter(
+                        child: Column(
+                          children: [
+                            const TrackColumnsHeader(),
+                            RowLine.top(context),
+                          ],
+                        ),
+                      ),
                     if (tracks.isEmpty &&
                         (emptyTitle != null || emptyView != null))
                       SliverToBoxAdapter(child: emptyView ?? _empty(context))
@@ -2196,13 +2166,14 @@ class _TrackList extends StatelessWidget {
                             ReorderableDelayedDragStartListener(
                               key: ValueKey('row ${tracks[i].videoId}'),
                               index: i,
-                              child: row(i),
+                              child: RowLine(on: wide, child: row(i)),
                             ),
                       )
                     else
                       SliverList.builder(
                         itemCount: tracks.length,
-                        itemBuilder: (context, i) => row(i),
+                        itemBuilder: (context, i) =>
+                            RowLine(on: wide, child: row(i)),
                       ),
                     SliverToBoxAdapter(
                       child: SizedBox(
@@ -2242,187 +2213,123 @@ class _TrackList extends StatelessWidget {
                           ),
                       ],
                     ),
-                    // A browser with room: the cover and what is said of the songs on the left, the songs on the right
-                    body: !bare && split != null
-                        ? Center(
-                            child: ConstrainedBox(
-                              constraints: const BoxConstraints(
-                                maxWidth: splitMax,
-                              ),
-                              child: Padding(
-                                padding: EdgeInsets.symmetric(
-                                  horizontal: split.pad,
-                                ),
-                                child: Row(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    SizedBox(
-                                      width: split.left,
-                                      child: SingleChildScrollView(
-                                        padding: EdgeInsets.only(
-                                          bottom: HomeShell.bottomInsetOf(
-                                            context,
+                    body: TrackColumnsScope(
+                      tracks: tracks,
+                      contentMax: wide ? double.infinity : null,
+                      child: CustomScrollView(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        slivers: [
+                          SliverPadding(
+                            padding: EdgeInsets.symmetric(
+                              horizontal: gutter,
+                            ),
+                            sliver: SliverMainAxisGroup(
+                              slivers: [
+                                SliverToBoxAdapter(
+                                  child: bare
+                                      ? Padding(
+                                          padding:
+                                              const EdgeInsets.fromLTRB(
+                                                24,
+                                                4,
+                                                24,
+                                                0,
+                                              ),
+                                          child: Text(
+                                            title,
+                                            maxLines: 2,
+                                            overflow: TextOverflow.ellipsis,
+                                            textAlign: TextAlign.center,
+                                            style: theme.headlineSmall,
                                           ),
-                                        ),
-                                        child: Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
+                                        )
+                                      : wide
+                                      ? WideHead(
+                                              page: box.maxWidth,
+                                              picture: cover,
+                                              info: info,
+                                            )
+                                      : compactHead
+                                      // Icon-only lists (Liked, Recently played, Downloaded, On this phone):
+                                      // centered icon tile + centered title/count/PlayRow for the same rhythm as albums
+                                      ? Column(
                                           children: [
-                                            CollectionCover(
-                                              side: split.cover,
+                                            const SizedBox(height: 4),
+                                            Center(
+                                              child: SizedBox.square(
+                                                dimension: 112,
+                                                child: cover(112),
+                                              ),
+                                            ),
+                                            info,
+                                            const SizedBox(height: 6),
+                                          ],
+                                        )
+                                      : fullBleed
+                                      ? CoverHeader(
+                                          url: thumbs.length < 4
+                                              ? barlessThumbnail(
+                                                  thumbs.first,
+                                                )
+                                              : null,
+                                          picture: thumbs.length >= 4
+                                              ? (w, h) {
+                                                  final side = math.max(
+                                                    w,
+                                                    h,
+                                                  );
+                                                  return OverflowBox(
+                                                    minWidth: w,
+                                                    maxWidth: w,
+                                                    minHeight: side,
+                                                    maxHeight: side,
+                                                    child: PlaylistCover(
+                                                      thumbs: thumbs,
+                                                      size: side,
+                                                      radius: 0,
+                                                      sharp: true,
+                                                    ),
+                                                  );
+                                                }
+                                              : null,
+                                          overlap: 36,
+                                          fallback: Center(
+                                            child: CollectionCover(
                                               picture: cover,
                                             ),
-                                            const SizedBox(height: 20),
+                                          ),
+                                          bottom: Column(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              info,
+                                              const SizedBox(height: 6),
+                                            ],
+                                          ),
+                                        )
+                                      : Column(
+                                          children: [
+                                            Center(
+                                              child: CollectionCover(
+                                                picture: cover,
+                                              ),
+                                            ),
                                             info,
+                                            const SizedBox(height: 6),
                                           ],
                                         ),
-                                      ),
-                                    ),
-                                    SizedBox(width: split.gap),
-                                    Expanded(
-                                      child: CustomScrollView(
-                                        slivers: [
-                                          const SliverToBoxAdapter(
-                                            child: SizedBox(height: 8),
-                                          ),
-                                          ...listSlivers,
-                                        ],
-                                      ),
-                                    ),
-                                  ],
                                 ),
-                              ),
+                                // The first song is not set hard against what is said above it
+                                if (!bare)
+                                  const SliverToBoxAdapter(
+                                    child: SizedBox(height: 14),
+                                  ),
+                                ...listSlivers,
+                              ],
                             ),
-                          )
-                        : CustomScrollView(
-                            physics: const AlwaysScrollableScrollPhysics(),
-                            slivers: [
-                              SliverPadding(
-                                padding: EdgeInsets.symmetric(
-                                  horizontal: gutter,
-                                ),
-                                sliver: SliverMainAxisGroup(
-                                  slivers: [
-                                    SliverToBoxAdapter(
-                                      child: bare
-                                          ? Padding(
-                                              padding:
-                                                  const EdgeInsets.fromLTRB(
-                                                    24,
-                                                    4,
-                                                    24,
-                                                    0,
-                                                  ),
-                                              child: Text(
-                                                title,
-                                                maxLines: 2,
-                                                overflow: TextOverflow.ellipsis,
-                                                textAlign: TextAlign.center,
-                                                style: theme.headlineSmall,
-                                              ),
-                                            )
-                                          : wide
-                                          ? Padding(
-                                              padding:
-                                                  const EdgeInsets.fromLTRB(
-                                                    20,
-                                                    4,
-                                                    20,
-                                                    6,
-                                                  ),
-                                              child: Row(
-                                                crossAxisAlignment:
-                                                    CrossAxisAlignment.end,
-                                                children: [
-                                                  CollectionCover(
-                                                    side: 232,
-                                                    picture: cover,
-                                                  ),
-                                                  const SizedBox(width: 32),
-                                                  Expanded(child: info),
-                                                ],
-                                              ),
-                                            )
-                                          : compactHead
-                                          // Icon-only lists (Liked, Recently played, Downloaded, On this phone):
-                                          // centered icon tile + centered title/count/PlayRow for the same rhythm as albums
-                                          ? Column(
-                                              children: [
-                                                const SizedBox(height: 4),
-                                                Center(
-                                                  child: SizedBox.square(
-                                                    dimension: 112,
-                                                    child: cover(112),
-                                                  ),
-                                                ),
-                                                info,
-                                                const SizedBox(height: 6),
-                                              ],
-                                            )
-                                          : fullBleed
-                                          ? CoverHeader(
-                                              url: thumbs.length < 4
-                                                  ? barlessThumbnail(
-                                                      thumbs.first,
-                                                    )
-                                                  : null,
-                                              picture: thumbs.length >= 4
-                                                  ? (w, h) {
-                                                      final side = math.max(
-                                                        w,
-                                                        h,
-                                                      );
-                                                      return OverflowBox(
-                                                        minWidth: w,
-                                                        maxWidth: w,
-                                                        minHeight: side,
-                                                        maxHeight: side,
-                                                        child: PlaylistCover(
-                                                          thumbs: thumbs,
-                                                          size: side,
-                                                          radius: 0,
-                                                          sharp: true,
-                                                        ),
-                                                      );
-                                                    }
-                                                  : null,
-                                              overlap: 36,
-                                              fallback: Center(
-                                                child: CollectionCover(
-                                                  picture: cover,
-                                                ),
-                                              ),
-                                              bottom: Column(
-                                                mainAxisSize: MainAxisSize.min,
-                                                children: [
-                                                  info,
-                                                  const SizedBox(height: 6),
-                                                ],
-                                              ),
-                                            )
-                                          : Column(
-                                              children: [
-                                                Center(
-                                                  child: CollectionCover(
-                                                    picture: cover,
-                                                  ),
-                                                ),
-                                                info,
-                                                const SizedBox(height: 6),
-                                              ],
-                                            ),
-                                    ),
-                                    // The first song is not set hard against what is said above it
-                                    if (!bare)
-                                      const SliverToBoxAdapter(
-                                        child: SizedBox(height: 14),
-                                      ),
-                                    ...listSlivers,
-                                  ],
-                                ),
-                              ),
-                            ],
                           ),
+                        ],
+                      ),
+                    ),
                   );
                 },
               ),

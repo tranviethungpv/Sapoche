@@ -5,7 +5,7 @@ import 'package:sapoche/data/models.dart';
 import 'package:sapoche/data/music_models.dart';
 import 'package:sapoche/strings.dart';
 import 'package:sapoche/theme/palette.dart';
-import 'package:sapoche/ui/collection_screen.dart' show openCollection;
+import 'package:sapoche/ui/collection_screen.dart' show CollectionCover, WideHead, openCollection;
 import 'package:sapoche/ui/home_shell.dart';
 import 'package:sapoche/ui/room_page.dart' show RoomPage;
 import 'package:sapoche/ui/scope.dart';
@@ -13,6 +13,7 @@ import 'package:sapoche/ui/settings_page.dart' show SettingsScreen;
 import 'package:sapoche/ui/player/lyrics_view.dart';
 import 'package:sapoche/ui/player/up_next_view.dart';
 import 'package:sapoche/ui/widgets/glass.dart';
+import 'package:sapoche/ui/widgets/page_width.dart';
 import 'package:sapoche/ui/widgets/player_bar.dart';
 import 'package:sapoche/ui/widgets/track_columns.dart';
 import 'package:sapoche/ui/widgets/track_tile.dart';
@@ -155,6 +156,50 @@ void main() {
       // The Listen row is wide enough to align with the wide search rows.
       expect(heart.right - row.left, greaterThan(TrackColumns.maxContent(album: false) + 40));
       expect(heart.right - row.left, lessThanOrEqualTo(TrackColumns.maxContent(album: true) + 40));
+    });
+  });
+
+  group('the pages of the library in a wide window', () {
+    testWidgets('a playlist and a folder have the cover beside the name and the rows across the page, with lines', (
+      tester,
+    ) async {
+      final backend = await pumpAt(tester, 1280, 800);
+      backend
+        ..playlistNames[1] = 'Trip'
+        ..playlistSongs[1] = const [
+          Track(videoId: 'one00000000', title: 'One', artist: 'A', durMs: 60000),
+          Track(videoId: 'two00000000', title: 'Two', artist: 'B', durMs: 60000),
+        ]
+        ..folderNames[1] = 'Mixes'
+        ..playlistNames[2] = 'Gym'
+        ..playlistSongs[2] = const [Track(videoId: 'one00000000', title: 'One', artist: 'A', durMs: 60000)]
+        ..playlistFolders[2] = 1;
+      backend.emit(const LibraryEvent());
+      await tester.pumpAndSettle();
+      for (final (name, first) in [('Trip', 'One'), ('Mixes', 'Gym')]) {
+        // The playlists that are in no folder are in the sidebar, a folder is in the library
+        if (name == 'Trip') {
+          await tester.tap(find.descendant(of: find.byType(Glass), matching: find.text(name)).first);
+        } else {
+          await tester.tap(find.descendant(of: find.byType(Glass), matching: find.text(S.tabLibrary)).first);
+          await tester.pumpAndSettle();
+          await tester.tap(find.text(name).hitTestable().last);
+        }
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        final cover = tester.getRect(find.byType(CollectionCover).hitTestable());
+        expect(cover.width, WidePage.cover(1000), reason: name);
+        final head = find.descendant(of: find.byType(WideHead), matching: find.text(name));
+        expect(tester.getRect(head).left, cover.right + 32, reason: name);
+        final row = tester.getRect(
+          find.ancestor(of: find.text(first), matching: find.byType(RowLine)).last,
+        );
+        expect(row.top, greaterThan(cover.bottom), reason: name);
+        expect(row.left + RowLine.inset, cover.left, reason: name);
+        expect(row.left - 280, closeTo(1280 - row.right, 0.5), reason: name);
+        // The songs of a playlist still go where they are dragged, line and all
+        if (name == 'Trip') expect(find.byType(ReorderableDelayedDragStartListener), findsNWidgets(2));
+      }
     });
   });
 

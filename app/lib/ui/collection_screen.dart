@@ -27,6 +27,7 @@ import 'widgets/play_actions.dart';
 import 'widgets/play_row.dart';
 import 'widgets/player_backdrop.dart';
 import 'widgets/queue_actions.dart';
+import 'widgets/track_columns.dart';
 import 'widgets/track_menu.dart';
 import 'widgets/track_tile.dart';
 import 'widgets/motion.dart';
@@ -96,7 +97,7 @@ class _CollectionScreenState extends State<CollectionScreen> {
               mesh: true,
             ),
             Padding(
-              padding: SideInset.paddingOf(context),
+              padding: SideInset.flushOf(context),
               child: page != null
                   ? TitleOnScroll(
                       title: page.title,
@@ -130,27 +131,41 @@ class _Waiting extends StatelessWidget {
   final String? thumb;
 
   @override
-  Widget build(BuildContext context) {
-    return Column(
-      children: [
-        CollectionCover(url: thumb),
-        if (title != null)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(24, 18, 24, 0),
-            child: Text(
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final wide = WidePage.fits(box.maxWidth);
+      final theme = Theme.of(context).textTheme;
+      final name = title == null
+          ? const SizedBox.shrink()
+          : Text(
               title!,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.headlineSmall,
+              textAlign: wide ? TextAlign.start : TextAlign.center,
+              style: wide ? theme.headlineLarge : theme.headlineSmall,
+            );
+      return Column(
+        children: [
+          // Where the page will have them, for nothing to jump when it is here
+          if (wide)
+            Padding(
+              padding: EdgeInsets.symmetric(
+                horizontal: WidePage.gutter(box.maxWidth),
+              ),
+              child: WideHead(page: box.maxWidth, url: thumb, info: name),
+            )
+          else ...[
+            CollectionCover(url: thumb),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(24, 18, 24, 0),
+              child: name,
             ),
-          ),
-        const Expanded(
-          child: Center(child: Spinner()),
-        ),
-      ],
-    );
-  }
+          ],
+          const Expanded(child: Center(child: Spinner())),
+        ],
+      );
+    },
+  );
 }
 
 /// The cover, large and with a soft shadow.
@@ -191,6 +206,36 @@ class CollectionCover extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The head of a wide page ([WidePage]): the cover at the left, and beside it, down to its foot, what is said of it.
+class WideHead extends StatelessWidget {
+  const WideHead({
+    super.key,
+    required this.page,
+    this.url,
+    this.picture,
+    required this.info,
+  });
+
+  /// How wide the page is, with what it leaves empty at its sides.
+  final double page;
+  final String? url;
+  final Widget Function(double side)? picture;
+  final Widget info;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(20, 4, 20, 14),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        CollectionCover(url: url, picture: picture, side: WidePage.cover(page)),
+        const SizedBox(width: 32),
+        Expanded(child: info),
+      ],
+    ),
+  );
 }
 
 class _Content extends StatefulWidget {
@@ -376,10 +421,9 @@ class _ContentState extends State<_Content> {
     ].join(' · ');
     return LayoutBuilder(
       builder: (context, box) {
-        // Wide, the cover goes beside what is said of it, and the songs keep to a readable width in the middle
-        final split = SplitLayout.of(box);
-        final wide = split != null || box.maxWidth >= 720;
-        final gutter = ((box.maxWidth - 1100) / 2).clamp(0.0, double.infinity);
+        // Wide, the cover goes beside what is said of it, and the songs take the whole width under them
+        final wide = WidePage.fits(box.maxWidth);
+        final gutter = WidePage.gutter(box.maxWidth);
         final align = wide
             ? CrossAxisAlignment.start
             : CrossAxisAlignment.center;
@@ -460,6 +504,9 @@ class _ContentState extends State<_Content> {
                   style: theme.bodySmall?.copyWith(color: p.textSecondary),
                 ),
               ),
+            // Beside the cover the buttons are the last thing, at its foot
+            if (wide && _page.description != null)
+              _description(context, wide: true),
             PlayRow(
               inline: wide,
               working: _working,
@@ -473,7 +520,7 @@ class _ContentState extends State<_Content> {
                       onPressed: () => _menu('download'),
                     ),
             ),
-            if (_page.description != null) _description(context, wide: wide),
+            if (!wide && _page.description != null) _description(context),
           ],
         );
         // What comes after the songs: more loading, the facts and the shelves below
@@ -511,68 +558,6 @@ class _ContentState extends State<_Content> {
             ],
           ),
         );
-        // A browser with room beside a list of songs: the cover and what is said of it stay on the left, and the songs
-        // take the rest of the width, as on Apple Music's web page, instead of a column in the middle with the sides empty
-        if (split != null) {
-          return Scaffold(
-            appBar: AppBar(
-              clipBehavior: Clip.none,
-              toolbarHeight: RoundBackButton.barHeight,
-              leadingWidth: RoundBackButton.barWidth,
-              leading: const RoundBackButton(),
-              title: widget.title,
-              actions: [moreButton],
-            ),
-            body: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: splitMax),
-                child: Padding(
-                  padding: EdgeInsets.symmetric(horizontal: split.pad),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      SizedBox(
-                        width: split.left,
-                        child: SingleChildScrollView(
-                          padding: EdgeInsets.only(
-                            bottom: HomeShell.bottomInsetOf(context),
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              CollectionCover(
-                                url: _page.thumb,
-                                side: split.cover,
-                              ),
-                              const SizedBox(height: 20),
-                              info,
-                            ],
-                          ),
-                        ),
-                      ),
-                      SizedBox(width: split.gap),
-                      Expanded(
-                        child: CustomScrollView(
-                          controller: _scroll,
-                          slivers: [
-                            const SliverToBoxAdapter(
-                              child: SizedBox(height: 8),
-                            ),
-                            SliverList.builder(
-                              itemCount: _tracks.length,
-                              itemBuilder: (context, i) => _row(context, i),
-                            ),
-                            tail,
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          );
-        }
         final fullBleed = !wide && _page.thumb != null && _page.thumb!.isNotEmpty;
         return Scaffold(
           extendBodyBehindAppBar: !wide,
@@ -586,50 +571,55 @@ class _ContentState extends State<_Content> {
             title: widget.title,
             actions: [moreButton],
           ),
-          body: CustomScrollView(
-            controller: _scroll,
-            physics: const AlwaysScrollableScrollPhysics(),
-            slivers: [
-              SliverPadding(
-                padding: EdgeInsets.symmetric(horizontal: gutter),
-                sliver: SliverMainAxisGroup(
-                  slivers: [
-                    SliverToBoxAdapter(
-                      child: wide
-                          ? Padding(
-                              padding: const EdgeInsets.fromLTRB(20, 4, 20, 6),
-                              child: Row(
-                                crossAxisAlignment: CrossAxisAlignment.end,
-                                children: [
-                                  CollectionCover(url: _page.thumb, side: 232),
-                                  const SizedBox(width: 32),
-                                  Expanded(child: info),
-                                ],
+          body: TrackColumnsScope(
+            tracks: _tracks,
+            album: !_isAlbum,
+            contentMax: wide ? double.infinity : null,
+            child: CustomScrollView(
+              controller: _scroll,
+              physics: const AlwaysScrollableScrollPhysics(),
+              slivers: [
+                SliverPadding(
+                  padding: EdgeInsets.symmetric(horizontal: gutter),
+                  sliver: SliverMainAxisGroup(
+                    slivers: [
+                      SliverToBoxAdapter(
+                        child: wide
+                            ? WideHead(page: box.maxWidth, url: _page.thumb, info: info)
+                            : CoverHeader(
+                                url: _page.thumb,
+                                overlap: 36,
+                                fallback: Center(
+                                  child: CollectionCover(url: _page.thumb),
+                                ),
+                                bottom: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [info, const SizedBox(height: 6)],
+                                ),
                               ),
-                            )
-                          : CoverHeader(
-                              url: _page.thumb,
-                              overlap: 36,
-                              fallback: Center(
-                                child: CollectionCover(url: _page.thumb),
-                              ),
-                              bottom: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [info, const SizedBox(height: 6)],
-                              ),
-                            ),
-                    ),
-                    // The first song is not set hard against what is said above it
-                    const SliverToBoxAdapter(child: SizedBox(height: 14)),
-                    SliverList.builder(
-                      itemCount: _tracks.length,
-                      itemBuilder: (context, i) => _row(context, i),
-                    ),
-                    tail,
-                  ],
+                      ),
+                      // The first song is not set hard against what is said above it
+                      const SliverToBoxAdapter(child: SizedBox(height: 14)),
+                      if (wide && _tracks.isNotEmpty)
+                        SliverToBoxAdapter(
+                          child: Column(
+                            children: [
+                              if (!_isAlbum) const TrackColumnsHeader(),
+                              RowLine.top(context),
+                            ],
+                          ),
+                        ),
+                      SliverList.builder(
+                        itemCount: _tracks.length,
+                        itemBuilder: (context, i) =>
+                            RowLine(on: wide, child: _row(context, i)),
+                      ),
+                      tail,
+                    ],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         );
       },
@@ -645,50 +635,54 @@ class _ContentState extends State<_Content> {
       padding: wide
           ? const EdgeInsets.only(top: 14)
           : const EdgeInsets.fromLTRB(20, 14, 20, 0),
-      child: LayoutBuilder(
-        builder: (context, box) {
-          final painter = TextPainter(
-            text: TextSpan(text: text, style: style),
-            textDirection: Directionality.of(context),
-            textScaler: MediaQuery.textScalerOf(context),
-            maxLines: 2,
-          )..layout(maxWidth: box.maxWidth);
-          final exceeds = painter.didExceedMaxLines;
-          painter.dispose();
-          return FocusTap(
-            onTap: exceeds || _open
-                ? () => setState(() => _open = !_open)
-                : null,
-            child: MotionSize(
-              alignment: wide ? Alignment.topLeft : Alignment.topCenter,
-              child: Column(
-                crossAxisAlignment: wide
-                    ? CrossAxisAlignment.start
-                    : CrossAxisAlignment.center,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    text,
-                    textAlign: wide ? TextAlign.start : TextAlign.center,
-                    maxLines: _open ? null : 2,
-                    overflow: _open
-                        ? TextOverflow.visible
-                        : TextOverflow.ellipsis,
-                    style: style,
-                  ),
-                  if (exceeds || _open)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 4),
-                      child: Text(
-                        _open ? S.showLess : S.showMore,
-                        style: theme.labelLarge?.copyWith(color: p.link),
-                      ),
+      // Beside a cover a line as long as the page is not one to read
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: wide ? 560 : double.infinity),
+        child: LayoutBuilder(
+          builder: (context, box) {
+            final painter = TextPainter(
+              text: TextSpan(text: text, style: style),
+              textDirection: Directionality.of(context),
+              textScaler: MediaQuery.textScalerOf(context),
+              maxLines: 2,
+            )..layout(maxWidth: box.maxWidth);
+            final exceeds = painter.didExceedMaxLines;
+            painter.dispose();
+            return FocusTap(
+              onTap: exceeds || _open
+                  ? () => setState(() => _open = !_open)
+                  : null,
+              child: MotionSize(
+                alignment: wide ? Alignment.topLeft : Alignment.topCenter,
+                child: Column(
+                  crossAxisAlignment: wide
+                      ? CrossAxisAlignment.start
+                      : CrossAxisAlignment.center,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      text,
+                      textAlign: wide ? TextAlign.start : TextAlign.center,
+                      maxLines: _open ? null : 2,
+                      overflow: _open
+                          ? TextOverflow.visible
+                          : TextOverflow.ellipsis,
+                      style: style,
                     ),
-                ],
+                    if (exceeds || _open)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: Text(
+                          _open ? S.showLess : S.showMore,
+                          style: theme.labelLarge?.copyWith(color: p.link),
+                        ),
+                      ),
+                  ],
+                ),
               ),
-            ),
-          );
-        },
+            );
+          },
+        ),
       ),
     );
   }
