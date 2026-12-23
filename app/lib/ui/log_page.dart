@@ -409,7 +409,7 @@ class _LogPageState extends State<LogPage> {
             return Row(
               children: [
                 Expanded(flex: 3, child: list),
-                VerticalDivider(width: 1, color: context.palette.outlineSoft),
+                const VerticalDivider(width: 1),
                 Expanded(
                   flex: 2,
                   child: _selected == null || _log == null
@@ -1565,7 +1565,7 @@ class _HiddenTile extends StatelessWidget {
             child: Row(
               children: [
                 const SizedBox(width: 16),
-                Expanded(child: Divider(color: p.outlineSoft)),
+                const Expanded(child: Divider()),
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 12),
                   child: Text(
@@ -1574,7 +1574,7 @@ class _HiddenTile extends StatelessWidget {
                         ?.copyWith(color: p.textSecondary),
                   ),
                 ),
-                Expanded(child: Divider(color: p.outlineSoft)),
+                const Expanded(child: Divider()),
                 const SizedBox(width: 16),
               ],
             ),

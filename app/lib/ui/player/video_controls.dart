@@ -246,7 +246,7 @@ class VideoControlsState extends State<VideoControls> {
                 ignoring: !_shown,
                 child: AnimatedOpacity(
                   opacity: _shown ? 1 : 0,
-                  duration: Motion.of(context, 200),
+                  duration: Motion.of(context, Motion.short),
                   child: full
                       ? _fullControls(context)
                       : _inlineControls(context, box),
@@ -499,7 +499,7 @@ class _SkipNote extends StatelessWidget {
   Widget build(BuildContext context) {
     return AnimatedOpacity(
       opacity: side == 0 ? 0 : 1,
-      duration: Motion.of(context, 150),
+      duration: Motion.of(context, Motion.quick),
       child: side == 0
           ? const SizedBox.expand()
           : Align(
@@ -677,9 +677,9 @@ Future<void> openVideoFullScreen(
     await navigator.push(
       PageRouteBuilder<void>(
         transitionDuration:
-            still ? Duration.zero : const Duration(milliseconds: 200),
+            still ? Duration.zero : const Duration(milliseconds: Motion.short),
         reverseTransitionDuration:
-            still ? Duration.zero : const Duration(milliseconds: 160),
+            still ? Duration.zero : const Duration(milliseconds: Motion.quick),
         pageBuilder: (context, _, _) =>
             VideoFullScreen(controller: controller, turned: turned),
         transitionsBuilder: (context, animation, _, child) =>

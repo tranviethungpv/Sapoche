@@ -1,5 +1,6 @@
 import 'package:flutter/gestures.dart' show DragStartBehavior;
 import 'package:flutter/material.dart';
+import 'package:flutter/physics.dart' show SpringSimulation;
 import 'package:flutter/scheduler.dart' show SchedulerBinding;
 
 import 'home_shell.dart';
@@ -9,6 +10,7 @@ import 'player/parts.dart' show NowPlayingPanel;
 import 'scope.dart';
 import 'widgets/artwork.dart';
 import 'widgets/mini_player.dart';
+import 'widgets/motion.dart';
 import 'widgets/player_bar.dart';
 
 /// The full player as a sheet inside the home screen rather than a route: a pushed route would
@@ -67,9 +69,9 @@ class PlayerSheetController extends ChangeNotifier {
   /// end of the frame.
   int _jump = 0;
 
-  static const _openMs = 420;
-  static const _closeMs = 380;
-  static const _fingerMs = 380;
+  /// How far the top edge has to go, in pixels, as of the last movement of the finger.
+  double _travel = 1;
+
   static const _flingVelocity = 800.0;
 
   /// Where the mini player's capsule is on the screen; a guess while it is not on it.
@@ -105,10 +107,10 @@ class PlayerSheetController extends ChangeNotifier {
   double get eased {
     final v = position.value;
     if (linear) return v;
-    // Opening starts quickly and settles; closing eases in as well, so it glides rather than drops
+    // Either way it leaves at once and settles into its place, as the player of Apple Music does
     return position.status == AnimationStatus.reverse
-        ? Curves.easeInOutCubic.transform(v)
-        : Curves.easeOutCubic.transform(v);
+        ? const FlippedCurve(Motion.smooth).transform(v)
+        : Motion.smooth.transform(v);
   }
 
   /// What the middle of the player shows: the cover, or lyrics, the queue, the comments in its place. It lives here and
@@ -117,7 +119,7 @@ class PlayerSheetController extends ChangeNotifier {
 
   void open() {
     _setOpen(true);
-    _animate(1, ms: _openMs, byFinger: false);
+    _animate(1);
   }
 
   /// Opens the player on one of its panels, for the buttons of the player bar of a wide screen.
@@ -140,7 +142,7 @@ class PlayerSheetController extends ChangeNotifier {
 
   void close() {
     _setOpen(false);
-    _animate(0, ms: _closeMs, byFinger: false);
+    _animate(0);
   }
 
   /// The finger has taken hold; the sheet stops wherever it was.
@@ -154,8 +156,8 @@ class PlayerSheetController extends ChangeNotifier {
   /// [dy] is the finger's vertical movement in pixels, positive downwards. The sheet's top edge moves by
   /// the same amount: it has the distance between the mini player and the top of the screen to go.
   void dragBy(double dy, Size screen) {
-    final travel = miniRect(screen).top.clamp(1.0, screen.height);
-    position.value = (position.value - dy / travel).clamp(0.0, 1.0);
+    _travel = miniRect(screen).top.clamp(1.0, screen.height);
+    position.value = (position.value - dy / _travel).clamp(0.0, 1.0);
   }
 
   /// [velocity] is in pixels per second, positive downwards.
@@ -164,7 +166,7 @@ class PlayerSheetController extends ChangeNotifier {
         ? velocity < 0
         : position.value > (startedClosed ? 0.4 : 0.75);
     _setOpen(open);
-    _animate(open ? 1 : 0, ms: _fingerMs, byFinger: true);
+    _animate(open ? 1 : 0, velocity: -velocity / _travel);
   }
 
   @override
@@ -182,7 +184,9 @@ class PlayerSheetController extends ChangeNotifier {
     notifyListeners();
   }
 
-  void _animate(double target, {required int ms, required bool byFinger}) {
+  /// Sends the sheet to [target]. With a [velocity] (in ways per second, positive opening) a finger let go of it: it
+  /// goes on from there on a spring at the speed the finger had.
+  void _animate(double target, {double? velocity}) {
     if (_disposed) return;
     final jump = ++_jump;
     if (isStill?.call() ?? false) {
@@ -198,16 +202,31 @@ class PlayerSheetController extends ChangeNotifier {
         ..scheduleFrame();
       return;
     }
-    linear = byFinger;
-    final distance = (position.value - target).abs();
-    final duration = Duration(
-      milliseconds: (ms * distance).round().clamp(120, ms),
-    );
-    final curve = byFinger ? Curves.easeOutCubic : Curves.linear;
-    // Direction matters: the easing above reads whether the sheet is going back
-    final run = target == 1
-        ? position.animateTo(1, duration: duration, curve: curve)
-        : position.animateBack(0, duration: duration, curve: curve);
+    linear = velocity != null;
+    final TickerFuture run;
+    if (velocity != null) {
+      run = position.animateWith(
+        SpringSimulation(
+          Motion.release,
+          position.value,
+          target,
+          velocity,
+          snapToEnd: true,
+        ),
+      );
+    } else {
+      final distance = (position.value - target).abs();
+      final duration = Duration(
+        milliseconds: (Motion.spring * distance).round().clamp(
+          Motion.quick,
+          Motion.spring,
+        ),
+      );
+      // Direction matters: the easing above reads whether the sheet is going back
+      run = target == 1
+          ? position.animateTo(1, duration: duration)
+          : position.animateBack(0, duration: duration);
+    }
     run.whenComplete(() {
       linear = false;
       // The player is closed: the next time it opens on the cover

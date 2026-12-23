@@ -1,16 +1,41 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../../data/calm.dart';
 
 /// How long things take to move, and when they do not move at all. Every motion of the interface that is not the
-/// person's finger asks here: at most 300 ms, and none while the system's "reduce motion" is on or the phone is warm,
-/// in battery saver or set to "Light effects" ([Calm]).
+/// person's finger asks here (`test/motion_coverage_test.dart` finds a time written by hand), and none runs while the
+/// system's "reduce motion" is on or the phone is warm, in battery saver or set to "Light effects" ([Calm]).
+///
+/// As on iOS, what moves or changes size does it on a spring ([smooth], [snappy], [bouncy], for [spring] milliseconds),
+/// and what only changes colour or fades does it on an easing curve for one of the short times.
 abstract final class Motion {
+  /// A press, a small thing that goes away.
+  static const quick = 140;
   static const short = 180;
   static const medium = 240;
   static const long = 300;
 
+  /// The colours of a cover giving way to those of the next, behind everything.
+  static const tint = 900;
+
+  /// How long the three springs run: 300 ms as Apple counts it (the time to all but arrive), and the rest to come to
+  /// rest.
+  static const spring = 480;
+
   static const curve = Curves.easeOutCubic;
+
+  /// Apple's springs, by how far they go past their place: not at all, by a hair, and so that it is seen. For what
+  /// slides or grows; for what is chosen or pressed; for what pops in.
+  static const smooth = SpringCurve(0);
+  static const snappy = SpringCurve(0.15);
+  static const bouncy = SpringCurve(0.3);
+
+  /// [smooth] for what a finger lets go of, which goes on at the finger's speed.
+  static final release = SpringDescription.withDurationAndBounce(
+    duration: const Duration(milliseconds: 350),
+  );
 
   /// Whether motion is to be left out: the system's setting, or the phone being asked to do less.
   static bool reduced(BuildContext context) =>
@@ -29,10 +54,10 @@ abstract final class Motion {
   static AnimationStyle sheet(BuildContext context) => reduced(context)
       ? AnimationStyle.noAnimation
       : const AnimationStyle(
-          duration: Duration(milliseconds: 280),
-          reverseDuration: Duration(milliseconds: 220),
-          curve: curve,
-          reverseCurve: Curves.easeInCubic,
+          duration: Duration(milliseconds: spring),
+          reverseDuration: Duration(milliseconds: long),
+          curve: smooth,
+          reverseCurve: FlippedCurve(smooth),
         );
 
   /// How a dialog or popup menu opens and closes: none while [reduced], Material's default otherwise.
@@ -40,17 +65,44 @@ abstract final class Motion {
       reduced(context) ? AnimationStyle.noAnimation : null;
 }
 
+/// The way of a spring of Apple's, `spring(duration:bounce:)`, over the whole time it runs: 1.6 times the duration it
+/// is named by, when it is within a thousandth of its place whatever the bounce.
+class SpringCurve extends Curve {
+  const SpringCurve(this.bounce);
+
+  /// 0 stops at its place, 0.3 goes 5% past it and back.
+  final double bounce;
+
+  @override
+  double transformInternal(double t) {
+    final x = 2 * math.pi * 1.6 * t;
+    final z = 1 - bounce;
+    if (z >= 1) return 1 - (1 + x) * math.exp(-x);
+    final wd = math.sqrt(1 - z * z);
+    return 1 -
+        math.exp(-z * x) * (math.cos(wd * x) + z / wd * math.sin(wd * x));
+  }
+}
+
+/// Waits that are not motion: how long until something is done or taken away.
+abstract final class Waits {
+  /// Nothing more was typed for this long: what is typed is searched for, or completed.
+  static const typed = Duration(milliseconds: 450);
+  static const typing = Duration(milliseconds: 250);
+
+  /// How long a word about what was just done stays, and one with something to press.
+  static const word = Duration(milliseconds: 1400);
+  static const offer = Duration(milliseconds: 4000);
+
+  /// How often what follows the song (the seek bar, the lyrics) looks where it is.
+  static const beat = Duration(milliseconds: 200);
+}
+
 /// An [AnimatedSize] that is left out while motion is [Motion.reduced]: the size changes at once. Not an
 /// [AnimatedSize] with no duration, which starts its animation in the middle of layout and fails there.
 class MotionSize extends StatelessWidget {
-  const MotionSize({
-    super.key,
-    required this.milliseconds,
-    required this.alignment,
-    required this.child,
-  });
+  const MotionSize({super.key, required this.alignment, required this.child});
 
-  final int milliseconds;
   final AlignmentGeometry alignment;
   final Widget child;
 
@@ -58,7 +110,8 @@ class MotionSize extends StatelessWidget {
   Widget build(BuildContext context) => Motion.reduced(context)
       ? child
       : AnimatedSize(
-          duration: Duration(milliseconds: milliseconds),
+          duration: const Duration(milliseconds: Motion.spring),
+          curve: Motion.smooth,
           alignment: alignment,
           child: child,
         );
@@ -79,12 +132,12 @@ class Pop extends StatefulWidget {
 class _PopState extends State<Pop> with SingleTickerProviderStateMixin {
   late final AnimationController _controller = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: Motion.long),
+    duration: const Duration(milliseconds: Motion.spring),
     value: widget.animate ? 0 : 1,
   );
   late final Animation<double> _scale = CurvedAnimation(
     parent: _controller,
-    curve: Curves.easeOutBack,
+    curve: Motion.bouncy,
   );
   bool _started = false;
 

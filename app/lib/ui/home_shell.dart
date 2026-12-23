@@ -43,7 +43,6 @@ import 'sync_dialogs.dart';
 import 'tv/tv.dart';
 import 'tv/tv_rail.dart';
 import 'update_sheet.dart';
-import 'widgets/ambient_backdrop.dart';
 import 'widgets/liquid/liquid_tab_bar.dart';
 import 'widgets/artwork.dart';
 import 'widgets/cached_cover.dart';
@@ -248,7 +247,7 @@ class _HomeShellState extends State<HomeShell>
   /// to the one that is open and the mini player moves down between it and Search.
   late final _folded = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 440),
+    duration: const Duration(milliseconds: Motion.spring),
   );
   bool _isFolded = false;
 
@@ -349,7 +348,7 @@ class _HomeShellState extends State<HomeShell>
         ..showSnackBar(
           GlassSnackBar(
             content: Text(text),
-            duration: account == null ? const Duration(milliseconds: 4000) : const Duration(seconds: 10),
+            duration: account == null ? Waits.offer : const Duration(seconds: 10),
             action: account == null || account.signedIn
                 ? null
                 : SnackBarAction(label: S.accountSignIn, onPressed: () => signInWithGoogle(context, account)),
@@ -426,7 +425,6 @@ class _HomeShellState extends State<HomeShell>
     final update = _update = AppScope.of(context).update;
     update.addListener(_scheduleNudge);
     _sheet.addListener(_scheduleNudge);
-    _sheet.position.addListener(_syncBackdropCovered);
     WidgetsBinding.instance.addObserver(this);
     _scheduleNudge();
     if (kIsWeb) {
@@ -521,10 +519,6 @@ class _HomeShellState extends State<HomeShell>
 
   /// The sheet about a new version waits for a quiet moment: a few seconds after the app is opened or comes back, after
   /// the player is closed, or after the version turned up.
-  void _syncBackdropCovered() {
-    AmbientBackdrop.covered.value = _sheet.position.value == 1;
-  }
-
   void _scheduleNudge() {
     if (_nudgeTimer?.isActive ?? false) return;
     _nudgeTimer = Timer(const Duration(seconds: 6), _nudgeUpdate);
@@ -556,8 +550,6 @@ class _HomeShellState extends State<HomeShell>
     _versionTimer?.cancel();
     _update?.removeListener(_scheduleNudge);
     _sheet.removeListener(_scheduleNudge);
-    _sheet.position.removeListener(_syncBackdropCovered);
-    AmbientBackdrop.covered.value = false;
     HardwareKeyboard.instance.removeHandler(_onKey);
     VideoFullScreen.open.removeListener(_fullScreenChanged);
     if (_statusIs == true) {
@@ -809,12 +801,12 @@ class _HomeShellState extends State<HomeShell>
     if (position == null) return false;
     final to = (position.pixels + way * position.viewportDimension * 0.85)
         .clamp(position.minScrollExtent, position.maxScrollExtent);
-    final time = Motion.of(context, 200);
+    final time = Motion.of(context, Motion.spring);
     // With the motion turned off (a TV starts so) the page goes at once: an animation cannot last no time at all
     if (time == Duration.zero) {
       position.jumpTo(to);
     } else {
-      unawaited(position.animateTo(to, duration: time, curve: Curves.easeOut));
+      unawaited(position.animateTo(to, duration: time, curve: Motion.smooth));
     }
     return true;
   }
@@ -1438,7 +1430,7 @@ class _Rail extends StatelessWidget {
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 2),
                     child: Material(
-                      color: tab == index ? p.veilStrong : Colors.transparent,
+                      color: tab == index ? p.chosen : Colors.transparent,
                       borderRadius: BorderRadius.circular(compact ? 22 : 20),
                       child: InkWell(
                         borderRadius: BorderRadius.circular(compact ? 22 : 20),
@@ -1700,7 +1692,7 @@ class _SideRow extends StatelessWidget {
     final p = context.palette;
     final color = selected ? p.link : p.text;
     return Material(
-      color: selected ? p.veilStrong : Colors.transparent,
+      color: selected ? p.chosen : Colors.transparent,
       borderRadius: BorderRadius.circular(12),
       child: InkWell(
         borderRadius: BorderRadius.circular(12),
@@ -2102,14 +2094,14 @@ class _ClassicTabs extends StatelessWidget {
                       // Slides to the tab that is opened; gone while Search is open
                       AnimatedOpacity(
                         opacity: index == 1 ? 0 : 1,
-                        duration: Motion.of(context, 200),
+                        duration: Motion.of(context, Motion.short),
                         child: AnimatedAlign(
                           alignment: Alignment(
                             2 * slot / (items.length - 1) - 1,
                             0,
                           ),
-                          duration: Motion.of(context, 320),
-                          curve: Curves.easeOutCubic,
+                          duration: Motion.of(context, Motion.spring),
+                          curve: Motion.snappy,
                           child: FractionallySizedBox(
                             widthFactor: 1 / items.length,
                             heightFactor: 1,
@@ -2138,7 +2130,7 @@ class _ClassicTabs extends StatelessWidget {
                                         ? p.primary
                                         : p.textSecondary,
                                   ),
-                                  duration: Motion.of(context, 200),
+                                  duration: Motion.of(context, Motion.short),
                                   builder: (context, color, _) {
                                     final glyph = Icon(
                                       icon,
@@ -2153,7 +2145,7 @@ class _ClassicTabs extends StatelessWidget {
                                             ? p.link
                                             : p.textSecondary,
                                       ),
-                                      duration: Motion.of(context, 200),
+                                      duration: Motion.of(context, Motion.short),
                                       builder: (context, color, _) => Text(
                                         label,
                                         style: Theme.of(context)

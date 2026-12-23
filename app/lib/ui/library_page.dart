@@ -995,13 +995,7 @@ class _LibraryNavRow extends StatelessWidget {
           ),
         ),
         if (divider)
-          Divider(
-            height: 1,
-            thickness: 1,
-            indent: 56,
-            endIndent: 20,
-            color: p.text.withValues(alpha: 0.08),
-          ),
+          const Divider(height: 1, indent: 56, endIndent: 20),
       ],
     );
   }
@@ -1649,9 +1643,7 @@ class _FolderPage extends StatelessWidget {
                         ),
                       )
                     : CustomScrollView(
-                        physics: const BouncingScrollPhysics(
-                          parent: AlwaysScrollableScrollPhysics(),
-                        ),
+                        physics: const AlwaysScrollableScrollPhysics(),
                         slivers: [
                           SliverPadding(
                             padding: EdgeInsets.symmetric(horizontal: gutter),
@@ -2295,9 +2287,7 @@ class _TrackList extends StatelessWidget {
                             ),
                           )
                         : CustomScrollView(
-                            physics: const BouncingScrollPhysics(
-                              parent: AlwaysScrollableScrollPhysics(),
-                            ),
+                            physics: const AlwaysScrollableScrollPhysics(),
                             slivers: [
                               SliverPadding(
                                 padding: EdgeInsets.symmetric(

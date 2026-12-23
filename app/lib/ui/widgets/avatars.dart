@@ -224,8 +224,8 @@ class _PopIn extends StatelessWidget {
   @override
   Widget build(BuildContext context) => TweenAnimationBuilder<double>(
     tween: Tween(begin: 0.5, end: 1),
-    duration: Motion.of(context, 450),
-    curve: Curves.easeOutBack,
+    duration: Motion.of(context, Motion.spring),
+    curve: Motion.bouncy,
     builder: (context, scale, child) =>
         Transform.scale(scale: scale, child: child),
     child: child,

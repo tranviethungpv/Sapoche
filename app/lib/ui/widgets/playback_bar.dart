@@ -40,7 +40,7 @@ class PlaybackBar extends StatefulWidget {
 
 class _PlaybackBarState extends State<PlaybackBar> {
   late final LowRateTimer _ticker = LowRateTimer(
-    const Duration(milliseconds: 200),
+    Waits.beat,
     () => setState(() {}),
   );
   double? _dragFraction;
@@ -130,7 +130,7 @@ class _PlaybackBarState extends State<PlaybackBar> {
                         ? (dragging ? 6 : 4)
                         : (dragging ? 10 : 5),
                   ),
-                  duration: Motion.of(context, 160),
+                  duration: Motion.of(context, Motion.quick),
                   curve: Curves.easeOut,
                   builder: (context, height, _) => thin
                       ? _thinLine(p, height, fraction, box.maxWidth, dragging)

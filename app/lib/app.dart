@@ -109,8 +109,7 @@ class _SapocheAppState extends State<SapocheApp> with WidgetsBindingObserver {
         builder: (context, _) {
           final chosen = model.settings.language;
           final effects = Calm.level.value;
-          final instant =
-              effects == EffectsLevel.minimal ||
+          final still =
               WidgetsBinding
                   .instance
                   .platformDispatcher
@@ -119,19 +118,17 @@ class _SapocheAppState extends State<SapocheApp> with WidgetsBindingObserver {
           return MaterialApp(
             title: S.appName,
             debugShowCheckedModeBanner: false,
-            scrollBehavior: _ScrollBehavior(
-              minimal: effects == EffectsLevel.minimal,
-            ),
+            scrollBehavior: const _ScrollBehavior(),
             themeMode: model.settings.themeMode,
             theme: buildTheme(
               Palette.forAccent(model.settings.accent, Brightness.light),
               effects: effects,
-              instantTransitions: instant,
+              fadedTransitions: still,
             ),
             darkTheme: buildTheme(
               Palette.forAccent(model.settings.accent, Brightness.dark),
               effects: effects,
-              instantTransitions: instant,
+              fadedTransitions: still,
             ),
             // Null: the phone decides (and a change in the phone's settings arrives here too)
             locale: chosen == null ? null : ui.Locale(chosen),
@@ -160,10 +157,10 @@ class _SapocheAppState extends State<SapocheApp> with WidgetsBindingObserver {
   }
 }
 
+/// Lists bounce at their ends on every platform, as on iOS: one feel, where Android stretched some pages and bounced
+/// others.
 class _ScrollBehavior extends MaterialScrollBehavior {
-  const _ScrollBehavior({this.minimal = false});
-
-  final bool minimal;
+  const _ScrollBehavior();
 
   // A mouse (DeX, a computer) drags a row of covers the way a finger does
   @override
@@ -176,15 +173,19 @@ class _ScrollBehavior extends MaterialScrollBehavior {
 
   @override
   ScrollPhysics getScrollPhysics(BuildContext context) =>
-      SettleOnGrowthPhysics(parent: super.getScrollPhysics(context));
+      SettleOnGrowthPhysics(
+        parent: const BouncingScrollPhysics(
+          parent: RangeMaintainingScrollPhysics(),
+        ),
+      );
 
-  // Minimal skips Android's stretch overscroll shader to save full-screen raster work on weak GPUs
+  // The bounce shows the end; Android's stretch, a shader over the whole page, has nothing left to say
   @override
   Widget buildOverscrollIndicator(
     BuildContext context,
     Widget child,
     ScrollableDetails details,
-  ) => minimal ? child : super.buildOverscrollIndicator(context, child, details);
+  ) => child;
 }
 
 /// Shows the home screen once the first state arrived, and paints the colours of the song that is playing behind it.
@@ -213,7 +214,7 @@ class _Root extends StatelessWidget {
                 ? const HomeShell(key: ValueKey('home'))
                 : const SizedBox.expand(key: ValueKey('splash'));
             return AnimatedSwitcher(
-              duration: Motion.of(context, 350),
+              duration: Motion.of(context, Motion.long),
               switchInCurve: Curves.easeOut,
               child: page,
             );

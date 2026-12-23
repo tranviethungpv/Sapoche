@@ -53,11 +53,11 @@ void main() {
     return (counts[BackdropFilterLayer] ?? 0) + (counts[ImageFilterLayer] ?? 0);
   }
 
-  Widget twoPages(EffectsLevel level, {bool instant = true}) => MaterialApp(
+  Widget twoPages(EffectsLevel level, {bool faded = false}) => MaterialApp(
     theme: buildTheme(
       Palette.forAccent(null, Brightness.light),
       effects: level,
-      instantTransitions: instant,
+      fadedTransitions: faded,
     ),
     home: Builder(
       builder: (context) => Scaffold(
@@ -87,8 +87,22 @@ void main() {
       );
     });
 
+    testWidgets('fade in where they stand while the system asks for less motion', (tester) async {
+      await tester.pumpWidget(twoPages(EffectsLevel.full, faded: true));
+      await tester.tap(find.text('first'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 90));
+      final second = find.text('second');
+      final shown = tester
+          .widgetList<FadeTransition>(find.ancestor(of: second, matching: find.byType(FadeTransition)))
+          .map((f) => f.opacity.value)
+          .reduce((a, b) => a * b);
+      expect(shown, inExclusiveRange(0, 1));
+      expect(tester.getTopLeft(second).dx, 0, reason: 'it does not slide');
+    });
+
     testWidgets('slide in, both drawn, otherwise', (tester) async {
-      await tester.pumpWidget(twoPages(EffectsLevel.full, instant: false));
+      await tester.pumpWidget(twoPages(EffectsLevel.full));
       await tester.tap(find.text('first'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
@@ -246,7 +260,6 @@ void main() {
           child: Align(
             alignment: Alignment.topLeft,
             child: MotionSize(
-              milliseconds: 200,
               alignment: Alignment.topCenter,
               child: SizedBox(key: box, width: 50, height: height),
             ),
@@ -269,7 +282,6 @@ void main() {
           child: Align(
             alignment: Alignment.topLeft,
             child: MotionSize(
-              milliseconds: 200,
               alignment: Alignment.topCenter,
               child: SizedBox(key: box, width: 50, height: height),
             ),

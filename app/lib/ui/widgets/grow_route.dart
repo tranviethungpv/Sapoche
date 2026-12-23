@@ -12,9 +12,9 @@ Route<T> growRoute<T>({
 }) {
   final still = Motion.still(context);
   return PageRouteBuilder<T>(
-    transitionDuration: still ? Duration.zero : const Duration(milliseconds: 300),
+    transitionDuration: still ? Duration.zero : const Duration(milliseconds: Motion.spring),
     reverseTransitionDuration:
-        still ? Duration.zero : const Duration(milliseconds: 240),
+        still ? Duration.zero : const Duration(milliseconds: Motion.long),
     pageBuilder: (context, _, _) => builder(context),
     transitionsBuilder: (context, animation, _, child) {
       if (still || Motion.still(context)) return child;
@@ -22,7 +22,7 @@ Route<T> growRoute<T>({
       if (start == null) {
         return FadeTransition(opacity: animation, child: child);
       }
-      final curved = CurvedAnimation(parent: animation, curve: Curves.easeOutCubic, reverseCurve: Curves.easeInCubic);
+      final curved = CurvedAnimation(parent: animation, curve: Motion.smooth, reverseCurve: const FlippedCurve(Motion.smooth));
       final size = MediaQuery.sizeOf(context);
       final screen = Offset.zero & size;
       // The page is drawn at its own size around the centre of the growing box, scaled to cover the box at first

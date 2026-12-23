@@ -61,7 +61,7 @@ class TvRail extends StatelessWidget {
           minWidth: 0,
           maxWidth: openWidth,
           child: AnimatedContainer(
-            duration: Motion.of(context, 180),
+            duration: Motion.of(context, Motion.short),
             curve: Curves.easeOutCubic,
             width: open ? openWidth : width,
             child: Glass(
@@ -157,7 +157,7 @@ class _TvRailItem extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
       child: Material(
-        color: selected ? p.veilStrong : Colors.transparent,
+        color: selected ? p.chosen : Colors.transparent,
         borderRadius: BorderRadius.circular(28),
         child: Semantics(
           selected: selected,

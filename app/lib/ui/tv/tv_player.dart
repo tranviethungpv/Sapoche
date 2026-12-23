@@ -342,7 +342,7 @@ class _TvPlayerState extends State<TvPlayer> {
             ),
             AnimatedOpacity(
               opacity: _idle ? 0 : 1,
-              duration: Motion.of(context, 250),
+              duration: Motion.of(context, Motion.medium),
               child: ExcludeFocus(
                 excluding: _idle,
                 child: IgnorePointer(

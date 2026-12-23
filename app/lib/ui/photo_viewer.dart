@@ -6,6 +6,7 @@ import '../strings.dart';
 import 'photo_actions.dart';
 import 'widgets/album_image.dart';
 import 'widgets/grow_route.dart';
+import 'widgets/motion.dart';
 
 /// The pictures of a message full screen, to swipe between, pinch and double-tap to zoom, and pull down to leave. It
 /// opens at [initial], growing out of [from] when that is known.
@@ -91,7 +92,7 @@ class _PhotoViewerState extends State<PhotoViewer> {
                 _pulling = false;
               }),
               child: AnimatedContainer(
-                duration: _pulling ? Duration.zero : const Duration(milliseconds: 180),
+                duration: _pulling ? Duration.zero : const Duration(milliseconds: Motion.short),
                 transform: Matrix4.translationValues(0, _pull, 0),
                 child: PageView.builder(
                   controller: _pages,

@@ -14,8 +14,8 @@ import 'widgets/cached_cover.dart';
 /// The cover is shrunk to a few dozen pixels, blurred and tinted once into a small picture, which is then just
 /// stretched over the screen. Nothing is blurred while the player is open, so it costs nothing per frame.
 ///
-/// The glow along the top of the browsing pages is made differently ([top]): not from the shape of the cover, which
-/// shows as a smear of faces when it is stretched across a page, but from a coarse grid of its colours.
+/// The background of the pages of an album, an artist or a playlist is made differently ([page]): not from the shape of
+/// the cover, which shows as a smear of faces when it is stretched across a page, but from a coarse grid of its colours.
 class CoverGlow {
   CoverGlow._();
 
@@ -77,17 +77,17 @@ class CoverGlow {
   static int _linearToChannel(double v) =>
       _linearToSrgb[(v.clamp(0.0, 1.0) * (_linearLutSize - 1)).round()];
 
-  /// Size of the picture of the glow along the top. Its shape does not matter: it is made of a few soft patches of
+  /// Size of the picture of a page. Its shape does not matter: it is made of a few soft patches of
   /// colour, which stay soft however far they are stretched.
-  static const topWidth = 64;
-  static const topHeight = 48;
+  static const pageWidth = 64;
+  static const pageHeight = 48;
 
   /// The colours of the cover are taken in a grid of this many cells on a side.
   static const grid = 5;
 
-  /// How vivid the colours of the glow are made in the light theme. More than [_lightSaturation]: averaged, the colours
+  /// How vivid the colours of a page are made in the light theme. More than [_lightSaturation]: averaged, the colours
   /// of a cover turn dull, and on white they turn grey.
-  static const _topLightSaturation = 1.6;
+  static const _pageLightSaturation = 1.6;
 
   /// In the order they were last used, the oldest first (a map literal keeps the order of insertion).
   static final _cache = <String, ui.Image?>{};
@@ -220,30 +220,20 @@ class CoverGlow {
     String url, {
     bool light = false,
     bool vivid = false,
-  }) => _of(url, light, false, vivid: vivid);
+  }) => _of(url, light, vivid: vivid);
 
-  /// The glow along the top for the cover at [url]: see [renderTop].
-  static Future<ui.Image?> top(String url, {bool light = false}) =>
-      _of(url, light, true);
-
-  /// The same mesh of colours for the whole of a page, not faded away: the background of the pages of an album, an
-  /// artist or a playlist.
+  /// The mesh of colours of the cover at [url] for the whole of a page: see [renderPage].
   static Future<ui.Image?> page(String url, {bool light = false}) =>
-      _of(url, light, true, page: true);
+      _of(url, light, page: true);
 
   static Future<ui.Image?> _of(
     String url,
-    bool light,
-    bool top, {
+    bool light, {
     bool page = false,
     bool vivid = false,
   }) {
     final key =
-        '${page
-            ? 'page '
-            : top
-            ? 'top '
-            : ''}${vivid ? 'vivid-' : ''}${light ? 'light' : 'dark'} $url';
+        '${page ? 'page ' : ''}${vivid ? 'vivid-' : ''}${light ? 'light' : 'dark'} $url';
     if (_cache.containsKey(key)) {
       // Most recently used goes last
       final image = _cache.remove(key);
@@ -251,7 +241,7 @@ class CoverGlow {
       return Future.value(image);
     }
     return _pending.putIfAbsent(key, () async {
-      final image = await _make(url, light, top, page: page, vivid: vivid);
+      final image = await _make(url, light, page: page, vivid: vivid);
       _remember(key, image);
       _pending.remove(key);
       return image;
@@ -268,16 +258,15 @@ class CoverGlow {
 
   static Future<ui.Image?> _make(
     String url,
-    bool light,
-    bool top, {
+    bool light, {
     bool page = false,
     bool vivid = false,
   }) async {
     final small = await _load(url);
     if (small == null) return null;
     try {
-      return top
-          ? await renderTop(small, light: light, page: page)
+      return page
+          ? await renderPage(small, light: light)
           : await render(small, light: light, vivid: vivid);
     } finally {
       small.dispose();
@@ -362,27 +351,25 @@ class CoverGlow {
     return vivid ? _toneVivid(image, light: light) : image;
   }
 
-  /// The glow along the top of a page, in the manner of Apple Music's mesh of colours: the cover is not blurred but
+  /// The colours of a page, in the manner of Apple Music's mesh of colours: the cover is not blurred but
   /// reduced to a [grid] of patches of colour, which are smoothed into one another. No shape of the cover is left (a
   /// face stretched across a page is a smear), only where its colours are, and they are brought up as in [render]. It
-  /// is faded from the top to nothing, so that it can be drawn as it is; or, for a [page], only to a softer hold over the
-  /// whole of it. Public so that it can be tested.
-  static Future<ui.Image> renderTop(
+  /// is see-through, more so towards the foot, over the ground of the page. Public so that it can be tested.
+  static Future<ui.Image> renderPage(
     ui.Image cover, {
     bool light = false,
-    bool page = false,
   }) async {
     final data = await cover.toByteData(format: ui.ImageByteFormat.rawRgba);
     final rgba = data?.buffer.asUint8List() ?? Uint8List(0);
     final luma = averageLuma(rgba);
     final keep = lightKeep(luma);
     final tone = light
-        ? tint(keep, lift: 1 - keep, saturation: _topLightSaturation)
+        ? tint(keep, lift: 1 - keep, saturation: _pageLightSaturation)
         : tint(darkening(luma));
     final lift = light ? bright(1, 1.15) : bright(1.15, 1);
     final cells = gridColors(rgba, cover.width, cover.height);
 
-    const w = topWidth + 0.0, h = topHeight + 0.0;
+    const w = pageWidth + 0.0, h = pageHeight + 0.0;
     const area = Rect.fromLTWH(0, 0, w, h);
     final recorder = ui.PictureRecorder();
     final canvas = Canvas(recorder)
@@ -417,15 +404,13 @@ class CoverGlow {
           ..shader = ui.Gradient.linear(
             area.topCenter,
             area.bottomCenter,
-            page
-                ? const [Color(0x99FFFFFF), Color(0x80FFFFFF), Color(0x66FFFFFF)]
-                : const [Color(0x99FFFFFF), Color(0x52FFFFFF), Color(0x00FFFFFF)],
+            const [Color(0x99FFFFFF), Color(0x80FFFFFF), Color(0x66FFFFFF)],
             const [0, 0.5, 1],
           ),
       )
       ..restore();
     final picture = recorder.endRecording();
-    final image = await picture.toImage(topWidth, topHeight);
+    final image = await picture.toImage(pageWidth, pageHeight);
     picture.dispose();
     return image;
   }

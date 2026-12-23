@@ -7,13 +7,12 @@ import '../../data/calm.dart';
 import '../../theme/theme.dart';
 import '../cover_glow.dart';
 import 'low_rate_timer.dart';
-import 'wash.dart';
 import 'motion.dart';
 
 /// Background of the full player, in the manner of Apple Music: the cover's own colours, enlarged and blurred
 /// until they are only light. In the dark theme the colours are deep and the bottom is darkened for the controls;
 /// in the light theme they are pale and the bottom fades to white. It changes from song to song by fading from one
-/// picture to the next. A song with no cover, or one that cannot be read, gets the app's pink veil.
+/// picture to the next. A song with no cover, or one that cannot be read, gets the plain ground of the app.
 ///
 /// The picture is made once per cover (see [CoverGlow]) and is not drawn again until the song changes, so the
 /// player costs no more with it than without.
@@ -21,7 +20,6 @@ class PlayerBackdrop extends StatefulWidget {
   const PlayerBackdrop({
     super.key,
     required this.coverUrl,
-    this.glowHeight,
     this.moving,
     this.mesh = false,
     this.vivid = false,
@@ -34,18 +32,13 @@ class PlayerBackdrop extends StatefulWidget {
   /// (`test/on_cover_test.dart`).
   static const darkestVeil = Color(0x59000000);
 
-  /// A fraction of the height: instead of the whole screen, the colours are a glow along the top that thins out to
-  /// nothing by this much of the way down, the rest being left to what is behind. For the pages that are not about one
-  /// cover (home, library, settings).
-  final double? glowHeight;
-
   /// The colours drift slowly, as the background of Now Playing does in Apple Music. Only while true, and not for
   /// someone who asked the phone for less motion; while false, or while the phone is warm or saving power ([Calm]),
   /// they ease to a stop and stand still where they are, so that pausing does not change the picture. Null for a page
   /// that plays nothing (an album, an artist): the picture alone.
   final bool? moving;
 
-  /// The whole page in the mesh of colours of the cover, as the glow along the top is made, instead of the blurred
+  /// The whole page in a mesh of colours of the cover instead of the blurred
   /// cover the full player has: no shape of the cover is left to smear when it is stretched over a page of any shape,
   /// a phone on its side included. For the pages of an album, an artist, a playlist.
   final bool mesh;
@@ -74,9 +67,10 @@ class _PlayerBackdropState extends State<PlayerBackdrop> {
   bool _toMove = false;
   int _pace = 0;
   static const _rampTicks = 20;
+  static const _step = Duration(milliseconds: 50);
 
   late final LowRateTimer _drift = LowRateTimer(
-    const Duration(milliseconds: 50),
+    _step,
     () {
       _pace = (_pace + (_toMove ? 1 : -1)).clamp(0, _rampTicks);
       final t = _pace / _rampTicks;
@@ -184,12 +178,9 @@ class _PlayerBackdropState extends State<PlayerBackdrop> {
       return;
     }
     final light = _light!;
-    // Along the top it is the glow of the page, made of the colours of the cover and not of its shape
     final made = widget.mesh
         ? CoverGlow.page(url, light: light)
-        : widget.glowHeight == null
-        ? CoverGlow.of(url, light: light, vivid: widget.vivid)
-        : CoverGlow.top(url, light: light);
+        : CoverGlow.of(url, light: light, vivid: widget.vivid);
     made.then((image) async {
       if (!mounted || widget.coverUrl != url || _light != light) return;
       if (widget.moving != null && image != null && _softOf != image) {
@@ -221,26 +212,19 @@ class _PlayerBackdropState extends State<PlayerBackdrop> {
     final light = p.brightness == Brightness.light;
     _toMove = _drifts && glow != null && !Calm.on.value;
     _drift.run(_toMove || _pace > 0);
-    final fraction = widget.glowHeight;
-    if (fraction != null) return _topGlow(glow, fraction);
     if (widget.mesh) return _meshPage(glow);
     return Stack(
       fit: StackFit.expand,
       children: [
         ColoredBox(color: p.base),
         AnimatedSwitcher(
-          duration: Motion.of(context, 900),
+          duration: Motion.of(context, Motion.tint),
           switchInCurve: Curves.easeInOut,
           switchOutCurve: Curves.easeInOut,
           layoutBuilder: (current, previous) =>
               Stack(fit: StackFit.expand, children: [...previous, ?current]),
           child: glow == null
-              ? const PinkWash(
-                  key: ValueKey('pink'),
-                  intensity: 0.55,
-                  opaque: false,
-                  child: SizedBox.expand(),
-                )
+              ? null
               : RepaintBoundary(
                   key: ValueKey(_shownFor),
                   child: CustomPaint(
@@ -281,64 +265,21 @@ class _PlayerBackdropState extends State<PlayerBackdrop> {
 }
 
 extension on _PlayerBackdropState {
-  /// The colours as a glow along the top, over whatever the page has behind: richer than the full player's, since only
-  /// a thin part of the screen has them, and gone by [fraction] of the height. It changes from song to song by
-  /// fading from one picture to the next, as the full player does.
-  Widget _topGlow(ui.Image? glow, double fraction) {
-    return Align(
-      alignment: Alignment.topCenter,
-      child: LayoutBuilder(
-        builder: (context, box) {
-          // A whole number of device pixels: where the glow ends part-way through one, that row keeps part of the
-          // picture and shows as a faint line across the page
-          final scale = MediaQuery.devicePixelRatioOf(context);
-          final height = (box.maxHeight * fraction * scale).floor() / scale;
-          return SizedBox(
-            width: double.infinity,
-            height: height,
-            child: AnimatedSwitcher(
-              duration: Motion.of(context, 900),
-              switchInCurve: Curves.easeInOut,
-              switchOutCurve: Curves.easeInOut,
-              layoutBuilder: (current, previous) => Stack(
-                fit: StackFit.expand,
-                children: [...previous, ?current],
-              ),
-              child: glow == null
-                  ? null
-                  : RepaintBoundary(
-                      key: ValueKey(_shownFor),
-                      child: CustomPaint(painter: _GlowPainter(glow)),
-                    ),
-            ),
-          );
-        },
-      ),
-    );
-  }
-}
-
-extension on _PlayerBackdropState {
   /// The mesh of colours over the whole page, on the app's own ground, fading from one picture to the next as the
-  /// song does. Until it is made, and for a cover that cannot be read, the pink veil.
+  /// song does. Until it is made, and for a cover that cannot be read, that ground alone.
   Widget _meshPage(ui.Image? glow) {
     return Stack(
       fit: StackFit.expand,
       children: [
         ColoredBox(color: context.palette.base),
         AnimatedSwitcher(
-          duration: Motion.of(context, 900),
+          duration: Motion.of(context, Motion.tint),
           switchInCurve: Curves.easeInOut,
           switchOutCurve: Curves.easeInOut,
           layoutBuilder: (current, previous) =>
               Stack(fit: StackFit.expand, children: [...previous, ?current]),
           child: glow == null
-              ? const PinkWash(
-                  key: ValueKey('pink'),
-                  intensity: 0.55,
-                  opaque: false,
-                  child: SizedBox.expand(),
-                )
+              ? null
               : RepaintBoundary(
                   key: ValueKey(_shownFor),
                   child: CustomPaint(

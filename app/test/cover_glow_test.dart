@@ -4,16 +4,11 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:sapoche/data/backend.dart';
-import 'package:sapoche/data/models.dart';
 import 'package:sapoche/theme/palette.dart';
 import 'package:sapoche/theme/theme.dart';
 import 'package:sapoche/ui/cover_glow.dart';
-import 'package:sapoche/ui/widgets/ambient_backdrop.dart';
-import 'package:sapoche/ui/widgets/mini_player.dart';
 import 'package:sapoche/ui/widgets/player_backdrop.dart';
 
-import 'pump_app.dart';
 
 Future<ui.Image> solid(int r, int g, int b, {int size = 16}) async {
   final bytes = Uint8List(size * size * 4);
@@ -279,19 +274,20 @@ void main() {
       expect(cells.first.r, closeTo(0.5, 0.01), reason: 'neutral grey');
     });
 
-    testWidgets('is the size it says and fades from the top to nothing', (
+    testWidgets('is the size it says and thins towards the foot, where it still is', (
       tester,
     ) async {
       await tester.runAsync(() async {
-        final glow = await CoverGlow.renderTop(await solid(220, 40, 60));
-        expect(glow.width, CoverGlow.topWidth);
-        expect(glow.height, CoverGlow.topHeight);
+        final glow = await CoverGlow.renderPage(await solid(220, 40, 60));
+        expect(glow.width, CoverGlow.pageWidth);
+        expect(glow.height, CoverGlow.pageHeight);
         final top = await pixelAt(glow, 32, 0);
-        final middle = await pixelAt(glow, 32, CoverGlow.topHeight ~/ 2);
-        final bottom = await pixelAt(glow, 32, CoverGlow.topHeight - 1);
+        final middle = await pixelAt(glow, 32, CoverGlow.pageHeight ~/ 2);
+        final bottom = await pixelAt(glow, 32, CoverGlow.pageHeight - 1);
         expect(top[3], greaterThan(130));
         expect(middle[3], lessThan(top[3]));
-        expect(bottom[3], lessThan(12));
+        expect(bottom[3], lessThan(middle[3]));
+        expect(bottom[3], greaterThan(90));
         expect(top[0], greaterThan(top[1] + 30), reason: 'still red');
       });
     });
@@ -303,9 +299,9 @@ void main() {
         final cover = await painted(
           (x, y) => x < 24 ? [220, 30, 30] : [30, 30, 220],
         );
-        final glow = await CoverGlow.renderTop(cover);
+        final glow = await CoverGlow.renderPage(cover);
         final left = await pixelAt(glow, 4, 2);
-        final right = await pixelAt(glow, CoverGlow.topWidth - 5, 2);
+        final right = await pixelAt(glow, CoverGlow.pageWidth - 5, 2);
         expect(left[0], greaterThan(left[2]));
         expect(right[2], greaterThan(right[0]));
       });
@@ -321,9 +317,9 @@ void main() {
               ? [255, 255, 255]
               : [0, 0, 0],
         );
-        final glow = await CoverGlow.renderTop(cover);
+        final glow = await CoverGlow.renderPage(cover);
         var steepest = 0;
-        for (var x = 1; x < CoverGlow.topWidth; x++) {
+        for (var x = 1; x < CoverGlow.pageWidth; x++) {
           final a = await pixelAt(glow, x - 1, 6);
           final b = await pixelAt(glow, x, 6);
           steepest = steepest > (b[0] - a[0]).abs()
@@ -337,7 +333,7 @@ void main() {
     testWidgets('keeps a grey cover grey', (tester) async {
       await tester.runAsync(() async {
         for (final light in [false, true]) {
-          final glow = await CoverGlow.renderTop(
+          final glow = await CoverGlow.renderPage(
             await solid(120, 120, 120),
             light: light,
           );
@@ -352,7 +348,7 @@ void main() {
       tester,
     ) async {
       await tester.runAsync(() async {
-        final glow = await CoverGlow.renderTop(
+        final glow = await CoverGlow.renderPage(
           await solid(0, 0, 0),
           light: true,
         );
@@ -365,49 +361,46 @@ void main() {
   });
 
   group('the background of the player', () {
-    testWidgets('is made again for the other theme', (tester) async {
-      final mode = ValueNotifier(Palette.light);
-      addTearDown(mode.dispose);
-      await tester.pumpWidget(
-        ValueListenableBuilder(
-          valueListenable: mode,
-          builder: (context, palette, _) => MaterialApp(
-            theme: buildTheme(palette),
-            home: const Scaffold(body: PlayerBackdrop(coverUrl: null)),
+    testWidgets('is the plain ground of the theme when there is no cover, or one that cannot be read', (tester) async {
+      Color ground() => tester
+          .widget<ColoredBox>(
+            find
+                .descendant(
+                  of: find.byType(PlayerBackdrop),
+                  matching: find.byType(ColoredBox),
+                )
+                .first,
+          )
+          .color;
+      for (final url in [null, 'https://example.invalid/none.jpg']) {
+        final mode = ValueNotifier(Palette.light);
+        addTearDown(mode.dispose);
+        await tester.pumpWidget(
+          ValueListenableBuilder(
+            valueListenable: mode,
+            builder: (context, palette, _) => MaterialApp(
+              theme: buildTheme(palette),
+              home: Scaffold(body: PlayerBackdrop(coverUrl: url)),
+            ),
           ),
-        ),
-      );
-      mode.value = Palette.dark;
-      await tester.pump();
-      expect(find.byKey(const ValueKey('pink')), findsOneWidget);
-    });
-
-    testWidgets('is the pink veil when the song has no cover', (tester) async {
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: buildTheme(Palette.dark),
-          home: const Scaffold(body: PlayerBackdrop(coverUrl: null)),
-        ),
-      );
-      expect(find.byKey(const ValueKey('pink')), findsOneWidget);
-    });
-
-    testWidgets('falls back to the veil when the cover cannot be read', (
-      tester,
-    ) async {
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: buildTheme(Palette.dark),
-          home: const Scaffold(
-            body: PlayerBackdrop(coverUrl: 'https://example.invalid/none.jpg'),
+        );
+        await tester.pump(const Duration(seconds: 1));
+        expect(ground(), Palette.light.base);
+        mode.value = Palette.dark;
+        await tester.pump();
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 300)),
+        );
+        await tester.pump(const Duration(seconds: 1));
+        expect(ground(), Palette.dark.base);
+        expect(
+          find.descendant(
+            of: find.byType(PlayerBackdrop),
+            matching: find.byType(CustomPaint),
           ),
-        ),
-      );
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 300)),
-      );
-      await tester.pump(const Duration(seconds: 1));
-      expect(find.byKey(const ValueKey('pink')), findsOneWidget);
+          findsNothing,
+        );
+      }
     });
 
     testWidgets('has no bottom veil in vivid mode', (tester) async {
@@ -448,74 +441,6 @@ void main() {
         );
         expect(vivid.children.whereType<DecoratedBox>(), isEmpty);
       }
-    });
-
-    testWidgets('has a glow that ends on a whole device pixel', (tester) async {
-      // The phone this was seen on: 34% of 2340 device pixels is 795.6, part-way through a pixel
-      tester.view
-        ..devicePixelRatio = 2.625
-        ..physicalSize = const Size(1080, 2340);
-      addTearDown(tester.view.reset);
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: buildTheme(Palette.light),
-          home: const Scaffold(
-            body: PlayerBackdrop(coverUrl: null, glowHeight: 0.34),
-          ),
-        ),
-      );
-      // The box the glow is drawn in
-      final height = tester
-          .getSize(
-            find
-                .descendant(
-                  of: find.byType(PlayerBackdrop),
-                  matching: find.byType(SizedBox),
-                )
-                .first,
-          )
-          .height;
-      expect(height * 2.625, closeTo((height * 2.625).roundToDouble(), 1e-6));
-      expect(height * 2.625, lessThanOrEqualTo(2340 * 0.34));
-    });
-
-    testWidgets('AmbientBackdrop pauses cover updates while hidden behind the open player sheet', (tester) async {
-      tester.view
-        ..devicePixelRatio = 1
-        ..physicalSize = const Size(390, 844);
-      addTearDown(tester.view.reset);
-      final (backend, _) = await pumpApp(tester, mode: ThemeMode.dark);
-      RoomSnapshot withIndex(int idx) => RoomSnapshot(
-        index: idx,
-        phase: 'playing',
-        queue: const [
-          QueueEntry(id: 'q0', videoId: 'v0', title: 'Song 0', artist: 'A', thumb: 'https://example.test/0.jpg', durMs: 180000, addedBy: ''),
-          QueueEntry(id: 'q1', videoId: 'v1', title: 'Song 1', artist: 'B', thumb: 'https://example.test/1.jpg', durMs: 180000, addedBy: ''),
-        ],
-      );
-      backend.emit(StateEvent(withIndex(0)));
-      await tester.pump();
-      await tester.pump();
-
-      PlayerBackdrop ambientBackdrop() => tester.widget<PlayerBackdrop>(
-        find.descendant(
-          of: find.byType(AmbientBackdrop, skipOffstage: false),
-          matching: find.byType(PlayerBackdrop, skipOffstage: false),
-          skipOffstage: false,
-        ).first,
-      );
-
-      expect(ambientBackdrop().coverUrl, 'https://example.test/0.jpg');
-
-      // Open the full player sheet so HomeShell's AmbientBackdrop is covered (TickerMode disabled)
-      await tester.tap(find.byType(MiniPlayer));
-      await tester.pumpAndSettle();
-
-      // Advance to track 1 while covered: AmbientBackdrop keeps the old coverUrl (no CoverGlow.top work)
-      backend.emit(StateEvent(withIndex(1)));
-      await tester.pump();
-      await tester.pump();
-      expect(ambientBackdrop().coverUrl, 'https://example.test/0.jpg');
     });
   });
 }

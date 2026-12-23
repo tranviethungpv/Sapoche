@@ -184,7 +184,7 @@ void main() {
       300,
       scrollable: find
           .descendant(
-            of: find.byType(RefreshIndicator),
+            of: find.byKey(const ValueKey('home-list')),
             matching: find.byType(Scrollable),
           )
           .first,
@@ -327,7 +327,7 @@ void main() {
         300,
         scrollable: find
             .descendant(
-              of: find.byType(RefreshIndicator),
+              of: find.byKey(const ValueKey('home-list')),
               matching: find.byType(Scrollable),
             )
             .first,
@@ -714,7 +714,7 @@ void main() {
       300,
       scrollable: find
           .descendant(
-            of: find.byType(RefreshIndicator),
+            of: find.byKey(const ValueKey('home-list')),
             matching: find.byType(Scrollable),
           )
           .first,

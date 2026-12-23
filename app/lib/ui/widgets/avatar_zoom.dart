@@ -21,9 +21,9 @@ Future<void> showAvatarZoom(
       barrierColor: Colors.black.withValues(alpha: 0.92),
       barrierDismissible: true,
       barrierLabel: S.close,
-      transitionDuration: still ? Duration.zero : const Duration(milliseconds: 180),
+      transitionDuration: still ? Duration.zero : const Duration(milliseconds: Motion.short),
       reverseTransitionDuration:
-          still ? Duration.zero : const Duration(milliseconds: 140),
+          still ? Duration.zero : const Duration(milliseconds: Motion.quick),
       pageBuilder: (_, _, _) => _AvatarZoom(name: name, image: image),
       transitionsBuilder: (_, animation, _, child) =>
           still ? child : FadeTransition(opacity: animation, child: child),

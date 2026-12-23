@@ -170,7 +170,7 @@ class _SyncedLyricsState extends State<_SyncedLyrics> {
   static const _handOffMs = 4000;
 
   late final LowRateTimer _ticker = LowRateTimer(
-    const Duration(milliseconds: 200),
+    Waits.beat,
     _update,
   );
   late final _keys = List.generate(
@@ -224,8 +224,8 @@ class _SyncedLyricsState extends State<_SyncedLyrics> {
     Scrollable.ensureVisible(
       context,
       alignment: 0.3,
-      duration: jump ? Duration.zero : const Duration(milliseconds: 450),
-      curve: Curves.easeOutCubic,
+      duration: jump ? Duration.zero : const Duration(milliseconds: Motion.spring),
+      curve: Motion.smooth,
     );
   }
 
@@ -267,7 +267,7 @@ class _SyncedLyricsState extends State<_SyncedLyrics> {
                   padding: const EdgeInsets.symmetric(vertical: 9),
                   child: AnimatedOpacity(
                     opacity: i == _active ? 1 : 0.55,
-                    duration: Motion.of(context, 300),
+                    duration: Motion.of(context, Motion.long),
                     child: lines[i].text.isEmpty
                         ? Icon(CupertinoIcons.ellipsis, color: p.text)
                         : Text(lines[i].text, style: style),

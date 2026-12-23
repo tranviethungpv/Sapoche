@@ -287,8 +287,7 @@ class GlassAlertDialog extends StatelessWidget {
                           8,
                         ),
                         child: DefaultTextStyle(
-                          style: (text.bodyMedium ?? const TextStyle())
-                              .copyWith(color: p.textSecondary),
+                          style: text.bodyMedium ?? const TextStyle(),
                           child: content!,
                         ),
                       ),

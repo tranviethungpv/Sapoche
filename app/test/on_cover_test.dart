@@ -2,6 +2,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sapoche/theme/accents.dart';
 import 'package:sapoche/theme/palette.dart';
 import 'package:sapoche/ui/cover_glow.dart';
 import 'package:sapoche/ui/widgets/player_backdrop.dart';
@@ -151,13 +152,19 @@ void main() {
       'on the colours of a cover, a name that is a link keeps 4.5:1 ($name)',
       (tester) async {
         await tester.runAsync(() async {
-          final base = light ? Palette.light : Palette.dark;
-          var worst = double.infinity;
-          for (final ground in await grounds(light: light)) {
-            final c = contrast(base.link, ground);
-            if (c < worst) worst = c;
+          final under = await grounds(light: light);
+          for (final (id, accent) in accentPresets) {
+            final link = Palette.forAccent(
+              accent,
+              light ? Brightness.light : Brightness.dark,
+            ).link;
+            var worst = double.infinity;
+            for (final ground in under) {
+              final c = contrast(link, ground);
+              if (c < worst) worst = c;
+            }
+            expect(worst, greaterThanOrEqualTo(4.5), reason: id);
           }
-          expect(worst, greaterThanOrEqualTo(4.5));
         });
       },
     );

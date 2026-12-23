@@ -243,6 +243,9 @@ class _ReactionShowerState extends State<ReactionShower>
   final _flying = <_Flight>[];
   final _random = Random();
   final _waiting = <Timer>[];
+
+  /// Between two of the reactions that came as one message.
+  static const _apart = Duration(milliseconds: 110);
   StreamSubscription<RoomReaction>? _subscription;
 
   @override
@@ -270,7 +273,7 @@ class _ReactionShowerState extends State<ReactionShower>
         _launch(reaction, named: !reaction.mine);
       } else {
         late final Timer timer;
-        timer = Timer(Duration(milliseconds: 110 * i), () {
+        timer = Timer(_apart * i, () {
           _waiting.remove(timer);
           _launch(reaction, named: false);
         });

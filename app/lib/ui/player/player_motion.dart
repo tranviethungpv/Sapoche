@@ -158,8 +158,8 @@ class PlayerMotionScope extends InheritedWidget {
 }
 
 /// A damped spring through [PlayerMotion.coverMs]: past 1 by about 2.5% and back, like Apple Music's covers.
-class SpringCurve extends Curve {
-  const SpringCurve();
+class CoverSpring extends Curve {
+  const CoverSpring();
 
   static const _z = 0.76, _w = 13.0;
 
@@ -279,7 +279,7 @@ class CoverMorph extends ChangeNotifier {
   /// Where the cover is drawn now while it flies, in the space of [root].
   CoverFlight? get flight => _flight;
 
-  double get t => const SpringCurve().transform(anim.value);
+  double get t => const CoverSpring().transform(anim.value);
 
   int _register(MorphSlotState slot) {
     _slots.add(slot);

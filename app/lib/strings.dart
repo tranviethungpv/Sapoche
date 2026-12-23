@@ -2433,6 +2433,7 @@ abstract final class S {
     'green' => _t('Green', 'Lá'),
     'teal' => _t('Teal', 'Ngọc'),
     'blue' => _t('Blue', 'Dương'),
+    'apple' => _t('Apple Blue', 'Xanh Apple'),
     'purple' => _t('Purple', 'Tím'),
     _ => _t('Graphite', 'Than chì'),
   };

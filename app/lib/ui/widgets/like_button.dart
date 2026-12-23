@@ -43,9 +43,9 @@ class LikeButton extends StatelessWidget {
             height: size + 16,
           ),
           icon: AnimatedSwitcher(
-            duration: Motion.of(context, Motion.medium),
+            duration: Motion.of(context, Motion.spring),
             // The heart that lights up is a little too big for a moment, then settles
-            switchInCurve: liked ? Curves.easeOutBack : Curves.easeOut,
+            switchInCurve: liked ? Motion.bouncy : Motion.smooth,
             transitionBuilder: (child, animation) =>
                 ScaleTransition(scale: animation, child: child),
             child: Icon(

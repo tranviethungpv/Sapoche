@@ -37,6 +37,7 @@ import 'widgets/focus_nav.dart';
 import 'widgets/spinner.dart';
 import 'widgets/row_chevron.dart';
 import 'widgets/play_row.dart' show roundButtonStyle;
+import 'widgets/pull_refresh.dart';
 import 'widgets/liquid/glass_segmented.dart';
 
 /// Search YouTube Music (or paste a link) for anything: songs, videos, albums, artists, playlists, profiles and
@@ -167,7 +168,7 @@ class _SearchPageState extends State<SearchPage> {
   void _focusTop() {
     void toTop(ScrollController c) {
       if (!c.hasClients || c.offset <= 0) return;
-      final duration = Motion.of(context, 220);
+      final duration = Motion.of(context, Motion.medium);
       if (duration == Duration.zero) {
         c.jumpTo(0);
       } else {
@@ -249,13 +250,13 @@ class _SearchPageState extends State<SearchPage> {
       _youtube = false;
     });
     _debounce = Timer(
-      const Duration(milliseconds: 450),
+      Waits.typed,
       () => _run(text.trim()),
     );
     // A link needs no completing
     if (!text.contains('youtu')) {
       _suggestTimer = Timer(
-        const Duration(milliseconds: 250),
+        Waits.typing,
         () => _suggest(text.trim()),
       );
     }
@@ -516,14 +517,17 @@ class _SearchPageState extends State<SearchPage> {
         return TrackColumns(
           album: false,
           contentMax: TrackColumns.maxContent(album: true),
-          child: RefreshIndicator(
-          key: const ValueKey('idle'),
-          onRefresh: model.library.refreshForYou,
-          child: ListView(
+          child: CustomScrollView(
+            key: const ValueKey('idle'),
             controller: _idleScroll,
             physics: const AlwaysScrollableScrollPhysics(),
-            padding: EdgeInsets.only(bottom: HomeShell.bottomInsetOf(context)),
-            children: [
+            slivers: [
+              PullRefresh(onRefresh: model.library.refreshForYou),
+              SliverPadding(
+                padding: EdgeInsets.only(
+                  bottom: HomeShell.bottomInsetOf(context),
+                ),
+                sliver: SliverList.list(children: [
               if (terms.isNotEmpty) ...[
                 Padding(
                   padding: const EdgeInsets.fromLTRB(20, 14, 8, 0),
@@ -588,9 +592,11 @@ class _SearchPageState extends State<SearchPage> {
                     ),
                   ),
               ],
+                ]),
+              ),
             ],
           ),
-        ));
+        );
       },
     );
   }
@@ -606,7 +612,6 @@ class _SearchPageState extends State<SearchPage> {
         children: [
           // While searching the Large Title steps aside and the field goes up to the top (Apple Music iOS 27)
           MotionSize(
-            milliseconds: Motion.medium,
             alignment: Alignment.topLeft,
             child: active
                 ? const SizedBox(width: double.infinity, height: 10)
@@ -882,7 +887,7 @@ class _SearchPageState extends State<SearchPage> {
   Widget _content(BuildContext context) {
     final bottom = HomeShell.bottomInsetOf(context);
     return AnimatedSwitcher(
-      duration: Motion.of(context, 220),
+      duration: Motion.of(context, Motion.medium),
       // The loading rows and the results are different shapes: the one that goes is gone at once, instead of showing
       // through the one that comes
       layoutBuilder: (current, previous) =>

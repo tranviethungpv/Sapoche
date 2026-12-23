@@ -81,7 +81,7 @@ double _tracking(double size, double inter) {
 ThemeData buildTheme(
   Palette p, {
   EffectsLevel effects = EffectsLevel.full,
-  bool instantTransitions = false,
+  bool fadedTransitions = false,
 }) {
   final scheme = ColorScheme(
     brightness: p.brightness,
@@ -146,7 +146,9 @@ ThemeData buildTheme(
     // A mouse lights the row it is over, and a remote's or a keyboard's focus is clearly seen
     hoverColor: p.text.withValues(alpha: 0.06),
     focusColor: p.primary.withValues(alpha: 0.24),
-    dividerColor: p.outlineSoft,
+    dividerColor: p.separator,
+    // One device pixel, as iOS draws the line between two rows
+    dividerTheme: DividerThemeData(color: p.separator, thickness: 0),
     extensions: [SapocheTheme(p, flat: effects == EffectsLevel.minimal)],
     appBarTheme: AppBarTheme(
       backgroundColor: Colors.transparent,
@@ -154,7 +156,7 @@ ThemeData buildTheme(
       elevation: 0,
       scrolledUnderElevation: 0,
       foregroundColor: p.text,
-      // The bar has no colour of its own, so Material would guess the icons from black: white ones on the pink veil
+      // The bar has no colour of its own, so Material would guess the icons from black: white ones on a white page
       systemOverlayStyle: SystemUiOverlayStyle(
         statusBarColor: Colors.transparent,
         statusBarIconBrightness: p.brightness == Brightness.dark
@@ -215,7 +217,8 @@ ThemeData buildTheme(
       surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
       titleTextStyle: text.titleLarge,
-      contentTextStyle: text.bodyMedium?.copyWith(color: p.textSecondary),
+      // The message of an alert is in the colour of its title, as on iOS: a grey was under 4.5:1 on the glass
+      contentTextStyle: text.bodyMedium,
     ),
     // The ground of a menu is glass, drawn by `glassMenu`; the menu itself has none
     popupMenuTheme: const PopupMenuThemeData(
@@ -286,7 +289,8 @@ ThemeData buildTheme(
       color: p.primary,
       linearTrackColor: p.outline,
     ),
-    pageTransitionsTheme: instantTransitions
+    // Minimal: at once. The system's "reduce motion": a page fades in where it stands instead of sliding (Apple's HIG)
+    pageTransitionsTheme: effects == EffectsLevel.minimal
         ? const PageTransitionsTheme(
             builders: {
               TargetPlatform.android: _InstantTransitionsBuilder(),
@@ -295,6 +299,17 @@ ThemeData buildTheme(
               TargetPlatform.macOS: _InstantTransitionsBuilder(),
               TargetPlatform.windows: _InstantTransitionsBuilder(),
               TargetPlatform.fuchsia: _InstantTransitionsBuilder(),
+            },
+          )
+        : fadedTransitions
+        ? const PageTransitionsTheme(
+            builders: {
+              TargetPlatform.android: _FadedTransitionsBuilder(),
+              TargetPlatform.iOS: _FadedTransitionsBuilder(),
+              TargetPlatform.linux: _FadedTransitionsBuilder(),
+              TargetPlatform.macOS: _FadedTransitionsBuilder(),
+              TargetPlatform.windows: _FadedTransitionsBuilder(),
+              TargetPlatform.fuchsia: _FadedTransitionsBuilder(),
             },
           )
         // A page slides in from the side everywhere, the web on Windows and Linux included, as on iOS
@@ -309,6 +324,22 @@ ThemeData buildTheme(
             },
           ),
   );
+}
+
+class _FadedTransitionsBuilder extends PageTransitionsBuilder {
+  const _FadedTransitionsBuilder();
+
+  @override
+  Duration get transitionDuration => const Duration(milliseconds: 180);
+
+  @override
+  Widget buildTransitions<T>(
+    PageRoute<T> route,
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) => FadeTransition(opacity: animation, child: child);
 }
 
 class _InstantTransitionsBuilder extends PageTransitionsBuilder {

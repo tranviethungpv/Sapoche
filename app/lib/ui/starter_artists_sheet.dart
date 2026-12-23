@@ -106,7 +106,7 @@ class _StarterArtistsState extends State<_StarterArtists> {
       });
       return;
     }
-    _debounce = Timer(const Duration(milliseconds: 450), () => _search(query));
+    _debounce = Timer(Waits.typed, () => _search(query));
   }
 
   /// Looks for artists by name: the filter of artists YouTube Music offers, or the artists among the first results

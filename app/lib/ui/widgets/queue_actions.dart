@@ -8,6 +8,7 @@ import '../../data/models.dart';
 import '../../data/room_controller.dart';
 import '../../strings.dart';
 import '../scope.dart';
+import 'motion.dart';
 
 /// Puts [track] on the queue (or next) and says so, unless it is waiting there already.
 Future<void> queueTrack(
@@ -35,7 +36,7 @@ Future<void> queueTrack(
         ),
         action: undo,
         // Long enough to reach the way back
-        duration: Duration(milliseconds: undo == null ? 1400 : 4000),
+        duration: undo == null ? Waits.word : Waits.offer,
       ),
     );
 }
@@ -55,7 +56,7 @@ void sendTrackToChat(BuildContext context, Track track) {
     ..showSnackBar(
       GlassSnackBar(
         content: Text(S.songSentToChat),
-        duration: const Duration(milliseconds: 1400),
+        duration: Waits.word,
       ),
     );
 }
@@ -101,7 +102,7 @@ Future<void> queueTracks(
               ? S.addedSkipped(fresh.length, tracks.length - fresh.length)
               : S.playlistAdded,
         ),
-        duration: const Duration(milliseconds: 1400),
+        duration: Waits.word,
       ),
     );
 }

@@ -261,8 +261,8 @@ class Glass extends StatelessWidget {
     }
     return AnimatedScale(
       scale: lifted ? 1.1 : 1,
-      duration: Motion.of(context, 220),
-      curve: Curves.easeOutBack,
+      duration: Motion.of(context, Motion.spring),
+      curve: Motion.bouncy,
       child: glass,
     );
   }

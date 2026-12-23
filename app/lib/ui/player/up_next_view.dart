@@ -217,7 +217,7 @@ class UpNextView extends StatelessWidget {
             label: S.undo,
             onPressed: () => controller.addMany(cleared),
           ),
-          duration: const Duration(milliseconds: 4000),
+          duration: Waits.offer,
         ),
       );
   }
@@ -278,9 +278,7 @@ class UpNextView extends StatelessWidget {
     }
 
     return CustomScrollView(
-      physics: const BouncingScrollPhysics(
-        parent: AlwaysScrollableScrollPhysics(),
-      ),
+      physics: const AlwaysScrollableScrollPhysics(),
       slivers: [
         // With nothing queued and autoplay on, "Up next" and "nothing is queued" are not said twice over: the one line
         // "Autoplay · plays after your queue" under the buttons is all there is above the suggestions, which are then
@@ -507,7 +505,7 @@ class _ShuffleButtonState extends State<ShuffleButton> {
       ..showSnackBar(
         GlassSnackBar(
           content: Text(S.upNextShuffled),
-          duration: const Duration(milliseconds: 1400),
+          duration: Waits.word,
         ),
       );
   }
@@ -543,8 +541,8 @@ class _ShuffleButtonState extends State<ShuffleButton> {
       on: on,
       icon: AnimatedRotation(
         turns: _turns.toDouble(),
-        duration: Motion.of(context, 420),
-        curve: Curves.easeOutCubic,
+        duration: Motion.of(context, Motion.spring),
+        curve: Motion.snappy,
         child: smart
             ? Stack(
                 clipBehavior: Clip.none,
@@ -1066,7 +1064,6 @@ class _MoodPill extends StatelessWidget {
             ),
             child: Center(
               child: MotionSize(
-                milliseconds: 150,
                 alignment: Alignment.center,
                 child: Row(
                   mainAxisSize: MainAxisSize.min,

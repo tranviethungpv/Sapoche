@@ -74,9 +74,7 @@ class _RoomPageState extends State<RoomPage> {
             clipBehavior: Clip.none,
             children: [
               CustomScrollView(
-              physics: const BouncingScrollPhysics(
-                parent: AlwaysScrollableScrollPhysics(),
-              ),
+              physics: const AlwaysScrollableScrollPhysics(),
               slivers: [
                 SliverToBoxAdapter(
                   child: SizedBox(height: ScrollEdge.topOf(context)),
@@ -835,7 +833,7 @@ class _EmptyRoom extends StatelessWidget {
                     ),
                     Padding(
                       padding: const EdgeInsets.symmetric(vertical: 14),
-                      child: Divider(height: 1, color: p.outlineSoft),
+                      child: const Divider(height: 1),
                     ),
                   ],
                   Row(

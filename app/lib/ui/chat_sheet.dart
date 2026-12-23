@@ -258,8 +258,8 @@ class _ChatSheetState extends State<ChatSheet> with WidgetsBindingObserver {
     if (!_scroll.hasClients) return;
     _scroll.animateTo(
       0,
-      duration: const Duration(milliseconds: 350),
-      curve: Curves.easeOutCubic,
+      duration: const Duration(milliseconds: Motion.spring),
+      curve: Motion.smooth,
     );
   }
 
@@ -279,13 +279,13 @@ class _ChatSheetState extends State<ChatSheet> with WidgetsBindingObserver {
           await Scrollable.ensureVisible(
             context,
             alignment: 0.5,
-            duration: const Duration(milliseconds: 300),
-            curve: Curves.easeInOut,
+            duration: const Duration(milliseconds: Motion.spring),
+            curve: Motion.smooth,
           );
           if (!mounted) return;
           _flashTimer?.cancel();
           setState(() => _flashId = id);
-          _flashTimer = Timer(const Duration(milliseconds: 1400), () {
+          _flashTimer = Timer(Waits.word, () {
             if (mounted) setState(() => _flashId = null);
           });
           return;
@@ -295,7 +295,7 @@ class _ChatSheetState extends State<ChatSheet> with WidgetsBindingObserver {
           // The end of what is held: the page before comes, or there is none and the message is gone
           if (!_c.chatHasOlder.value) return;
           _c.loadOlderChat();
-          await Future<void>.delayed(const Duration(milliseconds: 250));
+          await Future<void>.delayed(Waits.typing);
           continue;
         }
         _scroll.jumpTo(
@@ -441,8 +441,8 @@ class _ChatSheetState extends State<ChatSheet> with WidgetsBindingObserver {
     if (_scroll.hasClients && _scroll.offset > 0) {
       _scroll.animateTo(
         0,
-        duration: const Duration(milliseconds: 200),
-        curve: Curves.easeOut,
+        duration: const Duration(milliseconds: Motion.spring),
+        curve: Motion.smooth,
       );
     }
   }
@@ -1196,7 +1196,6 @@ class _AttachButtons extends StatelessWidget {
     // Part of the field as far as a touch outside it goes: adding must not put the keyboard away
     return TextFieldTapRegion(
       child: MotionSize(
-        milliseconds: 150,
         alignment: Alignment.centerLeft,
         child: collapsed && !preparing
             ? IconButton(
@@ -1677,7 +1676,7 @@ class _NowStrip extends StatelessWidget {
                         Text(
                           current.artist,
                           style: theme.bodySmall?.copyWith(
-                            color: p.textSecondary,
+                            color: p.onCover.textSecondary,
                           ),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
@@ -2047,7 +2046,7 @@ class _Bubble extends StatelessWidget {
           : mine
           ? p.primary.withValues(alpha: 0.75)
           : p.text.withValues(alpha: 0.08),
-      gradient: look != null && mine ? look.mine.scale(0.8) : null,
+      gradient: look != null && mine ? look.mine.scale(0.9) : null,
       borderRadius: BorderRadius.circular(18),
     );
     // Under three quarters of the sheet, as iMessage keeps them: a sheet is at most 640 wide (Material 3), so on a wide
@@ -2427,7 +2426,7 @@ class _Flash extends StatelessWidget {
   Widget build(BuildContext context) {
     return AnimatedContainer(
       key: lit ? const ValueKey('chat-flash') : null,
-      duration: Motion.of(context, 350),
+      duration: Motion.of(context, Motion.long),
       // No decoration at rest: the message is drawn as if nothing wrapped it
       decoration: lit
           ? BoxDecoration(
@@ -2456,7 +2455,7 @@ class _ToNewestButton extends StatelessWidget {
         ignoring: !shown,
         child: AnimatedOpacity(
           opacity: shown ? 1 : 0,
-          duration: Motion.of(context, 150),
+          duration: Motion.of(context, Motion.quick),
           child: Tooltip(
             message: S.chatToNewest,
             child: Glass(
@@ -2667,8 +2666,8 @@ class _SwipeToReplyState extends State<_SwipeToReply> {
           AnimatedContainer(
             duration: _dragging
                 ? Duration.zero
-                : const Duration(milliseconds: 160),
-            curve: Curves.easeOut,
+                : const Duration(milliseconds: Motion.spring),
+            curve: Motion.snappy,
             transform: Matrix4.translationValues(_dx, 0, 0),
             child: widget.child,
           ),

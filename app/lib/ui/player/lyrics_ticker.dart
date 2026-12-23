@@ -49,7 +49,7 @@ class _LyricsTickerState extends State<LyricsTicker> {
   bool _playing = false;
 
   late final LowRateTimer _ticker = LowRateTimer(
-    const Duration(milliseconds: 200),
+    Waits.beat,
     _update,
   );
 
@@ -125,7 +125,6 @@ class _LyricsTickerState extends State<LyricsTicker> {
           ? lyrics.lineAt(_c.positionMs() + _leadMs)
           : null;
       return MotionSize(
-        milliseconds: 200,
         alignment: Alignment.topCenter,
         child: show
             // A line that runs sideways repaints every frame: in a layer of its own, so that the cover and the colours
@@ -190,7 +189,7 @@ class _Lines extends StatelessWidget {
         ? 0
         : positionMs - lines[active!].ms;
     return AnimatedSwitcher(
-      duration: Motion.of(context, 250),
+      duration: Motion.of(context, Motion.medium),
       layoutBuilder: (current, previous) => Stack(
         alignment: Alignment.centerLeft,
         children: [...previous, ?current],

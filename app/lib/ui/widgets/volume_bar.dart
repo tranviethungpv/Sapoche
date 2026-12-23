@@ -64,7 +64,7 @@ class _VolumeBarState extends State<VolumeBar> {
                         builder: (context, level, _) =>
                             TweenAnimationBuilder<double>(
                               tween: Tween(end: _dragging ? 10 : 5),
-                              duration: Motion.of(context, 160),
+                              duration: Motion.of(context, Motion.quick),
                               curve: Curves.easeOut,
                               builder: (context, height, _) => ClipRRect(
                                 borderRadius: BorderRadius.circular(height),

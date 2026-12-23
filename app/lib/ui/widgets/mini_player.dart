@@ -44,8 +44,8 @@ class MiniPlayer extends StatelessWidget {
         final current = controller.snapshot.current;
         final offered = roomOffered(context, controller);
         return AnimatedSwitcher(
-          duration: Motion.of(context, 280),
-          switchInCurve: Curves.easeOutCubic,
+          duration: Motion.of(context, Motion.medium),
+          switchInCurve: Motion.curve,
           // A new list empties the queue and fills it again at once: the capsule that was leaving is dropped as the
           // new one comes, as the two cannot share the keys the opening player finds the capsule and its cover by
           layoutBuilder: (shown, leaving) => Stack(

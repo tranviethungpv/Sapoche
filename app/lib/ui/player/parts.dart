@@ -182,8 +182,8 @@ class PlayerCoverArt extends StatelessWidget {
       // Paused covers shrink, like in Apple Music; the shadow settles with the cover rather than jumping ahead of it
       builder: (context, _) => TweenAnimationBuilder<double>(
         tween: Tween(end: controller.isPlaying || !look.coverShrinks ? 1 : 0),
-        duration: Motion.of(context, 420),
-        curve: Curves.easeOutBack,
+        duration: Motion.of(context, Motion.spring),
+        curve: Motion.bouncy,
         builder: (context, t, child) {
           // A cover that does not shrink lies flat on the ground, with no shadow under it
           final shadows = context.shadowsOf([
@@ -1116,7 +1116,7 @@ class ModePill extends StatelessWidget {
             height: touchSize,
             child: Center(
               child: AnimatedContainer(
-                duration: Motion.of(context, 200),
+                duration: Motion.of(context, Motion.short),
                 width: 52,
                 height: 32,
                 decoration: BoxDecoration(

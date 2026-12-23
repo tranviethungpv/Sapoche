@@ -366,7 +366,7 @@ class _TallState extends State<_Tall> {
                 ignoring: !past,
                 child: AnimatedOpacity(
                   opacity: past ? 1 : 0,
-                  duration: Motion.of(context, 160),
+                  duration: Motion.of(context, Motion.quick),
                   child: ExcludeSemantics(
                     excluding: !past,
                     child: _StickyHeader(
@@ -853,7 +853,7 @@ class _LiveLinesState extends State<_LiveLines> {
   static const _before = 1;
 
   late final LowRateTimer _ticker = LowRateTimer(
-    const Duration(milliseconds: 200),
+    Waits.beat,
     _update,
   );
   int _active = 0;
@@ -899,7 +899,7 @@ class _LiveLinesState extends State<_LiveLines> {
         .toInt();
     final end = min(lines.length, start + _shown);
     return AnimatedSwitcher(
-      duration: Motion.of(context, 300),
+      duration: Motion.of(context, Motion.long),
       child: Column(
         key: ValueKey(start),
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -910,7 +910,7 @@ class _LiveLinesState extends State<_LiveLines> {
                 padding: const EdgeInsets.symmetric(vertical: 2),
                 child: AnimatedOpacity(
                   opacity: i == _active ? 1 : 0.5,
-                  duration: Motion.of(context, 300),
+                  duration: Motion.of(context, Motion.long),
                   child: Text(
                     lines[i].text,
                     maxLines: 2,

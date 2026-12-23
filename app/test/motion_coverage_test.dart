@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 /// Calls that are left out, and why. A key is the file and a word of the call.
 const _exceptions = <String, String>{
+  'ui/widgets/motion.dart AnimatedSize': 'is Motion itself, and built only when motion is on',
   'ui/photo_viewer.dart AnimatedContainer':
       'the picture follows the finger as it is pulled down',
   'ui/chat_sheet.dart AnimatedContainer(\n            duration: _dragging':
@@ -82,5 +83,27 @@ void main() {
       }
     }
     expect(lacking, isEmpty, reason: lacking.join('\n'));
+  });
+
+  test('no time is written by hand: a motion asks Motion, a wait asks Waits or has a name of its own', () {
+    // A number of milliseconds in the interface, but for the declaration of a constant that says what it is
+    final number = RegExp(
+      r'(?:Duration\(\s*milliseconds:\s*|Motion\.of\(\s*context,\s*)\d',
+    );
+    const owners = {'ui/widgets/motion.dart', 'ui/player/player_motion.dart'};
+    final byHand = <String>[];
+    for (final file in _sources()) {
+      final path = file.path.replaceFirst('lib/', '');
+      if (owners.contains(path) || !(path.startsWith('ui/') || path == 'app.dart')) continue;
+      final source = file.readAsStringSync();
+      for (final match in number.allMatches(source)) {
+        final before = source.substring(0, match.start);
+        final start = before.lastIndexOf(RegExp(r'[;{}]\s')) + 1;
+        final statement = before.substring(start).replaceAll(RegExp(r'^\s*//.*\n', multiLine: true), '').trimLeft();
+        if (statement.startsWith('static const ') || statement.startsWith('const ')) continue;
+        byHand.add(_where(file, source, match.start));
+      }
+    }
+    expect(byHand, isEmpty, reason: byHand.join('\n'));
   });
 }

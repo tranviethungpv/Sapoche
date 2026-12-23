@@ -206,7 +206,7 @@ class Artwork extends StatelessWidget {
                 else
                   AnimatedOpacity(
                     opacity: frame == null ? 0 : 1,
-                    duration: Motion.of(context, 300),
+                    duration: Motion.of(context, Motion.long),
                     child: crop(child),
                   ),
               ],

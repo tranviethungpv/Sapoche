@@ -4,7 +4,7 @@ import 'package:sapoche/data/calm.dart';
 import 'package:sapoche/ui/widgets/appear.dart';
 import 'package:sapoche/ui/widgets/motion.dart';
 
-/// The interface's motion: none longer than 300 ms, and none at all while the system asks for less or the phone is
+/// The interface's motion: springs like Apple's, short fades, and none at all while the system asks for less or the phone is
 /// warm, in battery saver or set to "Light effects" (`docs/plans/2026-11-11-ui-polish.md`, G11).
 void main() {
   tearDown(() => Calm.chosen = null);
@@ -21,10 +21,23 @@ void main() {
       .opacity
       .value;
 
-  test('no motion takes longer than 300 ms', () {
-    for (final ms in [Motion.short, Motion.medium, Motion.long]) {
+  test('what fades takes at most 300 ms, and a spring has all but arrived by then', () {
+    for (final ms in [Motion.quick, Motion.short, Motion.medium, Motion.long]) {
       expect(ms, lessThanOrEqualTo(300));
     }
+    for (final spring in [Motion.smooth, Motion.snappy, Motion.bouncy]) {
+      expect(spring.transform(300 / Motion.spring), closeTo(1, 0.05));
+      // At rest where it stops: no jump in the last frame
+      expect(spring.transform(0.9999), closeTo(1, 0.002));
+    }
+  });
+
+  test('the springs go past their place as far as Apple\'s do: not, a hair, and so that it is seen', () {
+    double most(Curve c) =>
+        [for (var i = 0; i <= 200; i++) c.transform(i / 200)].reduce((a, b) => a > b ? a : b);
+    expect(most(Motion.smooth), lessThanOrEqualTo(1));
+    expect(most(Motion.snappy), inInclusiveRange(1.003, 1.01));
+    expect(most(Motion.bouncy), inInclusiveRange(1.03, 1.06));
   });
 
   group('the durations', () {
@@ -45,7 +58,7 @@ void main() {
       );
       await pump(false);
       expect(Motion.of(context, 240), const Duration(milliseconds: 240));
-      expect(Motion.sheet(context).duration, const Duration(milliseconds: 280));
+      expect(Motion.sheet(context).duration, const Duration(milliseconds: Motion.spring));
       await pump(true);
       expect(Motion.of(context, 240), Duration.zero);
       expect(Motion.sheet(context), AnimationStyle.noAnimation);
@@ -75,7 +88,7 @@ void main() {
   group('somebody who comes in', () {
     const face = SizedBox(key: ValueKey('face'), width: 40, height: 40);
 
-    testWidgets('pops in over under 300 ms', (tester) async {
+    testWidgets('pops in on a spring', (tester) async {
       await tester.pumpWidget(
         host(reduce: false, child: const Pop(animate: true, child: face)),
       );
@@ -84,7 +97,7 @@ void main() {
       final half = opacityOf(tester, find.byKey(const ValueKey('face')));
       expect(half, greaterThan(0));
       expect(half, lessThan(1));
-      await tester.pump(const Duration(milliseconds: 160));
+      await tester.pump(const Duration(milliseconds: Motion.spring - 140));
       expect(opacityOf(tester, find.byKey(const ValueKey('face'))), 1);
     });
 

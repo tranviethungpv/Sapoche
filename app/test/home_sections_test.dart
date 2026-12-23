@@ -22,7 +22,7 @@ import 'home_page_test.dart' show openHome, song;
 
 Finder get _scrollable => find
     .descendant(
-      of: find.byType(RefreshIndicator),
+      of: find.byKey(const ValueKey('home-list')),
       matching: find.byType(Scrollable),
     )
     .first;
@@ -584,7 +584,8 @@ void main() {
     ) async {
       await openHome(tester, prepare: heardSongs);
       await _scrollTo(tester, find.text('Try something new'));
-      await tester.drag(_scrollable, const Offset(0, 900));
+      // Back to the top without a pull past it, which would load the page again
+      tester.state<ScrollableState>(_scrollable).position.jumpTo(0);
       await tester.pumpAndSettle();
       await _scrollTo(tester, find.text('Try something new'));
       final prefs = await SharedPreferences.getInstance();

@@ -2574,9 +2574,7 @@ class _SettingsList extends StatelessWidget {
         clipBehavior: Clip.none,
         children: [
           ListView(
-            physics: const BouncingScrollPhysics(
-              parent: AlwaysScrollableScrollPhysics(),
-            ),
+            physics: const AlwaysScrollableScrollPhysics(),
             // The mini player and the tab bar are drawn over the end of the page: it scrolls clear of them, so the
             // last button (Install, Download) can be reached however long the text above it is
             padding: EdgeInsets.fromLTRB(
@@ -2980,7 +2978,6 @@ class _Tiles extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final p = context.palette;
     return Glass(
       alone: true,
       borderRadius: BorderRadius.circular(SapocheTheme.groupRadius),
@@ -2989,11 +2986,7 @@ class _Tiles extends StatelessWidget {
         children: [
           for (var i = 0; i < children.length; i++) ...[
             if (i > 0)
-              Divider(
-                height: 1,
-                indent: 16,
-                color: p.text.withValues(alpha: 0.07),
-              ),
+              const Divider(height: 1, indent: 16),
             children[i],
           ],
         ],

@@ -6,8 +6,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="description" content="Listen to YouTube music together, in the same beat.">
-  <meta name="theme-color" content="#C4456B" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#0E0A0C" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#FFFFFF" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
   <meta name="color-scheme" content="light dark">
 
   <!-- iOS meta tags & icons -->
@@ -22,9 +22,9 @@
   <title>Sapoche</title>
 
   <style>
-    :root { --base: #ffffff; --wash: #ffe3ec; --primary: #c4456b; }
-    @media (prefers-color-scheme: dark) { :root { --base: #0e0a0c; --wash: #3b1826; --primary: #f291ac; } }
-    html, body { margin: 0; height: 100%; background: linear-gradient(var(--wash), var(--base) 60%); overflow: hidden; overscroll-behavior: none; }
+    :root { --base: #ffffff; --primary: #c4456b; }
+    @media (prefers-color-scheme: dark) { :root { --base: #000000; --primary: #f291ac; } }
+    html, body { margin: 0; height: 100%; background: var(--base); overflow: hidden; overscroll-behavior: none; }
     /* Shown while the app downloads; the app draws over it */
     #boot { position: fixed; inset: 0; display: grid; place-items: center; }
     #boot i { width: 28px; height: 28px; border-radius: 50%; border: 3px solid transparent; border-top-color: var(--primary); animation: spin 0.9s linear infinite; }

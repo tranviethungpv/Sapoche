@@ -12,22 +12,45 @@ double contrast(Color a, Color b) {
 }
 
 void main() {
-  test('the quietest words of the light theme can still be read on its page and on the wash at its top', () {
-    const p = Palette.light;
-    for (final (name, color) in [
-      ('textTertiary', p.textTertiary),
-      ('success', p.success),
-    ]) {
-      for (final (where, background) in [
-        ('base', p.base),
-        ('washTop', p.washTop),
+  /// What words stand on: the page, a card, and a group of rows or a chosen row, which are see-through over them.
+  List<(String, Color)> grounds(Palette p) => [
+    ('base', p.base),
+    ('surface', p.surface),
+    ('surfaceRaised', p.surfaceRaised),
+    ('a veil on the page', Color.alphaBlend(p.veil, p.base)),
+    ('a veil on a sheet', Color.alphaBlend(p.veil, p.sheet)),
+  ];
+
+  test('the grounds are those of iOS, and a veil on the page is its grouped grey', () {
+    expect(Palette.light.base, const Color(0xFFFFFFFF));
+    expect(Palette.dark.base, const Color(0xFF000000));
+    Color on(Palette p, Color veil) => Color.alphaBlend(veil, p.base);
+    expect(on(Palette.light, Palette.light.veil).toARGB32(), 0xFFF2F2F7);
+    expect(on(Palette.light, Palette.light.veilStrong).toARGB32(), 0xFFE5E5EA);
+    expect(on(Palette.dark, Palette.dark.veil).toARGB32(), 0xFF1C1C1E);
+    expect(on(Palette.dark, Palette.dark.veilStrong).toARGB32(), 0xFF2C2C2E);
+  });
+
+  test('quiet words can be read on every ground, the chosen row too', () {
+    for (final p in [Palette.light, Palette.dark]) {
+      for (final (name, color) in [
+        ('textSecondary', p.textSecondary),
+        ('textTertiary', p.textTertiary),
+        ('success', p.success),
+        ('error', p.error),
       ]) {
-        expect(
-          contrast(color, background),
-          greaterThanOrEqualTo(4.5),
-          reason: '$name on $where',
-        );
+        for (final (where, ground) in grounds(p)) {
+          expect(
+            contrast(color, ground),
+            greaterThanOrEqualTo(4.5),
+            reason: '$name on $where, ${p.brightness}',
+          );
+        }
       }
+      expect(
+        contrast(p.textSecondary, Color.alphaBlend(p.veilStrong, p.base)),
+        greaterThanOrEqualTo(4.5),
+      );
     }
   });
 
@@ -87,11 +110,6 @@ void main() {
             greaterThanOrEqualTo(4.5),
             reason: '$name on base $id',
           );
-          expect(
-            contrast(text, p.washTop),
-            greaterThanOrEqualTo(4.5),
-            reason: '$name on washTop $id',
-          );
         }
         expect(
           contrast(p.onSnack, p.snack),
@@ -102,16 +120,36 @@ void main() {
     }
   });
 
-  test('a colour takes the hue of the pick through the whole palette', () {
-    final blue = Palette.forAccent(const Color(0xFF2F6FDE), Brightness.light);
-    for (final color in [
-      blue.washTop,
-      blue.surfaceRaised,
-      blue.menu,
-      blue.outline,
-    ]) {
-      final hue = HSLColor.fromColor(color).hue;
-      expect(hue, closeTo(HSLColor.fromColor(const Color(0xFF2F6FDE)).hue, 3));
+  test('a colour takes the hue of the pick in what is the accent\'s, and the greys stay grey', () {
+    const pick = Color(0xFF2F6FDE);
+    for (final brightness in Brightness.values) {
+      final blue = Palette.forAccent(pick, brightness);
+      final pink = brightness == Brightness.light ? Palette.light : Palette.dark;
+      for (final color in [blue.primary, blue.primaryContainer, blue.link]) {
+        expect(
+          HSLColor.fromColor(color).hue,
+          closeTo(HSLColor.fromColor(pick).hue, 3),
+        );
+      }
+      for (final grey in <Color Function(Palette)>[
+        (p) => p.base,
+        (p) => p.surface,
+        (p) => p.surfaceRaised,
+        (p) => p.text,
+        (p) => p.textSecondary,
+        (p) => p.separator,
+        (p) => p.veil,
+        (p) => p.sheet,
+      ]) {
+        expect(grey(blue), grey(pink));
+      }
     }
+  });
+
+  test('Apple Blue on black is the blue iOS has there', () {
+    expect(
+      Palette.forAccent(Palette.appleBlue, Brightness.dark).primary,
+      const Color(0xFF0A84FF),
+    );
   });
 }

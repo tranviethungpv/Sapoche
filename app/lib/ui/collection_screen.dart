@@ -332,7 +332,7 @@ class _ContentState extends State<_Content> {
         ..showSnackBar(
           GlassSnackBar(
             content: Text(S.playlistAdded),
-            duration: const Duration(milliseconds: 1400),
+            duration: Waits.word,
           ),
         );
     }
@@ -588,9 +588,7 @@ class _ContentState extends State<_Content> {
           ),
           body: CustomScrollView(
             controller: _scroll,
-            physics: const BouncingScrollPhysics(
-              parent: AlwaysScrollableScrollPhysics(),
-            ),
+            physics: const AlwaysScrollableScrollPhysics(),
             slivers: [
               SliverPadding(
                 padding: EdgeInsets.symmetric(horizontal: gutter),
@@ -662,7 +660,6 @@ class _ContentState extends State<_Content> {
                 ? () => setState(() => _open = !_open)
                 : null,
             child: MotionSize(
-              milliseconds: 220,
               alignment: wide ? Alignment.topLeft : Alignment.topCenter,
               child: Column(
                 crossAxisAlignment: wide

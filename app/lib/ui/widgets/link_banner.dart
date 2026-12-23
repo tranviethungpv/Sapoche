@@ -26,7 +26,7 @@ class LinkBanner extends StatelessWidget {
     final p = context.palette;
     final text = _text;
     return AnimatedSwitcher(
-      duration: Motion.of(context, 250),
+      duration: Motion.of(context, Motion.medium),
       transitionBuilder: (child, animation) => SizeTransition(
         sizeFactor: animation,
         child: FadeTransition(opacity: animation, child: child),

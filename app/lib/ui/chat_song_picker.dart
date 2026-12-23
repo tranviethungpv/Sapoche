@@ -87,8 +87,8 @@ class _SongPickerState extends State<_SongPicker> {
       return;
     }
     setState(() {});
-    _debounce = Timer(const Duration(milliseconds: 450), () => _search(query));
-    _suggestTimer = Timer(const Duration(milliseconds: 250), () => _suggest(query));
+    _debounce = Timer(Waits.typed, () => _search(query));
+    _suggestTimer = Timer(Waits.typing, () => _suggest(query));
   }
 
   Future<void> _suggest(String query) async {

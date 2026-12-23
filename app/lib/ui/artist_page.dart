@@ -252,9 +252,7 @@ class _ContentState extends State<_Content> {
               SizedBox(width: split.gap),
               Expanded(
                 child: ListView(
-                  physics: const BouncingScrollPhysics(
-                    parent: AlwaysScrollableScrollPhysics(),
-                  ),
+                  physics: const AlwaysScrollableScrollPhysics(),
                   padding: EdgeInsets.only(
                     top: 8,
                     bottom: HomeShell.bottomInsetOf(context),
@@ -303,9 +301,7 @@ class _ContentState extends State<_Content> {
       ],
     );
     return ListView(
-      physics: const BouncingScrollPhysics(
-        parent: AlwaysScrollableScrollPhysics(),
-      ),
+      physics: const AlwaysScrollableScrollPhysics(),
       padding: EdgeInsets.fromLTRB(
         gutter,
         0,
@@ -458,7 +454,6 @@ class _ContentState extends State<_Content> {
         child: FocusTap(
           onTap: () => setState(() => _open = !_open),
           child: MotionSize(
-            milliseconds: 220,
             alignment: Alignment.topCenter,
             child: Text(
               page.description!,
@@ -525,7 +520,7 @@ class _LatestReleaseCardState extends State<_LatestReleaseCard> {
           ..showSnackBar(
             GlassSnackBar(
               content: Text(S.playlistAdded),
-              duration: const Duration(milliseconds: 1400),
+              duration: Waits.word,
             ),
           );
       }

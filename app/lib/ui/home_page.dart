@@ -37,6 +37,7 @@ import 'widgets/kept_alive.dart';
 import 'widgets/meta_line.dart';
 import 'widgets/on_screen.dart';
 import 'widgets/play_actions.dart';
+import 'widgets/pull_refresh.dart';
 import 'widgets/scroll_edge.dart';
 import 'widgets/song_card.dart';
 import 'widgets/touch_box.dart';
@@ -231,33 +232,37 @@ class _HomePageState extends State<HomePage> {
                   ? _heroCount(box.maxWidth, home.mixes.length)
                   : 0;
               final shelves = _shelves(context, home, heroes);
-              return RefreshIndicator(
-                onRefresh: _refresh,
-                edgeOffset: top,
-                child: ListView(
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  padding: EdgeInsets.only(
-                    top: top,
-                    bottom: HomeShell.bottomInsetOf(context),
-                  ),
-                  children: [
-                    const _Header(),
-                    const RecapHomeCard(),
-                    // Rows that are empty until the network answers are kept, see [KeptAlive]
-                    const KeptAlive(child: _FriendsListening()),
-                    if (home.isEmpty) ...[
-                      const _Welcome(),
-                      const _ListenWithFriends(),
-                    ],
-                    MadeForYou(
-                      mixes: _mixPicks(home),
-                      own: _ownPicks(home),
+              return CustomScrollView(
+                key: const ValueKey('home-list'),
+                physics: const AlwaysScrollableScrollPhysics(),
+                slivers: [
+                  PullRefresh(onRefresh: _refresh, top: top),
+                  SliverPadding(
+                    padding: EdgeInsets.only(
+                      top: top,
+                      bottom: HomeShell.bottomInsetOf(context),
                     ),
-                    if (heroes > 0)
-                      _Heroes(mixes: home.mixes.take(heroes).toList()),
-                    for (final id in _order) ?shelves[id],
-                  ],
-                ),
+                    sliver: SliverList.list(
+                      children: [
+                        const _Header(),
+                        const RecapHomeCard(),
+                        // Rows that are empty until the network answers are kept, see [KeptAlive]
+                        const KeptAlive(child: _FriendsListening()),
+                        if (home.isEmpty) ...[
+                          const _Welcome(),
+                          const _ListenWithFriends(),
+                        ],
+                        MadeForYou(
+                          mixes: _mixPicks(home),
+                          own: _ownPicks(home),
+                        ),
+                        if (heroes > 0)
+                          _Heroes(mixes: home.mixes.take(heroes).toList()),
+                        for (final id in _order) ?shelves[id],
+                      ],
+                    ),
+                  ),
+                ],
               );
             },
           );
@@ -514,6 +519,9 @@ class _Shelf extends StatefulWidget {
 }
 
 class _ShelfState extends State<_Shelf> {
+  /// A touch longer than this is a press and hold, not a tap.
+  static const _tapWithin = Duration(milliseconds: 500);
+
   Offset? _down;
   Duration _at = Duration.zero;
 
@@ -539,7 +547,7 @@ class _ShelfState extends State<_Shelf> {
       // A short touch that stayed where it began is a tap; a finger that dragged the row sideways is not
       if (down != null &&
           (e.position - down).distance < 18 &&
-          e.timeStamp - _at < const Duration(milliseconds: 500)) {
+          e.timeStamp - _at < _tapWithin) {
         widget.onTouched(widget.id);
       }
     },

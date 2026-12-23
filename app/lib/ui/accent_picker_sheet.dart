@@ -114,11 +114,7 @@ class _Preview extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [palette.washTop, palette.base],
-        ),
+        color: palette.base,
         borderRadius: BorderRadius.circular(SapocheTheme.groupRadius),
         border: Border.all(color: palette.outline),
       ),

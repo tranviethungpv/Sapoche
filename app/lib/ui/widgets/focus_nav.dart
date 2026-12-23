@@ -134,7 +134,7 @@ class _FocusScaleState extends State<FocusScale> {
       onFocusChange: (focused) => setState(() => _focused = focused),
       child: AnimatedScale(
         scale: _focused && keysAreInUse ? widget.scale : 1,
-        duration: Motion.of(context, 120),
+        duration: Motion.of(context, Motion.quick),
         curve: Curves.easeOut,
         child: widget.child,
       ),
@@ -441,7 +441,7 @@ class _FocusRingLayerState extends State<FocusRingLayer>
     super.initState();
     FocusManager.instance.addListener(_changed);
     _watch = Timer.periodic(
-      const Duration(milliseconds: 200),
+      Waits.beat,
       (_) => _recheck(),
     );
   }

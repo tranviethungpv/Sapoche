@@ -53,7 +53,7 @@ class _FlatBackdropState extends State<FlatBackdrop> {
     final floor = light ? Palette.light.base : FlatBackdrop.floor;
     return TweenAnimationBuilder<Color?>(
       tween: ColorTween(end: _tone ?? floor),
-      duration: Motion.of(context, 600),
+      duration: Motion.of(context, Motion.tint),
       builder: (context, tone, _) {
         final top = tone ?? floor;
         // In the light theme it does not fade to plain white: the lower part keeps a good deal of the colour

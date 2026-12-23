@@ -17,9 +17,12 @@ class SkeletonList extends StatefulWidget {
 
 class _SkeletonListState extends State<SkeletonList>
     with SingleTickerProviderStateMixin {
+  /// How long the light takes across the rows.
+  static const _once = Duration(milliseconds: 1400);
+
   late final AnimationController _sweep = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 1400),
+    duration: _once,
   );
 
   @override

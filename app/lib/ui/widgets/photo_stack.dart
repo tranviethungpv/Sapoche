@@ -10,6 +10,7 @@ import '../../theme/theme.dart';
 import 'album_image.dart';
 import 'on_screen.dart';
 import 'focus_nav.dart';
+import 'motion.dart';
 
 /// The place on screen of what [context] draws, for a page to grow out of.
 Rect? screenRectOf(BuildContext context) {
@@ -173,7 +174,7 @@ class _PhotoStackState extends State<PhotoStack> with TickerProviderStateMixin {
   void _down(PointerDownEvent event) {
     _pressing = true;
     _downAt = event.position;
-    _press.animateTo(1, duration: const Duration(milliseconds: 90), curve: Curves.easeOut);
+    _press.animateTo(1, duration: const Duration(milliseconds: Motion.quick), curve: Curves.easeOut);
   }
 
   void _moved(PointerMoveEvent event) {

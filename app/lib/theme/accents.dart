@@ -11,6 +11,7 @@ const accentPresets = <(String, Color)>[
   ('green', Color(0xFF2E7D4F)),
   ('teal', Color(0xFF00796B)),
   ('blue', Color(0xFF2F6FDE)),
+  ('apple', Palette.appleBlue),
   ('purple', Color(0xFF7B4FD1)),
   ('graphite', Color(0xFF5B5560)),
 ];

@@ -33,8 +33,8 @@ class PlayerBar extends StatelessWidget {
       builder: (context, _) {
         final offered = roomOffered(context, controller);
         return AnimatedSwitcher(
-        duration: Motion.of(context, 280),
-        switchInCurve: Curves.easeOutCubic,
+        duration: Motion.of(context, Motion.medium),
+        switchInCurve: Motion.curve,
         // The bar that was leaving is dropped as a new one comes, see MiniPlayer
         layoutBuilder: (shown, leaving) => Stack(
           alignment: Alignment.center,

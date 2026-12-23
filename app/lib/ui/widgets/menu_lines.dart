@@ -116,11 +116,7 @@ class _MenuRuleState extends State<_MenuRule> {
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 4),
-    child: Divider(
-      height: 1,
-      thickness: 0.5,
-      color: context.palette.text.withValues(alpha: 0.14),
-    ),
+    child: const Divider(height: 1),
   );
 }
 
@@ -184,7 +180,6 @@ class _QuickRow extends PopupMenuEntry<String> {
 class _QuickRowState extends State<_QuickRow> {
   @override
   Widget build(BuildContext context) {
-    final p = context.palette;
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -212,7 +207,7 @@ class _QuickRowState extends State<_QuickRow> {
             ),
           ),
         ),
-        Divider(height: 1, thickness: 0.5, color: p.text.withValues(alpha: 0.14)),
+        const Divider(height: 1),
       ],
     );
   }
@@ -547,7 +542,6 @@ class ActionSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final p = context.palette;
     Widget row(MenuLine line) => SheetTile(
       key: ValueKey('menu-${line.value}'),
       icon: line.icon,
@@ -594,7 +588,7 @@ class ActionSheet extends StatelessWidget {
               ),
             for (final (i, line) in regular.indexed) ...[
               if (i > 0 && line.apart)
-                Divider(height: 17, thickness: 0.5, color: p.text.withValues(alpha: 0.12)),
+                const Divider(height: 17),
               row(line),
             ],
           ],
