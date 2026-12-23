@@ -8,6 +8,7 @@ import 'package:sapoche/data/backend.dart';
 import 'package:sapoche/data/calm.dart';
 import 'package:sapoche/data/models.dart' show PlayerPosition;
 import 'package:sapoche/ui/player/centred_player.dart';
+import 'package:sapoche/ui/player/lyrics_view.dart';
 import 'package:sapoche/ui/player/parts.dart' show NowPlayingPanel;
 import 'package:sapoche/ui/player/player_motion.dart';
 import 'package:sapoche/ui/player_sheet.dart';
@@ -273,6 +274,81 @@ void main() {
             .where((o) => o.opacity > 0 && o.opacity < 1);
         expect(faded, isNotEmpty, reason: 'part-way through the fade');
         await settle(tester);
+        expect(tester.takeException(), isNull);
+      });
+    }
+
+    // Owner 2026-12-23: Classic and Cards were to move as the full cover does, the cover to the left and the panel in
+    // from the right, and back
+    for (final style in [PlayerStyle.classic, PlayerStyle.spotify]) {
+      testWidgets('${style.name} on a tablet on its side: a panel slides in from the right and the cover goes left', (
+        tester,
+      ) async {
+        addTearDown(tester.view.reset);
+        await openOnSide(tester, style, 1280, 800);
+        await moving(tester);
+        Rect cover() => flying().evaluate().isNotEmpty ? tester.getRect(flying()) : tester.getRect(find.byType(CoverSlot));
+        double? panel() {
+          final f = find.byType(LyricsView);
+          return f.evaluate().isEmpty ? null : tester.getRect(f).left;
+        }
+
+        Future<(List<double>, List<double>)> film(NowPlayingPanel to) async {
+          await choose(tester, to);
+          final covers = <double>[], panels = <double>[];
+          for (var i = 0; i < 44; i++) {
+            covers.add(cover().left);
+            if (panel() case final x?) panels.add(x);
+            await tester.pump(const Duration(milliseconds: 16));
+          }
+          expect(tester.takeException(), isNull);
+          return (covers, panels);
+        }
+
+        final shut = cover();
+        final (going, coming) = await film(NowPlayingPanel.lyrics);
+        final open = cover();
+        expect(open.width, closeTo(shut.width, 1), reason: 'as large as before');
+        expect(open.left, lessThan(shut.left - 20));
+        expect(going.first, closeTo(shut.left, 12), reason: 'leaves from where it was');
+        expect(going.toSet().length, greaterThan(8), reason: 'on its way, not at once');
+        expect(coming.first, greaterThan(coming.last + PlayerMotion.slide * 0.7), reason: 'from the right');
+        expect(coming.toSet().length, greaterThan(8));
+        final (back, leaving) = await film(NowPlayingPanel.cover);
+        expect(cover().left, closeTo(shut.left, 1));
+        expect(back.first, closeTo(open.left, 12));
+        expect(back.toSet().length, greaterThan(8));
+        expect(leaving.last, greaterThan(leaving.first + 20), reason: 'out to the right');
+        // Quickly there and back again: it turns round where it is
+        await choose(tester, NowPlayingPanel.lyrics);
+        await tester.pump(const Duration(milliseconds: 60));
+        final there = cover().left;
+        await choose(tester, NowPlayingPanel.cover);
+        expect(cover().left, closeTo(there, 14));
+        await settle(tester);
+        expect(cover().left, closeTo(shut.left, 1));
+        expect(tester.takeException(), isNull);
+      });
+
+      testWidgets('${style.name} on its side: one panel for another rises, and at the Light effects nothing slides', (
+        tester,
+      ) async {
+        addTearDown(tester.view.reset);
+        await openOnSide(tester, style, 1280, 800);
+        await moving(tester);
+        await choose(tester, NowPlayingPanel.upNext);
+        await settle(tester);
+        final open = tester.getRect(find.byType(CoverSlot));
+        await choose(tester, NowPlayingPanel.lyrics);
+        final x = tester.getRect(find.byType(LyricsView)).left;
+        await settle(tester);
+        expect(tester.getRect(find.byType(LyricsView)).left, closeTo(x, 0.5));
+        expect(tester.getRect(find.byType(CoverSlot)), open);
+        Calm.chosen = EffectsLevel.light;
+        await choose(tester, NowPlayingPanel.cover);
+        final at = tester.getRect(find.byType(CoverSlot)).left;
+        await settle(tester);
+        expect(tester.getRect(find.byType(CoverSlot)).left, closeTo(at, 0.5), reason: 'there at once');
         expect(tester.takeException(), isNull);
       });
     }

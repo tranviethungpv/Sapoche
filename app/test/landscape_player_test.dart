@@ -163,8 +163,12 @@ void main() {
         final shut = at(false), open = at(true);
         expect(open.panelBeside, isTrue, reason: '$size');
         expect(open.side, isNull, reason: '$size');
-        expect(open.cover, shut.cover, reason: '$size');
-        expect(open.controls.left, shut.controls.left, reason: '$size');
+        expect(open.cover.size, shut.cover.size, reason: '$size: not shrunk');
+        expect(open.cover.top, shut.cover.top, reason: '$size');
+        expect(open.cover.left, lessThanOrEqualTo(shut.cover.left), reason: '$size: to the left for the panel');
+        expect(open.controls.width, greaterThanOrEqualTo(shut.controls.width - 1), reason: '$size');
+        expect(open.controls.left, greaterThan(open.cover.right), reason: '$size');
+        expect(open.controls.right, lessThanOrEqualTo(f.content.right + 1), reason: '$size');
         expect(open.controls.height, f.content.height, reason: '$size');
       }
       final wide = ClassicLandscape.of(
@@ -194,6 +198,19 @@ void main() {
         isNull,
         reason: 'a wide face keeps its cover',
       );
+    });
+
+    test('a panel of the cards on a tablet moves the face to the left as it is', () {
+      for (final size in [const Size(1205, 753), const Size(1180, 820), const Size(1366, 1024)]) {
+        final f = LandscapeFrame(size, EdgeInsets.zero);
+        CardsLandscape at(bool panel) => CardsLandscape.of(f, inRoom: false, ratio: 2, panel: panel);
+        final shut = at(false), open = at(true);
+        expect(open.face.size, shut.face.size, reason: '$size');
+        expect(open.face.left, lessThan(shut.face.left), reason: '$size');
+        expect(open.cards.left, greaterThan(open.face.right), reason: '$size');
+        expect(open.cards.width, greaterThan(shut.cards.width), reason: '$size');
+        expect(open.cards.right, lessThanOrEqualTo(f.content.right + 1), reason: '$size');
+      }
     });
 
     test('the full cover runs from the left edge to the foot, its right edge on a whole pixel', () {
@@ -637,7 +654,9 @@ void main() {
               expect(cover.size, before.size, reason: 'moved as it is');
               expect(cover.left, lessThan(before.left));
             } else if (style != PlayerStyle.spotify) {
-              expect(cover, before, reason: 'not moved, not shrunk');
+              expect(cover.size.width, closeTo(before.width, 1), reason: 'not shrunk');
+              expect(cover.top, closeTo(before.top, 1));
+              expect(cover.left, lessThanOrEqualTo(before.left), reason: 'to the left for the panel');
             } else if (!keeps) {
               expect(cover.height, greaterThan(before.height));
             }

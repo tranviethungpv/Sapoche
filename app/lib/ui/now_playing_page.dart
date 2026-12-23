@@ -199,7 +199,13 @@ class _BodyState extends State<_Body> with TickerProviderStateMixin {
     if (level != PlayerMotionLevel.full) return;
     _sampler.forward(from: 0);
     // There the cover slides with the controls under it, as one column
-    if (!_turned && layout == _Layout.centred) return;
+    if (!_turned &&
+        (layout == _Layout.centred ||
+            layout == _Layout.side &&
+                widget.style == PlayerStyle.spotify &&
+                CardsLandscape.keepsFace(size))) {
+      return;
+    }
     final root = _root.currentContext?.findRenderObject();
     if (root is! RenderBox || !root.hasSize) return;
     _morph.capture(

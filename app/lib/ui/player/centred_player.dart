@@ -174,7 +174,7 @@ class CentredPlayer extends StatelessWidget {
                   ? const Duration(milliseconds: PlayerMotion.coverMs)
                   : Duration.zero,
               curve: const CoverSpring(),
-              child: _FadesAnew(
+              child: FadesAnew(
                 at: open,
                 on: level == PlayerMotionLevel.fade,
                 child: _column(context, f, volume),
@@ -358,41 +358,4 @@ class CentredPlayer extends StatelessWidget {
       ),
     ],
   );
-}
-
-/// Fades [child] in where it is when [at] changes, while [on]: a column that would slide, for whom nothing is to move.
-class _FadesAnew extends StatefulWidget {
-  const _FadesAnew({required this.at, required this.on, required this.child});
-
-  final Object at;
-  final bool on;
-  final Widget child;
-
-  @override
-  State<_FadesAnew> createState() => _FadesAnewState();
-}
-
-class _FadesAnewState extends State<_FadesAnew>
-    with SingleTickerProviderStateMixin {
-  late final _anim = AnimationController(
-    vsync: this,
-    value: 1,
-    duration: PlayerMotion.duration(PlayerMotionLevel.fade),
-  );
-
-  @override
-  void didUpdateWidget(_FadesAnew old) {
-    super.didUpdateWidget(old);
-    if (old.at != widget.at && widget.on) _anim.forward(from: 0);
-  }
-
-  @override
-  void dispose() {
-    _anim.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) =>
-      FadeTransition(opacity: _anim, child: widget.child);
 }

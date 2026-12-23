@@ -29,6 +29,10 @@ abstract final class PlayerMotion {
   /// How far a new part rises as it comes in.
   static const rise = 16.0;
 
+  /// How far a panel comes in from the right as it opens on a player on its side, and what it takes the place of goes
+  /// to the left (and back as it closes), on the spring the cover moves on ([PlayerSwitcher.depth]).
+  static const slide = 72.0;
+
   /// The frames of a change slower than this are counted as slow: twice a frame of 60 Hz.
   static const slowFrame = Duration(milliseconds: 33);
 
@@ -627,21 +631,48 @@ class CoverFlightLayer extends StatelessWidget {
 /// from where it is, as the same widget: an [AnimatedSwitcher] would put in a second one beside it, and the cover's
 /// [GlobalKey] would then be in the tree twice.
 class PlayerSwitcher extends StatefulWidget {
-  const PlayerSwitcher({super.key, required this.child});
+  const PlayerSwitcher({super.key, required this.child, this.depth = 0});
 
   final Widget child;
+
+  /// How far in [child] is. At [PlayerMotionLevel.full] a deeper one comes in from the right and moves the old to the
+  /// left, and one less deep comes back from the left ([PlayerMotion.slide]); one as deep rises into its place.
+  final int depth;
 
   @override
   State<PlayerSwitcher> createState() => _PlayerSwitcherState();
 }
 
 class _Shown {
-  _Shown(this.child, this.anim);
+  _Shown(this.child, this.anim, this.move, {required this.rises});
 
   Widget child;
+
+  /// How far it has faded in.
   final AnimationController anim;
 
+  /// Runs while it goes sideways, from [_from] to [_to].
+  final AnimationController move;
+  double _from = 0, _to = 0;
+
+  /// Whether it comes in from below rather than from a side.
+  bool rises;
+
   Key? get key => child.key;
+
+  double get aside =>
+      _from + (_to - _from) * const CoverSpring().transform(move.value);
+
+  void go(double to, {double? from}) {
+    _from = from ?? aside;
+    _to = to;
+    move.forward(from: 0);
+  }
+
+  void dispose() {
+    anim.dispose();
+    move.dispose();
+  }
 }
 
 class _PlayerSwitcherState extends State<PlayerSwitcher>
@@ -659,6 +690,12 @@ class _PlayerSwitcherState extends State<PlayerSwitcher>
         value: value,
         duration: PlayerMotion.duration(_level),
       ),
+      AnimationController(
+        vsync: this,
+        value: 1,
+        duration: const Duration(milliseconds: PlayerMotion.coverMs),
+      ),
+      rises: true,
     );
     shown.anim.addStatusListener((status) {
       if (status == AnimationStatus.dismissed) _drop(shown);
@@ -676,7 +713,7 @@ class _PlayerSwitcherState extends State<PlayerSwitcher>
     }
     if (!mounted) return;
     setState(() => _leaving.remove(shown));
-    shown.anim.dispose();
+    shown.dispose();
   }
 
   @override
@@ -700,7 +737,7 @@ class _PlayerSwitcherState extends State<PlayerSwitcher>
     final duration = PlayerMotion.duration(_level);
     if (_level == PlayerMotionLevel.none) {
       for (final s in [..._leaving, _current]) {
-        s.anim.dispose();
+        s.dispose();
       }
       _leaving.clear();
       _current = _make(child, 1);
@@ -722,12 +759,22 @@ class _PlayerSwitcherState extends State<PlayerSwitcher>
     }
     before.anim.reverse();
     _current.anim.forward();
+    final way = _level == PlayerMotionLevel.full
+        ? (widget.depth - oldWidget.depth).sign
+        : 0;
+    if (back == null) _current.rises = way == 0;
+    if (way != 0) {
+      before.go(-way * PlayerMotion.slide);
+      _current.go(0, from: back == null ? way * PlayerMotion.slide : null);
+    } else if (back != null) {
+      back.go(0);
+    }
   }
 
   @override
   void dispose() {
     for (final s in [..._leaving, _current]) {
-      s.anim.dispose();
+      s.dispose();
     }
     super.dispose();
   }
@@ -743,7 +790,7 @@ class _PlayerSwitcherState extends State<PlayerSwitcher>
             key: ObjectKey(s),
             child: switch (_level) {
               PlayerMotionLevel.full => _FadeThrough(
-                animation: s.anim,
+                shown: s,
                 ratio: ratio,
                 child: s.child,
               ),
@@ -760,24 +807,25 @@ class _PlayerSwitcherState extends State<PlayerSwitcher>
 }
 
 class _FadeThrough extends AnimatedWidget {
-  const _FadeThrough({
-    required Animation<double> animation,
+  _FadeThrough({
+    required this.shown,
     required this.ratio,
     required this.child,
-  }) : super(listenable: animation);
+  }) : super(listenable: Listenable.merge([shown.anim, shown.move]));
 
+  final _Shown shown;
   final double ratio;
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
-    final a = listenable as Animation<double>;
+    final a = shown.anim;
     const all = PlayerMotion.fullMs;
     final leaving = a.status == AnimationStatus.reverse;
     final double opacity;
     double rise = 0;
     if (leaving) {
-      // Gone where it stands in the first [outMs], not moving
+      // Gone in the first [outMs], where it stands unless it goes aside
       final gone = (1 - a.value) * all / PlayerMotion.outMs;
       opacity = 1 - Curves.easeIn.transform(gone.clamp(0.0, 1.0));
     } else {
@@ -788,16 +836,130 @@ class _FadeThrough extends AnimatedWidget {
             .clamp(0.0, 1.0),
       );
       opacity = k;
-      rise = PlayerMotion.rise * (1 - k);
+      if (shown.rises) rise = PlayerMotion.rise * (1 - k);
     }
     return Opacity(
       opacity: opacity,
       child: Transform.translate(
-        offset: Offset(0, (rise * ratio).roundToDouble() / ratio),
+        offset: Offset(
+          (shown.aside * ratio).roundToDouble() / ratio,
+          (rise * ratio).roundToDouble() / ratio,
+        ),
         child: child,
       ),
     );
   }
+}
+
+/// A place in a [Stack] that slides to where it is next when [at] changes, on the spring the covers fly on, while [on];
+/// else it is there at once (a window dragged to another size). What is in it keeps its size on the way.
+class SlidingPlace extends StatefulWidget {
+  const SlidingPlace({
+    super.key,
+    required this.rect,
+    required this.at,
+    required this.on,
+    required this.child,
+  });
+
+  final Rect rect;
+  final Object at;
+  final bool on;
+  final Widget child;
+
+  @override
+  State<SlidingPlace> createState() => _SlidingPlaceState();
+}
+
+class _SlidingPlaceState extends State<SlidingPlace>
+    with SingleTickerProviderStateMixin {
+  late final _move = AnimationController(
+    vsync: this,
+    value: 1,
+    duration: const Duration(milliseconds: PlayerMotion.coverMs),
+  );
+  late Offset _from = widget.rect.topLeft;
+
+  Offset _now(Offset to) =>
+      _from + (to - _from) * const CoverSpring().transform(_move.value);
+
+  @override
+  void didUpdateWidget(SlidingPlace old) {
+    super.didUpdateWidget(old);
+    if (old.at != widget.at && widget.on) {
+      _from = _now(old.rect.topLeft);
+      _move.forward(from: 0);
+    } else if (old.rect != widget.rect) {
+      _move.value = 1;
+    }
+  }
+
+  @override
+  void dispose() {
+    _move.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ratio = MediaQuery.devicePixelRatioOf(context);
+    return AnimatedBuilder(
+      animation: _move,
+      child: widget.child,
+      builder: (context, child) {
+        final place = _now(widget.rect.topLeft);
+        return Positioned(
+          left: (place.dx * ratio).roundToDouble() / ratio,
+          top: (place.dy * ratio).roundToDouble() / ratio,
+          width: widget.rect.width,
+          height: widget.rect.height,
+          child: child!,
+        );
+      },
+    );
+  }
+}
+
+/// Fades [child] in where it is when [at] changes, while [on]: for whom nothing is to move, what would have slid.
+class FadesAnew extends StatefulWidget {
+  const FadesAnew({
+    super.key,
+    required this.at,
+    required this.on,
+    required this.child,
+  });
+
+  final Object at;
+  final bool on;
+  final Widget child;
+
+  @override
+  State<FadesAnew> createState() => _FadesAnewState();
+}
+
+class _FadesAnewState extends State<FadesAnew>
+    with SingleTickerProviderStateMixin {
+  late final _anim = AnimationController(
+    vsync: this,
+    value: 1,
+    duration: PlayerMotion.duration(PlayerMotionLevel.fade),
+  );
+
+  @override
+  void didUpdateWidget(FadesAnew old) {
+    super.didUpdateWidget(old);
+    if (old.at != widget.at && widget.on) _anim.forward(from: 0);
+  }
+
+  @override
+  void dispose() {
+    _anim.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      FadeTransition(opacity: _anim, child: widget.child);
 }
 
 /// The player as it was drawn before the phone turned, going out over the new layout while that comes in, so that there is

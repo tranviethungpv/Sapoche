@@ -111,7 +111,7 @@ class ClassicLandscape {
     required this.panelBeside,
   });
 
-  /// The cover, or the picture: where it is and as large as it is whether a panel is open or not.
+  /// The cover, or the picture: as large with a panel open as without, and then as far to the left as a wider panel asks.
   final Rect cover;
 
   /// The song's controls, or, with [panelBeside], the panel over a short row of them, all the height.
@@ -159,12 +159,20 @@ class ClassicLandscape {
     final block = math.min(v, math.max(math.max(ah, ctlH), 420.0));
     final x = c.left + (u - comp) / 2;
     final beside = panel && !sideOn;
+    // The panel takes what the margins leave over, and the cover goes left for it. A picture stays: it does not slide
+    final pw = video
+        ? ctl
+        : math.min(u - aw - g, tier == LandscapeTier.s ? 420.0 : 640.0);
+    final px = video ? x : c.left + (u - (aw + g + pw)) / 2;
     return ClassicLandscape(
-      cover: snapRect(Rect.fromLTWH(x, c.top + (v - ah) / 2, aw, ah), ratio),
+      cover: snapRect(
+        Rect.fromLTWH(beside ? px : x, c.top + (v - ah) / 2, aw, ah),
+        ratio,
+      ),
       // With a panel the column has all the height: the panel over a short row of controls
       controls: snapRect(
         beside
-            ? Rect.fromLTWH(x + aw + g, c.top, ctl, v)
+            ? Rect.fromLTWH(px + aw + g, c.top, pw, v)
             : Rect.fromLTWH(x + aw + g, c.top + (v - ctlH) / 2, ctl, ctlH),
         ratio,
       ),
@@ -196,6 +204,10 @@ class CardsLandscape {
 
   final Rect face;
 
+  /// Whether the face is as it is with a panel open (it only slides); in a narrow window it gives way to the cover.
+  static bool keepsFace(Size size) =>
+      landscapeTierFor(size) != LandscapeTier.s && size.width >= 900;
+
   /// On a phone with a panel open: the face gives way to the cover, as tall as the window leaves it, and the panel is
   /// beside it over a short row of controls.
   final Rect? cover;
@@ -212,7 +224,7 @@ class CardsLandscape {
   }) {
     final c = f.content;
     final u = c.width, v = c.height, g = f.gap;
-    final narrow = f.tier == LandscapeTier.s || f.size.width < 900;
+    final narrow = !keepsFace(f.size);
     if (narrow && panel) {
       final side = math.min(v, u * 0.5);
       return CardsLandscape(
@@ -250,7 +262,12 @@ class CardsLandscape {
               .min(math.max(v - 52 - faceControls - 16, 0.0), cap)
               .clamp(360.0, 600.0)
         : math.min((u - g) / 2, 520.0);
-    final cardsW = l ? math.min(u - fw - g, 840.0) : fw;
+    // A panel on a tablet takes what the margins leave over, and the face goes left for it
+    final cardsW = l
+        ? math.min(u - fw - g, 840.0)
+        : panel
+        ? math.max(fw, math.min(u - fw - g, 640.0))
+        : fw;
     final x = c.left + (u - (fw + g + cardsW)) / 2;
     return CardsLandscape(
       face: snapRect(Rect.fromLTWH(x, c.top, fw, v), ratio),
@@ -426,9 +443,24 @@ Widget _at(Rect r, Widget child, {String? role}) => Positioned(
   child: child,
 );
 
-/// What a place shows, changed with a fade ([PlayerSwitcher]) when [key] changes.
-Widget _switch(Object key, Widget child) =>
-    PlayerSwitcher(child: KeyedSubtree(key: ValueKey(key), child: child));
+/// What a place shows, changed with a fade ([PlayerSwitcher]) when [key] changes, going sideways when [depth] does.
+Widget _switch(Object key, Widget child, {int depth = 0}) => PlayerSwitcher(
+  depth: depth,
+  child: KeyedSubtree(key: ValueKey(key), child: child),
+);
+
+/// [_switch] between things that each have a place of their own ([rect]) in the window: the one going out stays as wide
+/// as it was and where it was, but for its going aside.
+Widget _switchAt(
+  Rect rect,
+  Object key,
+  Widget child, {
+  required String role,
+  required int depth,
+}) => Positioned.fill(
+  key: ValueKey(role),
+  child: _switch(key, Stack(children: [_at(rect, child)]), depth: depth),
+);
 
 /// The song's controls under one another, shrunk as a whole rather than spilling when the text is large.
 /// [above] takes the height [foot] leaves it; [foot] is given no more than all of it, so that a [_fitted] in it shrinks
@@ -816,98 +848,107 @@ class _Classic extends StatelessWidget {
         _at(
           z.cover,
           role: 'cover',
-          Center(
-            child: PlayerCoverArt(
-              controller: c,
-              current: current,
-              size: z.cover.width,
+          FadesAnew(
+            at: open,
+            on:
+                !always &&
+                !video &&
+                PlayerMotion.of(context) == PlayerMotionLevel.fade,
+            child: Center(
+              child: PlayerCoverArt(
+                controller: c,
+                current: current,
+                size: z.cover.width,
+              ),
             ),
           ),
         ),
         if (z.panelBeside)
-          _at(
+          _switchAt(
             z.controls,
+            'panel',
             role: 'column',
-            _switch(
-              'panel',
-              _PanelColumn(
-                player: player,
-                small: small,
-                actions: [ModePill(controller: c)],
-                body: _columnBody(context, c, current, panel),
-              ),
+            depth: 1,
+            _PanelColumn(
+              player: player,
+              small: small,
+              actions: [ModePill(controller: c)],
+              body: _columnBody(context, c, current, panel),
             ),
           )
         else
-          _at(
+          _switchAt(
             z.controls,
+            'controls',
             role: 'column',
-            _switch(
-              'controls',
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    children: [
-                      const PlayerCloseButton(),
-                      const Spacer(),
-                      ModePill(controller: c),
-                    ],
+            depth: 0,
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    const PlayerCloseButton(),
+                    const Spacer(),
+                    ModePill(controller: c),
+                  ],
+                ),
+                Expanded(
+                  child: _middle(
+                    _fitted(z.controls.width, [
+                      PlayerTitleRow(
+                        controller: c,
+                        current: current,
+                        wrapLines: small ? 1 : 2,
+                      ),
+                      SizedBox(height: small ? 4 : 12),
+                      PlaybackBar(controller: c, inline: small),
+                      SizedBox(height: small ? 2 : 10),
+                      TransportRow(
+                        controller: c,
+                        playSize: small
+                            ? 56
+                            : frame.tier == LandscapeTier.m
+                            ? 72
+                            : 76,
+                      ),
+                      if (!small &&
+                          (!kIsWeb || controllingAnother(context))) ...[
+                        const SizedBox(height: 6),
+                        VolumeBar(controller: c),
+                      ],
+                      SizedBox(height: small ? 2 : 8),
+                      PlayerToolbar(
+                        controller: c,
+                        panel: shown,
+                        onPanel: always
+                            ? _choosing(
+                                shown,
+                                NowPlayingPanel.upNext,
+                                player.onChoose,
+                              )
+                            : player.onPanel,
+                      ),
+                      if (controllingAnother(context))
+                        DeviceLine(controller: c),
+                      if (inRoom) ...[
+                        SizedBox(height: small ? 2 : 6),
+                        RoomStrip(controller: c, compact: small),
+                      ],
+                    ]),
                   ),
-                  Expanded(
-                    child: _middle(
-                      _fitted(z.controls.width, [
-                        PlayerTitleRow(
-                          controller: c,
-                          current: current,
-                          wrapLines: small ? 1 : 2,
-                        ),
-                        SizedBox(height: small ? 4 : 12),
-                        PlaybackBar(controller: c, inline: small),
-                        SizedBox(height: small ? 2 : 10),
-                        TransportRow(
-                          controller: c,
-                          playSize: small
-                              ? 56
-                              : frame.tier == LandscapeTier.m
-                              ? 72
-                              : 76,
-                        ),
-                        if (!small &&
-                            (!kIsWeb || controllingAnother(context))) ...[
-                          const SizedBox(height: 6),
-                          VolumeBar(controller: c),
-                        ],
-                        SizedBox(height: small ? 2 : 8),
-                        PlayerToolbar(
-                          controller: c,
-                          panel: shown,
-                          onPanel: always
-                              ? _choosing(
-                                  shown,
-                                  NowPlayingPanel.upNext,
-                                  player.onChoose,
-                                )
-                              : player.onPanel,
-                        ),
-                        if (controllingAnother(context))
-                          DeviceLine(controller: c),
-                        if (inRoom) ...[
-                          SizedBox(height: small ? 2 : 6),
-                          RoomStrip(controller: c, compact: small),
-                        ],
-                      ]),
-                    ),
-                  ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
         if (z.side != null)
           _at(
             z.side!,
             role: 'side',
-            _switch(shown, _sideBody(context, c, current, shown)),
+            _switch(
+              shown,
+              _sideBody(context, c, current, shown),
+              depth: shown == NowPlayingPanel.upNext ? 0 : 1,
+            ),
           ),
       ],
     );
@@ -937,9 +978,12 @@ class _Cards extends StatelessWidget {
       frame,
       inRoom: inRoom,
       ratio: ratio,
-      panel: open,
+      // A picture stays where it is: it does not slide
+      panel:
+          open && !(c.snapshot.video && CardsLandscape.keepsFace(frame.size)),
     );
     _tell(frame, PlayerStyle.spotify, open ? 'panel' : 'none');
+    final level = PlayerMotion.of(context);
     final card = _PanelCard(
       controller: c,
       current: current,
@@ -962,9 +1006,11 @@ class _Cards extends StatelessWidget {
               ),
             ),
           ),
-          _at(
+          _switchAt(
             z.cards,
+            'column',
             role: 'cards',
+            depth: 1,
             _PanelColumn(
               player: player,
               small: small,
@@ -992,22 +1038,28 @@ class _Cards extends StatelessWidget {
     }
     return Stack(
       children: [
-        _at(
-          z.face,
-          role: 'face',
-          _face(
-            context,
-            z.face.width,
-            small || frame.size.width < 900,
-            tight: frame.tier == LandscapeTier.m,
+        SlidingPlace(
+          key: const ValueKey('face'),
+          rect: z.face,
+          at: open,
+          on: level == PlayerMotionLevel.full,
+          child: FadesAnew(
+            at: open,
+            on: level == PlayerMotionLevel.fade && !c.snapshot.video,
+            child: _face(
+              context,
+              z.face.width,
+              small || frame.size.width < 900,
+              tight: frame.tier == LandscapeTier.m,
+            ),
           ),
         ),
-        _at(
+        _switchAt(
           z.cards,
+          open ? panel : 'cards',
           role: 'cards',
-          _switch(
-            open ? panel : 'cards',
-            open
+          depth: open ? 1 : 0,
+          open
               ? card
               // The cards scroll; their foot fades out, to say there is more below
               : EdgeFade(
@@ -1022,7 +1074,6 @@ class _Cards extends StatelessWidget {
                     ),
                   ),
                 ),
-          ),
         ),
       ],
     );

@@ -108,7 +108,7 @@ void main() {
       expect(find.byType(PlayerBar), findsOneWidget);
     });
 
-    testWidgets('the lyrics stand right of the cover, which stays as it was', (
+    testWidgets('the lyrics stand right of the cover, which goes left for them as it is', (
       tester,
     ) async {
       await openPlayer(tester, snapshot: sampleRoom());
@@ -117,10 +117,12 @@ void main() {
       await openPanel(tester, S.lyrics);
       expect(tester.takeException(), isNull);
       expect(find.byType(LyricsView), findsOneWidget);
-      expect(tester.getRect(find.byType(CoverSlot)), cover);
+      final moved = tester.getRect(find.byType(CoverSlot));
+      expect(moved.size, cover.size);
+      expect(moved.left, lessThan(cover.left));
       expect(
         tester.getRect(find.byType(LyricsView)).left,
-        greaterThan(cover.right),
+        greaterThan(moved.right),
       );
       expect(find.byType(PlaybackBar), findsOneWidget);
       // The same button again goes back to the cover
@@ -130,7 +132,7 @@ void main() {
     });
 
     testWidgets(
-      'the cover stays put when a panel opens, and the bar and the buttons are beside it',
+      'the cover keeps its size when a panel opens, and the bar and the buttons are beside it',
       (tester) async {
         await openPlayer(tester, snapshot: sampleRoom());
         await resize(tester, 844, 390);
@@ -138,7 +140,7 @@ void main() {
         for (final panel in [S.lyrics, S.upNext]) {
           await openPanel(tester, panel);
           expect(tester.takeException(), isNull);
-          expect(tester.getRect(find.byType(CoverSlot)), cover, reason: panel);
+          expect(tester.getRect(find.byType(CoverSlot)).size, cover.size, reason: panel);
           inside(tester, 844, 390, find.byType(PlaybackBar));
           expect(
             tester.getRect(find.byType(PlayPauseButton).last).left,
