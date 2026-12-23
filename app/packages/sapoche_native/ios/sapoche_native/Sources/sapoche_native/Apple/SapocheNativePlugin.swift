@@ -259,6 +259,7 @@ public final class SapocheNativePlugin: NSObject, FlutterPlugin, FlutterStreamHa
 
     private let runtime = SapocheRuntime.shared
     private var started = false
+    private var posture: PostureWatch?
 
     public static func register(with registrar: FlutterPluginRegistrar) {
         let plugin = SapocheNativePlugin()
@@ -266,6 +267,7 @@ public final class SapocheNativePlugin: NSObject, FlutterPlugin, FlutterStreamHa
         registrar.addMethodCallDelegate(plugin, channel: control)
         FlutterEventChannel(name: "app.sapoche/state", binaryMessenger: registrar.messenger()).setStreamHandler(plugin)
         plugin.runtime.attach(textures: registrar.textures())
+        plugin.posture = PostureWatch(messenger: registrar.messenger())
         plugin.observeLifecycle()
         plugin.start()
     }

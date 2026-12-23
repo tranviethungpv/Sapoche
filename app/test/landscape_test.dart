@@ -381,10 +381,82 @@ void main() {
       await tester.pumpAndSettle();
       expect(asked, hasLength(3));
       expect(
-        backend.notes.where((n) => n.startsWith('orientation')),
-        hasLength(1),
-        reason: 'told once',
+        backend.notes.where((n) => n.startsWith('orientation')).toList(),
+        ['orientation: portrait-only reason=phone', 'orientation: free reason=no-sensor first=null'],
+        reason: 'each told once',
       );
+    });
+
+    group('with a phone that tells how it is held', () {
+      const posture = MethodChannel('app.sapoche/posture');
+      late List<String> told;
+
+      Future<void> held(WidgetTester tester, String how, [int ms = 0]) async {
+        await tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+          posture.name,
+          const StandardMethodCodec().encodeMethodCall(MethodCall('posture', how)),
+          (_) {},
+        );
+        await tester.pump(Duration(milliseconds: ms));
+      }
+
+      Future<void> openPlayer(WidgetTester tester) async {
+        told = [];
+        final (backend, _) = await pumpApp(tester);
+        tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(posture, (call) async {
+          told.add(call.method);
+          return call.method == 'watch' ? true : null;
+        });
+        backend.emit(StateEvent(sampleRoom()));
+        await tester.pump(const Duration(milliseconds: 600));
+        await tapMiniPlayer(tester);
+        await tester.pumpAndSettle();
+        expect(told, ['watch']);
+        expect(asked, [upright], reason: 'the player opens upright');
+      }
+
+      testWidgets('one on its side already stays upright in the player until it is turned', (tester) async {
+        await openPlayer(tester);
+        await held(tester, 'side', 2000);
+        expect(asked, [upright]);
+        await held(tester, 'upright', 50);
+        expect(asked, [upright]);
+        await held(tester, 'side', 100);
+        expect(asked, [upright], reason: 'it may only pass through its side');
+        await tester.pump(const Duration(milliseconds: 150));
+        expect(asked, [upright, <Object?>[]]);
+        expect(told, ['watch', 'stop'], reason: 'the sensor rests once it was turned');
+      });
+
+      testWidgets('one picked up from the table on its side turns, one that leans near flat does not', (tester) async {
+        await openPlayer(tester);
+        for (var i = 0; i < 5; i++) {
+          await held(tester, 'flat', 200);
+          await held(tester, 'side', 400);
+        }
+        expect(asked, [upright]);
+        await held(tester, 'flat', 600);
+        await held(tester, 'side', 300);
+        expect(asked, [upright, <Object?>[]]);
+      });
+
+      testWidgets('each opening waits anew, and closing ends the wait', (tester) async {
+        await openPlayer(tester);
+        await held(tester, 'upright');
+        await held(tester, 'side', 300);
+        expect(asked, [upright, <Object?>[]]);
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(asked, [upright, <Object?>[], upright]);
+        await tapMiniPlayer(tester);
+        await tester.pumpAndSettle();
+        await held(tester, 'side', 1000);
+        expect(asked, hasLength(3), reason: 'still on its side from the last time');
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(told, ['watch', 'stop', 'watch', 'stop']);
+        expect(asked, hasLength(3));
+      });
     });
 
     testWidgets('a tablet is never held, however it is turned', (tester) async {

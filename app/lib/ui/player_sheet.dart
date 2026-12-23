@@ -8,6 +8,7 @@ import 'package:flutter/scheduler.dart' show SchedulerBinding;
 import 'package:flutter/services.dart' show DeviceOrientation, SystemChrome;
 
 import '../data/app_log.dart';
+import '../data/posture.dart';
 import 'home_shell.dart';
 import 'now_playing_page.dart';
 import 'player/apple_music_player.dart' show fullCoverIsSquare;
@@ -251,9 +252,16 @@ class PlayerSheetController extends ChangeNotifier {
 /// Which way up the app may be, decided here and nowhere else. A phone stands upright on every page and turns only with the
 /// full player or the full screen of a video, as Apple Music has it; a tablet and a TV turn as they like, and a browser
 /// cannot be told.
+///
+/// The player opens upright, however the phone is held, and turns once the phone is turned while it is open: let go of any
+/// sooner, the system would turn it at once to the last way its sensor saw, which on a table may be its side from long ago.
 abstract final class ScreenTurn {
   static bool _phone = false;
   static bool _player = false;
+
+  /// While the player waits to be turned, and once it was.
+  static TurnWatch? _watch;
+  static bool _turned = false;
   static List<DeviceOrientation>? _video;
 
   /// What the system was asked for last; empty is as the device likes, which is how an app starts.
@@ -263,8 +271,31 @@ abstract final class ScreenTurn {
   /// The window is a phone's, or not; [player] is the full player, open and settled.
   static void follow({required bool phone, required bool player}) {
     _phone = phone;
-    _player = player;
+    if (player != _player) {
+      _player = player;
+      _watch?.stop();
+      _watch = null;
+      _turned = false;
+    }
+    if (phone && player && !_turned && _watch == null) unawaited(_await());
     unawaited(_apply());
+  }
+
+  static Future<void> _await() async {
+    late final TurnWatch watch;
+    void free(String reason) {
+      if (_watch != watch) return;
+      _turned = true;
+      AppLog.k('ui', 'orientation: free reason=$reason first=${watch.first?.name}');
+      unawaited(_apply());
+    }
+
+    _watch = watch = TurnWatch(() => free('turned'));
+    // A phone that cannot tell how it is held is left to the system
+    if (!await watch.start()) {
+      watch.stop();
+      free('no-sensor');
+    }
   }
 
   /// The full screen of a video holds the screen to [ways], or with null lets go of it.
@@ -274,7 +305,7 @@ abstract final class ScreenTurn {
   }
 
   static Future<void> _apply() async {
-    final upright = _phone && !_player;
+    final upright = _phone && !(_player && _turned);
     final ways =
         _video ??
         (upright
@@ -291,7 +322,9 @@ abstract final class ScreenTurn {
 
   @visibleForTesting
   static void forget() {
-    _phone = _player = _told = false;
+    _phone = _player = _told = _turned = false;
+    _watch?.stop();
+    _watch = null;
     _video = null;
     _asked = const [];
   }

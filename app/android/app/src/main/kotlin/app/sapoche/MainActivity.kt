@@ -11,6 +11,7 @@ import io.flutter.plugin.common.MethodChannel
 class MainActivity : FlutterActivity() {
 
     private var bridge: SapocheBridge? = null
+    private var posture: PostureWatch? = null
 
     /** The screen says (`steer`) when the volume keys are for another device of the person, and is told (`press`) of each press. */
     private var volumeKeys: MethodChannel? = null
@@ -33,6 +34,7 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         bridge = SapocheBridge(this, flutterEngine.dartExecutor.binaryMessenger, flutterEngine.renderer).also { it.onLink(intent?.data); it.onOpenChat(intent); it.onOpenRecap(intent) }
+        posture = PostureWatch(this, flutterEngine.dartExecutor.binaryMessenger)
         steerVolumeKeys = false
         volumeKeys = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "app.sapoche/volume_keys").also { channel ->
             channel.setMethodCallHandler { call, result ->
@@ -108,9 +110,11 @@ class MainActivity : FlutterActivity() {
         super.onResume()
         EventLog.k("app", "on the screen")
         bridge?.setVisible(true)
+        posture?.listen()
     }
 
     override fun onPause() {
+        posture?.deafen()
         // In the small window over other apps the picture is still seen
         if (!isInPictureInPictureMode) bridge?.setVisible(false)
         EventLog.k("app", "left the screen")
@@ -143,6 +147,8 @@ class MainActivity : FlutterActivity() {
         RemoteSessionService.hide(this)
         remoteSession?.setMethodCallHandler(null)
         remoteSession = null
+        posture?.dispose()
+        posture = null
         bridge?.dispose()
         bridge = null
         super.cleanUpFlutterEngine(flutterEngine)

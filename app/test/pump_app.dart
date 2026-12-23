@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -122,6 +123,10 @@ Future<(FakeBackend, RoomController)> pumpApp(
   addTearDown(() => S.current = 'en');
   // So is what the system was asked for about turning the screen
   addTearDown(ScreenTurn.forget);
+  // A phone that cannot tell how it is held, which is free to turn as soon as the player is open
+  const posture = MethodChannel('app.sapoche/posture');
+  tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(posture, (_) async => false);
+  addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(posture, null));
   // The player is the classic one in the tests unless a test says another: most of them are about it (the default of the app
   // is the full cover, which `player_styles_test.dart` has its own tests for)
   SharedPreferences.setMockInitialValues({
