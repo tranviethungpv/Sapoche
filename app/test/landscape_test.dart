@@ -2,9 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:package_info_plus/package_info_plus.dart';
+import 'package:sapoche/data/app_log.dart';
 import 'package:sapoche/data/backend.dart';
 import 'package:sapoche/data/models.dart';
 import 'package:sapoche/strings.dart';
+import 'package:sapoche/ui/home_page.dart';
 import 'package:sapoche/ui/home_shell.dart';
 import 'package:sapoche/ui/now_playing_page.dart';
 import 'package:sapoche/ui/player/landscape_player.dart';
@@ -12,10 +14,11 @@ import 'package:sapoche/ui/player/lyrics_view.dart';
 import 'package:sapoche/ui/player/up_next_view.dart';
 import 'package:sapoche/ui/player/video_controls.dart' show VideoFullScreen;
 import 'package:sapoche/ui/player_sheet.dart';
-import 'package:sapoche/ui/settings_page.dart' show SettingsScreen;
 import 'package:sapoche/ui/widgets/artwork.dart';
 import 'package:sapoche/ui/widgets/marquee_text.dart';
+import 'package:sapoche/ui/widgets/liquid/liquid_tab_bar.dart';
 import 'package:sapoche/ui/widgets/mini_player.dart';
+import 'package:sapoche/ui/widgets/page_width.dart';
 import 'package:sapoche/ui/widgets/player_bar.dart';
 import 'package:sapoche/ui/widgets/playback_bar.dart';
 import 'package:sapoche/ui/widgets/transport.dart';
@@ -258,65 +261,35 @@ void main() {
     });
   });
 
-  group('the bars on their side', () {
+  // Only a browser is as low as that on a page: a phone stands upright outside the player
+  group('a window as low as a phone on its side', () {
     testWidgets(
-      'are a rail of icons up the left, and the mini player floats alone',
+      'keeps the bars at the foot, in a column in the middle with the page',
       (tester) async {
-        final (backend, _) = await pumpApp(tester);
+        final (backend, _) = await pumpApp(tester, listen: false);
         backend.emit(StateEvent(sampleRoom()));
-        await resize(tester, 660, 360);
+        await resize(tester, 900, 400);
         await tester.pump(const Duration(milliseconds: 700));
         expect(tester.takeException(), isNull);
         final context = tester.element(find.byType(HomeShell));
-        expect(HomeShell.layoutOf(context), ShellLayout.rail);
-        expect(HomeShell.compactOf(context), isTrue);
-        // The four places and Settings, named by their tooltips, in a column on the left that fits the window
-        final rail = [
-          for (final name in [S.tabHome, S.tabSearch, S.tabLibrary, S.tabRoom])
-            tester.getRect(find.byTooltip(name)),
-        ];
-        for (final r in rail) {
-          expect(r.right, lessThan(90));
-          expect(r.bottom, lessThan(360));
-        }
-        expect(rail.first.top, lessThan(rail.last.top));
-        expect(
-          tester.getRect(find.byKey(const ValueKey('account-button'))).bottom,
-          lessThan(360),
-        );
-        // The mini player is beside the rail, not under it, and no wider than a phone's was long
+        expect(HomeShell.layoutOf(context), ShellLayout.bars);
+        final column = Rect.fromLTRB(180, 0, 720, 400);
+        final bar = tester.getRect(find.byType(LiquidTabBar));
         final mini = tester.getRect(find.byType(MiniPlayer));
-        expect(mini.left, greaterThan(rail.first.right));
-        expect(mini.width, lessThanOrEqualTo(400));
-        expect(mini.bottom, lessThan(360));
-      },
-    );
-
-    testWidgets(
-      'Settings at the foot of the rail opens once, however often it is touched',
-      (tester) async {
-        await pumpApp(tester);
-        await resize(tester, 660, 360);
-        await tester.pump(const Duration(milliseconds: 700));
-        await tester.tap(find.byKey(const ValueKey('account-button')));
-        await tester.pumpAndSettle();
-        await tester.tap(find.byKey(const ValueKey('account-menu-settings')));
-        await tester.tap(
-          find.byKey(const ValueKey('account-menu-settings')),
-          warnIfMissed: false,
+        for (final r in [bar, mini]) {
+          expect(r.left, greaterThanOrEqualTo(column.left));
+          expect(r.right, lessThanOrEqualTo(column.right));
+          expect(r.center.dx, closeTo(450, 0.5));
+          expect(r.bottom, lessThan(400));
+        }
+        expect(mini.bottom, lessThanOrEqualTo(bar.top));
+        // The page is in the same column, its ground under it all
+        final title = tester.getRect(find.text(S.tabHome).first);
+        expect(title.left, greaterThanOrEqualTo(column.left));
+        expect(
+          SideInset.of(tester.element(find.byType(HomePage))),
+          column.left,
         );
-        await tester.pumpAndSettle();
-        expect(find.byType(SettingsScreen), findsOneWidget);
-        // Once open, a touch more leaves it as it is
-        await tester.tap(find.byKey(const ValueKey('account-button')));
-        await tester.pumpAndSettle();
-        await tester.tap(find.byKey(const ValueKey('account-menu-settings')));
-        await tester.pumpAndSettle();
-        expect(find.byType(SettingsScreen), findsOneWidget);
-        // Back is then the page under it, not a second Settings
-        await tester.pageBack();
-        await tester.pumpAndSettle();
-        expect(find.byType(SettingsScreen), findsNothing);
       },
     );
 
@@ -365,7 +338,64 @@ void main() {
       expect(tester.getRect(find.byType(MiniPlayer)).bottom, lessThan(360));
       // And upright they are what they were
       await resize(tester, 390, 844);
-      expect(tester.getSize(find.byType(MiniPlayer)).height, 46);
+      expect(tester.getSize(find.byType(MiniPlayer)).height, 52);
+    });
+  });
+
+  group('which way up a phone may be', () {
+    late List<List<Object?>> asked;
+    setUp(() {
+      asked = [];
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(SystemChannels.platform, (call) async {
+            if (call.method == 'SystemChrome.setPreferredOrientations') {
+              asked.add(call.arguments as List<Object?>);
+            }
+            return null;
+          });
+    });
+    tearDown(() {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(SystemChannels.platform, null);
+    });
+    const upright = ['DeviceOrientation.portraitUp'];
+
+    testWidgets('upright on the pages, free in the player, upright again once it closes', (tester) async {
+      final (backend, _) = await pumpApp(
+        tester,
+        prepare: (backend) => AppLog.attach(backend.note),
+      );
+      await tester.pump();
+      expect(asked, [upright]);
+      expect(backend.notes, contains('orientation: portrait-only reason=phone'));
+      backend.emit(StateEvent(sampleRoom()));
+      await tester.pump(const Duration(milliseconds: 600));
+      await tapMiniPlayer(tester);
+      await tester.pumpAndSettle();
+      expect(asked, [upright, <Object?>[]]);
+      // On its side in the player, then closed there: the phone is told to stand up as the player leaves
+      await resize(tester, 844, 390);
+      await tester.tap(find.byTooltip(S.close));
+      await tester.pump();
+      expect(asked, [upright, <Object?>[], upright]);
+      await tester.pumpAndSettle();
+      expect(asked, hasLength(3));
+      expect(
+        backend.notes.where((n) => n.startsWith('orientation')),
+        hasLength(1),
+        reason: 'told once',
+      );
+    });
+
+    testWidgets('a tablet is never held, however it is turned', (tester) async {
+      tester.view.physicalSize = const Size(820, 1180) * 2;
+      tester.view.devicePixelRatio = 2;
+      addTearDown(tester.view.reset);
+      await pumpApp(tester);
+      asked.clear();
+      await resize(tester, 1180, 820);
+      await resize(tester, 820, 1180);
+      expect(asked.where((a) => a.isNotEmpty), isEmpty);
     });
   });
 

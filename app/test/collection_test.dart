@@ -90,22 +90,6 @@ void main() {
   );
 
   group('an album', () {
-    testWidgets('on a phone on its side the cover is beside the songs', (
-      tester,
-    ) async {
-      final (backend, context) = await start(tester);
-      tester.view.physicalSize = const Size(1688, 780);
-      await tester.pump();
-      backend.collectionResult = album;
-      await openAlbum(tester, context);
-      expect(tester.takeException(), isNull);
-      final cover = tester.getRect(find.byType(CollectionCover));
-      final one = tester.getRect(find.text('One'));
-      expect(cover.right, lessThan(one.left));
-      expect(cover.height, lessThan(200));
-      expect(tester.getRect(find.text('The Album')).right, lessThan(one.left));
-    });
-
     testWidgets('has the streams of its first songs looked up while it opens', (
       tester,
     ) async {
@@ -555,34 +539,6 @@ void main() {
         );
       },
     );
-
-    testWidgets('a phone on its side has them beside the songs too', (
-      tester,
-    ) async {
-      final (backend, context) = await start(tester);
-      tester.view.physicalSize = const Size(1688, 780);
-      await tester.pump();
-      backend.artistResult = page;
-      openArtist(context, 'UCzen');
-      await tester.pumpAndSettle();
-      expect(tester.takeException(), isNull);
-      final hit = tester.getRect(find.text('Hit'));
-      expect(tester.getRect(find.byTooltip('Play').first).right, lessThan(hit.left));
-      // The picture is small enough to leave room for what is under it
-      expect(tester.getSize(find.byType(ClipRRect).first).height, lessThan(200));
-    });
-
-    testWidgets('on a phone on its side the name stands beside the small picture, not on it', (tester) async {
-      final (backend, context) = await start(tester);
-      tester.view.physicalSize = const Size(1688, 780);
-      await tester.pump();
-      backend.artistResult = page;
-      openArtist(context, 'UCzen');
-      await tester.pumpAndSettle();
-      final picture = tester.getRect(find.byType(ClipRRect).first);
-      expect(tester.getRect(find.text(page.name).first).left, greaterThanOrEqualTo(picture.right));
-      expect(tester.getRect(find.text('1.2M subscribers')).left, greaterThanOrEqualTo(picture.right));
-    });
 
     testWidgets('in a wide window "See all" is over the "…" of the songs, not at the far edge of the page', (tester) async {
       final (backend, context) = await start(tester);

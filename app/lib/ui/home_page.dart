@@ -38,6 +38,7 @@ import 'widgets/meta_line.dart';
 import 'widgets/on_screen.dart';
 import 'widgets/play_actions.dart';
 import 'widgets/pull_refresh.dart';
+import 'widgets/root_title.dart';
 import 'widgets/scroll_edge.dart';
 import 'widgets/song_card.dart';
 import 'widgets/touch_box.dart';
@@ -232,7 +233,7 @@ class _HomePageState extends State<HomePage> {
                   ? _heroCount(box.maxWidth, home.mixes.length)
                   : 0;
               final shelves = _shelves(context, home, heroes);
-              return CustomScrollView(
+              return RootTitle(title: S.tabHome, child: CustomScrollView(
                 key: const ValueKey('home-list'),
                 physics: const AlwaysScrollableScrollPhysics(),
                 slivers: [
@@ -263,7 +264,7 @@ class _HomePageState extends State<HomePage> {
                     ),
                   ),
                 ],
-              );
+              ));
             },
           );
         },
@@ -566,8 +567,7 @@ class _Header extends StatelessWidget {
   Widget build(BuildContext context) {
     final style = Theme.of(context).textTheme.headlineLarge!;
     final text = S.tabHome;
-    // Beside a rail or a sidebar the account is in it, at the foot of the rail or the top of the sidebar
-    final account = HomeShell.layoutOf(context) == ShellLayout.bars;
+    final account = HomeShell.accountOnPagesOf(context);
     return LayoutBuilder(
       builder: (context, box) {
         final scaler = MediaQuery.textScalerOf(context);

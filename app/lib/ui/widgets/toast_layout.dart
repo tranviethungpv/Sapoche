@@ -32,8 +32,8 @@ class ToastLayout extends StatelessWidget {
         16 +
             MiniPlayer.heightOf(context) +
             MediaQuery.viewPaddingOf(context).bottom,
-      ShellLayout.sidebar =>
-        12 + PlayerBar.height + MediaQuery.viewPaddingOf(context).bottom,
+      ShellLayout.tabs || ShellLayout.sidebar =>
+        16 + PlayerBar.height + MediaQuery.viewPaddingOf(context).bottom,
     };
     return Theme(
       data: theme.copyWith(

@@ -46,9 +46,6 @@ class LiquidTabBar extends StatefulWidget {
     required this.height,
     this.wide = false,
     this.fading = false,
-    this.active = true,
-    this.axis = Axis.horizontal,
-    this.iconOnly = false,
   });
 
   final List<LiquidTab> tabs;
@@ -65,17 +62,6 @@ class LiquidTabBar extends StatefulWidget {
   /// it, and a faded layer has nothing under it to blend with: it would flash white, so it is a plain shade meanwhile.
   final bool fading;
 
-  /// Whether one of [tabs] is currently open. False while a detached tab (Search) is open: the platter and accent tint
-  /// stay hidden until a finger touches the bar or another tab is picked.
-  final bool active;
-
-  /// The way the tabs run. [Axis.vertical] is the rail of a tablet or of a phone on its side: the tabs go down it, the
-  /// width comes from the constraints and [height] is the whole length of the rail.
-  final Axis axis;
-
-  /// Only the icons, no words (a rail too narrow for them); the names stay as tooltips and for a screen reader.
-  final bool iconOnly;
-
   @override
   State<LiquidTabBar> createState() => _LiquidTabBarState();
 }
@@ -83,11 +69,7 @@ class LiquidTabBar extends StatefulWidget {
 class _LiquidTabBarState extends State<LiquidTabBar>
     with TickerProviderStateMixin {
   /// Room round the row of tabs, so that the platter has glass on every side.
-  static const _barPadding = EdgeInsets.symmetric(horizontal: 6, vertical: 4);
-  static const _railPadding = EdgeInsets.symmetric(horizontal: 4, vertical: 6);
-
-  bool get _vertical => widget.axis == Axis.vertical;
-  EdgeInsets get _padding => _vertical ? _railPadding : _barPadding;
+  static const _padding = EdgeInsets.symmetric(horizontal: 6, vertical: 4);
 
   /// The platter over light glass, and over dark glass, which iOS 27 darkens more the darker the glass is.
   static const _lightPlatter = [(Color(0x14000000), BlendMode.srcOver)];
@@ -159,7 +141,6 @@ class _LiquidTabBarState extends State<LiquidTabBar>
     tabCount: widget.tabs.length,
     backdropShrink: _lensSettings.backdropShrink,
     iconScale: _lensIconScale,
-    axis: widget.axis,
   );
   late final _barTransform = Listenable.merge([_press, _stretch]);
   final _showLens = ValueNotifier(false);
@@ -186,11 +167,7 @@ class _LiquidTabBarState extends State<LiquidTabBar>
   int _slotOf(int id) =>
       math.max(0, widget.tabs.indexWhere((tab) => tab.id == id));
   int get _lastTab => widget.tabs.length - 1;
-  double get _slot =>
-      (_vertical
-          ? _size.height - _padding.vertical
-          : _size.width - _padding.horizontal) /
-      widget.tabs.length;
+  double get _slot => (_size.width - _padding.horizontal) / widget.tabs.length;
   double get _arrivalDistance => .15 * math.max(_lastTab, 1);
 
   @override
@@ -273,11 +250,9 @@ class _LiquidTabBarState extends State<LiquidTabBar>
 
   /// The tab position under [local], undoing the bar's swell about its centre.
   double _positionAt(Offset local) {
-    final length = _vertical ? _size.height : _size.width;
-    final center = length / 2;
-    final at = _vertical ? local.dy : local.dx;
-    final x = center + (at - center) / _swell;
-    return (x - (_vertical ? _padding.top : _padding.left)) / _slot - .5;
+    final center = _size.width / 2;
+    final x = center + (local.dx - center) / _swell;
+    return (x - _padding.left) / _slot - .5;
   }
 
   int _tabAt(Offset local) => _positionAt(local).round().clamp(0, _lastTab);
@@ -301,15 +276,12 @@ class _LiquidTabBarState extends State<LiquidTabBar>
       _position.value = clamped;
     }
     if (!_lens) return;
-    final at = _vertical ? local.dy : local.dx;
-    final length = _vertical ? _size.height : _size.width;
-    final past = at < 0 ? at : math.max(at - length, 0).toDouble();
+    final at = local.dx;
+    final past = at < 0 ? at : math.max(at - _size.width, 0).toDouble();
     _springTo(
       _stretch,
       _follow,
-      Offset(_vertical ? 0 : past, _vertical ? past : 0).withResistance(
-        _stretchResistance,
-      ),
+      Offset(past, 0).withResistance(_stretchResistance),
     );
   }
 
@@ -354,8 +326,7 @@ class _LiquidTabBarState extends State<LiquidTabBar>
 
   void _onDragEnd(DragEndDetails details) {
     if (!_held) return;
-    final flick = details.velocity.pixelsPerSecond;
-    final velocity = (_vertical ? flick.dy : flick.dx) / _slot;
+    final velocity = details.velocity.pixelsPerSecond.dx / _slot;
     final nearest = _finger.round().clamp(0, _lastTab);
     var target = nearest;
     // A flick carries at least one tab further, projected 0.3 s ahead
@@ -400,10 +371,8 @@ class _LiquidTabBarState extends State<LiquidTabBar>
   /// began, or is cancelled, is not a touch.
   void _select(int slot, {bool again = false}) {
     final id = widget.tabs[slot].id;
-    if (widget.active && id == widget.selected && !again) return;
-    if (!widget.active || id != widget.selected) {
-      HapticFeedback.selectionClick();
-    }
+    if (id == widget.selected && !again) return;
+    if (id != widget.selected) HapticFeedback.selectionClick();
     widget.onSelected(id);
   }
 
@@ -460,9 +429,7 @@ class _LiquidTabBarState extends State<LiquidTabBar>
       builder: (context, constraints) {
         _size = Size(constraints.maxWidth, widget.height);
         final bar = Glass(
-          borderRadius: BorderRadius.circular(
-            (_vertical ? _size.width : widget.height) / 2,
-          ),
+          borderRadius: BorderRadius.circular(widget.height / 2),
           child: SizedBox.fromSize(
             size: _size,
             child: Padding(
@@ -480,24 +447,13 @@ class _LiquidTabBarState extends State<LiquidTabBar>
           excludeFromSemantics: true,
           onTapUp: (details) =>
               _release(_tabAt(details.localPosition), tap: true),
-          onHorizontalDragDown: _vertical ? null : _onDown,
-          onHorizontalDragStart: _vertical
-              ? null
-              : (details) => _onDragUpdate(details.localPosition),
-          onHorizontalDragUpdate: _vertical
-              ? null
-              : (details) => _onDragUpdate(details.localPosition),
-          onHorizontalDragEnd: _vertical ? null : _onDragEnd,
-          onHorizontalDragCancel: _vertical ? null : _onCancel,
-          onVerticalDragDown: _vertical ? _onDown : null,
-          onVerticalDragStart: _vertical
-              ? (details) => _onDragUpdate(details.localPosition)
-              : null,
-          onVerticalDragUpdate: _vertical
-              ? (details) => _onDragUpdate(details.localPosition)
-              : null,
-          onVerticalDragEnd: _vertical ? _onDragEnd : null,
-          onVerticalDragCancel: _vertical ? _onCancel : null,
+          onHorizontalDragDown: _onDown,
+          onHorizontalDragStart: (details) =>
+              _onDragUpdate(details.localPosition),
+          onHorizontalDragUpdate: (details) =>
+              _onDragUpdate(details.localPosition),
+          onHorizontalDragEnd: _onDragEnd,
+          onHorizontalDragCancel: _onCancel,
           child: ListenableTransform(
             listenable: _barTransform,
             transform: _barMatrix,
@@ -512,108 +468,91 @@ class _LiquidTabBarState extends State<LiquidTabBar>
   }
 
   Widget _buildRows(Palette p, List<(Color, BlendMode)> platter, bool lens) {
-    final showSelection = widget.active || _held;
     return Stack(
       fit: StackFit.expand,
       children: [
-        if (showSelection)
-          CustomPaint(
-            painter: TabPlatterPainter(
-              _selection,
-              layers: platter,
-              fadesWithLens: lens,
+        CustomPaint(
+          painter: TabPlatterPainter(
+            _selection,
+            layers: platter,
+            fadesWithLens: lens,
+          ),
+        ),
+        ClipPath(
+          clipper: TabSelectionClipper(_selection, inverse: true),
+          child: _buildRow(p.text, p.text),
+        ),
+        IgnorePointer(
+          child: ExcludeSemantics(
+            child: ClipPath(
+              clipper: TabSelectionClipper(_selection),
+              child: ListenableTransform(
+                listenable: _selection.listenable,
+                transform: (size) => scaleAbout(
+                  _selection.rect(size).center,
+                  _selection.tintScale,
+                ),
+                // The glyph is the accent, the word its deep shade: the accent itself is 3.5:1 on the tint of the
+                // platter, too little for a word this small
+                child: CustomPaint(
+                  painter: _AccentRowPainter(
+                    selection: _selection,
+                    tabs: widget.tabs,
+                    icon: p.primary,
+                    label: p.link,
+                    wide: widget.wide,
+                    style: Theme.of(context).textTheme.labelSmall,
+                    textScaler: MediaQuery.textScalerOf(context),
+                  ),
+                ),
+              ),
             ),
           ),
-        if (showSelection)
-          ClipPath(
-            clipper: TabSelectionClipper(_selection, inverse: true),
-            child: _buildRow(p.text, p.text, semantics: true),
-          )
-        else
-          _buildRow(p.text, p.text, semantics: true),
-        if (showSelection)
-          IgnorePointer(
-            child: ExcludeSemantics(
-              child: ClipPath(
-                clipper: TabSelectionClipper(_selection),
-                child: ListenableTransform(
-                  listenable: _selection.listenable,
-                  transform: (size) => scaleAbout(
-                    _selection.rect(size).center,
-                    _selection.tintScale,
-                  ),
-                  // The glyph is the accent, the word its deep shade: the accent itself is 3.5:1 on the tint of the
-                  // platter, too little for a word this small
-                  child: CustomPaint(
-                    painter: _AccentRowPainter(
-                      selection: _selection,
-                      tabs: widget.tabs,
-                      icon: p.primary,
-                      label: p.link,
+        ),
+      ],
+    );
+  }
+
+  Widget _buildRow(Color icon, Color label) => Row(
+    children: [
+      for (final (slot, tab) in widget.tabs.indexed)
+        Expanded(
+          // The node is as tall as the bar, not as the row inside its padding: 48 dp to be found and pressed
+          child: OverflowBox(
+            minHeight: widget.height,
+            maxHeight: widget.height,
+            child: Tooltip(
+              message: tab.label,
+              // A long press is the bar's own (holding lifts the lens): the tip is for a pointer
+              triggerMode: TooltipTriggerMode.manual,
+              excludeFromSemantics: true,
+              child: Semantics(
+                container: true,
+                button: true,
+                selected: tab.id == widget.selected,
+                label: tab.label,
+                onTap: () => _activate(slot),
+                excludeSemantics: true,
+                // The arrow keys and OK reach the tab; a touch is the bar's
+                child: FocusTap(
+                  onTap: () => _activate(slot),
+                  touch: false,
+                  semantic: false,
+                  child: RepaintBoundary(
+                    child: _TabItem(
+                      tab: tab,
+                      icon: icon,
+                      label: label,
                       wide: widget.wide,
-                      axis: widget.axis,
-                      iconOnly: widget.iconOnly,
-                      style: Theme.of(context).textTheme.labelSmall,
-                      textScaler: MediaQuery.textScalerOf(context),
                     ),
                   ),
                 ),
               ),
             ),
           ),
-      ],
-    );
-  }
-
-  Widget _buildRow(Color icon, Color label, {bool semantics = false}) {
-    Widget item(LiquidTab tab) => RepaintBoundary(
-      child: _TabItem(
-        tab: tab,
-        icon: icon,
-        label: label,
-        wide: widget.wide,
-        iconOnly: widget.iconOnly,
-      ),
-    );
-
-    return Flex(
-      direction: widget.axis,
-      children: [
-        for (final (slot, tab) in widget.tabs.indexed)
-          Expanded(
-            child: semantics
-                // The node is as tall as the bar, not as the row inside its padding: 48 dp to be found and pressed
-                ? OverflowBox(
-                    // (A rail's tabs are as tall as their slot, and as wide as the rail.)
-                    minHeight: _vertical ? null : widget.height,
-                    maxHeight: _vertical ? null : widget.height,
-                    child: Tooltip(
-                    message: tab.label,
-                    // A long press is the bar's own (holding lifts the lens): the tip is for a pointer
-                    triggerMode: TooltipTriggerMode.manual,
-                    excludeFromSemantics: true,
-                    child: Semantics(
-                      container: true,
-                      button: true,
-                      selected: widget.active && tab.id == widget.selected,
-                      label: tab.label,
-                      onTap: () => _activate(slot),
-                      excludeSemantics: true,
-                      // The arrow keys and OK reach the tab; a touch is the bar's
-                      child: FocusTap(
-                        onTap: () => _activate(slot),
-                        touch: false,
-                        semantic: false,
-                        child: item(tab),
-                      ),
-                    ),
-                  ),
-                  )
-                : item(tab),
-          ),
-      ],
-    );
-  }
+        ),
+    ],
+  );
 
   Widget _buildLens() {
     return Positioned.fill(
@@ -695,19 +634,16 @@ class _TabItem extends StatelessWidget {
     required this.icon,
     required this.label,
     required this.wide,
-    this.iconOnly = false,
   });
 
   final LiquidTab tab;
   final Color icon;
   final Color label;
   final bool wide;
-  final bool iconOnly;
 
   @override
   Widget build(BuildContext context) {
     final glyph = Icon(tab.icon, color: icon, size: wide ? 22 : 26);
-    if (iconOnly) return Center(child: glyph);
     final name = Text(
       tab.label,
       maxLines: 1,
@@ -746,8 +682,6 @@ class _AccentRowPainter extends CustomPainter {
     required this.wide,
     required this.style,
     required this.textScaler,
-    this.axis = Axis.horizontal,
-    this.iconOnly = false,
   }) : super(repaint: selection.listenable);
 
   final TabSelection selection;
@@ -755,17 +689,12 @@ class _AccentRowPainter extends CustomPainter {
   final Color icon;
   final Color label;
   final bool wide;
-  final Axis axis;
-  final bool iconOnly;
   final TextStyle? style;
   final TextScaler textScaler;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final vertical = axis == Axis.vertical;
-    final cell = vertical
-        ? Size(size.width, size.height / tabs.length)
-        : Size(size.width / tabs.length, size.height);
+    final cell = Size(size.width / tabs.length, size.height);
     final glyphSize = wide ? 22.0 : 26.0;
     final grow = selection.iconGrowth;
     for (final (i, tab) in tabs.indexed) {
@@ -784,38 +713,28 @@ class _AccentRowPainter extends CustomPainter {
           ),
         ),
       )..layout();
-      final word = iconOnly
-          ? null
-          : (TextPainter(
-              textDirection: TextDirection.ltr,
-              textScaler: textScaler,
-              maxLines: 1,
-              text: TextSpan(
-                text: tab.label,
-                style: style?.copyWith(
-                  color: label,
-                  fontSize: 10.5,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            )..layout());
-      final center = vertical
-          ? Offset(cell.width / 2, (i + .5) * cell.height)
-          : Offset((i + .5) * cell.width, cell.height / 2);
+      final word = TextPainter(
+        textDirection: TextDirection.ltr,
+        textScaler: textScaler,
+        maxLines: 1,
+        text: TextSpan(
+          text: tab.label,
+          style: style?.copyWith(
+            color: label,
+            fontSize: 10.5,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      )..layout();
+      final center = Offset((i + .5) * cell.width, cell.height / 2);
       // The group of icon and word, as the row above has it in a FittedBox that only shrinks
       final gap = wide ? 6.0 : 2.0;
-      final wordW = word?.width ?? 0.0;
-      final wordH = word?.height ?? 0.0;
-      final groupW = word == null
-          ? glyphSize
-          : wide
-          ? glyphSize + gap + wordW
-          : math.max(glyphSize, wordW);
-      final groupH = word == null
-          ? glyphSize
-          : wide
-          ? math.max(glyphSize, wordH)
-          : glyphSize + gap + wordH;
+      final groupW = wide
+          ? glyphSize + gap + word.width
+          : math.max(glyphSize, word.width);
+      final groupH = wide
+          ? math.max(glyphSize, word.height)
+          : glyphSize + gap + word.height;
       final fit = math.min(
         1.0,
         math.min((cell.width - 8) / groupW, cell.height / groupH),
@@ -824,9 +743,7 @@ class _AccentRowPainter extends CustomPainter {
         ..save()
         ..translate(center.dx, center.dy)
         ..scale(grow * fit);
-      if (word == null) {
-        glyph.paint(canvas, Offset(-glyph.width / 2, -glyph.height / 2));
-      } else if (wide) {
+      if (wide) {
         glyph.paint(
           canvas,
           Offset(
@@ -862,8 +779,6 @@ class _AccentRowPainter extends CustomPainter {
       old.icon != icon ||
       old.label != label ||
       old.wide != wide ||
-      old.axis != axis ||
-      old.iconOnly != iconOnly ||
       old.style != style ||
       old.textScaler != textScaler;
 }

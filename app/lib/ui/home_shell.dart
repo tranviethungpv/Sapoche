@@ -57,22 +57,25 @@ import 'widgets/text_dialog.dart';
 import 'widgets/video_frame.dart';
 import 'widgets/player_bar.dart';
 
-/// How the home screen is laid out for the size of its window, after Material's window size classes: by the width
-/// of the window, not by which way the device is turned.
+/// How the home screen is laid out for the size of its window, after Apple Music on an iPhone, an iPad and the web: by the
+/// width of the window, not by which way the device is turned.
 enum ShellLayout {
-  /// A phone, upright or on its side: the tabs, Search and the mini player float at the bottom.
+  /// A phone, or a window as low as one on its side: the tabs and the mini player float at the bottom.
   bars,
 
-  /// A tablet held upright, an unfolded phone, a small window: a rail of tabs on the left, the mini player floating
-  /// at the bottom.
+  /// A tablet held upright, an unfolded phone, a small window: the tabs float at the top, with a button that slides the
+  /// sidebar in over the pages, and the bar of the player floats at the bottom.
+  tabs,
+
+  /// A television: a rail of tabs on the left that opens, the mini player floating at the bottom.
   rail,
 
-  /// A tablet on its side, Samsung DeX, a computer: a sidebar on the left with the playlists in it, and a bar for the
-  /// player along the bottom.
+  /// A tablet on its side, Samsung DeX, a computer: a sidebar on the left with the library and the playlists in it, and a
+  /// bar for the player along the bottom.
   sidebar,
 }
 
-/// The window the home screen is laid out for, whole: what is decided for the window (rail or sidebar, the size of a
+/// The window the home screen is laid out for, whole: what is decided for the window (tabs or sidebar, the size of a
 /// card of a row) reads this, not the [MediaQuery] of a page, which may be narrower.
 class ShellWindow extends InheritedWidget {
   const ShellWindow({super.key, required this.size, required super.child});
@@ -129,26 +132,44 @@ class HomeShell extends StatefulWidget {
   static ShellLayout layoutFor(Size size, {bool tv = false}) {
     // A TV has a rail of its own that opens
     if (tv) return ShellLayout.rail;
-    // A phone on its side is wide but short: two bars stacked along its foot would take a quarter of what height it
-    // has, so the tabs go up the side, as a rail of icons, and the mini player floats alone
-    if (size.height < 480) {
-      return size.width > size.height && size.width >= 560
-          ? ShellLayout.rail
-          : ShellLayout.bars;
-    }
-    if (size.width < 600) return ShellLayout.bars;
-    if (size.width < 840) return ShellLayout.rail;
+    // A phone does not turn outside the player and the video, but a browser on one does: a window that low is laid out as
+    // the upright one, in a column in the middle ([columnWidth])
+    if (size.height < 480 || size.width < 600) return ShellLayout.bars;
+    if (size.width < 840) return ShellLayout.tabs;
     return ShellLayout.sidebar;
   }
 
-  /// The rail of a phone on its side: icons only, and lower bars all round.
-  static bool compactOf(BuildContext context) =>
-      layoutOf(context) == ShellLayout.rail && windowOf(context).height < 480;
+  /// The widest the pages and the bars are where the bars are at the bottom: a window wider than that (a browser on a
+  /// phone on its side) has them in the middle.
+  static const columnWidth = 540.0;
 
-  /// Whether the pages end below the status bar, as on a phone, instead of scrolling up under a strip of glass there as
-  /// they do on a tablet: a phone on its side has no height to give that strip.
+  /// The room at either side of that column, or the notch, whichever is more.
+  static EdgeInsets columnInsetOf(BuildContext context) {
+    final notch = MediaQuery.viewPaddingOf(context);
+    final side = math.max(0.0, (windowOf(context).width - columnWidth) / 2);
+    return EdgeInsets.only(
+      left: math.max(side, notch.left),
+      right: math.max(side, notch.right),
+    );
+  }
+
+  /// Whether the pages end below the status bar, as on a phone, instead of scrolling up under it as they do on a tablet.
   static bool endsBelowStatusOf(BuildContext context) =>
-      layoutOf(context) == ShellLayout.bars || compactOf(context);
+      layoutOf(context) == ShellLayout.bars;
+
+  /// Whether the pages have a corner for the account: beside a sidebar or a TV's rail it is in there.
+  static bool accountOnPagesOf(BuildContext context) =>
+      switch (layoutOf(context)) {
+        ShellLayout.bars || ShellLayout.tabs => true,
+        ShellLayout.rail || ShellLayout.sidebar => false,
+      };
+
+  /// Whether the song that plays is in the long bar of a big window ([PlayerBar]), not in the mini player.
+  static bool hasPlayerBarOf(BuildContext context) =>
+      switch (layoutOf(context)) {
+        ShellLayout.tabs || ShellLayout.sidebar => true,
+        ShellLayout.bars || ShellLayout.rail => false,
+      };
 
   /// Bottom padding lists need so their last row can scroll clear of the bars. A phone's bars are folded by the time a
   /// page has been scrolled to its end, so it is their folded height (the mini player's, the row above the system's bar) and a
@@ -157,17 +178,9 @@ class HomeShell extends StatefulWidget {
   static double bottomInsetOf(BuildContext context) =>
       switch (layoutOf(context)) {
         ShellLayout.bars =>
-          math.max(_systemBottomOf(context), _barsBottom) +
-              MiniPlayer.heightOf(context) +
-              16,
-        ShellLayout.rail =>
-          compactOf(context)
-              ? math.max(_systemBottomOf(context), 0) +
-                    MiniPlayer.heightOf(context) +
-                    _Side.compactBottom +
-                    16
-              : 120,
-        ShellLayout.sidebar => 112,
+          barsBottomOf(context) + MiniPlayer.heightOf(context) + 16,
+        ShellLayout.rail => 120,
+        ShellLayout.tabs || ShellLayout.sidebar => 112,
       };
 
   /// Like [bottomInsetOf], but with the mini player open above the tabs: the room a page needs under its last line when
@@ -188,18 +201,18 @@ class HomeShell extends StatefulWidget {
     // The open mini player's height leaves no air above it: a little more
     final inset =
         folded + (extra > 0 ? extra + 12 : 0) * BarsFold.openOf(context);
-    // A tablet's rail has a mini player that floats alone, over the system's bar: a fixed room does not clear it where that
-    // bar is there (a navigation bar of 56 dp lifts the mini player by as much)
-    if (layoutOf(context) == ShellLayout.rail && !compactOf(context)) {
-      return math.max(
-        inset,
-        _systemBottomOf(context) +
-            _Side.railBottom +
-            MiniPlayer.heightOf(context) +
-            12,
-      );
-    }
-    return inset;
+    // Elsewhere the player floats alone, over the system's bar: a fixed room does not clear it where that bar is there (a
+    // navigation bar of 56 dp lifts the player by as much)
+    final player = switch (layoutOf(context)) {
+      ShellLayout.bars => null,
+      ShellLayout.rail => MiniPlayer.heightOf(context),
+      ShellLayout.tabs || ShellLayout.sidebar => PlayerBar.height,
+    };
+    if (player == null) return inset;
+    return math.max(
+      inset,
+      _systemBottomOf(context) + _Side.playerBottom + player + 12,
+    );
   }
 
   /// The system's own bar under the pages (the home indicator, the navigation bar). Read from the view: the bars are
@@ -209,8 +222,15 @@ class HomeShell extends StatefulWidget {
     return view.viewPadding.bottom / view.devicePixelRatio;
   }
 
-  /// The least room under a phone's bars, where the system has no bar of its own.
-  static const _barsBottom = 10.0;
+  /// The room under a phone's bars: over the system's bar, and never at the very edge where it has none. On an iPhone the
+  /// bars come down beside the home indicator, as Apple Music's do, and not all the way over the room it reserves.
+  static double barsBottomOf(BuildContext context) {
+    final system = _systemBottomOf(context);
+    final ios = defaultTargetPlatform == TargetPlatform.iOS;
+    return math.max(ios ? math.min(system, _besideIndicator) : system, 10);
+  }
+
+  static const _besideIndicator = 22.0;
 
   /// The name of the fourth tab: its page is the room's while in one.
   static String listenLabelOf(BuildContext context) =>
@@ -219,13 +239,13 @@ class HomeShell extends StatefulWidget {
   /// Side of a cover in a row of cards: larger where the window is.
   static double cardSizeOf(BuildContext context) => switch (layoutOf(context)) {
     ShellLayout.bars => 148,
-    ShellLayout.rail => compactOf(context) ? 132 : 164,
+    ShellLayout.tabs || ShellLayout.rail => 164,
     ShellLayout.sidebar => 172,
   };
 
-  /// Height of the capsule of tabs and of the Search button: always a little more than the mini player's, which they
-  /// come down to when the bars are folded.
-  static double tabHeightOf(BuildContext context) => isWide(context) ? 42 : 54;
+  /// Height of the capsule of tabs of a phone: more than the mini player's, which the round buttons left of it come down
+  /// to when the bars are folded.
+  static double tabHeightOf(BuildContext context) => isWide(context) ? 48 : 62;
 
   @override
   State<HomeShell> createState() => _HomeShellState();
@@ -235,8 +255,11 @@ class _HomeShellState extends State<HomeShell>
     with TickerProviderStateMixin, WidgetsBindingObserver {
   int _tab = 0;
 
-  /// The last tab of the capsule that was open, where its lens waits while Search is.
-  int _browsing = 0;
+  /// Whether the sidebar is slid in over the pages of a tablet held upright.
+  final _sidebar = ValueNotifier<bool>(false);
+
+  /// The groups of the sidebar that are folded shut, for as long as the app runs.
+  final _groups = ValueNotifier<Set<SidebarGroup>>(const {});
 
   late final _sheet = PlayerSheetController(
     this,
@@ -255,11 +278,13 @@ class _HomeShellState extends State<HomeShell>
   /// two hardly cross; unfolding plays it backwards, the mini player going up first.
   late final _shrink = CurvedAnimation(
     parent: _folded,
-    curve: const Interval(0, 0.6, curve: Curves.easeInOutCubic),
+    curve: const Interval(0, 0.7, curve: Motion.smooth),
+    reverseCurve: const Interval(0, 0.7, curve: FlippedCurve(Motion.smooth)),
   );
   late final _drop = CurvedAnimation(
     parent: _folded,
-    curve: const Interval(0.4, 1, curve: Curves.easeInOutCubic),
+    curve: const Interval(0.2, 1, curve: Motion.smooth),
+    reverseCurve: const Interval(0.2, 1, curve: FlippedCurve(Motion.smooth)),
   );
 
   /// Whether the scroll under way is the person's, and how far it has gone one way since it last turned.
@@ -425,6 +450,8 @@ class _HomeShellState extends State<HomeShell>
     final update = _update = AppScope.of(context).update;
     update.addListener(_scheduleNudge);
     _sheet.addListener(_scheduleNudge);
+    _sheet.addListener(_turn);
+    _sheet.position.addListener(_turn);
     WidgetsBinding.instance.addObserver(this);
     _scheduleNudge();
     if (kIsWeb) {
@@ -550,6 +577,8 @@ class _HomeShellState extends State<HomeShell>
     _versionTimer?.cancel();
     _update?.removeListener(_scheduleNudge);
     _sheet.removeListener(_scheduleNudge);
+    _sheet.removeListener(_turn);
+    _sheet.position.removeListener(_turn);
     HardwareKeyboard.instance.removeHandler(_onKey);
     VideoFullScreen.open.removeListener(_fullScreenChanged);
     if (_statusIs == true) {
@@ -583,6 +612,8 @@ class _HomeShellState extends State<HomeShell>
     _shrink.dispose();
     _drop.dispose();
     _folded.dispose();
+    _sidebar.dispose();
+    _groups.dispose();
     super.dispose();
   }
 
@@ -718,6 +749,7 @@ class _HomeShellState extends State<HomeShell>
 
   void _select(int tab, {bool focusPage = true}) {
     _fold(false);
+    _sidebar.value = false;
     if (tab == _tab) {
       // The tab that is open is touched again: back to its first page; on Search at root, scroll to top and focus
       final atRoot = !(_current?.canPop() ?? false);
@@ -731,10 +763,7 @@ class _HomeShellState extends State<HomeShell>
     }
     if (focusPage) _focusPage();
     HapticFeedback.selectionClick();
-    setState(() {
-      _tab = tab;
-      if (tab != 1) _browsing = tab;
-    });
+    setState(() => _tab = tab);
   }
 
   /// Opens Search with the cursor in its field.
@@ -748,6 +777,7 @@ class _HomeShellState extends State<HomeShell>
 
   /// Opens a list of the library from the sidebar: one of [LibraryRequests]'s.
   void _openLibrary(int list) {
+    _sidebar.value = false;
     final target = Where.library(list);
     // Already looking at this list (in Library, or opened from Search): leave it alone
     if (_watchers[_tab].top == target) {
@@ -892,6 +922,8 @@ class _HomeShellState extends State<HomeShell>
         _search();
       case LogicalKeyboardKey.escape when once && _sheet.isOpen:
         _sheet.close();
+      case LogicalKeyboardKey.escape when once && _sidebar.value:
+        _sidebar.value = false;
       default:
         return false;
     }
@@ -904,7 +936,8 @@ class _HomeShellState extends State<HomeShell>
     if (Motion.still(context)) {
       _folded.value = fold ? 1 : 0;
     } else {
-      _folded.animateTo(fold ? 1 : 0);
+      // Direction matters: folding back the bars leave at once too, and the curves above read which way it is
+      fold ? _folded.forward() : _folded.reverse();
     }
   }
 
@@ -912,7 +945,7 @@ class _HomeShellState extends State<HomeShell>
   /// back at its top, as in Apple Music.
   bool _onScroll(ScrollNotification notification) {
     if (notification.metrics.axis != Axis.vertical) return false;
-    // Only the phone's bars fold: beside a rail or a sidebar there is room for the player
+    // Only the phone's bars fold: in a bigger window there is room for the player
     if (HomeShell.layoutOf(context) != ShellLayout.bars) return false;
     switch (notification) {
       case ScrollStartNotification(:final dragDetails):
@@ -972,6 +1005,30 @@ class _HomeShellState extends State<HomeShell>
     }
   }
 
+  bool _phone = false;
+
+  /// The screen is free to turn once the player stands open, and upright again from the moment it starts to close.
+  void _turn() => ScreenTurn.follow(
+    phone: _phone,
+    player: _sheet.isOpen && _sheet.position.value == 1,
+  );
+
+  /// The last layout told to the diary, so that one is written only when it changes.
+  ShellLayout? _toldLayout;
+
+  void _tellLayout(ShellLayout layout, Size window) {
+    if (layout == _toldLayout) return;
+    _toldLayout = layout;
+    final name = switch (layout) {
+      ShellLayout.tabs => 'tabs-top',
+      _ => layout.name,
+    };
+    AppLog.k(
+      'ui',
+      'shell: $name ${window.width.round()}x${window.height.round()}',
+    );
+  }
+
   /// A phone turned on its side while the picture plays and the player is open shows the picture across the whole
   /// screen, as video apps do. A tablet has room for the picture in the player on its side.
   void _watchTurn(Size window, RoomController room) {
@@ -998,14 +1055,33 @@ class _HomeShellState extends State<HomeShell>
     final layout = HomeShell.layoutFor(window, tv: tv);
     _watchTurn(window, controller);
     _statusWanted = window.height < 480 && window.width > window.height;
-    WidgetsBinding.instance.addPostFrameCallback((_) => _applyStatus());
+    _phone = !kIsWeb && !tv && window.shortestSide < 600;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _applyStatus();
+      if (!mounted) return;
+      _turn();
+      _tellLayout(layout, window);
+      // The sidebar over the pages is a tablet's held upright: turned, it has its own place
+      if (layout != ShellLayout.tabs) _sidebar.value = false;
+    });
     // Which part lies next to which, for the arrows of a remote
-    _zones.neighbours = layout == ShellLayout.bars
-        ? const {
+    _zones.neighbours = switch (layout) {
+      ShellLayout.bars => const {
             FocusZone.page: {TraversalDirection.down: FocusZone.nav},
             FocusZone.nav: {TraversalDirection.up: FocusZone.page},
-          }
-        : {
+          },
+      ShellLayout.tabs => const {
+            FocusZone.nav: {
+              TraversalDirection.down: FocusZone.page,
+              TraversalDirection.right: FocusZone.page,
+            },
+            FocusZone.page: {
+              TraversalDirection.up: FocusZone.nav,
+              TraversalDirection.down: FocusZone.player,
+            },
+            FocusZone.player: {TraversalDirection.up: FocusZone.page},
+          },
+      ShellLayout.rail || ShellLayout.sidebar => {
             FocusZone.nav: const {TraversalDirection.right: FocusZone.page},
             FocusZone.page: const {
               TraversalDirection.left: FocusZone.nav,
@@ -1015,7 +1091,8 @@ class _HomeShellState extends State<HomeShell>
               TraversalDirection.up: FocusZone.page,
               TraversalDirection.left: FocusZone.nav,
             },
-          };
+          },
+    };
     final pages = BarsFold(
       drop: _drop,
       child: _zones.zone(
@@ -1051,15 +1128,9 @@ class _HomeShellState extends State<HomeShell>
     );
     final home = Scaffold(
       extendBody: true,
-      // Beside a notch, when the phone is on its side. With a rail or a sidebar the pages are not inside it: they take the
-      // whole window, so that their backdrops are under the notch and the system's bar as well, and keep clear of them
-      // by [SideInset]
-      body: SafeArea(
-        top: false,
-        bottom: false,
-        left: layout == ShellLayout.bars,
-        right: layout == ShellLayout.bars,
-        child: Column(
+      // The pages take the whole window, so that their backdrops are under the notch and the system's bar as well, and
+      // keep clear of them by [SideInset]
+      body: Column(
           children: [
             // Until the browser has the group key, the way to give it stays in sight
             if (kIsWeb)
@@ -1071,7 +1142,21 @@ class _HomeShellState extends State<HomeShell>
               ),
             Expanded(
               child: layout == ShellLayout.bars
-                  ? pages
+                  ? Builder(
+                      builder: (context) {
+                        final column = HomeShell.columnInsetOf(context);
+                        return SideInset(
+                          left: column.left,
+                          right: column.right,
+                          child: MediaQuery.removePadding(
+                            context: context,
+                            removeLeft: true,
+                            removeRight: true,
+                            child: pages,
+                          ),
+                        );
+                      },
+                    )
                   // The sidebar lights the page on top in the tab, which changes when a page is opened or closed in it
                   : ListenableBuilder(
                       listenable: _stack,
@@ -1084,14 +1169,14 @@ class _HomeShellState extends State<HomeShell>
                         onSearch: _search,
                         onLibrary: _openLibrary,
                         zones: _zones,
-                        tv: tv,
+                        open: _sidebar,
+                        folded: _groups,
                         child: pages,
                       ),
                     ),
             ),
           ],
         ),
-      ),
       bottomNavigationBar: layout == ShellLayout.bars
           ? _zones.zone(
               FocusZone.nav,
@@ -1101,7 +1186,6 @@ class _HomeShellState extends State<HomeShell>
                 drop: _drop,
                 hideMini: _sheet.miniHidden,
                 index: _tab,
-                browsing: _browsing,
                 onSelect: _select,
                 onUnfold: () => _fold(false),
               ),
@@ -1117,13 +1201,20 @@ class _HomeShellState extends State<HomeShell>
           // Back steps out one layer at a time: a panel of the player, the player, a page of the tab, the words and results
           // of Search, then any other tab back to Home; only from Home does it leave the screen
           child: ListenableBuilder(
-            listenable: Listenable.merge([_sheet, _stack, _searchBack, _zones]),
+            listenable: Listenable.merge([
+              _sheet,
+              _stack,
+              _searchBack,
+              _zones,
+              _sidebar,
+            ]),
             builder: (context, stack) {
               // With keys, the bottom of a page's pages is the tabs: Back goes to them before it goes anywhere else
               final inPage = keysAreInUse && _zones.current == FocusZone.page;
               return PopScope(
                 canPop:
                     !_sheet.isOpen &&
+                    !_sidebar.value &&
                     !(_current?.canPop() ?? false) &&
                     _tab == 0 &&
                     !inPage,
@@ -1131,6 +1222,8 @@ class _HomeShellState extends State<HomeShell>
                   if (didPop) return;
                   if (_sheet.isOpen) {
                     _sheet.back();
+                  } else if (_sidebar.value) {
+                    _sidebar.value = false;
                   } else if (_current?.canPop() ?? false) {
                     _current?.maybePop();
                   } else if (_tab == 1 && _searchBack.value) {
@@ -1181,7 +1274,8 @@ class _HomeShellState extends State<HomeShell>
   }
 }
 
-/// The pages of a large window beside a rail or a sidebar, with the player floating over their bottom.
+/// The pages of a large window under the tabs at the top, or beside a TV's rail or a sidebar, with the player floating over
+/// their bottom.
 class _Side extends StatelessWidget {
   const _Side({
     required this.layout,
@@ -1192,7 +1286,8 @@ class _Side extends StatelessWidget {
     required this.onSearch,
     required this.onLibrary,
     required this.zones,
-    required this.tv,
+    required this.open,
+    required this.folded,
     required this.child,
   });
 
@@ -1209,52 +1304,54 @@ class _Side extends StatelessWidget {
   /// The parts the arrow keys of a remote go between.
   final FocusZones zones;
 
-  /// Drawn for a TV: the rail is the one that opens.
-  final bool tv;
+  /// Whether the sidebar is slid in over the pages of a tablet held upright.
+  final ValueNotifier<bool> open;
+
+  /// The groups of the sidebar that are folded shut.
+  final ValueNotifier<Set<SidebarGroup>> folded;
   final Widget child;
 
   static const _gap = 12.0;
 
-  /// Space under the mini player of a phone on its side, which has little height to spare.
-  static const compactBottom = 12.0;
+  /// Space at the outer side of a TV's rail, and between it and the pages.
+  static const _edge = 16.0;
 
-  /// Space under the mini player and the rail of a tablet held upright, over the system's bar.
-  static const railBottom = 16.0;
+  /// Space under the player, over the system's bar.
+  static const playerBottom = 16.0;
 
-  /// The one reading of the pages that the glass of the rail (or the sidebar) and of the mini player (or the player
-  /// bar) share: nothing is drawn between them, and two readings of a tablet's whole screen every frame is what made
-  /// it stutter (`docs/systems/ui.md`).
+  /// The one reading of the pages that the glass of the tabs (or the sidebar) and of the player share: nothing is drawn
+  /// between them, and two readings of a tablet's whole screen every frame is what made it stutter
+  /// (`docs/systems/ui.md`).
   static final _backdrop = BackdropKey();
 
   @override
   Widget build(BuildContext context) {
-    final padding = MediaQuery.viewPaddingOf(context);
-    final rail = layout == ShellLayout.rail;
-    final compact = HomeShell.compactOf(context);
-    final railWidth = tv ? TvRail.width : _Rail.widthOf(compact);
-    final edge = compact ? 12.0 : 16.0;
-    // Where the pages start: right of the rail or the sidebar, with a gap on either side of it
+    final media = MediaQuery.of(context);
+    final padding = media.viewPadding;
     // The notch, or the system's bar, at either side
     final left = padding.left;
     final right = padding.right;
+    // Where the pages start: under the tabs at the top, or right of the rail or the sidebar
     final inset =
-        left + (rail ? edge + railWidth + edge : _gap + _Sidebar.width + _gap);
-    // The rail and the sidebar keep above the system's bar: Settings is at their foot and would be under it
-    final frame = compact
-        ? compactBottom
-        : rail
-        ? railBottom
-        : _gap;
-    final bottom = padding.bottom + frame;
+        left +
+        switch (layout) {
+          ShellLayout.rail => _edge + TvRail.width + _edge,
+          ShellLayout.sidebar => _Sidebar.width + _gap,
+          ShellLayout.bars || ShellLayout.tabs => 0,
+        };
+    final top = layout == ShellLayout.tabs ? _TopTabs.room : 0.0;
+    final bottom = padding.bottom + playerBottom;
     return LayoutBuilder(
       builder: (context, box) {
         final content = box.maxWidth - inset - right;
-        final mini = (content - 32).clamp(0.0, compact ? 400.0 : 460.0);
-        final pages = MediaQuery.removePadding(
-          context: context,
-          removeLeft: true,
-          removeRight: true,
-          child: child,
+        final sidebar = _Sidebar(
+          index: index,
+          where: where,
+          onSelect: onSelect,
+          onSearch: onSearch,
+          onLibrary: onLibrary,
+          folded: folded,
+          floating: layout == ShellLayout.tabs,
         );
         return Stack(
           children: [
@@ -1263,73 +1360,286 @@ class _Side extends StatelessWidget {
               child: SideInset(
                 left: inset,
                 right: right,
-                // What the pages are inset by is said once: a safe area inside a page is not to take it again
-                child: pages,
+                // What the pages are inset by is said once: a safe area inside a page is not to take it again. The tabs
+                // at the top are to a page what the status bar is: it starts below them and scrolls up under them
+                child: MediaQuery(
+                  data: media
+                      .removePadding(removeLeft: true, removeRight: true)
+                      .copyWith(
+                        padding: media.padding.copyWith(
+                          left: 0,
+                          right: 0,
+                          top: media.padding.top + top,
+                        ),
+                      ),
+                  child: child,
+                ),
               ),
             ),
-            if (rail)
-              Positioned(
-                left: left + edge,
-                top: padding.top + edge,
-                bottom: bottom,
-                width: railWidth,
-                child: GlassLayer(
-                  backdropKey: _backdrop,
-                  child: zones.zone(
-                    FocusZone.nav,
-                    tv
-                        ? TvRail(index: index, onSelect: onSelect, zones: zones)
-                        : _Rail(
-                            index: index,
-                            onSelect: onSelect,
-                            compact: compact,
-                          ),
-                  ),
-                ),
-              )
-            else
-              Positioned(
-                left: left + _gap,
-                top: padding.top + _gap,
-                bottom: bottom,
-                width: _Sidebar.width,
-                child: GlassLayer(
-                  backdropKey: _backdrop,
-                  child: zones.zone(
-                    FocusZone.nav,
-                    _Sidebar(
-                      index: index,
-                      where: where,
-                      onSelect: onSelect,
-                      onSearch: onSearch,
-                      onLibrary: onLibrary,
-                    ),
-                  ),
-                ),
-              ),
-            // The mini player floats in the middle of the pages, the player bar runs along them
+            // The mini player floats in the middle of the pages, and so does the player bar: a wide window can be wider
+            // than the song and its buttons need
             Positioned(
-              left: rail ? inset + (content - mini) / 2 : inset,
-              right: rail ? null : right + _gap,
-              width: rail ? mini : null,
+              left: inset + _gap,
+              right: right + _gap,
               bottom: bottom,
               child: GlassLayer(
                 backdropKey: _backdrop,
                 child: zones.zone(
                   FocusZone.player,
-                  rail
-                      ? MiniPlayer(controller: controller)
-                      // A wide window can be wider than the song and its buttons need: the bar stays a capsule in the
-                      // middle of the pages instead of running across all of them
-                      : Align(
-                          heightFactor: 1,
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 740),
-                            child: PlayerBar(controller: controller),
-                          ),
-                        ),
+                  Align(
+                    heightFactor: 1,
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxWidth: layout == ShellLayout.rail
+                            ? 460
+                            : PlayerBar.maxWidth,
+                      ),
+                      child: layout == ShellLayout.rail
+                          ? MiniPlayer(controller: controller)
+                          : PlayerBar(controller: controller),
+                    ),
+                  ),
                 ),
               ),
+            ),
+            switch (layout) {
+              ShellLayout.rail => Positioned(
+                left: left + _edge,
+                top: padding.top + _edge,
+                bottom: bottom,
+                width: TvRail.width,
+                child: GlassLayer(
+                  backdropKey: _backdrop,
+                  child: zones.zone(
+                    FocusZone.nav,
+                    TvRail(index: index, onSelect: onSelect, zones: zones),
+                  ),
+                ),
+              ),
+              // All the height of the window at its edge, as Apple Music's on an iPad: its glass goes a little past the
+              // window, so that no rim of it is drawn along the screen's own edge
+              ShellLayout.sidebar => Positioned(
+                left: -_Sidebar.bleed,
+                top: -_Sidebar.bleed,
+                bottom: -_Sidebar.bleed,
+                width: left + _Sidebar.width + _Sidebar.bleed,
+                child: GlassLayer(
+                  backdropKey: _backdrop,
+                  child: zones.zone(FocusZone.nav, sidebar),
+                ),
+              ),
+              ShellLayout.tabs || ShellLayout.bars => Positioned.fill(
+                child: zones.zone(
+                  FocusZone.nav,
+                  _TopTabs(
+                    index: index,
+                    onSelect: onSelect,
+                    open: open,
+                    backdrop: _backdrop,
+                    width: content,
+                    sidebar: sidebar,
+                  ),
+                ),
+              ),
+            },
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// The tabs of a tablet held upright, in the manner of an iPad: a capsule at the top of the window, over the pages, with a
+/// round button beside it that slides the sidebar in.
+class _TopTabs extends StatelessWidget {
+  const _TopTabs({
+    required this.index,
+    required this.onSelect,
+    required this.open,
+    required this.backdrop,
+    required this.width,
+    required this.sidebar,
+  });
+
+  final int index;
+  final ValueChanged<int> onSelect;
+  final ValueNotifier<bool> open;
+  final BackdropKey backdrop;
+
+  /// The width between the notches.
+  final double width;
+  final Widget sidebar;
+
+  static const height = 48.0;
+  static const _above = 8.0;
+
+  /// What the pages leave free under the status bar.
+  static const room = _above + height + 4;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final padding = MediaQuery.viewPaddingOf(context);
+    final items = _tabs(HomeShell.listenLabelOf(context));
+    // In the middle of the window, clear of the button at the left (and of as much at the right)
+    final bar = math.min(460.0, width - 2 * (16 + height + 8));
+    return Stack(
+      children: [
+        Positioned(
+          left: padding.left,
+          right: padding.right,
+          top: padding.top + _above,
+          height: height,
+          child: GlassLayer(
+            backdropKey: backdrop,
+            child: Stack(
+              children: [
+                Align(
+                  child: SizedBox(
+                    width: bar,
+                    height: height,
+                    child: ValueListenableBuilder<bool>(
+                      valueListenable: GlassConfig.liquid,
+                      builder: (context, liquid, _) => liquid
+                          ? LiquidTabBar(
+                              tabs: items,
+                              selected: index,
+                              onSelected: onSelect,
+                              height: height,
+                              wide: true,
+                            )
+                          : _ClassicTabs(
+                              index: index,
+                              onSelect: onSelect,
+                              height: height,
+                              wide: true,
+                            ),
+                    ),
+                  ),
+                ),
+                Positioned(
+                  left: 16,
+                  width: height,
+                  height: height,
+                  child: Glass(
+                    squish: true,
+                    borderRadius: BorderRadius.circular(height / 2),
+                    child: IconButton(
+                      key: const ValueKey('sidebar-open'),
+                      onPressed: () => open.value = true,
+                      tooltip: S.sidebarOpen,
+                      icon: Icon(
+                        CupertinoIcons.sidebar_left,
+                        size: 22,
+                        color: p.text,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        Positioned.fill(
+          child: _SlidingSidebar(
+            open: open,
+            backdrop: backdrop,
+            child: sidebar,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// The sidebar over the pages of a tablet held upright: it slides in from the left over a light shade, and a touch beside
+/// it, Back or a choice in it puts it away.
+class _SlidingSidebar extends StatefulWidget {
+  const _SlidingSidebar({
+    required this.open,
+    required this.backdrop,
+    required this.child,
+  });
+
+  final ValueNotifier<bool> open;
+  final BackdropKey backdrop;
+  final Widget child;
+
+  @override
+  State<_SlidingSidebar> createState() => _SlidingSidebarState();
+}
+
+class _SlidingSidebarState extends State<_SlidingSidebar>
+    with SingleTickerProviderStateMixin {
+  late final _at = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: Motion.spring),
+    value: widget.open.value ? 1 : 0,
+  );
+  late final _slide = CurvedAnimation(
+    parent: _at,
+    curve: Motion.smooth,
+    reverseCurve: const FlippedCurve(Motion.smooth),
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    widget.open.addListener(_follow);
+  }
+
+  void _follow() {
+    final open = widget.open.value;
+    if (Motion.still(context)) {
+      _at.value = open ? 1 : 0;
+    } else {
+      open ? _at.forward() : _at.reverse();
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.open.removeListener(_follow);
+    _slide.dispose();
+    _at.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final padding = MediaQuery.viewPaddingOf(context);
+    return AnimatedBuilder(
+      animation: _slide,
+      child: GlassLayer(backdropKey: widget.backdrop, child: widget.child),
+      builder: (context, sidebar) {
+        final t = _slide.value;
+        if (_at.value == 0) return const SizedBox.shrink();
+        const gap = _Side._gap;
+        return Stack(
+          children: [
+            Positioned.fill(
+              child: Semantics(
+                button: true,
+                label: S.sidebarClose,
+                child: GestureDetector(
+                  key: const ValueKey('sidebar-shade'),
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => widget.open.value = false,
+                  child: ColoredBox(
+                    color: Colors.black.withValues(alpha: 0.12 * t),
+                  ),
+                ),
+              ),
+            ),
+            Positioned(
+              left:
+                  padding.left +
+                  gap -
+                  (1 - t) * (padding.left + 2 * gap + _Sidebar.width),
+              top: padding.top + gap,
+              bottom: padding.bottom + gap,
+              width: _Sidebar.width,
+              child: sidebar!,
             ),
           ],
         );
@@ -1338,159 +1648,11 @@ class _Side extends StatelessWidget {
   }
 }
 
-/// The tabs in a column of glass on the left of a tablet held upright, with Settings at the bottom.
-class _Rail extends StatelessWidget {
-  const _Rail({
-    required this.index,
-    required this.onSelect,
-    this.compact = false,
-  });
+/// The groups of the sidebar that fold shut under their heading.
+enum SidebarGroup { library, playlists }
 
-  final int index;
-  final ValueChanged<int> onSelect;
-
-  /// Icons only, for a phone on its side.
-  final bool compact;
-
-  static const width = 80.0;
-  static const compactWidth = 56.0;
-
-  static double widthOf(bool compact) => compact ? compactWidth : width;
-
-  /// A getter, not a constant: the names follow the language.
-  static List<(int, IconData, String)> _items(String listen) => [
-    (0, CupertinoIcons.house_fill, S.tabHome),
-    (1, CupertinoIcons.search, S.tabSearch),
-    (2, CupertinoIcons.music_albums_fill, S.tabLibrary),
-    (3, CupertinoIcons.waveform, listen),
-  ];
-
-  @override
-  Widget build(BuildContext context) => ValueListenableBuilder<bool>(
-    valueListenable: GlassConfig.liquid,
-    builder: (context, liquid, _) => _frame(
-      context,
-      liquid ? _liquidTabs(context) : _classicTabs(context),
-    ),
-  );
-
-  /// The tabs and the account under them, in the room the rail has.
-  Widget _frame(BuildContext context, Widget tabs) => Column(
-    children: [
-      tabs,
-      const Spacer(),
-      SizedBox.square(
-        dimension: compact ? 44 : 56,
-        child: Glass(
-          borderRadius: BorderRadius.circular(compact ? 22 : 28),
-          // The account: Settings is one touch further in, in its menu
-          child: AccountButton(extent: compact ? 44 : 56, size: compact ? 36 : 40),
-        ),
-      ),
-    ],
-  );
-
-  /// The tabs as the bar of a phone has them, turned to run down the rail: a capsule of glass with a platter under the tab
-  /// that is open, which lifts into a lens while it is held and follows the finger.
-  Widget _liquidTabs(BuildContext context) {
-    final tile = compact ? 44.0 : 64.0;
-    return SizedBox(
-      width: widthOf(compact),
-      // The tiles with 2 dp between them, and the capsule's padding
-      height: 4 * (tile + 4) + 12,
-      child: LiquidTabBar(
-        axis: Axis.vertical,
-        iconOnly: compact,
-        height: 4 * (tile + 4) + 12,
-        tabs: [
-          for (final (id, icon, label) in _items(HomeShell.listenLabelOf(context)))
-            LiquidTab(id: id, icon: icon, label: label),
-        ],
-        selected: index,
-        onSelected: onSelect,
-      ),
-    );
-  }
-
-  /// The rail of 1.70, which the classic look keeps.
-  Widget _classicTabs(BuildContext context) {
-    final p = context.palette;
-    final tile = compact ? 44.0 : 64.0;
-    return Column(
-      children: [
-        Glass(
-          borderRadius: BorderRadius.circular(widthOf(compact) / 2),
-          child: Padding(
-            padding: EdgeInsets.all(compact ? 6 : 8),
-            child: Column(
-              children: [
-                for (final (tab, icon, label) in _items(
-                  HomeShell.listenLabelOf(context),
-                ))
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 2),
-                    child: Material(
-                      color: tab == index ? p.chosen : Colors.transparent,
-                      borderRadius: BorderRadius.circular(compact ? 22 : 20),
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(compact ? 22 : 20),
-                        onTap: () => onSelect(tab),
-                        child: SizedBox.square(
-                          dimension: tile,
-                          child: compact
-                              ? Tooltip(
-                                  message: label,
-                                  child: Icon(
-                                    icon,
-                                    size: 24,
-                                    color: tab == index
-                                        ? p.primary
-                                        : p.textSecondary,
-                                  ),
-                                )
-                              : Column(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    Icon(
-                                      icon,
-                                      size: 26,
-                                      color: tab == index
-                                          ? p.primary
-                                          : p.textSecondary,
-                                    ),
-                                    const SizedBox(height: 3),
-                                    Text(
-                                      label,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.fade,
-                                      softWrap: false,
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .labelSmall
-                                          ?.copyWith(
-                                            // 11 sp strokes are thin: the secondary colour measured 3.2:1 on the rail's glass
-                                            color: tab == index
-                                                ? p.link
-                                                : p.text.withValues(alpha: 0.82),
-                                          ),
-                                    ),
-                                  ],
-                                ),
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-/// The sidebar of a wide screen, in the manner of Apple Music and Spotify on a computer: Search, the tabs, the
-/// playlists of the library, and Settings at the bottom.
+/// The sidebar of a wide screen, in the manner of Apple Music on an iPad: Search and the tabs, the lists of the library and
+/// the playlists in groups that fold, and the account at the foot.
 class _Sidebar extends StatelessWidget {
   const _Sidebar({
     required this.index,
@@ -1498,6 +1660,8 @@ class _Sidebar extends StatelessWidget {
     required this.onSelect,
     required this.onSearch,
     required this.onLibrary,
+    required this.folded,
+    required this.floating,
   });
 
   final int index;
@@ -1508,82 +1672,58 @@ class _Sidebar extends StatelessWidget {
   final ValueChanged<int> onSelect;
   final VoidCallback onSearch;
   final ValueChanged<int> onLibrary;
+  final ValueNotifier<Set<SidebarGroup>> folded;
 
-  static const width = 256.0;
+  /// Over the pages of a tablet held upright, as a card; else all the height of the window at its edge.
+  final bool floating;
+
+  static const width = 280.0;
+
+  /// How far the glass goes past the window at its edges.
+  static const bleed = 24.0;
+
+  void _fold(SidebarGroup group) => folded.value = folded.value.contains(group)
+      ? ({...folded.value}..remove(group))
+      : {...folded.value, group};
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final theme = Theme.of(context).textTheme;
     final library = AppScope.of(context).library;
     final spot = Where.spotOf(where);
     final inSettings = where == Where.settings;
     // A named page has a row of its own
     final named = spot != null || inSettings;
+    final padding = MediaQuery.viewPaddingOf(context);
+    final outer = floating
+        ? EdgeInsets.zero
+        : EdgeInsets.fromLTRB(
+            bleed + padding.left,
+            bleed + padding.top,
+            0,
+            bleed + padding.bottom,
+          );
+    Widget list(IconData icon, String label, int id) => _SideRow(
+      icon: icon,
+      label: label,
+      selected: spot == id,
+      onTap: () => onLibrary(id),
+    );
     return Glass(
-      borderRadius: BorderRadius.circular(24),
+      borderRadius: BorderRadius.circular(floating ? 24 : 0),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 18, 12, 12),
+        padding: outer + const EdgeInsets.fromLTRB(12, 12, 12, 8),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(10, 0, 0, 6),
-              child: Row(
-                children: [
-                  Expanded(child: Text(S.appName, style: theme.headlineSmall)),
-                  // The account is here, beside a sidebar: the pages have no corner of their own for it
-                  const AccountButton(size: 32),
-                ],
-              ),
+            _SideRow(
+              icon: CupertinoIcons.search,
+              label: S.tabSearch,
+              selected: index == 1 && !named,
+              // The key that goes there, for a keyboard
+              hint: '/',
+              onTap: onSearch,
             ),
-            // Looks like a field, and opens Search with the cursor in its own. A flat field on the glass of the sidebar,
-            // not glass on glass: under the layer it would be a second piece of glass with a reading of its own of the
-            // whole screen, every frame
-            GlassLayerScope(
-              layered: false,
-              child: Glass(
-                alone: true,
-                tint: index == 1 ? p.primary.withValues(alpha: 0.18) : null,
-                borderRadius: BorderRadius.circular(24),
-                child: InkWell(
-                  customBorder: const StadiumBorder(),
-                  onTap: onSearch,
-                  child: SizedBox(
-                    height: 48,
-                    child: Row(
-                      children: [
-                        const SizedBox(width: 12),
-                        Icon(
-                          CupertinoIcons.search,
-                          size: 20,
-                          color: index == 1 ? p.primary : p.textSecondary,
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Text(
-                            S.tabSearch,
-                            style: theme.bodyMedium?.copyWith(
-                              color: index == 1 ? p.link : p.textSecondary,
-                            ),
-                          ),
-                        ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 6),
-                          decoration: BoxDecoration(
-                            border: Border.all(color: p.outline),
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                          child: Text('/', style: theme.labelSmall),
-                        ),
-                        const SizedBox(width: 12),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(height: 10),
             _SideRow(
               icon: CupertinoIcons.house_fill,
               label: S.tabHome,
@@ -1591,73 +1731,75 @@ class _Sidebar extends StatelessWidget {
               onTap: () => onSelect(0),
             ),
             _SideRow(
-              icon: CupertinoIcons.music_albums_fill,
-              label: S.tabLibrary,
-              selected: index == 2 && !named,
-              onTap: () => onSelect(2),
-            ),
-            _SideRow(
               icon: CupertinoIcons.waveform,
               label: HomeShell.listenLabelOf(context),
               selected: index == 3 && !named,
               onTap: () => onSelect(3),
             ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(10, 20, 10, 6),
-              // A heading in grey words as they are written, as in the sidebar of Music on a Mac or an iPad
-              child: Text(S.playlists, style: theme.labelMedium),
-            ),
+            const SizedBox(height: 8),
             Expanded(
               child: ListenableBuilder(
-                listenable: library,
+                listenable: Listenable.merge([library, folded]),
                 builder: (context, _) => ListView(
                   padding: EdgeInsets.zero,
                   children: [
-                    _SideRow(
-                      icon: CupertinoIcons.heart_fill,
-                      label: S.likedSongs,
-                      selected: spot == LibraryRequests.liked,
-                      onTap: () => onLibrary(LibraryRequests.liked),
+                    _SideHeading(
+                      label: S.tabLibrary,
+                      selected: index == 2 && !named,
+                      folded: folded.value.contains(SidebarGroup.library),
+                      onFold: () => _fold(SidebarGroup.library),
+                      onTap: () => onSelect(2),
                     ),
-                    if (!kIsWeb)
-                      _SideRow(
-                        icon: CupertinoIcons.arrow_down_circle_fill,
-                        label: S.downloadedSongs,
-                        selected: spot == LibraryRequests.downloaded,
-                        onTap: () => onLibrary(LibraryRequests.downloaded),
+                    if (!folded.value.contains(SidebarGroup.library)) ...[
+                      list(
+                        CupertinoIcons.clock,
+                        S.recentlyPlayed,
+                        LibraryRequests.recent,
                       ),
-                    if (library.localStatus.enabled)
-                      _SideRow(
-                        icon: CupertinoIcons.device_phone_portrait,
-                        label: S.localMusic,
-                        selected: spot == LibraryRequests.local,
-                        onTap: () => onLibrary(LibraryRequests.local),
+                      list(
+                        CupertinoIcons.heart,
+                        S.likedSongs,
+                        LibraryRequests.liked,
                       ),
-                    for (final playlist in library.playlists)
-                      _SideRow(
-                        leading: PlaylistCover(
-                          thumbs: playlist.thumbs,
-                          size: 32,
-                          radius: 7,
+                      if (!kIsWeb)
+                        list(
+                          CupertinoIcons.arrow_down_circle,
+                          S.downloadedSongs,
+                          LibraryRequests.downloaded,
                         ),
-                        label: playlist.name,
-                        selected: spot == playlist.id,
-                        onTap: () => onLibrary(playlist.id),
+                      if (library.localStatus.enabled)
+                        list(
+                          CupertinoIcons.device_phone_portrait,
+                          S.localMusic,
+                          LibraryRequests.local,
+                        ),
+                    ],
+                    if (library.playlists.isNotEmpty) ...[
+                      const SizedBox(height: 8),
+                      _SideHeading(
+                        label: S.playlists,
+                        folded: folded.value.contains(SidebarGroup.playlists),
+                        onFold: () => _fold(SidebarGroup.playlists),
                       ),
+                      if (!folded.value.contains(SidebarGroup.playlists))
+                        for (final playlist in library.playlists)
+                          _SideRow(
+                            leading: PlaylistCover(
+                              thumbs: playlist.thumbs,
+                              size: 28,
+                              radius: 5,
+                            ),
+                            label: playlist.name,
+                            selected: spot == playlist.id,
+                            onTap: () => onLibrary(playlist.id),
+                          ),
+                    ],
                   ],
                 ),
               ),
             ),
-            ListenableBuilder(
-              listenable: AppScope.of(context).update,
-              builder: (context, _) => _SideRow(
-                icon: CupertinoIcons.gear,
-                label: S.settingsTitle,
-                selected: inSettings,
-                dot: AppScope.of(context).update.info.hasUpdate,
-                onTap: () => openSettings(context),
-              ),
-            ),
+            Divider(height: 9, color: p.separator),
+            _SideAccount(inSettings: inSettings),
           ],
         ),
       ),
@@ -1665,7 +1807,150 @@ class _Sidebar extends StatelessWidget {
   }
 }
 
-/// A line of the sidebar: a tab, a playlist, Settings.
+/// The heading of a group of the sidebar in grey words, with the arrow that folds the group. The library's opens the
+/// library as well, by its words.
+class _SideHeading extends StatelessWidget {
+  const _SideHeading({
+    required this.label,
+    required this.folded,
+    required this.onFold,
+    this.onTap,
+    this.selected = false,
+  });
+
+  final String label;
+  final bool folded;
+  final VoidCallback onFold;
+
+  /// What the words do; without it they fold the group as the arrow does.
+  final VoidCallback? onTap;
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return Material(
+      color: selected ? p.chosen : Colors.transparent,
+      shape: const StadiumBorder(),
+      child: Row(
+        children: [
+          Expanded(
+            child: Semantics(
+              selected: selected,
+              child: InkWell(
+                customBorder: const StadiumBorder(),
+                onTap: onTap ?? onFold,
+                child: Container(
+                  height: 48,
+                  alignment: Alignment.centerLeft,
+                  padding: const EdgeInsets.only(left: 12),
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                      color: selected ? p.text : p.textSecondary,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          IconButton(
+            onPressed: onFold,
+            tooltip: folded ? S.groupOpen(label) : S.groupFold(label),
+            icon: AnimatedRotation(
+              turns: folded ? -0.25 : 0,
+              duration: Motion.of(context, Motion.medium),
+              curve: Motion.smooth,
+              child: Icon(
+                CupertinoIcons.chevron_down,
+                size: 16,
+                color: p.textSecondary,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The foot of the sidebar: who this is, which opens the account menu, and the gear, which opens Settings at once.
+class _SideAccount extends StatelessWidget {
+  const _SideAccount({required this.inSettings});
+
+  final bool inSettings;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final model = AppScope.of(context);
+    return Row(
+      children: [
+        Expanded(
+          child: Builder(
+            builder: (button) => InkWell(
+              customBorder: const StadiumBorder(),
+              onTap: () => showAccountMenu(button),
+              child: SizedBox(
+                height: 52,
+                child: Row(
+                  children: [
+                    // The words beside it are the button's: the avatar alone would be a second one
+                    const SizedBox(width: 6),
+                    const AccountAvatar(size: 36),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: ListenableBuilder(
+                        listenable: Listenable.merge([
+                          model.settings,
+                          model.room,
+                          ?model.account,
+                        ]),
+                        builder: (context, _) => Text(
+                          accountName(model),
+                          key: const ValueKey('account-button'),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.titleSmall,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+        ListenableBuilder(
+          listenable: model.update,
+          builder: (context, _) {
+            final waiting = model.update.info.hasUpdate;
+            return IconButton(
+              key: const ValueKey('sidebar-settings'),
+              onPressed: () => openSettings(context),
+              tooltip: S.settingsTitle,
+              isSelected: inSettings,
+              style: IconButton.styleFrom(
+                backgroundColor: inSettings ? p.chosen : Colors.transparent,
+              ),
+              icon: Badge(
+                key: waiting ? const ValueKey('update-dot') : null,
+                smallSize: 9,
+                backgroundColor: p.primary,
+                isLabelVisible: waiting,
+                child: Icon(CupertinoIcons.gear, size: 22, color: p.primary),
+              ),
+            );
+          },
+        ),
+      ],
+    );
+  }
+}
+
+/// A line of the sidebar: a tab, a list of the library, a playlist.
 class _SideRow extends StatelessWidget {
   const _SideRow({
     required this.label,
@@ -1673,59 +1958,76 @@ class _SideRow extends StatelessWidget {
     this.icon,
     this.leading,
     this.selected = false,
-    this.dot = false,
+    this.hint,
   });
 
   final String label;
   final VoidCallback onTap;
   final IconData? icon;
 
-  /// A dot on the icon: something here is waiting (a newer version of the app).
-  final bool dot;
-
   /// In place of the icon, a playlist's cover.
   final Widget? leading;
   final bool selected;
 
+  /// The key of a keyboard that does the same, at the end of the line.
+  final String? hint;
+
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final color = selected ? p.link : p.text;
+    final theme = Theme.of(context).textTheme;
     return Material(
+      // The lit row is told by its grey ground: its words stay the colour of words, as in Apple's sidebars
       color: selected ? p.chosen : Colors.transparent,
-      borderRadius: BorderRadius.circular(12),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(12),
-        onTap: onTap,
-        child: SizedBox(
-          // Not lower than a thing to touch (the sidebar is touched too: a tablet)
-          height: 48,
-          child: Row(
-            children: [
-              SizedBox(width: leading == null ? 12 : 6),
-              leading ??
-                  Badge(
-                    key: dot ? const ValueKey('update-dot') : null,
-                    smallSize: 9,
-                    backgroundColor: p.primary,
-                    isLabelVisible: dot,
-                    // Every glyph in the accent, as Apple's sidebars draw them; the lit row is told by its ground
-                    child: Icon(icon, size: 22, color: p.primary),
+      shape: const StadiumBorder(),
+      child: Semantics(
+        selected: selected,
+        child: InkWell(
+          customBorder: const StadiumBorder(),
+          onTap: onTap,
+          child: SizedBox(
+            // Not lower than a thing to touch (the sidebar is touched too: a tablet)
+            height: 48,
+            child: Row(
+              children: [
+                const SizedBox(width: 12),
+                SizedBox(
+                  width: 28,
+                  child: Center(
+                    child:
+                        leading ??
+                        // Every glyph in the accent, as Apple's sidebars draw them
+                        Icon(icon, size: 22, color: p.primary),
                   ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: leading == null
-                      ? Theme.of(context).textTheme.titleSmall
-                            ?.copyWith(color: color)
-                      : Theme.of(context).textTheme.bodyMedium
-                            ?.copyWith(color: color),
                 ),
-              ),
-            ],
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.bodyLarge,
+                  ),
+                ),
+                if (hint case final key?)
+                  ExcludeSemantics(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 6),
+                      decoration: BoxDecoration(
+                        border: Border.all(color: p.separator),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Text(
+                        key,
+                        style: theme.labelSmall?.copyWith(
+                          color: p.textSecondary,
+                        ),
+                      ),
+                    ),
+                  ),
+                const SizedBox(width: 14),
+              ],
+            ),
           ),
         ),
       ),
@@ -1733,9 +2035,18 @@ class _SideRow extends StatelessWidget {
   }
 }
 
-/// The mini player, the tabs and Search, in the manner of Apple Music, open or folded away. Open,
-/// the mini player floats above a capsule of tabs, with Search apart as a round button. Folded, the capsule shrinks to
-/// the tab that is open and the mini player moves down between it and Search.
+/// The tabs, each with its place among the pages, in the order Apple Music has them: Search is the last. A function, not a
+/// constant: the names follow the language.
+List<LiquidTab> _tabs(String listen) => [
+  LiquidTab(id: 0, icon: CupertinoIcons.house_fill, label: S.tabHome),
+  LiquidTab(id: 2, icon: CupertinoIcons.music_albums_fill, label: S.tabLibrary),
+  LiquidTab(id: 3, icon: CupertinoIcons.waveform, label: listen),
+  LiquidTab(id: 1, icon: CupertinoIcons.search, label: S.tabSearch),
+];
+
+/// The mini player and the tabs of a phone, in the manner of Apple Music, open or folded away. Open, the mini player
+/// floats above one capsule with the four tabs. Folded, the capsule gives way to a round button with the tab that is open,
+/// and the mini player moves down between it and a round button for Search.
 ///
 /// The bars take the same height either way, so that folding them moves nothing on the page; only they themselves
 /// take touches, not the room around them.
@@ -1746,23 +2057,21 @@ class _Bars extends StatelessWidget {
     required this.drop,
     required this.hideMini,
     required this.index,
-    required this.browsing,
     required this.onSelect,
     required this.onUnfold,
   });
 
   final RoomController controller;
 
-  /// How far the capsule of tabs has shrunk, and the mini player come down, 0 to 1.
+  /// How far the capsule of tabs has gone, and the mini player come down, 0 to 1.
   final Animation<double> shrink;
   final Animation<double> drop;
 
   /// Whether the mini player gives way, while the bars are open, to a card on the page that shows the same song.
   final ValueNotifier<bool> hideMini;
 
-  /// The tab that is open, and the last of the capsule's that was.
+  /// The tab that is open.
   final int index;
-  final int browsing;
   final ValueChanged<int> onSelect;
   final VoidCallback onUnfold;
 
@@ -1772,26 +2081,51 @@ class _Bars extends StatelessWidget {
     final wide = HomeShell.isWide(context);
     final tabs = HomeShell.tabHeightOf(context);
     final mini = MiniPlayer.heightOf(context);
-    // Between the mini player and the tabs, between the tabs and Search, and to the sides of the screen
-    final gap = wide ? 4.0 : 10.0;
+    // Between the mini player and the tabs, between the round buttons and the mini player, and to the sides of the screen
+    final gap = wide ? 4.0 : 8.0;
     final apart = wide ? 8.0 : 10.0;
     // Room at the sides, or the bars look as wide as the screen and flat
-    final side = wide ? 16.0 : 24.0;
+    final side = wide ? 16.0 : 22.0;
+    final column = HomeShell.columnInsetOf(context);
+    final items = _tabs(HomeShell.listenLabelOf(context));
+    final open = items.firstWhere((tab) => tab.id == index);
     return ListenableBuilder(
       listenable: Listenable.merge([controller, connectOf(context), shrink, drop]),
       builder: (context, _) {
-        final shrink = this.shrink.value;
         final drop = this.drop.value;
-        // Folded, the tab and Search are as high as the mini player between them, and as low as the bars were
-        final high = tabs + (mini - tabs) * shrink;
+        // The capsule dissolves in the first half of the fold, and the round buttons come in for the second
+        final bar = (1 - 2 * shrink.value).clamp(0.0, 1.0);
+        final round = (2 * shrink.value - 1).clamp(0.0, 1.0);
         // Where the row of tabs starts: below the mini player, when there is a song
         final row = controller.snapshot.current == null && roomOffered(context, controller) == null ? 0.0 : mini + gap;
         // The bars, the room under them, and a little above for the fade to start in
-        final pad = math.max(
-          HomeShell._systemBottomOf(context),
-          HomeShell._barsBottom,
-        );
+        final pad = HomeShell.barsBottomOf(context);
         final fade = pad + row + tabs + 28;
+        // The mini player's sides, folded: beside the open tab on the left and Search on the right, which is not there
+        // while it is the tab that is open
+        final beside = side + mini + apart;
+        final left = side + (beside - side) * drop;
+        final right = index == 1 ? side : left;
+        Widget button(LiquidTab tab, {required VoidCallback onPressed}) =>
+            IgnorePointer(
+              ignoring: shrink.value < 1,
+              child: GlassFade(
+                visibility: round,
+                child: Glass(
+                  squish: true,
+                  borderRadius: BorderRadius.circular(mini / 2),
+                  child: IconButton(
+                    onPressed: onPressed,
+                    tooltip: tab.label,
+                    icon: Icon(
+                      tab.icon,
+                      size: wide ? 22 : 26,
+                      color: tab.id == index ? p.primary : p.text,
+                    ),
+                  ),
+                ),
+              ),
+            );
         return Stack(
           // The fade reaches above the bars, which are only as high as themselves
           clipBehavior: Clip.none,
@@ -1830,88 +2164,103 @@ class _Bars extends StatelessWidget {
             // Clear of the system's own bar. The glass of the mini player and the tabs shares one reading of the page
             // behind it, which is what the glass costs
             GlassLayer(
-              child: SafeArea(
-                top: false,
-                minimum: const EdgeInsets.only(bottom: HomeShell._barsBottom),
+              child: Padding(
+                padding: EdgeInsets.only(
+                  left: column.left,
+                  right: column.right,
+                  bottom: pad,
+                ),
                 child: SizedBox(
                   height: row + tabs,
-                  child: LayoutBuilder(
-                    builder: (context, box) {
-                      final open = box.maxWidth - 2 * side - apart - tabs;
-                      // The mini player's sides, folded: beside the tab on the left and Search on the right
-                      final inset = side + mini + apart;
-                      return Stack(
-                        // A song that ends draws its capsule above the bars as it goes
-                        clipBehavior: Clip.none,
-                        children: [
-                          Positioned(
-                            left: side + (inset - side) * drop,
-                            right: side + (inset - side) * drop,
-                            top:
-                                (row - gap - mini) * (1 - drop) +
-                                (row + tabs - mini) * drop,
-                            child: ValueListenableBuilder<bool>(
-                              valueListenable: hideMini,
-                              builder: (context, hidden, child) =>
-                                  TweenAnimationBuilder<double>(
-                                    duration: Motion.of(context, Motion.medium),
-                                    // Folded, the capsule sits beside the tab, where nothing else is
-                                    tween: Tween(
-                                      end: hidden && drop == 0 ? 0 : 1,
-                                    ),
-                                    builder: (context, shown, child) =>
-                                        GlassFade(
-                                          visibility: shown,
-                                          child: IgnorePointer(
-                                            ignoring: hidden && drop == 0,
-                                            child: child,
-                                          ),
-                                        ),
-                                    child: child,
-                                  ),
-                              child: MiniPlayer(
-                                controller: controller,
-                                folded: drop,
+                  child: Stack(
+                    // A song that ends draws its capsule above the bars as it goes
+                    clipBehavior: Clip.none,
+                    children: [
+                      Positioned(
+                        left: side,
+                        right: side,
+                        bottom: 0,
+                        height: tabs,
+                        child: Visibility(
+                          visible: bar > 0,
+                          maintainState: true,
+                          child: IgnorePointer(
+                            ignoring: shrink.value > 0,
+                            child: GlassFade(
+                              visibility: bar,
+                              child: ValueListenableBuilder<bool>(
+                                valueListenable: GlassConfig.liquid,
+                                builder: (context, liquid, _) => liquid
+                                    ? LiquidTabBar(
+                                        tabs: items,
+                                        selected: index,
+                                        onSelected: onSelect,
+                                        height: tabs,
+                                        wide: wide,
+                                        fading: bar < 1,
+                                      )
+                                    : _ClassicTabs(
+                                        index: index,
+                                        onSelect: onSelect,
+                                        height: tabs,
+                                        wide: wide,
+                                      ),
                               ),
                             ),
                           ),
-                          Positioned(
-                            left: side,
-                            top: row + tabs - high,
-                            width: open + (mini - open) * shrink,
-                            height: high,
-                            child: _Tabs(
-                              index: index,
-                              browsing: browsing,
-                              folded: shrink,
-                              openWidth: open,
-                              onSelect: onSelect,
-                              onUnfold: onUnfold,
-                            ),
-                          ),
-                          // Search stands apart as its own round glass button, both open and folded
+                        ),
+                      ),
+                      if (round > 0) ...[
+                        Positioned(
+                          left: side,
+                          bottom: 0,
+                          width: mini,
+                          height: mini,
+                          child: button(open, onPressed: onUnfold),
+                        ),
+                        if (index != 1)
                           Positioned(
                             right: side,
-                            top: row + tabs - high,
-                            width: high,
-                            height: high,
-                            child: Glass(
-                              squish: true,
-                              borderRadius: BorderRadius.circular(high / 2),
-                              child: IconButton(
-                                onPressed: () => onSelect(1),
-                                tooltip: S.tabSearch,
-                                icon: Icon(
-                                  CupertinoIcons.search,
-                                  size: wide ? 22 : 26,
-                                  color: index == 1 ? p.primary : p.text,
-                                ),
-                              ),
+                            bottom: 0,
+                            width: mini,
+                            height: mini,
+                            child: button(
+                              items.last,
+                              onPressed: () => onSelect(1),
                             ),
                           ),
-                        ],
-                      );
-                    },
+                      ],
+                      Positioned(
+                        left: left,
+                        right: right,
+                        top:
+                            (row - gap - mini) * (1 - drop) +
+                            (row + tabs - mini) * drop,
+                        child: ValueListenableBuilder<bool>(
+                          valueListenable: hideMini,
+                          builder: (context, hidden, child) =>
+                              TweenAnimationBuilder<double>(
+                                duration: Motion.of(context, Motion.medium),
+                                // Folded, the capsule sits beside the tab, where nothing else is
+                                tween: Tween(
+                                  end: hidden && drop == 0 ? 0 : 1,
+                                ),
+                                builder: (context, shown, child) => GlassFade(
+                                  visibility: shown,
+                                  child: IgnorePointer(
+                                    ignoring: hidden && drop == 0,
+                                    child: child,
+                                  ),
+                                ),
+                                child: child,
+                              ),
+                          child: MiniPlayer(
+                            controller: controller,
+                            folded: drop,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),
@@ -1923,299 +2272,113 @@ class _Bars extends StatelessWidget {
   }
 }
 
-/// The tabs in one capsule of glass with a lens that lifts under the tab that is open ([LiquidTabBar]), while Search
-/// sits apart as a round button beside it. Folded, the capsule is gone and a round button with the last browsing tab is
-/// left, which opens the bars again.
-class _Tabs extends StatelessWidget {
-  const _Tabs({
-    required this.index,
-    required this.browsing,
-    required this.folded,
-    required this.openWidth,
-    required this.onSelect,
-    required this.onUnfold,
-  });
-
-  final int index;
-  final int browsing;
-  final double folded;
-
-  /// The capsule's width when open, which the tabs keep while the bars fold.
-  final double openWidth;
-  final ValueChanged<int> onSelect;
-  final VoidCallback onUnfold;
-
-  /// The tabs of the capsule (Search sits apart as a round button beside it). A getter, not a constant: the names
-  /// follow the language.
-  static List<LiquidTab> _items(String listen) => [
-    LiquidTab(id: 0, icon: CupertinoIcons.house_fill, label: S.tabHome),
-    LiquidTab(id: 2, icon: CupertinoIcons.music_albums_fill, label: S.tabLibrary),
-    LiquidTab(id: 3, icon: CupertinoIcons.waveform, label: listen),
-  ];
-
-  @override
-  Widget build(BuildContext context) => ValueListenableBuilder<bool>(
-    valueListenable: GlassConfig.liquid,
-    builder: (context, liquid, _) => liquid
-        ? _liquidBar(context)
-        : _ClassicTabs(
-            index: index,
-            browsing: browsing,
-            folded: folded,
-            openWidth: openWidth,
-            onSelect: onSelect,
-            onUnfold: onUnfold,
-          ),
-  );
-
-  Widget _liquidBar(BuildContext context) {
-    final p = context.palette;
-    final wide = HomeShell.isWide(context);
-    final tabs = HomeShell.tabHeightOf(context);
-    final items = _items(HomeShell.listenLabelOf(context));
-    final open = items.firstWhere(
-      (item) => item.id == browsing,
-      orElse: () => items.first,
-    );
-    // The capsule dissolves in the first half of the fold and the round button comes in for the second
-    final bar = (1 - 2 * folded).clamp(0.0, 1.0);
-    final round = ((folded - 0.5) * 2).clamp(0.0, 1.0);
-    return Stack(
-      fit: StackFit.expand,
-      clipBehavior: Clip.none,
-      children: [
-        Visibility(
-          visible: bar > 0,
-          maintainState: true,
-          child: IgnorePointer(
-            ignoring: folded > 0,
-            child: OverflowBox(
-              alignment: Alignment.centerLeft,
-              minWidth: openWidth,
-              maxWidth: openWidth,
-              minHeight: tabs,
-              maxHeight: tabs,
-              child: GlassFade(
-                visibility: bar,
-                child: LiquidTabBar(
-                  tabs: items,
-                  selected: browsing,
-                  active: index != 1,
-                  onSelected: onSelect,
-                  height: tabs,
-                  wide: wide,
-                  fading: bar < 1,
-                ),
-              ),
-            ),
-          ),
-        ),
-        if (round > 0)
-          Opacity(
-            opacity: round,
-            child: IgnorePointer(
-              ignoring: folded < 1,
-              child: Glass(
-                squish: true,
-                borderRadius: BorderRadius.circular(tabs),
-                child: IconButton(
-                  onPressed: onUnfold,
-                  tooltip: open.label,
-                  icon: Icon(
-                    open.icon,
-                    size: wide ? 22 : 26,
-                    color: index == 1 ? p.text : p.primary,
-                  ),
-                ),
-              ),
-            ),
-          ),
-      ],
-    );
-  }
-}
-
 /// The tabs of 1.70, which the classic look keeps (Settings > Liquid Glass off): a capsule with a soft pill under the tab that
-/// is open, and no lens. Folded, it is a round button with only the tab
-/// that is open (or was, while Search is), which opens the bars again.
+/// is open, and no lens.
 class _ClassicTabs extends StatelessWidget {
   const _ClassicTabs({
     required this.index,
-    required this.browsing,
-    required this.folded,
-    required this.openWidth,
     required this.onSelect,
-    required this.onUnfold,
+    required this.height,
+    required this.wide,
   });
 
   final int index;
-  final int browsing;
-  final double folded;
-
-  /// The capsule's width when open, which the tabs keep while it shrinks over them.
-  final double openWidth;
   final ValueChanged<int> onSelect;
-  final VoidCallback onUnfold;
+  final double height;
 
-  /// The tabs of the capsule, each with its place among the tabs; Search, the second, is the round button. A getter,
-  /// not a constant: the names follow the language.
-  static List<(int, IconData, String)> _items(String listen) => [
-    (0, CupertinoIcons.house_fill, S.tabHome),
-    (2, CupertinoIcons.music_albums_fill, S.tabLibrary),
-    (3, CupertinoIcons.waveform, listen),
-  ];
+  /// The word beside the icon and not under it: the bar is low.
+  final bool wide;
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final wide = HomeShell.isWide(context);
-    final round = BorderRadius.circular(HomeShell.tabHeightOf(context) / 2);
-    final items = _items(HomeShell.listenLabelOf(context));
-    final slot = items.indexWhere((item) => item.$1 == browsing);
+    final items = _tabs(HomeShell.listenLabelOf(context));
+    final slot = items.indexWhere((tab) => tab.id == index);
     return Glass(
-      // A capsule whatever its height is while it shrinks
-      borderRadius: BorderRadius.circular(HomeShell.tabHeightOf(context)),
+      borderRadius: BorderRadius.circular(height / 2),
       child: Stack(
         fit: StackFit.expand,
         children: [
-          // The tabs are gone half way, and the one that stays comes in once the capsule is nearly round: never both
-          if (folded < 0.5)
-            Opacity(
-              opacity: 1 - 2 * folded,
-              child: IgnorePointer(
-                ignoring: folded > 0,
-                child: OverflowBox(
-                  alignment: Alignment.centerLeft,
-                  minWidth: openWidth,
-                  maxWidth: openWidth,
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      // Slides to the tab that is opened; gone while Search is open
-                      AnimatedOpacity(
-                        opacity: index == 1 ? 0 : 1,
-                        duration: Motion.of(context, Motion.short),
-                        child: AnimatedAlign(
-                          alignment: Alignment(
-                            2 * slot / (items.length - 1) - 1,
-                            0,
-                          ),
-                          duration: Motion.of(context, Motion.spring),
-                          curve: Motion.snappy,
-                          child: FractionallySizedBox(
-                            widthFactor: 1 / items.length,
-                            heightFactor: 1,
-                            child: Padding(
-                              padding: const EdgeInsets.all(4),
-                              child: DecoratedBox(
-                                decoration: BoxDecoration(
-                                  color: p.text.withValues(alpha: 0.09),
-                                  borderRadius: round,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                      Row(
-                        children: [
-                          for (final (tab, icon, label) in items)
-                            Expanded(
-                              child: InkResponse(
-                                onTap: () => onSelect(tab),
-                                radius: 40,
-                                child: TweenAnimationBuilder<Color?>(
-                                  tween: ColorTween(
-                                    end: tab == index
-                                        ? p.primary
-                                        : p.textSecondary,
-                                  ),
-                                  duration: Motion.of(context, Motion.short),
-                                  builder: (context, color, _) {
-                                    final glyph = Icon(
-                                      icon,
-                                      color: color,
-                                      size: wide ? 22 : 26,
-                                    );
-                                    // The word is in the deep shade of the accent: the accent itself is 3.5:1 on the tint
-                                    // of the lit pill, which is too little for a word this small
-                                    final name = TweenAnimationBuilder<Color?>(
-                                      tween: ColorTween(
-                                        end: tab == index
-                                            ? p.link
-                                            : p.textSecondary,
-                                      ),
-                                      duration: Motion.of(context, Motion.short),
-                                      builder: (context, color, _) => Text(
-                                        label,
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .labelSmall
-                                            ?.copyWith(
-                                              color: color,
-                                              fontSize: 10.5,
-                                            ),
-                                      ),
-                                    );
-                                    // On its side the label goes beside the icon: there is no height to stack them
-                                    return wide
-                                        ? Row(
-                                            mainAxisAlignment:
-                                                MainAxisAlignment.center,
-                                            children: [
-                                              glyph,
-                                              const SizedBox(width: 6),
-                                              name,
-                                            ],
-                                          )
-                                        : Column(
-                                            mainAxisAlignment:
-                                                MainAxisAlignment.center,
-                                            children: [
-                                              glyph,
-                                              const SizedBox(height: 2),
-                                              // A longer word (Vietnamese, large text) shrinks to the room in the
-                                              // lit pill instead of touching its edge
-                                              Padding(
-                                                padding:
-                                                    const EdgeInsets.symmetric(
-                                                      horizontal: 8,
-                                                    ),
-                                                child: FittedBox(
-                                                  fit: BoxFit.scaleDown,
-                                                  child: name,
-                                                ),
-                                              ),
-                                            ],
-                                          );
-                                  },
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ],
+          // Slides to the tab that is opened
+          AnimatedAlign(
+            alignment: Alignment(2 * slot / (items.length - 1) - 1, 0),
+            duration: Motion.of(context, Motion.spring),
+            curve: Motion.snappy,
+            child: FractionallySizedBox(
+              widthFactor: 1 / items.length,
+              heightFactor: 1,
+              child: Padding(
+                padding: const EdgeInsets.all(4),
+                child: DecoratedBox(
+                  decoration: ShapeDecoration(
+                    color: p.text.withValues(alpha: 0.09),
+                    shape: const StadiumBorder(),
                   ),
                 ),
               ),
             ),
-          if (folded > 0.6)
-            Opacity(
-              opacity: (folded - 0.6) / 0.4,
-              child: IgnorePointer(
-                ignoring: folded < 1,
-                child: IconButton(
-                  onPressed: onUnfold,
-                  tooltip: items[slot].$3,
-                  icon: Icon(
-                    items[slot].$2,
-                    size: wide ? 22 : 26,
-                    color: index == 1 ? p.text : p.primary,
+          ),
+          Row(
+            children: [
+              for (final tab in items)
+                Expanded(
+                  child: Semantics(
+                    selected: tab.id == index,
+                    child: InkResponse(
+                      onTap: () => onSelect(tab.id),
+                      radius: 40,
+                      child: _ClassicTab(
+                        tab: tab,
+                        open: tab.id == index,
+                        wide: wide,
+                      ),
+                    ),
                   ),
                 ),
-              ),
-            ),
+            ],
+          ),
         ],
+      ),
+    );
+  }
+}
+
+class _ClassicTab extends StatelessWidget {
+  const _ClassicTab({
+    required this.tab,
+    required this.open,
+    required this.wide,
+  });
+
+  final LiquidTab tab;
+  final bool open;
+  final bool wide;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final glyph = Icon(
+      tab.icon,
+      color: open ? p.primary : p.text,
+      size: wide ? 22 : 26,
+    );
+    final name = Text(
+      tab.label,
+      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+        // The word is in the deep shade of the accent: the accent itself is 3.5:1 on the tint of the lit pill, which is
+        // too little for a word this small
+        color: open ? p.link : p.text,
+        fontSize: 10.5,
+      ),
+    );
+    // A longer word (Vietnamese, large text) shrinks to the room in the lit pill instead of touching its edge
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: wide
+            ? Row(children: [glyph, const SizedBox(width: 6), name])
+            : Column(children: [glyph, const SizedBox(height: 2), name]),
       ),
     );
   }

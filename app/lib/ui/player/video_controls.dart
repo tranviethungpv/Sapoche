@@ -13,6 +13,7 @@ import '../../data/room_controller.dart';
 import '../../strings.dart';
 import '../../theme/palette.dart';
 import '../../theme/theme.dart';
+import '../player_sheet.dart' show ScreenTurn;
 import '../widgets/like_button.dart';
 import '../widgets/motion.dart';
 import '../widgets/playback_bar.dart';
@@ -665,7 +666,7 @@ Future<void> openVideoFullScreen(
   try {
     await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
     if (phone && !turned) {
-      await SystemChrome.setPreferredOrientations(
+      await ScreenTurn.hold(
         upright
             ? const [DeviceOrientation.portraitUp]
             : const [
@@ -687,10 +688,10 @@ Future<void> openVideoFullScreen(
       ),
     );
   } finally {
-    // The screen turns freely again, and the system's bars come back
+    // The screen turns as the player under it may, and the system's bars come back
     VideoFullScreen.open.value = false;
     await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
-    await SystemChrome.setPreferredOrientations(const []);
+    await ScreenTurn.hold(null);
   }
 }
 

@@ -2,6 +2,7 @@ import 'package:flutter/gestures.dart' show kSecondaryButton;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sapoche/data/app_log.dart';
 import 'package:sapoche/data/backend.dart';
 import 'package:sapoche/data/models.dart';
 import 'package:sapoche/strings.dart';
@@ -10,7 +11,11 @@ import 'package:sapoche/ui/home_shell.dart';
 import 'package:sapoche/ui/player_sheet.dart';
 import 'package:sapoche/ui/now_playing_page.dart';
 import 'package:sapoche/ui/player/lyrics_view.dart';
+import 'package:sapoche/ui/player/up_next_view.dart' show RepeatButton;
+import 'package:sapoche/ui/widgets/liquid/liquid_tab_bar.dart';
 import 'package:sapoche/ui/widgets/mini_player.dart';
+import 'package:sapoche/ui/widgets/playback_bar.dart';
+import 'package:sapoche/ui/widgets/transport.dart';
 import 'package:sapoche/ui/widgets/player_bar.dart';
 import 'package:sapoche/ui/widgets/track_menu.dart';
 
@@ -58,13 +63,16 @@ void main() {
   group('the layout follows the width of the window', () {
     for (final (width, height, layout) in [
       (390.0, 844.0, ShellLayout.bars),
-      // A phone on its side keeps its tabs up the side
-      (844.0, 390.0, ShellLayout.rail),
-      (667.0, 375.0, ShellLayout.rail),
+      // A browser on a phone on its side is laid out as upright, in a column in the middle
+      (844.0, 390.0, ShellLayout.bars),
+      (667.0, 375.0, ShellLayout.bars),
       (599.0, 900.0, ShellLayout.bars),
       (540.0, 360.0, ShellLayout.bars),
-      (820.0, 1180.0, ShellLayout.rail),
-      (915.0, 412.0, ShellLayout.rail),
+      (600.0, 900.0, ShellLayout.tabs),
+      (820.0, 1180.0, ShellLayout.tabs),
+      (839.0, 480.0, ShellLayout.tabs),
+      (840.0, 480.0, ShellLayout.sidebar),
+      (915.0, 412.0, ShellLayout.bars),
       (1024.0, 768.0, ShellLayout.sidebar),
       (1180.0, 820.0, ShellLayout.sidebar),
       (1280.0, 800.0, ShellLayout.sidebar),
@@ -128,7 +136,7 @@ void main() {
 
     testWidgets('the player opens over the whole window, and Back and Escape close it', (tester) async {
       await pumpAt(tester, 1280, 800);
-      await tester.tapAt(tester.getTopLeft(find.byType(PlayerBar)) + const Offset(40, 30));
+      await tapPlayerBar(tester);
       await tester.pumpAndSettle();
       expect(tester.getRect(find.byType(NowPlayingPage)), const Rect.fromLTWH(0, 0, 1280, 800));
       await tester.tap(find.byTooltip(S.lyrics));
@@ -146,32 +154,110 @@ void main() {
     });
   });
 
-  group('beside a rail', () {
-    testWidgets('the tabs are in a column on the left and open pages', (
+  group('under the tabs at the top', () {
+    testWidgets('the tabs are in one row at the top and open pages', (
       tester,
     ) async {
       await pumpAt(tester, 820, 1180);
-      final home = tester.getRect(find.text(S.tabHome).last);
-      final listen = tester.getRect(find.text(S.tabRoom));
-      expect(home.left, lessThan(100));
-      expect(listen.top, greaterThan(home.top));
-      expect(find.byType(MiniPlayer), findsOneWidget);
-      await tester.tap(find.text(S.tabRoom));
+      final bar = tester.getRect(find.byType(LiquidTabBar));
+      expect(bar.center.dx, closeTo(410, 0.5));
+      expect(bar.bottom, lessThan(70));
+      for (final name in [S.tabHome, S.tabLibrary, S.tabRoom, S.tabSearch]) {
+        expect(
+          find.descendant(
+            of: find.byType(LiquidTabBar),
+            matching: find.text(name),
+          ),
+          findsOneWidget,
+        );
+      }
+      // The page starts under them, and its account is on it
+      expect(
+        tester.getRect(find.byKey(const ValueKey('account-button'))).top,
+        greaterThanOrEqualTo(bar.bottom),
+      );
+      await tester.tap(find.text(S.tabRoom).first);
       await tester.pumpAndSettle();
       expect(find.text('Song 0'), findsWidgets);
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('the mini player floats clear of the rail, within the screen', (
+    for (final width in [600.0, 744.0, 820.0]) {
+      testWidgets('the player bar floats in the middle, within $width', (
+        tester,
+      ) async {
+        await pumpAt(tester, width, 1180);
+        expect(find.byType(MiniPlayer), findsNothing);
+        final bar = tester.getRect(find.byType(PlayerBar));
+        expect(bar.left, greaterThanOrEqualTo(12));
+        expect(bar.center.dx, closeTo(width / 2, 0.5));
+        expect(bar.bottom, lessThanOrEqualTo(1180 - 12));
+        // Shuffle and repeat are left to the queue where the song would have no room for its name
+        expect(
+          find.byType(RepeatButton),
+          width < 724 ? findsNothing : findsOneWidget,
+        );
+        expect(tester.takeException(), isNull);
+      });
+    }
+
+    testWidgets('the button at the left slides the sidebar in, and a choice, a touch beside it or Back puts it away', (
       tester,
     ) async {
       await pumpAt(tester, 820, 1180);
-      final mini = tester.getRect(find.byType(MiniPlayer));
-      expect(mini.left, greaterThan(100));
-      expect(mini.right, lessThanOrEqualTo(820));
-      expect(mini.bottom, lessThanOrEqualTo(1180));
-      expect(mini.width, lessThanOrEqualTo(520));
+      final open = find.byKey(const ValueKey('sidebar-open'));
+      final shade = find.byKey(const ValueKey('sidebar-shade'));
+      expect(shade, findsNothing);
+      await tester.tap(open);
+      await tester.pumpAndSettle();
+      expect(shade, findsOneWidget);
+      await tester.tap(find.text(S.likedSongs));
+      await tester.pumpAndSettle();
+      expect(shade, findsNothing);
+      expect(find.text(S.likedSongs), findsOneWidget, reason: 'the list');
+
+      await tester.tap(open);
+      await tester.pumpAndSettle();
+      await tester.tapAt(const Offset(700, 600));
+      await tester.pumpAndSettle();
+      expect(shade, findsNothing);
+
+      await tester.tap(open);
+      await tester.pumpAndSettle();
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(shade, findsNothing);
+      expect(find.text(S.likedSongs), findsOneWidget, reason: 'the list under it stays');
     });
+
+    testWidgets('turning the tablet changes the tabs for the sidebar, and the diary is told', (
+      tester,
+    ) async {
+      final backend = await pumpAt(tester, 820, 1180);
+      AppLog.attach(backend.note);
+      await resize(tester, 1180, 820);
+      await resize(tester, 1190, 820);
+      await resize(tester, 820, 1180);
+      expect(
+        backend.notes.where((n) => n.startsWith('shell:')),
+        ['shell: sidebar 1180x820', 'shell: tabs-top 820x1180'],
+      );
+    });
+  });
+
+  testWidgets('beside the sidebar of the smallest window, the song still has room for its name', (
+    tester,
+  ) async {
+    await pumpAt(tester, 840, 700);
+    final bar = find.byType(PlayerBar);
+    final line = find.descendant(of: bar, matching: find.byType(PlaybackBar));
+    expect(tester.getSize(line).width, greaterThanOrEqualTo(160));
+    // The way back is left to the full player there, and is in the bar of a wider one
+    Finder back() => find.descendant(of: bar, matching: find.byWidgetPredicate((w) => w is SkipButton && !w.forward));
+    expect(back(), findsNothing);
+    await resize(tester, 1024, 768);
+    expect(back(), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   // A window that is taller than it is wide has no player beside the pages, so the bar runs along the bottom
@@ -255,7 +341,7 @@ void main() {
         expect(backend.calls.where((c) => c.startsWith('playlistTracks')), isEmpty);
 
         // Opening Settings on top of the playlist, then tapping the playlist pops back to it
-        await tester.tap(find.text(S.settingsTitle).first);
+        await tester.tap(find.byKey(const ValueKey('sidebar-settings')));
         await tester.pumpAndSettle();
         await tester.tap(find.text('Road trip').first);
         await tester.pumpAndSettle();
@@ -329,9 +415,8 @@ void main() {
 
     testWidgets('settings show a topic beside the list', (tester) async {
       await pumpAt(tester, 1400, 1500);
-      // Beside a sidebar there is no gear at the top of Home: Settings is a row of the sidebar
-      expect(find.byTooltip(S.settingsTitle), findsNothing);
-      await tester.tap(find.text(S.settingsTitle).last);
+      // The gear is at the foot of the sidebar, beside the account
+      await tester.tap(find.byKey(const ValueKey('sidebar-settings')));
       await tester.pumpAndSettle();
       // The list, and the topic that is open beside it
       expect(find.byKey(const ValueKey('settings-appearance')), findsOneWidget);

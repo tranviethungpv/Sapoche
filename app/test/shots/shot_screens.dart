@@ -25,7 +25,6 @@ import 'package:sapoche/ui/player/spotify_player.dart';
 import 'package:sapoche/ui/player/landscape_player.dart';
 import 'package:sapoche/ui/scope.dart';
 import 'package:sapoche/ui/widgets/reactions.dart' show showReactionPicker;
-import 'package:sapoche/ui/widgets/player_bar.dart';
 
 import '../fake_backend.dart';
 import '../pump_app.dart';
@@ -65,7 +64,6 @@ Future<void> _playing(WidgetTester t, FakeBackend b, {bool video = false, String
   await _settle(t);
 }
 
-/// Opens the full player from whichever bar has the song: the mini player on a phone, the long bar of a wide window.
 /// Opens the chat of [room] with [shotChat] in it.
 Future<void> _chat(WidgetTester t, FakeBackend b, RoomSnapshot room) async {
   await _state(t, b, room);
@@ -77,13 +75,9 @@ Future<void> _chat(WidgetTester t, FakeBackend b, RoomSnapshot room) async {
 
 Finder _chatList() => find.descendant(of: find.byType(ChatSheet), matching: find.byType(ListView)).first;
 
+/// Opens the full player from whichever bar has the song: the mini player on a phone, the long bar of a wide window.
 Future<void> _openPlayer(WidgetTester t, {bool settle = true}) async {
-  final bar = find.byType(PlayerBar);
-  if (bar.evaluate().isNotEmpty) {
-    await t.tapAt(t.getTopLeft(bar.first) + const Offset(40, 30));
-  } else {
-    await tapMiniPlayer(t);
-  }
+  await tapMiniPlayer(t);
   // The picture never lets the page come to rest (its controls fade on a timer): a few frames are all it gets
   if (settle) {
     await _settle(t);
@@ -123,7 +117,6 @@ Future<void> _openLog(WidgetTester t, FakeBackend b) async {
   await t.pump(const Duration(milliseconds: 200));
 }
 
-/// Opens Settings: the gear at the top of Home, or in a wide window the row of the sidebar.
 /// Scrolls the list that holds [inside] until [target] shows: a row low on a long page is not built until then.
 Future<void> _reveal(WidgetTester t, Finder target, Finder inside) async {
   await t.scrollUntilVisible(target, 300, scrollable: find.ancestor(of: inside, matching: find.byType(Scrollable)).first);
@@ -134,19 +127,20 @@ Future<void> _reveal(WidgetTester t, Finder target, Finder inside) async {
 Future<void> _revealTopic(WidgetTester t, String topic) =>
     _reveal(t, find.byKey(ValueKey('settings-$topic')), find.byKey(const ValueKey('settings-appearance')));
 
+/// Opens Settings: the avatar at the top of Home and its menu, or the gear at the foot of the sidebar.
 Future<void> _openSettings(WidgetTester t) async {
-  // The avatar at the top of Home and its menu, or in a wide window the row of the sidebar
-  if (find.text(S.settingsTitle).evaluate().isEmpty && find.byKey(const ValueKey('account-button')).evaluate().isNotEmpty) {
+  final gear = find.byKey(const ValueKey('sidebar-settings'));
+  if (gear.evaluate().isNotEmpty) {
+    await t.tap(gear);
+  } else {
     await t.tap(find.byKey(const ValueKey('account-button')).first);
     await _settle(t);
     await t.tap(find.byKey(const ValueKey('account-menu-settings')));
-  } else {
-    await t.tap(find.text(S.settingsTitle).last);
   }
   await _settle(t);
 }
 
-/// The control called [label]: by its words, or by its tooltip where it is only an icon (the rail of a phone on its side).
+/// The control called [label]: by its words, or by its tooltip where it is only an icon.
 Finder _named(String label) {
   final words = find.text(label);
   return words.evaluate().isNotEmpty ? words.last : find.byTooltip(label).last;

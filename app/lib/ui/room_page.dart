@@ -27,6 +27,7 @@ import 'widgets/link_banner.dart';
 import 'widgets/meta_line.dart';
 import 'widgets/on_screen.dart';
 import 'widgets/queued_autoplay.dart';
+import 'widgets/root_title.dart';
 import 'widgets/scroll_edge.dart';
 import 'widgets/qr_code_view.dart';
 import 'widgets/track_columns.dart' show ListWidth;
@@ -73,7 +74,7 @@ class _RoomPageState extends State<RoomPage> {
           child: Stack(
             clipBehavior: Clip.none,
             children: [
-              CustomScrollView(
+              RootTitle(title: _titleOf(snapshot), child: CustomScrollView(
               physics: const AlwaysScrollableScrollPhysics(),
               slivers: [
                 SliverToBoxAdapter(
@@ -120,7 +121,7 @@ class _RoomPageState extends State<RoomPage> {
                   child: SizedBox(height: HomeShell.bottomInsetOf(context)),
                 ),
               ],
-            ),
+            )),
             if (snapshot.inRoom)
               Positioned(
                 right: 16,
@@ -327,6 +328,10 @@ class _RoomPageState extends State<RoomPage> {
   }
 }
 
+/// What the page is called: the room's name, or the tab's outside one.
+String _titleOf(RoomSnapshot snapshot) =>
+    snapshot.inRoom ? snapshot.name ?? S.tabRoom : S.tabListen;
+
 class _Header extends StatelessWidget {
   const _Header({required this.snapshot});
 
@@ -345,7 +350,7 @@ class _Header extends StatelessWidget {
             children: [
               Expanded(
                 child: Text(
-                  snapshot.inRoom ? snapshot.name ?? S.tabRoom : S.tabListen,
+                  _titleOf(snapshot),
                   style: theme.headlineLarge,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
@@ -681,7 +686,7 @@ class _NowCard extends StatelessWidget {
                       ),
                     ),
                     // In a wide window the player bar under the pages has the same button, so the card is only the song
-                    if (HomeShell.layoutOf(context) != ShellLayout.sidebar) ...[
+                    if (!HomeShell.hasPlayerBarOf(context)) ...[
                       const SizedBox(width: 8),
                       ListenableBuilder(
                         listenable: controller.playState,

@@ -24,14 +24,11 @@ class MiniPlayer extends StatelessWidget {
   /// low as they are and as high, with the cover, the title and the play button only.
   final double folded;
 
-  /// Lower on a screen that is wider than it is tall, where height is what is short, and always lower than the tabs
-  /// under it on a phone. A tablet's, which floats alone, is a little lower than a phone's was.
+  /// Lower in a window that is wider than it is tall, where height is what is short.
   static double heightOf(BuildContext context) =>
       switch (HomeShell.layoutOf(context)) {
-        ShellLayout.bars => HomeShell.isWide(context) ? 40 : 46,
-        // On its side a phone has little height; a tablet's is a little lower than a phone's was
-        ShellLayout.rail when HomeShell.compactOf(context) => 40,
-        _ => HomeShell.isWide(context) ? 48 : 54,
+        ShellLayout.bars => HomeShell.isWide(context) ? 40 : 52,
+        _ => 48,
       };
 
   @override
@@ -105,6 +102,10 @@ class MiniPlayerCapsule extends StatelessWidget {
   /// See [MiniPlayer.folded].
   final double folded;
 
+  /// The side of the cover in a capsule [height] high, and how far in it stands.
+  static double coverOf(double height) => height - 16;
+  static const coverInset = 14.0;
+
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
@@ -115,7 +116,7 @@ class MiniPlayerCapsule extends StatelessWidget {
     // Another device of the person plays: the capsule says where, in place of the artist
     final other = controllingAnother(context) ? connectOf(context)?.activeDevice : null;
     final height = MiniPlayer.heightOf(context);
-    final cover = (height - 8).clamp(0.0, 44.0);
+    final cover = coverOf(height);
     // The play button and the next one are the same size and on the same line
     final button = height < 48 ? height : 48.0;
     // What folding takes away is gone half way
@@ -136,9 +137,8 @@ class MiniPlayerCapsule extends StatelessWidget {
                     onTap: onTap,
                     child: Row(
                       children: [
-                        // The cover is round and as far from the edge on the left as from the top and bottom, so its curve
-                        // follows the capsule's end
-                        SizedBox(width: (height - cover) / 2),
+                        // Far enough in that the corners of the cover stay clear of the curve of the capsule's end
+                        const SizedBox(width: coverInset),
                         if (ghost)
                           SizedBox.square(dimension: cover)
                         else
@@ -146,7 +146,7 @@ class MiniPlayerCapsule extends StatelessWidget {
                             key: sheet.miniCover,
                             url: current.thumb,
                             size: cover,
-                            radius: cover / 2,
+                            radius: PlayerSheetController.miniCoverRadius,
                           ),
                         const SizedBox(width: 12),
                         Expanded(

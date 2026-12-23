@@ -5,6 +5,8 @@ import '../../data/room_controller.dart';
 import '../../strings.dart';
 import '../connect_ui.dart';
 import '../../theme/theme.dart';
+import '../player/parts.dart' show PlayerMoreButton;
+import '../player/up_next_view.dart' show RepeatButton, ShuffleButton;
 import '../player_sheet.dart';
 import 'artwork.dart';
 import 'glass.dart';
@@ -14,9 +16,9 @@ import 'room_nearby.dart';
 import 'transport.dart';
 import 'motion.dart';
 
-/// The player along the bottom of a wide screen, in the manner of Apple Music on an iPad or a Mac: the song on the
-/// left, the controls over the seek bar in the middle, the lyrics and the queue on the right. Tap it, or drag it up,
-/// to open the full player.
+/// The player over the foot of the pages of a tablet or a computer, in the manner of Apple Music on an iPad: shuffle, back,
+/// play, on and repeat at the left, the song with its seek bar in the middle, its menu, the lyrics and the queue at the
+/// right. Tap it, or drag it up, to open the full player.
 class PlayerBar extends StatelessWidget {
   const PlayerBar({super.key, required this.controller});
 
@@ -24,52 +26,59 @@ class PlayerBar extends StatelessWidget {
 
   static const height = 68.0;
 
+  /// Wider than this the song and its buttons need no more: the bar stays a capsule in the middle of the pages.
+  static const maxWidth = 760.0;
+
   @override
   Widget build(BuildContext context) {
     final sheet = PlayerSheetScope.of(context);
     return ListenableBuilder(
       // Also the devices of the person: with no song here, a room of one of them takes the place of the bar
-      listenable: Listenable.merge([controller, controller.playState, connectOf(context)]),
+      listenable: Listenable.merge([
+        controller,
+        controller.playState,
+        connectOf(context),
+      ]),
       builder: (context, _) {
         final offered = roomOffered(context, controller);
         return AnimatedSwitcher(
-        duration: Motion.of(context, Motion.medium),
-        switchInCurve: Motion.curve,
-        // The bar that was leaving is dropped as a new one comes, see MiniPlayer
-        layoutBuilder: (shown, leaving) => Stack(
-          alignment: Alignment.center,
-          children: [
-            if (controller.snapshot.current == null) ...leaving,
-            ?shown,
-          ],
-        ),
-        transitionBuilder: (child, animation) => SlideTransition(
-          position: Tween(
-            begin: const Offset(0, 0.6),
-            end: Offset.zero,
-          ).animate(animation),
-          child: FadeTransition(opacity: animation, child: child),
-        ),
-        child: offered != null
-            ? RoomNearbyCapsule(
-                key: const ValueKey('room'),
-                controller: controller,
-                device: offered.device,
-                room: offered.room,
-                height: PlayerBar.height,
-              )
-            : controller.snapshot.current == null
-            ? const SizedBox(key: ValueKey('none'), width: double.infinity)
-            : PlayerOpenDrag(
-                key: const ValueKey('player'),
-                child: KeyedSubtree(
-                  key: sheet.miniBar,
-                  child: PlayerBarBody(
-                    controller: controller,
-                    onTap: sheet.open,
+          duration: Motion.of(context, Motion.medium),
+          switchInCurve: Motion.curve,
+          // The bar that was leaving is dropped as a new one comes, see MiniPlayer
+          layoutBuilder: (shown, leaving) => Stack(
+            alignment: Alignment.center,
+            children: [
+              if (controller.snapshot.current == null) ...leaving,
+              ?shown,
+            ],
+          ),
+          transitionBuilder: (child, animation) => SlideTransition(
+            position: Tween(
+              begin: const Offset(0, 0.6),
+              end: Offset.zero,
+            ).animate(animation),
+            child: FadeTransition(opacity: animation, child: child),
+          ),
+          child: offered != null
+              ? RoomNearbyCapsule(
+                  key: const ValueKey('room'),
+                  controller: controller,
+                  device: offered.device,
+                  room: offered.room,
+                  height: PlayerBar.height,
+                )
+              : controller.snapshot.current == null
+              ? const SizedBox(key: ValueKey('none'), width: double.infinity)
+              : PlayerOpenDrag(
+                  key: const ValueKey('player'),
+                  child: KeyedSubtree(
+                    key: sheet.miniBar,
+                    child: PlayerBarBody(
+                      controller: controller,
+                      onTap: sheet.open,
+                    ),
                   ),
                 ),
-              ),
         );
       },
     );
@@ -90,7 +99,13 @@ class PlayerBarBody extends StatelessWidget {
   final VoidCallback? onTap;
   final bool ghost;
 
-  static const _cover = 46.0;
+  static const _cover = 44.0;
+
+  /// Narrower than this, shuffle and repeat are left to the queue, so that the song has room for its name.
+  static const _allButtons = 700.0;
+
+  /// Narrower than this (beside the sidebar of a small window) the way back goes too, as in the mini player of a phone.
+  static const _back = 560.0;
 
   @override
   Widget build(BuildContext context) {
@@ -100,8 +115,9 @@ class PlayerBarBody extends StatelessWidget {
     final current = controller.snapshot.current;
     if (current == null) return const SizedBox.shrink();
     // Another device of the person plays: the bar says where, in place of the artist
-    final other = controllingAnother(context) ? connectOf(context)?.activeDevice : null;
-    const side = (PlayerBar.height - _cover) / 2;
+    final other = controllingAnother(context)
+        ? connectOf(context)?.activeDevice
+        : null;
     return Glass(
       alone: ghost,
       borderRadius: BorderRadius.circular(PlayerBar.height / 2),
@@ -113,112 +129,94 @@ class PlayerBarBody extends StatelessWidget {
           child: SizedBox(
             height: PlayerBar.height,
             child: LayoutBuilder(
-              builder: (context, box) {
-                // The middle takes what the buttons need, within reason; the song has the rest
-                final middle = (box.maxWidth * 0.30).clamp(220.0, 380.0);
-                return Row(
-                  children: [
-                    const SizedBox(width: side),
-                    // Round, as the mini player's: the cover flies from here into the full player
-                    if (ghost)
-                      const SizedBox.square(dimension: _cover)
-                    else
-                      Artwork(
-                        key: sheet.miniCover,
-                        url: current.thumb,
-                        size: _cover,
-                        radius: _cover / 2,
-                      ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          MarqueeText(
-                            current.title,
-                            style: theme.titleSmall,
-                            rounds: MarqueeText.barRounds,
-                          ),
-                          other != null
-                              ? PlayingOnLine(device: other, style: theme.bodySmall)
-                              : MarqueeText(
-                                  controller.snapshot.solo
-                                      ? '${current.artist} · ${S.onYourOwn}'
-                                      : current.artist,
-                                  style: theme.bodySmall?.copyWith(
-                                    color: p.textSecondary,
-                                  ),
-                                  rounds: MarqueeText.barRounds,
-                                ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 28),
-                    SizedBox(
-                      width: middle,
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          ListenableBuilder(
-                            listenable: controller.playState,
-                            builder: (context, _) => Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                SkipButton(
-                                  forward: false,
-                                  onPressed: controller.prev,
-                                  size: 26,
-                                ),
-                                const SizedBox(width: 8),
-                                PlayPauseButton(
-                                  playing: controller.isPlaying,
-                                  starting: controller.isStarting,
-                                  onPressed: controller.togglePlay,
-                                  size: 40,
-                                  filled: false,
-                                ),
-                                const SizedBox(width: 8),
-                                SkipButton(
-                                  forward: true,
-                                  onPressed: controller.next,
-                                  size: 26,
-                                ),
-                              ],
-                            ),
-                          ),
-                          PlaybackBar(controller: controller, compact: true),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 28),
-                    // As wide as its two buttons: the name of the song has all that is left, and runs only when it is
-                    // longer than that
-                    Row(
+              builder: (context, box) => Row(
+                children: [
+                  const SizedBox(width: 12),
+                  ListenableBuilder(
+                    listenable: controller.playState,
+                    builder: (context, _) => Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        IconButton(
-                          onPressed: () => sheet.openOn(PlayerPanel.lyrics),
-                          tooltip: S.lyrics,
-                          icon: Icon(
-                            CupertinoIcons.quote_bubble,
-                            color: p.textSecondary,
+                        if (box.maxWidth >= _allButtons)
+                          ShuffleButton(controller: controller, bare: true),
+                        if (box.maxWidth >= _back)
+                          SkipButton(
+                            forward: false,
+                            onPressed: controller.prev,
+                            size: 26,
                           ),
+                        PlayPauseButton(
+                          playing: controller.isPlaying,
+                          starting: controller.isStarting,
+                          onPressed: controller.togglePlay,
+                          size: 48,
+                          filled: false,
                         ),
-                        IconButton(
-                          onPressed: () => sheet.openOn(PlayerPanel.upNext),
-                          tooltip: S.upNext,
-                          icon: Icon(
-                            CupertinoIcons.list_bullet,
-                            color: p.textSecondary,
-                          ),
+                        SkipButton(
+                          forward: true,
+                          onPressed: controller.next,
+                          size: 26,
                         ),
+                        if (box.maxWidth >= _allButtons)
+                          RepeatButton(controller: controller, bare: true),
                       ],
                     ),
-                    const SizedBox(width: 14),
-                  ],
-                );
-              },
+                  ),
+                  const SizedBox(width: 12),
+                  // The cover flies from here into the full player
+                  if (ghost)
+                    const SizedBox.square(dimension: _cover)
+                  else
+                    Artwork(
+                      key: sheet.miniCover,
+                      url: current.thumb,
+                      size: _cover,
+                      radius: PlayerSheetController.miniCoverRadius,
+                    ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        MarqueeText(
+                          current.title,
+                          style: theme.titleSmall,
+                          rounds: MarqueeText.barRounds,
+                        ),
+                        other != null
+                            ? PlayingOnLine(
+                                device: other,
+                                style: theme.bodySmall,
+                              )
+                            : MarqueeText(
+                                controller.snapshot.solo
+                                    ? '${current.artist} · ${S.onYourOwn}'
+                                    : current.artist,
+                                style: theme.bodySmall?.copyWith(
+                                  color: p.textSecondary,
+                                ),
+                                rounds: MarqueeText.barRounds,
+                              ),
+                        PlaybackBar(controller: controller, compact: true),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  PlayerMoreButton(controller: controller, current: current),
+                  IconButton(
+                    onPressed: () => sheet.openOn(PlayerPanel.lyrics),
+                    tooltip: S.lyrics,
+                    icon: Icon(CupertinoIcons.quote_bubble, color: p.text),
+                  ),
+                  IconButton(
+                    onPressed: () => sheet.openOn(PlayerPanel.upNext),
+                    tooltip: S.upNext,
+                    icon: Icon(CupertinoIcons.list_bullet, color: p.text),
+                  ),
+                  const SizedBox(width: 12),
+                ],
+              ),
             ),
           ),
         ),

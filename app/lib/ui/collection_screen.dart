@@ -426,7 +426,7 @@ class _ContentState extends State<_Content> {
               child: Text(
                 _page.title,
                 textAlign: textAlign,
-                style: wide && split?.phone != true
+                style: wide
                     ? theme.headlineLarge
                     : theme.headlineSmall,
               ),

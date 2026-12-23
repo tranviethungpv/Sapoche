@@ -4,7 +4,7 @@ import '../home_shell.dart';
 
 /// The top edge of a page that scrolls up under the status bar (on a tablet, a wide screen or a TV; a phone's page ends
 /// below the status bar). Nothing is drawn there: the page goes up under the status bar as it is, with no strip of glass
-/// and no small title coming in over it (that strip was taken out: it looked heavy).
+/// (that strip was taken out: it looked heavy). The first page of a tab has its small title from [RootTitle].
 ///
 /// The page itself pads its top by [topOf], so that it starts below the status bar and scrolls under it.
 class ScrollEdge extends StatelessWidget {

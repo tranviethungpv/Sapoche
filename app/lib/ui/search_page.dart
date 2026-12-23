@@ -38,6 +38,7 @@ import 'widgets/spinner.dart';
 import 'widgets/row_chevron.dart';
 import 'widgets/play_row.dart' show roundButtonStyle;
 import 'widgets/pull_refresh.dart';
+import 'widgets/root_title.dart';
 import 'widgets/liquid/glass_segmented.dart';
 
 /// Search YouTube Music (or paste a link) for anything: songs, videos, albums, artists, playlists, profiles and
@@ -615,6 +616,16 @@ class _SearchPageState extends State<SearchPage> {
             alignment: Alignment.topLeft,
             child: active
                 ? const SizedBox(width: double.infinity, height: 10)
+                // Scrolled, its name is small in the middle of the top, as on the first page of the other tabs
+                : _scrolledPast && _smallTitle(context)
+                ? SizedBox(
+                    key: const ValueKey('small-title'),
+                    width: double.infinity,
+                    height: 44,
+                    child: Center(
+                      child: Text(S.tabSearch, style: theme.titleMedium),
+                    ),
+                  )
                 : Padding(
                     padding: const EdgeInsets.fromLTRB(20, 18, 20, 12),
                     child: Text(S.tabSearch, style: theme.headlineLarge),
@@ -733,13 +744,37 @@ class _SearchPageState extends State<SearchPage> {
             builder: (context, _) => LinkBanner(link: _room.snapshot.link),
           ),
           Expanded(
-            child: _library && _field.text.trim().isNotEmpty
-                ? _libraryResults(context)
-                : _content(context),
+            child: NotificationListener<ScrollNotification>(
+              onNotification: _scrolled,
+              child: _library && _field.text.trim().isNotEmpty
+                  ? _libraryResults(context)
+                  : _content(context),
+            ),
           ),
         ],
       ),
     );
+  }
+
+  /// Whether the page under the field is scrolled down, which makes the large title small.
+  bool _scrolledPast = false;
+
+  bool _smallTitle(BuildContext context) =>
+      switch (HomeShell.layoutOf(context)) {
+        ShellLayout.bars || ShellLayout.sidebar => true,
+        // The lit tab is the name there
+        ShellLayout.tabs || ShellLayout.rail => false,
+      };
+
+  bool _scrolled(ScrollNotification n) {
+    if (n.depth != 0 || n.metrics.axis != Axis.vertical) return false;
+    // The page grows as the title gives way: it comes back at the very top only, or the two would chase each other
+    final past = _scrolledPast
+        ? n.metrics.pixels > 0
+        : n.metrics.pixels > RootTitle.after &&
+              n.metrics.maxScrollExtent > 2 * RootTitle.after;
+    if (past != _scrolledPast) setState(() => _scrolledPast = past);
+    return false;
   }
 
   /// "Top results", songs, the one for ordinary YouTube videos, and the other filters YouTube Music gives for these

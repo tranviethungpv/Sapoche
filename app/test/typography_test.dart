@@ -321,7 +321,13 @@ void main() {
       expect((headerAlbumLeft - rowAlbumLeft).abs(), lessThanOrEqualTo(1.0));
 
       final headerLengthRight = tester
-          .getTopRight(find.byIcon(CupertinoIcons.clock))
+          // (The sidebar has a clock of its own, on the row of what was played)
+          .getTopRight(
+            find.descendant(
+              of: find.byType(TrackColumnsHeader),
+              matching: find.byIcon(CupertinoIcons.clock),
+            ),
+          )
           .dx;
       final rowLengthRight = tester.getTopRight(find.text('3:35')).dx;
       expect(

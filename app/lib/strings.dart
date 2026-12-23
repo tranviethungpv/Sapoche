@@ -54,6 +54,10 @@ abstract final class S {
   static String get rejoinChip => _t('Rejoin', 'Vào lại');
   static String get tabSearch => _t('Search', 'Tìm kiếm');
   static String get tabLibrary => _t('Library', 'Thư viện');
+  static String get sidebarOpen => _t('Show the sidebar', 'Hiện thanh bên');
+  static String get sidebarClose => _t('Hide the sidebar', 'Ẩn thanh bên');
+  static String groupOpen(String group) => _t('Open $group', 'Mở $group');
+  static String groupFold(String group) => _t('Fold $group', 'Thu gọn $group');
   static String get tabSettings => _t('Settings', 'Cài đặt');
 
   // Room

@@ -31,8 +31,11 @@ import 'package:sapoche/strings.dart';
 import 'package:sapoche/data/update_controller.dart';
 import 'package:sapoche/ui/home_page.dart';
 import 'package:sapoche/ui/image_share.dart';
+import 'package:sapoche/ui/player_sheet.dart' show ScreenTurn;
 import 'package:sapoche/ui/scope.dart';
+import 'package:sapoche/ui/widgets/artwork.dart';
 import 'package:sapoche/ui/widgets/mini_player.dart';
+import 'package:sapoche/ui/widgets/player_bar.dart';
 
 import 'fake_backend.dart';
 
@@ -117,6 +120,8 @@ Future<(FakeBackend, RoomController)> pumpApp(
   addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
   // The language is a global; a test that changed it must not leave it to the next one
   addTearDown(() => S.current = 'en');
+  // So is what the system was asked for about turning the screen
+  addTearDown(ScreenTurn.forget);
   // The player is the classic one in the tests unless a test says another: most of them are about it (the default of the app
   // is the full cover, which `player_styles_test.dart` has its own tests for)
   SharedPreferences.setMockInitialValues({
@@ -235,8 +240,17 @@ class SteadyRandom implements Random {
 /// player has given way to it, otherwise from the mini player.
 Future<void> tapMiniPlayer(WidgetTester tester) async {
   final card = find.byKey(const ValueKey('room-now-card')).hitTestable();
-  await tester.tap(card.evaluate().isNotEmpty ? card : find.byType(MiniPlayer));
+  if (card.evaluate().isNotEmpty) return tester.tap(card);
+  if (find.byType(PlayerBar).evaluate().isNotEmpty) return tapPlayerBar(tester);
+  await tester.tap(find.byType(MiniPlayer));
 }
+
+/// Touches the song in the player bar of a big window, clear of its buttons.
+Future<void> tapPlayerBar(WidgetTester tester) => tester.tap(
+  find
+      .descendant(of: find.byType(PlayerBar), matching: find.byType(Artwork))
+      .first,
+);
 
 /// Goes to the Home tab, where the mini player is always in its place, and lets the page fade in.
 Future<void> goHome(WidgetTester tester) async {

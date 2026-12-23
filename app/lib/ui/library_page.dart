@@ -42,6 +42,7 @@ import 'widgets/play_row.dart';
 import 'widgets/player_backdrop.dart';
 import 'widgets/playlist_cover.dart';
 import 'widgets/queue_actions.dart';
+import 'widgets/root_title.dart';
 import 'widgets/scroll_edge.dart';
 import 'widgets/text_dialog.dart';
 import 'widgets/track_menu.dart';
@@ -61,6 +62,7 @@ class LibraryRequests extends ValueNotifier<int?> {
   static const liked = -1;
   static const downloaded = -2;
   static const local = -3;
+  static const recent = -4;
 }
 
 class LibraryPage extends StatefulWidget {
@@ -135,6 +137,7 @@ class _LibraryPageState extends State<LibraryPage> {
       LibraryRequests.liked => const _Liked(),
       LibraryRequests.downloaded => const _Downloaded(),
       LibraryRequests.local => const _Local(),
+      LibraryRequests.recent => const _Recent(),
       final id => _Playlist(id),
     });
   }
@@ -183,6 +186,7 @@ void _openScreen(BuildContext context, _Open value) {
           _Liked() => Where.library(LibraryRequests.liked),
           _Downloaded() => Where.library(LibraryRequests.downloaded),
           _Local() => Where.library(LibraryRequests.local),
+          _Recent() => Where.library(LibraryRequests.recent),
           _Playlist(:final id) => Where.library(id),
           _ => null,
         },
@@ -202,6 +206,7 @@ void openLibrarySpot(BuildContext context, int spot) =>
       LibraryRequests.liked => const _Liked(),
       LibraryRequests.downloaded => const _Downloaded(),
       LibraryRequests.local => const _Local(),
+      LibraryRequests.recent => const _Recent(),
       final id => _Playlist(id),
     });
 
@@ -382,8 +387,7 @@ class _Overview extends StatelessWidget {
     final theme = Theme.of(context).textTheme;
     final p = context.palette;
     final top = ScrollEdge.topOf(context);
-    // Beside a rail or a sidebar the account is in it
-    final account = HomeShell.layoutOf(context) == ShellLayout.bars;
+    final account = HomeShell.accountOnPagesOf(context);
     // New playlist and Edit side by side in one capsule, and the account beside it, as the navigation bar of the
     // Library of Apple Music iOS 27 has them: they stay at the top while the page scrolls under them, so the capsule
     // is live glass (a pinned top button, docs/systems/ui.md); the large title scrolls away with the page. One layer
@@ -420,7 +424,11 @@ class _Overview extends StatelessWidget {
     return ScrollEdge(
       child: Stack(
         children: [
-          ListView(
+          RootTitle(
+            title: S.tabLibrary,
+            // The pill of making and choosing, and the avatar beside it where the page has it
+            end: HomeShell.accountOnPagesOf(context) ? 172 : 128,
+            child: ListView(
             padding: EdgeInsets.only(
               top: top,
               bottom: HomeShell.bottomInsetOf(context),
@@ -489,7 +497,7 @@ class _Overview extends StatelessWidget {
                 ),
               ],
             ],
-          ),
+          )),
           Positioned(top: top + 18, right: 16, child: actions),
         ],
       ),
@@ -2129,7 +2137,7 @@ class _TrackList extends StatelessWidget {
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           textAlign: wide ? TextAlign.start : TextAlign.center,
-                          style: wide && split?.phone != true
+                          style: wide
                               ? theme.headlineLarge
                               : theme.headlineSmall,
                         ),

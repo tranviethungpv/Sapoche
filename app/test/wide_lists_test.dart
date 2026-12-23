@@ -9,6 +9,7 @@ import 'package:sapoche/ui/collection_screen.dart' show openCollection;
 import 'package:sapoche/ui/home_shell.dart';
 import 'package:sapoche/ui/room_page.dart' show RoomPage;
 import 'package:sapoche/ui/scope.dart';
+import 'package:sapoche/ui/settings_page.dart' show SettingsScreen;
 import 'package:sapoche/ui/player/lyrics_view.dart';
 import 'package:sapoche/ui/player/up_next_view.dart';
 import 'package:sapoche/ui/widgets/glass.dart';
@@ -175,9 +176,11 @@ void main() {
     testWidgets('Settings, when it is open, and not Home', (tester) async {
       await open(tester);
       expect(lit(tester, S.tabHome), isTrue);
-      await tester.tap(find.text(S.settingsTitle).last);
+      final gear = find.byKey(const ValueKey('sidebar-settings'));
+      expect(tester.widget<IconButton>(gear).isSelected, isFalse);
+      await tester.tap(gear);
       await tester.pumpAndSettle();
-      expect(lit(tester, S.settingsTitle), isTrue);
+      expect(tester.widget<IconButton>(gear).isSelected, isTrue);
       expect(lit(tester, S.tabHome), isFalse);
     });
 
@@ -189,16 +192,48 @@ void main() {
       expect(lit(tester, S.tabLibrary), isFalse);
     });
 
-    testWidgets('and the gear at the top of Home is not there, as Settings is a row of the sidebar', (tester) async {
+    testWidgets('and the gear opens Settings once, however often it is touched', (tester) async {
       await open(tester);
-      expect(find.byTooltip(S.settingsTitle), findsNothing);
+      final gear = find.byKey(const ValueKey('sidebar-settings'));
+      await tester.tap(gear);
+      await tester.pumpAndSettle();
+      await tester.tap(gear);
+      await tester.pumpAndSettle();
+      expect(find.byType(SettingsScreen), findsOneWidget);
+      // Back is then the page under it, not a second Settings
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.byType(SettingsScreen), findsNothing);
+    });
+
+    testWidgets('and the account is at its foot, not on Home', (tester) async {
+      await open(tester);
+      final account = tester.getRect(find.byKey(const ValueKey('account-button')));
+      expect(account.right, lessThan(280));
+      expect(account.top, greaterThan(700));
+    });
+
+    testWidgets('the library and the playlists fold shut under their headings', (tester) async {
+      await open(tester);
+      final row = find.text(S.likedSongs);
+      expect(row, findsOneWidget);
+      await tester.tap(find.byTooltip(S.groupFold(S.tabLibrary)));
+      await tester.pumpAndSettle();
+      expect(row, findsNothing);
+      await tester.tap(find.byTooltip(S.groupOpen(S.tabLibrary)));
+      await tester.pumpAndSettle();
+      expect(row, findsOneWidget);
+      // The words of the heading open the library itself
+      await tester.tap(find.text(S.tabLibrary).first);
+      await tester.pumpAndSettle();
+      expect(lit(tester, S.tabLibrary), isTrue);
     });
   });
 
   group('the player in a wide window', () {
     testWidgets('opens from the player bar, with the lyrics when asked, and the queue when asked', (tester) async {
       await pumpAt(tester, 1280, 800);
-      await tester.tapAt(tester.getTopLeft(find.byType(PlayerBar)) + const Offset(40, 30));
+      await tapPlayerBar(tester);
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip(S.lyrics));
       await tester.pump(const Duration(milliseconds: 400));

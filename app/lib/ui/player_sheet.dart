@@ -1,8 +1,13 @@
+import 'dart:async' show unawaited;
+
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/gestures.dart' show DragStartBehavior;
 import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart' show SpringSimulation;
 import 'package:flutter/scheduler.dart' show SchedulerBinding;
+import 'package:flutter/services.dart' show DeviceOrientation, SystemChrome;
 
+import '../data/app_log.dart';
 import 'home_shell.dart';
 import 'now_playing_page.dart';
 import 'player/look.dart';
@@ -33,6 +38,9 @@ class PlayerSheetController extends ChangeNotifier {
 
   /// Keys the cover flight measures: the mini player's cover, the full player's cover and page.
   final miniCover = GlobalKey();
+
+  /// The corners of that cover: a small square with a little round to it, as Apple Music's.
+  static const miniCoverRadius = 6.0;
 
   /// The mini player's capsule, which the sheet grows out of.
   final miniBar = GlobalKey();
@@ -238,6 +246,55 @@ class PlayerSheetController extends ChangeNotifier {
   }
 }
 
+/// Which way up the app may be, decided here and nowhere else. A phone stands upright on every page and turns only with the
+/// full player or the full screen of a video, as Apple Music has it; a tablet and a TV turn as they like, and a browser
+/// cannot be told.
+abstract final class ScreenTurn {
+  static bool _phone = false;
+  static bool _player = false;
+  static List<DeviceOrientation>? _video;
+
+  /// What the system was asked for last; empty is as the device likes, which is how an app starts.
+  static List<DeviceOrientation> _asked = const [];
+  static bool _told = false;
+
+  /// The window is a phone's, or not; [player] is the full player, open and settled.
+  static void follow({required bool phone, required bool player}) {
+    _phone = phone;
+    _player = player;
+    unawaited(_apply());
+  }
+
+  /// The full screen of a video holds the screen to [ways], or with null lets go of it.
+  static Future<void> hold(List<DeviceOrientation>? ways) {
+    _video = ways;
+    return _apply();
+  }
+
+  static Future<void> _apply() async {
+    final upright = _phone && !_player;
+    final ways =
+        _video ??
+        (upright
+            ? const [DeviceOrientation.portraitUp]
+            : const <DeviceOrientation>[]);
+    if (listEquals(ways, _asked)) return;
+    _asked = ways;
+    if (upright && !_told) {
+      _told = true;
+      AppLog.k('ui', 'orientation: portrait-only reason=phone');
+    }
+    await SystemChrome.setPreferredOrientations(ways);
+  }
+
+  @visibleForTesting
+  static void forget() {
+    _phone = _player = _told = false;
+    _video = null;
+    _asked = const [];
+  }
+}
+
 /// The panels of the full player that can be opened on from outside it.
 enum PlayerPanel { lyrics, upNext }
 
@@ -332,19 +389,16 @@ class PlayerSheetLayer extends StatelessWidget {
                         opacity: capsule,
                         // Its glass is in the bars' backdrop group, so opening the player takes no second reading of
                         // the screen behind it
-                        child: switch (HomeShell.layoutOf(context)) {
-                          ShellLayout.sidebar => PlayerBarBody(
-                            controller: AppScope.roomOf(context),
-                            ghost: true,
-                          ),
-                          final layout => MiniPlayerCapsule(
-                            controller: AppScope.roomOf(context),
-                            ghost: true,
-                            folded: layout == ShellLayout.bars
-                                ? folded.value
-                                : 0,
-                          ),
-                        },
+                        child: HomeShell.hasPlayerBarOf(context)
+                            ? PlayerBarBody(
+                                controller: AppScope.roomOf(context),
+                                ghost: true,
+                              )
+                            : MiniPlayerCapsule(
+                                controller: AppScope.roomOf(context),
+                                ghost: true,
+                                folded: folded.value,
+                              ),
                       ),
                     ),
                   ),
@@ -415,8 +469,8 @@ class _CoverFlight extends StatelessWidget {
     // Drawn at the full player's size and scaled down, so it is the very picture already
     // decoded there; a size that changed every frame would decode a new one each time
     final natural = pageBox.size.width;
-    // From the mini player's round cover to the full player's rounded square
-    final round = mini.width / 2;
+    // From the mini player's small square to the full player's
+    const round = PlayerSheetController.miniCoverRadius;
     final radius = round + (16 - round) * t;
     return Positioned.fromRect(
       rect: rect,

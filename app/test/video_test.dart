@@ -984,7 +984,8 @@ void main() {
       await settle(tester, 500);
       expect(find.byType(VideoFullScreen), findsNothing);
       expect(tester.takeException(), isNull);
-      expect(lastOrientations(), isEmpty);
+      // With no song the player goes too, and a phone stands upright on the pages
+      expect(lastOrientations(), ['DeviceOrientation.portraitUp']);
     });
 
     videoTest('it closes when another screen turns the picture off', (
@@ -1066,7 +1067,7 @@ void main() {
         expect(find.byType(VideoFullScreen), findsOneWidget);
         expect(tester.takeException(), isNull);
         // Turned by hand: the screen is not held on its side
-        expect(lastOrientations(), isNull);
+        expect(lastOrientations(), isEmpty);
         await resize(tester, 540, 1200);
         expect(find.byType(VideoFullScreen), findsNothing);
         expect(lastOrientations(), isEmpty);

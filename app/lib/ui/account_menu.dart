@@ -63,6 +63,14 @@ class AccountAvatar extends StatelessWidget {
   }
 }
 
+/// What the person goes by: the name they gave this phone, else the account's; a guest is told as one.
+String accountName(AppModel model) {
+  final account = model.account;
+  if (!(account?.signedIn ?? false)) return S.accountGuest;
+  final name = model.room.snapshot.me?.name ?? model.room.profile.name ?? '';
+  return name.isNotEmpty ? name : (account!.name ?? account.email ?? '');
+}
+
 /// The avatar as a button, at the top of the pages: it opens the account menu, which is where Settings is. A dot on it
 /// while a newer version of the app is waiting. A touch answers in 48 dp, the avatar is drawn smaller.
 class AccountButton extends StatelessWidget {
@@ -110,7 +118,8 @@ enum _Choice { signIn, profile, backup, settings, signOut }
 Future<void> showAccountMenu(BuildContext button) async {
   final model = AppScope.of(button);
   final _Choice? choice;
-  if (HomeShell.layoutOf(button) == ShellLayout.sidebar) {
+  // Where there is a sidebar the account is in it, or in the corner of a page as wide as a tablet's
+  if (HomeShell.hasPlayerBarOf(button)) {
     final box = button.findRenderObject() as RenderBox;
     final overlay =
         Navigator.of(
@@ -224,9 +233,7 @@ class _AccountBody extends StatelessWidget {
         final signedIn = account?.signedIn ?? false;
         final name =
             model.room.snapshot.me?.name ?? model.room.profile.name ?? '';
-        final title = signedIn
-            ? (name.isNotEmpty ? name : (account!.name ?? account.email ?? ''))
-            : S.accountGuest;
+        final title = accountName(model);
         final canSync =
             model.sync != null && model.room.profile.configured && signedIn;
         void pick(_Choice choice) => Navigator.of(context).pop(choice);

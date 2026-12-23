@@ -164,14 +164,18 @@ class _PlaybackBarState extends State<PlaybackBar> {
       style: _timeStyle(context),
     );
     if (compact) {
-      return Row(
-        children: [
-          elapsed,
-          SizedBox(width: inline ? 8 : 10),
-          Expanded(child: bar),
-          SizedBox(width: inline ? 8 : 10),
-          left,
-        ],
+      return LayoutBuilder(
+        builder: (context, box) {
+          // Where the times would leave no line to touch, the line has the room
+          final times = box.maxWidth >= 160;
+          return Row(
+            children: [
+              if (times) ...[elapsed, SizedBox(width: inline ? 8 : 10)],
+              Expanded(child: bar),
+              if (times) ...[SizedBox(width: inline ? 8 : 10), left],
+            ],
+          );
+        },
       );
     }
     return Column(

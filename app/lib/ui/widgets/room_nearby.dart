@@ -1,5 +1,6 @@
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
@@ -8,9 +9,11 @@ import '../../data/room_controller.dart';
 import '../../strings.dart';
 import '../../theme/theme.dart';
 import '../connect_ui.dart';
+import '../player_sheet.dart';
 import 'artwork.dart';
 import 'glass.dart';
 import 'marquee_text.dart';
+import 'mini_player.dart' show MiniPlayerCapsule;
 import 'spinner.dart';
 
 /// Where the mini player is when this device has no song and no room, and another device of the person is in one: the room,
@@ -56,7 +59,7 @@ class _RoomNearbyCapsuleState extends State<RoomNearbyCapsule> {
     final p = context.palette;
     final theme = Theme.of(context).textTheme;
     final height = widget.height;
-    final cover = (height - 8).clamp(0.0, 44.0);
+    final cover = math.min(44.0, MiniPlayerCapsule.coverOf(height));
     final fading = (1 - 2 * widget.folded).clamp(0.0, 1.0);
     final room = widget.room;
     final label = roomLabel(room);
@@ -79,14 +82,17 @@ class _RoomNearbyCapsuleState extends State<RoomNearbyCapsule> {
                   onTap: () => showConnectSheet(context, widget.controller),
                   child: Row(
                     children: [
-                      SizedBox(width: (height - cover) / 2),
+                      const SizedBox(width: MiniPlayerCapsule.coverInset),
                       if (room.thumb != null)
-                        Artwork(url: room.thumb, size: cover, radius: cover / 2)
+                        Artwork(url: room.thumb, size: cover, radius: PlayerSheetController.miniCoverRadius)
                       else
                         Container(
                           width: cover,
                           height: cover,
-                          decoration: BoxDecoration(shape: BoxShape.circle, color: p.veilStrong),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(PlayerSheetController.miniCoverRadius),
+                            color: p.veilStrong,
+                          ),
                           child: Icon(CupertinoIcons.person_3_fill, size: cover * 0.55, color: p.primary),
                         ),
                       const SizedBox(width: 12),

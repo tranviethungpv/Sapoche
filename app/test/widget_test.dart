@@ -997,7 +997,7 @@ void main() {
     expect(find.text('Library'), findsNWidgets(2));
   });
 
-  testWidgets('search is a round button apart from the capsule of tabs', (
+  testWidgets('search is the last of the four tabs in one capsule', (
     tester,
   ) async {
     final (backend, _) = await pumpApp(tester);
@@ -1006,7 +1006,7 @@ void main() {
 
     final capsule = tester.getRect(find.byType(LiquidTabBar));
     final names = [
-      for (final name in ['Home', 'Library', 'Listen'])
+      for (final name in ['Home', 'Library', 'Listen', 'Search'])
         tester.getRect(
           find.descendant(
             of: find.byType(LiquidTabBar),
@@ -1022,14 +1022,9 @@ void main() {
     for (final name in names) {
       expect(capsule.contains(name.center), isTrue);
     }
-    // Search sits apart as a round button on the right, level with the capsule
-    final search = tester.getRect(find.byTooltip('Search'));
-    expect(search.left, greaterThan(capsule.right));
-    expect(search.center.dy, closeTo(capsule.center.dy, 1));
-    expect(search.width, closeTo(capsule.height, 1));
     final width = tester.view.physicalSize.width / tester.view.devicePixelRatio;
-    expect(capsule.left, closeTo(24, 1));
-    expect(search.right, closeTo(width - 24, 1));
+    expect(capsule.left, closeTo(22, 1));
+    expect(capsule.right, closeTo(width - 22, 1));
     expect(find.byType(TextField), findsNothing);
     await tester.tap(find.byTooltip('Search'));
     await tester.pumpAndSettle();
@@ -1101,6 +1096,32 @@ void main() {
       await settle(tester);
       expect(find.text('Library'), findsOneWidget, reason: 'the bars are back');
       expect(find.byType(TextField), findsOneWidget);
+    });
+
+    testWidgets('and with Search open its own round button is the only one, and the song has the room of the other', (
+      tester,
+    ) async {
+      final searches = [for (var i = 0; i < 40; i++) 'search $i'];
+      final (backend, _) = await pumpApp(
+        tester,
+        prefs: {'recent_searches': searches},
+      );
+      backend.emit(StateEvent(sampleRoom(songs: 5)));
+      await settle(tester);
+      await tester.tap(find.byTooltip('Search'));
+      await settle(tester);
+      // By the page's own scrolling, as the shell hears it
+      tester
+          .state<ScrollableState>(
+            find.byWidgetPredicate((w) => w is Scrollable && w.axis == Axis.vertical).hitTestable().first,
+          )
+          .position
+          .jumpTo(0);
+      await scroll(tester, -300);
+      expect(find.text('Library'), findsNothing, reason: 'folded');
+      final own = tester.getRect(find.byTooltip('Search'));
+      expect(own.right, lessThan(mini(tester).left));
+      expect(mini(tester).right, closeTo(540 - 22, 1));
     });
 
     testWidgets(
@@ -1190,7 +1211,7 @@ void main() {
         );
         // Every page asks the same question, from under the scaffold: the home indicator, the tabs, and a little room
         final page = tester.element(find.byType(ListView).last);
-        expect(HomeShell.bottomInsetOf(page), 34 + 46 + 16);
+        expect(HomeShell.bottomInsetOf(page), 34 + 52 + 16);
       },
     );
 

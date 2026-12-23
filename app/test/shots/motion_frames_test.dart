@@ -111,6 +111,33 @@ void film({int part = 0, int parts = 1}) {
     await shoot(t, 'player-open', 1 + n, n);
   });
 
+  // The bars at the foot folding as the page is scrolled down, and coming back at its top
+  frames('bars-fold', 'home-in-room', phone, (t) async {
+    Future<void> scroll(double dy) async {
+      final finger = await t.startGesture(const Offset(380, 450));
+      for (var i = 0; i < 8; i++) {
+        await finger.moveBy(Offset(0, dy / 8));
+        await t.pump(const Duration(milliseconds: 8));
+      }
+      await finger.up();
+    }
+
+    await scroll(-160);
+    await shoot(t, 'bars-fold', 1, n);
+    await scroll(400);
+    await shoot(t, 'bars-fold', 1 + n, n);
+  });
+
+  // The sidebar over the pages of a tablet held upright
+  frames('sidebar', 'home', const ShotSize('t820', 820, 1180, dpr: 1, top: 24, bottom: 20), (t) async {
+    await t.tap(find.byKey(const ValueKey('sidebar-open')));
+    await t.pump();
+    await shoot(t, 'sidebar', 1, n);
+    await t.binding.handlePopRoute();
+    await t.pump();
+    await shoot(t, 'sidebar', 1 + n, n);
+  });
+
   // A page of a tab, and Back
   frames('page-push', 'home', phone, (t) async {
     final shell = t.element(find.byType(HomeShell));
