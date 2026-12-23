@@ -109,12 +109,10 @@ class _SapocheAppState extends State<SapocheApp> with WidgetsBindingObserver {
         builder: (context, _) {
           final chosen = model.settings.language;
           final effects = Calm.level.value;
-          final still =
-              WidgetsBinding
-                  .instance
-                  .platformDispatcher
-                  .accessibilityFeatures
-                  .disableAnimations;
+          final asked =
+              WidgetsBinding.instance.platformDispatcher.accessibilityFeatures;
+          // Android and the web say "no animations", an iPhone "reduce motion", which Flutter does not pass on
+          final still = asked.disableAnimations || asked.reduceMotion;
           return MaterialApp(
             title: S.appName,
             debugShowCheckedModeBanner: false,
@@ -142,12 +140,15 @@ class _SapocheAppState extends State<SapocheApp> with WidgetsBindingObserver {
             // A dialog, a sheet or a page over the shell has the focus put on its first control while keys are in use
             navigatorObservers: [LandOnPush(), RouteTracker.instance],
             home: const _Root(),
-            builder: (context, child) => PipHost(
-              controller: model.room,
-              // Over everything, dialogs and sheets too: the ring round what a remote has the focus on
-              // The canvas of a TV is round the ring, so that the ring is as thick there as everywhere
-              child: TvCanvas(
-                child: FocusRingLayer(child: ToastLayout(child: child!)),
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(disableAnimations: still),
+              child: PipHost(
+                controller: model.room,
+                // Over everything, dialogs and sheets too: the ring round what a remote has the focus on
+                // The canvas of a TV is round the ring, so that the ring is as thick there as everywhere
+                child: TvCanvas(
+                  child: FocusRingLayer(child: ToastLayout(child: child!)),
+                ),
               ),
             ),
           );

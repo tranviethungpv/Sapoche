@@ -552,6 +552,43 @@ void main() {
     });
 
     testWidgets(
+      'its head pulls it down to half of the window, back up, and away',
+      (tester) async {
+        await roomWithChat(tester);
+        await tester.tap(find.byTooltip(S.chat));
+        await tester.pumpAndSettle();
+        final window = tester.view.physicalSize.height / tester.view.devicePixelRatio;
+        final head = find.descendant(
+          of: find.byType(ChatSheet),
+          matching: find.text(S.chat),
+        );
+        double height() => window - tester.getTopLeft(head).dy;
+        final tall = height();
+        await tester.drag(head, const Offset(0, 260));
+        await tester.pumpAndSettle();
+        final half = height();
+        expect(half, closeTo(tall - window * (0.85 - 0.55), 2));
+        await tester.drag(head, const Offset(0, -260));
+        await tester.pumpAndSettle();
+        expect(height(), closeTo(tall, 1));
+        await tester.drag(head, const Offset(0, 260));
+        await tester.pumpAndSettle();
+        // The keyboard needs the room: it is tall while someone writes
+        tester.view.viewInsets = const FakeViewPadding(bottom: 600);
+        addTearDown(tester.view.resetViewInsets);
+        await tester.pumpAndSettle();
+        expect(height(), closeTo(window, window * 0.16));
+        tester.view.viewInsets = FakeViewPadding.zero;
+        await tester.pumpAndSettle();
+        expect(height(), closeTo(half, 1));
+        await tester.drag(head, const Offset(0, 420));
+        await tester.pumpAndSettle();
+        expect(find.byType(ChatSheet), findsNothing);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
       'the chat opens from the room, shows who said what, and sends what is written',
       (tester) async {
         final (backend, room) = await roomWithChat(tester);

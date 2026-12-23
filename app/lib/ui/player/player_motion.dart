@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
@@ -302,6 +303,16 @@ class CoverMorph extends ChangeNotifier {
   /// place shows in the same frame as it goes, so that two covers are never seen at once (a cross-fade between a flat
   /// card and the melting full cover flashed, owner 2026-12-22).
   double opacityOf(MorphSlotState slot) => _flight == null ? 1 : 0;
+
+  /// Where the cover that stands is drawn, in [root]'s space; null while it flies.
+  Rect? placeIn(RenderBox root) {
+    final box = _flight != null ? null : _newest()?.box;
+    if (box == null || !box.attached || !box.hasSize) return null;
+    return MatrixUtils.transformRect(
+      box.getTransformTo(root),
+      Offset.zero & box.size,
+    );
+  }
 
   /// Before the player is laid out anew: where the cover stands now (or where it is in its flight), in [root]'s space.
   /// [from] and [to] are the window's sizes when the phone turned, so that the place is carried over in proportion.
@@ -787,6 +798,95 @@ class _FadeThrough extends AnimatedWidget {
       ),
     );
   }
+}
+
+/// The player as it was drawn before the phone turned, going out over the new layout while that comes in, so that there is
+/// never a moment with nothing but the colours of the cover. Without the cover ([hole]), which flies.
+class LeavingLayout extends StatefulWidget {
+  const LeavingLayout({
+    super.key,
+    required this.image,
+    required this.size,
+    required this.hole,
+    required this.onGone,
+  });
+
+  /// Let go of when this is.
+  final ui.Image image;
+  final Size size;
+  final Rect? hole;
+  final VoidCallback onGone;
+
+  /// How long it takes: the new layout is half in by then.
+  static const ms = 220;
+
+  @override
+  State<LeavingLayout> createState() => _LeavingLayoutState();
+}
+
+class _LeavingLayoutState extends State<LeavingLayout>
+    with SingleTickerProviderStateMixin {
+  late final _gone = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: LeavingLayout.ms),
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    _gone.forward().then((_) => widget.onGone());
+  }
+
+  @override
+  void dispose() {
+    _gone.dispose();
+    widget.image.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => IgnorePointer(
+    child: ClipRect(
+      child: CustomPaint(
+        key: const ValueKey('leaving-layout'),
+        painter: _LeavingPainter(widget.image, widget.size, widget.hole, _gone),
+      ),
+    ),
+  );
+}
+
+class _LeavingPainter extends CustomPainter {
+  _LeavingPainter(this.image, this.was, this.hole, this.gone)
+    : super(repaint: gone);
+
+  final ui.Image image;
+  final Size was;
+  final Rect? hole;
+  final Animation<double> gone;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    // In the middle of the window, at the size it had
+    canvas.translate(
+      (size.width - was.width) / 2,
+      (size.height - was.height) / 2,
+    );
+    if (hole case final hole?) {
+      canvas.clipRect(hole, clipOp: ui.ClipOp.difference);
+    }
+    canvas.drawImageRect(
+      image,
+      Offset.zero & Size(image.width.toDouble(), image.height.toDouble()),
+      Offset.zero & was,
+      Paint()
+        ..filterQuality = FilterQuality.low
+        ..color = Color.fromRGBO(0, 0, 0, 1 - Curves.easeIn.transform(gone.value)),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_LeavingPainter old) =>
+      image != old.image || was != old.was || hole != old.hole;
 }
 
 /// Fades its child in when it is first built with [animate]: the player laid out anew when the phone turned, under the

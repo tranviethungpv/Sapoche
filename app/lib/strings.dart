@@ -1304,6 +1304,7 @@ abstract final class S {
     'Việc này xoá tài khoản, phần nhạc đã lưu cùng tài khoản và liên kết giữa các máy của bạn, rồi đăng xuất bạn. Nhạc đang có trên máy này vẫn còn. Không hoàn tác được.',
   );
   static String get accountDeleteDo => _t('Delete', 'Xoá');
+  static String get accountOtherLibraryTitle => _t('Combine your music?', 'Gộp nhạc của bạn?');
   static String get accountOtherLibrary => _t(
     'Your account already has music saved, and this device has different music. Combine them (nothing is removed), or use only this device’s music for your account?',
     'Tài khoản của bạn đã có nhạc lưu sẵn, còn máy này có nhạc khác. Gộp lại (không có gì bị xoá), hay chỉ dùng nhạc của máy này cho tài khoản?',
@@ -1366,6 +1367,7 @@ abstract final class S {
     'Thêm bài và danh sách phát của máy này vào thư viện chung? Không có gì bị xoá.',
   );
   static String get syncMerge => _t('Add', 'Thêm');
+  static String get syncSwitchTitle => _t('Switch to another library?', 'Chuyển sang thư viện khác?');
   static String get syncSwitchQuestion => _t(
     'This device already syncs another library. Switch to the one from the link? This device’s songs and playlists are added to it and nothing is removed. The old library stays on the server; keep its backup code to go back to it.',
     'Máy này đang đồng bộ một thư viện khác. Chuyển sang thư viện trong liên kết? Bài và danh sách phát của máy này được thêm vào đó, không có gì bị xoá. Thư viện cũ vẫn nằm trên máy chủ; hãy giữ mã dự phòng của nó nếu muốn quay lại.',
@@ -2315,6 +2317,7 @@ abstract final class S {
   static String get fitScreen => _t('Fit the screen', 'Vừa màn hình');
 
   // Who is in the room
+  static String get sheetSize => _t('Size of this panel', 'Độ cao của bảng này');
   static String get membersTitle => _t('In the room', 'Trong phòng');
   static String get listenTogether => _t('Listen together', 'Nghe cùng nhau');
   static String get listenTogetherOn => _t(

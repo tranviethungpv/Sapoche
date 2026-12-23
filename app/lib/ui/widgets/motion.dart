@@ -60,9 +60,37 @@ abstract final class Motion {
           reverseCurve: FlippedCurve(smooth),
         );
 
-  /// How a dialog or popup menu opens and closes: none while [reduced], Material's default otherwise.
-  static AnimationStyle? dialog(BuildContext context) =>
-      reduced(context) ? AnimationStyle.noAnimation : null;
+  /// How what floats over a page (an alert, a menu, a sheet) comes and goes. "Reduce motion" is not no motion: as on iOS,
+  /// what would slide or grow fades instead.
+  static MotionPace pace(BuildContext context) => Calm.minimal.value
+      ? MotionPace.none
+      : MediaQuery.disableAnimationsOf(context)
+      ? MotionPace.fade
+      : Calm.on.value
+      ? MotionPace.none
+      : MotionPace.full;
+}
+
+/// Springs, a fade alone, or at once ([Motion.pace]).
+enum MotionPace {
+  none,
+  fade,
+  full;
+
+  /// [ms] milliseconds on the springs; a fade is short, whatever it stands in for.
+  Duration of(int ms) => switch (this) {
+    none => Duration.zero,
+    fade => const Duration(milliseconds: Motion.short),
+    full => Duration(milliseconds: ms),
+  };
+
+  /// How see-through it is on the way: with the springs it is all there in the first third, so that its words are not
+  /// read through the page's.
+  Animatable<double> get opacity => CurveTween(
+    curve: this == full
+        ? const Interval(0, 0.3, curve: Curves.easeOut)
+        : Curves.linear,
+  );
 }
 
 /// The way of a spring of Apple's, `spring(duration:bounce:)`, over the whole time it runs: 1.6 times the duration it

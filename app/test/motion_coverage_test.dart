@@ -38,9 +38,12 @@ void main() {
   test('every sheet, dialog and menu asks Motion how to open', () {
     final rules = {
       RegExp(r'\bshowModalBottomSheet(?:<[^>(]*>)?\('): 'sheetAnimationStyle',
-      RegExp(r'\bshowDialog(?:<[^>(]*>)?\('): 'animationStyle',
-      RegExp(r'\bshowMenu(?:<[^>(]*>)?\('): 'popUpAnimationStyle',
-      RegExp(r'\bPopupMenuButton(?:<[^>(]*>)?\('): 'popUpAnimationStyle',
+    };
+    // These have the app's own way in and out (`glass_routes.dart`), which asks Motion itself
+    final instead = {
+      RegExp(r'\bshowDialog(?:<[^>(]*>)?\('): 'showGlassDialog',
+      RegExp(r'\bshowMenu(?:<[^>(]*>)?\('): 'showGlassMenu',
+      RegExp(r'\bPopupMenuButton(?:<[^>(]*>)?\('): 'GlassMenuButton',
     };
     final lacking = <String>[];
     for (final file in _sources()) {
@@ -50,6 +53,11 @@ void main() {
           if (!_call(source, match.end - 1).contains(argument)) {
             lacking.add('${_where(file, source, match.start)} lacks $argument');
           }
+        }
+      }
+      for (final MapEntry(key: pattern, value: own) in instead.entries) {
+        for (final match in pattern.allMatches(source)) {
+          lacking.add('${_where(file, source, match.start)} is to be a $own');
         }
       }
     }

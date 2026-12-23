@@ -7,6 +7,7 @@ import 'package:sapoche/data/sync/sync_crypto.dart';
 import 'package:sapoche/strings.dart';
 
 import 'package:sapoche/ui/sync_dialogs.dart' show syncFailureText;
+import 'package:sapoche/ui/widgets/liquid/glass_surfaces.dart' show GlassAlertDialog;
 
 import '../fake_backend.dart';
 import '../pump_app.dart';
@@ -107,7 +108,10 @@ void main() {
       final backend = await setUpPhones(tester, syncing: false);
       backend.emit(SetupEvent(other.sync.key!.link));
       await tester.pumpAndSettle();
-      expect(find.text(S.syncMergeQuestion), findsOneWidget);
+      // The question is the title of the alert, and what it means is under it
+      final (title, rest) = GlassAlertDialog.headOf(S.syncMergeQuestion);
+      expect(find.text(title), findsOneWidget);
+      expect(find.text(rest!), findsOneWidget);
       await tester.tap(find.text(S.syncMerge));
       await tester.pumpAndSettle();
       expect(phone.sync.key!.code, other.sync.key!.code);

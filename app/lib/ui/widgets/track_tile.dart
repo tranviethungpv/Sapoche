@@ -12,6 +12,7 @@ import 'focus_nav.dart';
 import '../scope.dart';
 import 'menu_lines.dart' show SongMenuHandle;
 import 'meta_line.dart';
+import 'liquid/glass_routes.dart' show MenuPreview;
 import 'track_menu.dart';
 import 'track_columns.dart';
 import '../collection_screen.dart' show openCollection;
@@ -94,6 +95,9 @@ class TrackTile extends StatefulWidget {
 class _TrackTileState extends State<TrackTile> {
   final _menu = SongMenuHandle();
   Offset? _pressAt;
+
+  /// The row as it is drawn, without the ink of a touch: what is lifted while its menu is open.
+  final _drawn = GlobalKey();
 
   @override
   Widget build(BuildContext context) {
@@ -216,85 +220,92 @@ class _TrackTileState extends State<TrackTile> {
               : () {
                   if (_menu.open == null) return;
                   HapticFeedback.mediumImpact();
-                  _menu.open?.call(_pressAt);
+                  final row = _drawn.currentContext;
+                  _menu.open?.call(
+                    _pressAt,
+                    row == null ? null : () => MenuPreview.of(row),
+                  );
                 },
           onSecondaryTapUp: (details) => _menu.open?.call(details.globalPosition),
-          child: LayoutBuilder(
-            builder: (context, box) {
-              // In a wide window the row stands in columns: the song, its album if the list has one, its length
-              final columns = TrackColumns.fits(context, box.maxWidth);
-              final album = columns && TrackColumns.albumOf(context);
-              final row = Row(
-                children: [
-                  cover(),
-                  const SizedBox(width: TrackTile.coverGap),
-                  Expanded(
-                    flex: columns ? TrackColumns.titleFlex : 1,
-                    // The words are what a remote takes hold of; the buttons beside them are not inside it. (The
-                    // cover stays out of it so that the words keep the room the columns give them)
-                    child: FocusTap(
-                      onTap: onTap,
-                      touch: false,
-                      // The album column starts a little way from where a long title ends
-                      child: album
-                          ? Padding(
-                              padding: const EdgeInsets.only(right: 16),
-                              child: names,
-                            )
-                          : names,
-                    ),
-                  ),
-                  if (album)
+          child: RepaintBoundary(
+            key: _drawn,
+            child: LayoutBuilder(
+              builder: (context, box) {
+                // In a wide window the row stands in columns: the song, its album if the list has one, its length
+                final columns = TrackColumns.fits(context, box.maxWidth);
+                final album = columns && TrackColumns.albumOf(context);
+                final row = Row(
+                  children: [
+                    cover(),
+                    const SizedBox(width: TrackTile.coverGap),
                     Expanded(
-                      flex: TrackColumns.albumFlex,
-                      child: _AlbumCell(track: track),
-                    ),
-                  if (columns) ...[
-                    if (TrackColumns.lengthOf(context))
-                      SizedBox(
-                        width: TrackColumns.lengthWidth,
-                        child: Align(
-                          alignment: Alignment.centerRight,
-                          child: length,
-                        ),
+                      flex: columns ? TrackColumns.titleFlex : 1,
+                      // The words are what a remote takes hold of; the buttons beside them are not inside it. (The
+                      // cover stays out of it so that the words keep the room the columns give them)
+                      child: FocusTap(
+                        onTap: onTap,
+                        touch: false,
+                        // The album column starts a little way from where a long title ends
+                        child: album
+                            ? Padding(
+                                padding: const EdgeInsets.only(right: 16),
+                                child: names,
+                              )
+                            : names,
                       ),
-                    const SizedBox(width: 8),
-                    trailing ?? TrackMenu(track: track),
-                  ] else ...[
-                    const SizedBox(width: 8),
-                    // A row with nothing of its own on the right has the song's "…", as every list of Apple Music does;
-                    // liking it is the heart at the top of that menu
-                    trailing ?? TrackMenu(track: track),
-                  ],
-                ],
-              );
-              return Padding(
-                padding: EdgeInsets.symmetric(
-                  horizontal: TrackTile.horizontalPadding,
-                  vertical: dense ? 0 : TrackTile.verticalPadding,
-                ),
-                child: columns
-                    // The Align loosens the width a list gives (a ListView's is tight), or the cap would hold for nothing
-                    ? Align(
-                        alignment: Alignment.centerLeft,
-                        child: ConstrainedBox(
-                          constraints: BoxConstraints(
-                            minHeight: dense ? 52 : 0,
-                            maxWidth: TrackColumns.maxContentOf(
-                              context,
-                              album: album,
-                            ),
+                    ),
+                    if (album)
+                      Expanded(
+                        flex: TrackColumns.albumFlex,
+                        child: _AlbumCell(track: track),
+                      ),
+                    if (columns) ...[
+                      if (TrackColumns.lengthOf(context))
+                        SizedBox(
+                          width: TrackColumns.lengthWidth,
+                          child: Align(
+                            alignment: Alignment.centerRight,
+                            child: length,
                           ),
+                        ),
+                      const SizedBox(width: 8),
+                      trailing ?? TrackMenu(track: track),
+                    ] else ...[
+                      const SizedBox(width: 8),
+                      // A row with nothing of its own on the right has the song's "…", as every list of Apple Music does;
+                      // liking it is the heart at the top of that menu
+                      trailing ?? TrackMenu(track: track),
+                    ],
+                  ],
+                );
+                return Padding(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: TrackTile.horizontalPadding,
+                    vertical: dense ? 0 : TrackTile.verticalPadding,
+                  ),
+                  child: columns
+                      // The Align loosens the width a list gives (a ListView's is tight), or the cap would hold for nothing
+                      ? Align(
+                          alignment: Alignment.centerLeft,
+                          child: ConstrainedBox(
+                            constraints: BoxConstraints(
+                              minHeight: dense ? 52 : 0,
+                              maxWidth: TrackColumns.maxContentOf(
+                                context,
+                                album: album,
+                              ),
+                            ),
+                            child: row,
+                          ),
+                        )
+                      // A row of an album is never lower than a thing to touch, whatever its text
+                      : ConstrainedBox(
+                          constraints: BoxConstraints(minHeight: dense ? 52 : 0),
                           child: row,
                         ),
-                      )
-                    // A row of an album is never lower than a thing to touch, whatever its text
-                    : ConstrainedBox(
-                        constraints: BoxConstraints(minHeight: dense ? 52 : 0),
-                        child: row,
-                      ),
-              );
-            },
+                );
+              },
+            ),
           ),
         ),
       ),

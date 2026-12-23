@@ -1077,9 +1077,8 @@ class _ClearButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return TextButton(
       onPressed: () async {
-        final confirmed = await showDialog<bool>(
+        final confirmed = await showGlassDialog<bool>(
           context: context,
-          animationStyle: Motion.dialog(context),
           builder: (context) => GlassAlertDialog(
             title: Text(S.clearQueue),
             content: Text(S.clearQueueQuestion),

@@ -11,7 +11,6 @@ import '../../strings.dart';
 import '../../theme/theme.dart';
 import '../home_shell.dart';
 import '../widgets/ambient_backdrop.dart';
-import '../widgets/motion.dart';
 import '../widgets/page_width.dart';
 import '../widgets/play_row.dart' show RoundBackButton;
 import 'recap_bars.dart';
@@ -205,11 +204,10 @@ class _RecapImportScreenState extends State<RecapImportScreen> {
   }
 
   Future<void> _delete() async {
-    final ok = await showDialog<bool>(
+    final ok = await showGlassDialog<bool>(
       context: context,
-      animationStyle: Motion.dialog(context),
-      builder: (context) => GlassAlertDialog(
-        content: Text(S.recapImportDeleteQuestion),
+      builder: (context) => GlassAlertDialog.asking(
+        S.recapImportDeleteQuestion,
         actions: [
           TextButton(onPressed: () => Navigator.pop(context, false), child: Text(S.cancel)),
           DestructiveAction(child: TextButton(onPressed: () => Navigator.pop(context, true), child: Text(S.delete))),

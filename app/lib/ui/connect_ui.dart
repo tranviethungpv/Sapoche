@@ -77,9 +77,8 @@ Future<({bool cancelled, String? error})> enterRoomAsking(BuildContext context, 
   _Steered? choice;
   if (steered != null) {
     final name = steered.info?.name ?? '';
-    choice = await showDialog<_Steered>(
+    choice = await showGlassDialog<_Steered>(
       context: context,
-      animationStyle: Motion.dialog(context),
       builder: (context) => GlassAlertDialog(
         title: Text(S.steeredAsk(name)),
         content: Text(S.steeredWhat),

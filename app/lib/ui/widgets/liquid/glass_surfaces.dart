@@ -5,10 +5,16 @@ import 'package:flutter/rendering.dart';
 
 import '../../../theme/theme.dart';
 import '../glass.dart';
+import '../motion.dart';
+import 'glass_routes.dart';
+import 'sheet_detents.dart';
+
+export 'glass_routes.dart';
 
 /// A bottom sheet whose ground is Liquid Glass, as the sheets of iOS 27 float over the page with a gap round them:
 /// in place of [showModalBottomSheet], with the parts of it that the app uses. A sheet that is given a
-/// [backgroundColor] of its own (one that draws its ground itself) is left as Material draws it.
+/// [backgroundColor] of its own (one that draws its ground itself) is left as Material draws it. One with [detents], for
+/// what may be long, opens at half of the window and is pulled up from there ([SheetDetents]).
 Future<T?> showGlassSheet<T>({
   required BuildContext context,
   required WidgetBuilder builder,
@@ -19,7 +25,36 @@ Future<T?> showGlassSheet<T>({
   AnimationStyle? sheetAnimationStyle,
   Color? backgroundColor,
   BoxConstraints? constraints,
+  bool detents = false,
 }) {
+  if (Motion.pace(context) == MotionPace.fade) {
+    final navigator = Navigator.of(context, rootNavigator: useRootNavigator);
+    final words = MaterialLocalizations.of(context);
+    final light = Theme.of(context).brightness == Brightness.light;
+    return navigator.push(
+      FadedSheetRoute<T>(
+        vsync: navigator,
+        builder: backgroundColor != null
+            ? builder
+            : (context) => _onGlass(
+                builder,
+                handle: showDragHandle ?? true,
+                detents: detents,
+              ),
+        capturedThemes: InheritedTheme.capture(
+          from: context,
+          to: navigator.context,
+        ),
+        isScrollControlled: isScrollControlled,
+        barrierLabel: words.scrimLabel,
+        barrierOnTapHint: words.scrimOnTapHint(words.bottomSheetLabel),
+        backgroundColor: backgroundColor ?? Colors.transparent,
+        modalBarrierColor: backgroundColor == null && light ? _lightShade : null,
+        constraints: constraints,
+        useSafeArea: useSafeArea,
+      ),
+    );
+  }
   if (backgroundColor != null) {
     return showModalBottomSheet<T>(
       context: context,
@@ -37,10 +72,7 @@ Future<T?> showGlassSheet<T>({
   final light = Theme.of(context).brightness == Brightness.light;
   return showModalBottomSheet<T>(
     context: context,
-    builder: (context) => SheetInsets(
-      // Built under the trimmed insets, so that what the sheet reads of them is what falls on it
-      child: GlassSheet(handle: handle, child: Builder(builder: builder)),
-    ),
+    builder: (context) => _onGlass(builder, handle: handle, detents: detents),
     isScrollControlled: isScrollControlled,
     useRootNavigator: useRootNavigator,
     useSafeArea: useSafeArea,
@@ -49,9 +81,23 @@ Future<T?> showGlassSheet<T>({
     sheetAnimationStyle: sheetAnimationStyle,
     backgroundColor: Colors.transparent,
     // Lighter barrier in Light Mode so the frosted glass sheet samples a bright backdrop instead of muddy dark grey
-    barrierColor: light ? Colors.black.withValues(alpha: 0.24) : null,
+    barrierColor: light ? _lightShade : null,
     elevation: 0,
     constraints: constraints,
+  );
+}
+
+const _lightShade = Color(0x3D000000);
+
+Widget _onGlass(
+  WidgetBuilder builder, {
+  required bool handle,
+  required bool detents,
+}) {
+  final sheet = GlassSheet(handle: handle, child: Builder(builder: builder));
+  return SheetInsets(
+    // Built under the trimmed insets, so that what the sheet reads of them is what falls on it
+    child: detents ? SheetDetents(child: sheet) : sheet,
   );
 }
 
@@ -121,14 +167,16 @@ class GlassSheet extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               if (handle)
-                Padding(
-                  padding: const EdgeInsets.only(top: 10, bottom: 6),
-                  child: Container(
-                    width: 36,
-                    height: 5,
-                    decoration: BoxDecoration(
-                      color: p.outline,
-                      borderRadius: BorderRadius.circular(3),
+                SheetGrip(
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: 10, bottom: 6),
+                    child: Container(
+                      width: 36,
+                      height: 5,
+                      decoration: BoxDecoration(
+                        color: p.outline,
+                        borderRadius: BorderRadius.circular(3),
+                      ),
                     ),
                   ),
                 ),
@@ -142,7 +190,7 @@ class GlassSheet extends StatelessWidget {
 }
 
 /// What a popup menu is given as its items, for its ground to be Liquid Glass: one entry that holds them all on a piece
-/// of glass. The menu itself is then made with a clear [color] and no elevation ([glassMenu] says both).
+/// of glass ([showGlassMenu]).
 class GlassMenuBody<T> extends PopupMenuEntry<T> {
   const GlassMenuBody({super.key, required this.entries, this.maxHeight});
 
@@ -189,11 +237,13 @@ class _GlassMenuBodyState<T> extends State<GlassMenuBody<T>> {
         ],
       ),
       // Flat while the menu grows in, real glass once it stands: refracting the page on every frame of the opening cost
-      // 2–5 ms of raster p95 against the old sheet on SH-51G
+      // 2–5 ms of raster p95 against the old sheet on SH-51G. The veil keeps the shape of what is behind (a pink button)
+      // from standing as a streak among the lines; what is left of it is its colour
       child: Glass(
         alone: true,
         live: true,
         deferTransition: true,
+        tint: context.palette.menu.withValues(alpha: light ? 0.6 : 0.5),
         borderRadius: BorderRadius.circular(24),
         child: content,
       ),
@@ -201,24 +251,44 @@ class _GlassMenuBodyState<T> extends State<GlassMenuBody<T>> {
   }
 }
 
-/// [entries] on glass, for `showMenu` and `PopupMenuButton` (with `color: Colors.transparent` and `elevation: 0`).
-List<PopupMenuEntry<T>> glassMenu<T>(
-  List<PopupMenuEntry<T>> entries, {
-  double? maxHeight,
-}) => [GlassMenuBody<T>(entries: entries, maxHeight: maxHeight)];
-
 /// An alert as iOS 27 draws it: a floating piece of Liquid Glass over a dimmed page, with the title, the words and the
 /// buttons in a column. In place of [AlertDialog], with the parts of it that the app uses.
 class GlassAlertDialog extends StatelessWidget {
   const GlassAlertDialog({
     super.key,
-    this.title,
+    required this.title,
     this.content,
     this.actions,
     this.actionsOverflowDirection,
   });
 
-  final Widget? title;
+  /// An alert that asks [question]: the question itself is its title, what comes after it is under it. [title] is for one
+  /// that does not begin with a question.
+  factory GlassAlertDialog.asking(
+    String question, {
+    Key? key,
+    String? title,
+    required List<Widget> actions,
+  }) {
+    final (head, rest) = title == null
+        ? headOf(question)
+        : (title, question);
+    return GlassAlertDialog(
+      key: key,
+      title: Text(head),
+      content: rest == null ? null : Text(rest),
+      actions: actions,
+    );
+  }
+
+  /// [question] up to its question mark, and what is said after it.
+  static (String, String?) headOf(String question) {
+    final end = question.indexOf('?') + 1;
+    if (end == 0 || end == question.length) return (question, null);
+    return (question.substring(0, end), question.substring(end).trim());
+  }
+
+  final Widget title;
   final Widget? content;
   final List<Widget>? actions;
   final VerticalDirection? actionsOverflowDirection;
@@ -264,28 +334,22 @@ class GlassAlertDialog extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  if (title != null)
-                    Padding(
-                      padding: EdgeInsets.fromLTRB(
-                        24,
-                        24,
-                        24,
-                        content == null ? 8 : 12,
-                      ),
-                      child: DefaultTextStyle(
-                        style: text.titleMedium ?? const TextStyle(),
-                        child: title!,
-                      ),
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      24,
+                      24,
+                      24,
+                      content == null ? 8 : 12,
                     ),
+                    child: DefaultTextStyle(
+                      style: text.titleMedium ?? const TextStyle(),
+                      child: title,
+                    ),
+                  ),
                   if (content != null)
                     Flexible(
                       child: SingleChildScrollView(
-                        padding: EdgeInsets.fromLTRB(
-                          24,
-                          title == null ? 24 : 0,
-                          24,
-                          8,
-                        ),
+                        padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
                         child: DefaultTextStyle(
                           style: text.bodyMedium ?? const TextStyle(),
                           child: content!,

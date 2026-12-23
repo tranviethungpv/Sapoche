@@ -311,11 +311,10 @@ class _LibraryScreen extends StatelessWidget {
     BuildContext context,
     LibraryController library,
   ) async {
-    final ok = await showDialog<bool>(
+    final ok = await showGlassDialog<bool>(
       context: context,
-      animationStyle: Motion.dialog(context),
-      builder: (context) => GlassAlertDialog(
-        content: Text(S.deleteDownloadsQuestion),
+      builder: (context) => GlassAlertDialog.asking(
+        S.deleteDownloadsQuestion,
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
@@ -337,16 +336,17 @@ class _LibraryScreen extends StatelessWidget {
   ) async {
     // The statistics of the listening go with the history unless the person keeps them
     var alsoRecap = true;
-    final ok = await showDialog<bool>(
+    final (head, rest) = GlassAlertDialog.headOf(S.clearHistoryQuestion);
+    final ok = await showGlassDialog<bool>(
       context: context,
-      animationStyle: Motion.dialog(context),
       builder: (context) => StatefulBuilder(
         builder: (context, setState) => GlassAlertDialog(
+          title: Text(head),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(S.clearHistoryQuestion),
+              if (rest != null) Text(rest),
               const SizedBox(height: 8),
               CheckboxListTile(
                 key: const ValueKey('clear-recap-too'),
@@ -605,10 +605,8 @@ class _Overview extends StatelessWidget {
       );
 
   Widget _addButton(BuildContext context, LibraryController library) =>
-      PopupMenuButton<String>(
+      GlassMenuButton<String>(
         key: const ValueKey('library-add'),
-        useRootNavigator: true,
-        popUpAnimationStyle: Motion.dialog(context),
         icon: Icon(CupertinoIcons.text_badge_plus, color: context.palette.text),
         tooltip: S.newPlaylist,
         onSelected: (value) => switch (value) {
@@ -617,14 +615,12 @@ class _Overview extends StatelessWidget {
           'importFile' => _importFile(context, library),
           _ => _import(context, library),
         },
-        itemBuilder: (context) => glassMenu(
-          popupLines([
+        entries: () => popupLines([
             MenuLine('new', CupertinoIcons.text_badge_plus, S.newPlaylist),
             MenuLine('folder', Icons.create_new_folder_outlined, S.newFolder),
             MenuLine('import', Icons.link_rounded, S.importFromLink),
             MenuLine('importFile', Icons.upload_file_outlined, S.importFromFile),
           ]),
-        ),
       );
 
   Future<void> _create(BuildContext context, LibraryController library) async {
@@ -1328,11 +1324,10 @@ class _PlaylistPage extends StatelessWidget {
   }
 
   Future<void> _delete(BuildContext context, SavedPlaylist? playlist) async {
-    final ok = await showDialog<bool>(
+    final ok = await showGlassDialog<bool>(
       context: context,
-      animationStyle: Motion.dialog(context),
-      builder: (context) => GlassAlertDialog(
-        content: Text(S.deletePlaylistQuestion(playlist?.name ?? '')),
+      builder: (context) => GlassAlertDialog.asking(
+        S.deletePlaylistQuestion(playlist?.name ?? ''),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
@@ -1649,11 +1644,10 @@ class _FolderPage extends StatelessWidget {
   }
 
   Future<void> _delete(BuildContext context, PlaylistFolder folder) async {
-    final ok = await showDialog<bool>(
+    final ok = await showGlassDialog<bool>(
       context: context,
-      animationStyle: Motion.dialog(context),
-      builder: (context) => GlassAlertDialog(
-        content: Text(S.deleteFolderQuestion(folder.name)),
+      builder: (context) => GlassAlertDialog.asking(
+        S.deleteFolderQuestion(folder.name),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),

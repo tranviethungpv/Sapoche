@@ -79,6 +79,7 @@ Future<void> showSleepSheet(BuildContext context, RoomController controller) =>
       useRootNavigator: true,
       context: context,
       isScrollControlled: true,
+      detents: true,
       sheetAnimationStyle: Motion.sheet(context),
       builder: (_) => _SleepSheet(controller: controller),
     );

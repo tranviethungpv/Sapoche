@@ -715,9 +715,8 @@ class _HomeShellState extends State<HomeShell>
     room.invite.value = null;
     if (code == room.snapshot.room) return;
     if (!room.snapshot.inRoom) return showRoomSheet(context, invitedCode: code);
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showGlassDialog<bool>(
       context: context,
-      animationStyle: Motion.dialog(context),
       builder: (context) => GlassAlertDialog(
         title: Text(S.switchRoom),
         content: Text(S.inviteSwitch(code)),

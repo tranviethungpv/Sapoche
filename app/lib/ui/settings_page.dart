@@ -59,7 +59,6 @@ import 'widgets/play_row.dart';
 import 'widgets/release_notes_text.dart';
 import 'widgets/scroll_edge.dart';
 import 'widgets/text_dialog.dart';
-import 'widgets/motion.dart';
 import 'widgets/focus_nav.dart';
 import 'widgets/glass.dart';
 import 'widgets/spinner.dart';
@@ -1288,11 +1287,11 @@ class _ScrobbleGroupState extends State<_ScrobbleGroup>
 
   Future<void> _disconnect() async {
     if (_state.pending > 0) {
-      final ok = await showDialog<bool>(
+      final ok = await showGlassDialog<bool>(
         context: context,
-        animationStyle: Motion.dialog(context),
-        builder: (context) => GlassAlertDialog(
-          content: Text(S.scrobbleDisconnectQuestion(_state.pending)),
+        builder: (context) => GlassAlertDialog.asking(
+          S.scrobbleDisconnectQuestion(_state.pending),
+          title: S.scrobbleDisconnect,
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context, false),
@@ -1543,9 +1542,8 @@ class _ServerGroup extends StatelessWidget {
 /// it is new enough for this app.
 Future<void> _showServerCheck(BuildContext context, RoomController room) async {
   final result = room.checkServer();
-  await showDialog<void>(
+  await showGlassDialog<void>(
     context: context,
-    animationStyle: Motion.dialog(context),
     builder: (context) => FutureBuilder<ServerCheck>(
       future: result,
       builder: (context, snapshot) {
@@ -1921,11 +1919,10 @@ class _RecapGroupState extends State<_RecapGroup> {
   }
 
   Future<void> _confirmClear() async {
-    final ok = await showDialog<bool>(
+    final ok = await showGlassDialog<bool>(
       context: context,
-      animationStyle: Motion.dialog(context),
-      builder: (context) => GlassAlertDialog(
-        content: Text(S.recapClearQuestion),
+      builder: (context) => GlassAlertDialog.asking(
+        S.recapClearQuestion,
         actions: [
           TextButton(onPressed: () => Navigator.pop(context, false), child: Text(S.cancel)),
           DestructiveAction(child: TextButton(onPressed: () => Navigator.pop(context, true), child: Text(S.delete))),
@@ -2376,11 +2373,10 @@ class _SyncGroup extends StatelessWidget {
   }
 
   Future<void> _undo(BuildContext context) async {
-    final ok = await showDialog<bool>(
+    final ok = await showGlassDialog<bool>(
       context: context,
-      animationStyle: Motion.dialog(context),
-      builder: (context) => GlassAlertDialog(
-        content: Text(S.syncUndoQuestion),
+      builder: (context) => GlassAlertDialog.asking(
+        S.syncUndoQuestion,
         actions: [
           TextButton(onPressed: () => Navigator.pop(context, false), child: Text(S.cancel)),
           TextButton(onPressed: () => Navigator.pop(context, true), child: Text(S.syncUndoFirst)),

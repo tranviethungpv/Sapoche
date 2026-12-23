@@ -3,9 +3,11 @@ import 'widgets/play_row.dart' show roundButtonStyle;
 import 'widgets/glass.dart';
 import 'widgets/liquid/glass_surfaces.dart';
 import 'widgets/liquid/glass_snack_bar.dart';
+import 'widgets/liquid/sheet_detents.dart';
 
 import 'dart:async';
 import 'dart:math';
+import 'dart:ui' show lerpDouble;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -134,7 +136,15 @@ class ChatSheet extends StatefulWidget {
   State<ChatSheet> createState() => _ChatSheetState();
 }
 
-class _ChatSheetState extends State<ChatSheet> with WidgetsBindingObserver {
+class _ChatSheetState extends State<ChatSheet>
+    with WidgetsBindingObserver, SingleTickerProviderStateMixin {
+  /// It opens tall, and its head pulls it down to half of the window, where the page behind it is seen.
+  late final _height = SheetHeight(this, tall: true);
+
+  /// The two heights it stands at, and whether a finger may move it between them.
+  List<double> _stops = const [0, 0];
+  bool _sized = false;
+
   final _field = TextEditingController();
   final _focus = FocusNode();
   final _scroll = ScrollController();
@@ -235,6 +245,7 @@ class _ChatSheetState extends State<ChatSheet> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    _height.dispose();
     WidgetsBinding.instance.removeObserver(this);
     _stopListening?.call();
     _c.setChatOpen(false);
@@ -630,14 +641,27 @@ class _ChatSheetState extends State<ChatSheet> with WidgetsBindingObserver {
                 _lastKeyboard > 0 ? _lastKeyboard : 300.0,
                 box.maxHeight * 0.6,
               );
+        // Most of the screen, and with the keyboard (or the stickers) up all that is left above it
+        final whole =
+            min(box.maxHeight * 0.85, box.maxHeight - keyboard - tray) + tray;
+        _sized = SheetHeight.fits(context) && keyboard == 0 && tray == 0;
+        _stops = [
+          min(MediaQuery.sizeOf(context).height * SheetHeight.medium, whole),
+          whole,
+        ];
+        // From half of the window it grows as the keyboard comes, not at once
+        final typing = tray > 0 ? 1.0 : min(1.0, keyboard / 240);
         return Padding(
           // Above the keyboard while it is up
           padding: EdgeInsets.only(bottom: keyboard),
-          child: SizedBox(
-            // Most of the screen, and with the keyboard (or the stickers) up all that is left above it
-            height:
-                min(box.maxHeight * 0.85, box.maxHeight - keyboard - tray) +
-                tray,
+          child: ListenableBuilder(
+            listenable: _height,
+            builder: (context, child) => SizedBox(
+              height: SheetHeight.fits(context)
+                  ? lerpDouble(_height.of(_stops), whole, typing)
+                  : whole,
+              child: child,
+            ),
             child: _themed(context, p, theme, tray),
           ),
         );
@@ -679,6 +703,50 @@ class _ChatSheetState extends State<ChatSheet> with WidgetsBindingObserver {
     );
   }
 
+  /// The head of the sheet, which a finger pulls: away from the keyboard, and between the heights the sheet stands at.
+  Widget _head(Widget child) => Listener(
+    onPointerMove: (move) {
+      if (move.delta.dy > 2) FocusManager.instance.primaryFocus?.unfocus();
+    },
+    // With the keyboard or the stickers up the pull is the sheet's own, which closes it
+    child: GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onVerticalDragUpdate: !_sized
+          ? null
+          : (d) => _height.pull(
+              d.delta.dy,
+              now: _height.of(_stops),
+              most: _stops[1],
+            ),
+      onVerticalDragEnd: !_sized
+          ? null
+          : (d) => _letGo(d.velocity.pixelsPerSecond.dy),
+      onVerticalDragCancel: !_sized ? null : () => _letGo(0),
+      child: child,
+    ),
+  );
+
+  void _letGo(double down) {
+    final stays = _height.release(
+      down,
+      _stops,
+      still: Motion.reduced(context),
+    );
+    if (!stays) Navigator.of(context).maybePop();
+  }
+
+  Widget _grip(Widget child) => !_sized
+      ? child
+      : SheetSizeSemantics(
+          onStep: (up) => _height.step(
+            up,
+            _stops,
+            now: _height.of(_stops),
+            still: Motion.reduced(context),
+          ),
+          child: child,
+        );
+
   Widget _sheet(
     BuildContext context,
     Palette p,
@@ -702,23 +770,20 @@ class _ChatSheetState extends State<ChatSheet> with WidgetsBindingObserver {
         child: Column(
         children: [
           // Pulling the sheet down by its head puts the keyboard away with it
-          Listener(
-            onPointerMove: (move) {
-              if (move.delta.dy > 2) {
-                FocusManager.instance.primaryFocus?.unfocus();
-              }
-            },
-            child: Column(
+          _head(
+            Column(
               children: [
                 // The handle of the sheet, in place of the one the sheet would draw outside the theme
-                Container(
-                  width: 32,
-                  height: 4,
-                  margin: const EdgeInsets.symmetric(vertical: 22),
-                  decoration: BoxDecoration(
-                    // Seen on the plain sheet and on a photo alike
-                    color: p.textTertiary.withValues(alpha: 0.6),
-                    borderRadius: BorderRadius.circular(2),
+                _grip(
+                  Container(
+                    width: 32,
+                    height: 4,
+                    margin: const EdgeInsets.symmetric(vertical: 22),
+                    decoration: BoxDecoration(
+                      // Seen on the plain sheet and on a photo alike
+                      color: p.textTertiary.withValues(alpha: 0.6),
+                      borderRadius: BorderRadius.circular(2),
+                    ),
                   ),
                 ),
                 Padding(
@@ -1568,9 +1633,8 @@ class _MuteButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final until = controller.roomMutedUntil;
-    return PopupMenuButton<_Mute>(
+    return GlassMenuButton<_Mute>(
       key: const ValueKey('chat-mute'),
-      popUpAnimationStyle: Motion.dialog(context),
       tooltip: S.noticesMute,
       style: IconButton.styleFrom(
         fixedSize: const Size(40, 40),
@@ -1586,7 +1650,7 @@ class _MuteButton extends StatelessWidget {
       onSelected: (choice) => controller.muteNotifications(
         choice == _Mute.off ? null : _length(choice),
       ),
-      itemBuilder: (context) => glassMenu([
+      entries: () => [
         if (until != null)
           PopupMenuItem(
             value: _Mute.off,
@@ -1616,7 +1680,7 @@ class _MuteButton extends StatelessWidget {
             ),
           ),
         ],
-      ]),
+      ],
     );
   }
 }

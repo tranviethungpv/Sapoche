@@ -167,7 +167,20 @@ class Glass extends StatelessWidget {
           if (alone && (!live && !clear || (deferTransition && transitioning))) {
             return _raised(
               context,
-              _surface(p, content: content),
+              deferTransition && transitioning
+                  // What the live glass will look like, near enough, and not a thin veil with the page's words in it
+                  ? ClipRRect(
+                      borderRadius: borderRadius,
+                      child: ColoredBox(
+                        color: Color.lerp(
+                          p.menu,
+                          Colors.black,
+                          p.brightness == Brightness.light ? 0.13 : 0,
+                        )!.withValues(alpha: 0.94),
+                        child: content,
+                      ),
+                    )
+                  : _surface(p, content: content),
             );
           }
           if (mode == GlassMode.full && alone && (live || clear)) {

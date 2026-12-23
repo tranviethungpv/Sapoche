@@ -572,9 +572,8 @@ class _InRoomState extends State<_InRoom> {
   }
 
   Future<void> _confirmLeave(BuildContext context) async {
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showGlassDialog<bool>(
       context: context,
-      animationStyle: Motion.dialog(context),
       builder: (context) => GlassAlertDialog(
         title: Text(S.leaveRoom),
         content: Text(S.leaveQuestion),
@@ -659,9 +658,8 @@ class EncryptionCard extends StatelessWidget {
     );
   }
 
-  void _learnMore(BuildContext context, bool on) => showDialog<void>(
+  void _learnMore(BuildContext context, bool on) => showGlassDialog<void>(
     context: context,
-    animationStyle: Motion.dialog(context),
     builder: (context) => GlassAlertDialog(
       title: Text(S.encryptionTitle),
       content: Text(on ? S.encryptionOnHelp : S.encryptionOffHelp),
@@ -676,9 +674,8 @@ class EncryptionCard extends StatelessWidget {
 
   Future<void> _confirm(BuildContext context) async {
     final messenger = ScaffoldMessenger.of(context);
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showGlassDialog<bool>(
       context: context,
-      animationStyle: Motion.dialog(context),
       builder: (context) => GlassAlertDialog(
         title: Text(S.encryptionTitle),
         content: Text(S.encryptionConfirmBody),

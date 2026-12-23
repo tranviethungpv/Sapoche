@@ -12,7 +12,6 @@ import '../strings.dart';
 import '../data/account/pairing.dart';
 import 'sync_dialogs.dart';
 import '../theme/theme.dart';
-import 'widgets/motion.dart';
 import 'widgets/spinner.dart';
 
 /// What a failed account call says, in a few words.
@@ -64,11 +63,11 @@ Future<void> signInWithGoogle(BuildContext context, AccountController account) a
     _say(context, S.accountSignedIn);
     return;
   }
-  final choice = await showDialog<bool>(
+  final choice = await showGlassDialog<bool>(
     context: context,
-    animationStyle: Motion.dialog(context),
-    builder: (context) => GlassAlertDialog(
-      content: Text(S.accountOtherLibrary),
+    builder: (context) => GlassAlertDialog.asking(
+      S.accountOtherLibrary,
+      title: S.accountOtherLibraryTitle,
       actions: [
         TextButton(onPressed: () => Navigator.pop(context), child: Text(S.cancel)),
         TextButton(key: const ValueKey('account-keep-mine'), onPressed: () => Navigator.pop(context, false), child: Text(S.accountKeepThis)),
@@ -95,11 +94,11 @@ Future<void> confirmAccountAction(
   String? done,
   AccountController? account,
 }) async {
-  final ok = await showDialog<bool>(
+  final ok = await showGlassDialog<bool>(
     context: context,
-    animationStyle: Motion.dialog(context),
-    builder: (context) => GlassAlertDialog(
-      content: Text(question),
+    builder: (context) => GlassAlertDialog.asking(
+      question,
+      title: action,
       actions: [
         TextButton(onPressed: () => Navigator.pop(context, false), child: Text(S.cancel)),
         DestructiveAction(child: TextButton(key: const ValueKey('account-confirm'), onPressed: () => Navigator.pop(context, true), child: Text(action))),
@@ -120,10 +119,9 @@ Future<void> confirmAccountAction(
 /// The dialog closes by itself when that phone has left its session, and the person is told who is signed in.
 Future<void> showPairingDialog(BuildContext context, AccountController account) async {
   final messenger = ScaffoldMessenger.of(context);
-  final done = await showDialog<bool>(
+  final done = await showGlassDialog<bool>(
     context: context,
     barrierDismissible: false,
-    animationStyle: Motion.dialog(context),
     builder: (context) => _PairingDialog(account: account),
   );
   if (done == true) {
@@ -250,9 +248,9 @@ class _PairingDialogState extends State<_PairingDialog> {
 Future<void> showPairOtherDialog(BuildContext context, AccountController account) async {
   final messenger = ScaffoldMessenger.of(context);
   final controller = TextEditingController();
-  final code = await showDialog<String>(
+  final code = await showGlassDialog<String>(
     context: context,
-    animationStyle: Motion.dialog(context),
+    onGone: controller.dispose,
     builder: (context) => GlassAlertDialog(
       title: Text(S.accountPairOther),
       content: Column(
@@ -278,7 +276,6 @@ Future<void> showPairOtherDialog(BuildContext context, AccountController account
       ],
     ),
   );
-  controller.dispose();
   if (code == null || code.trim().isEmpty) return;
   final ok = await account.pairOther(code);
   messenger

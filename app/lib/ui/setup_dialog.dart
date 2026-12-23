@@ -10,15 +10,13 @@ import '../data/setup_link.dart';
 import '../strings.dart';
 import '../theme/theme.dart';
 import 'widgets/qr_code_view.dart';
-import 'widgets/motion.dart';
 import 'widgets/spinner.dart';
 
 /// Shows this phone's server and key as a code another phone can scan, so that a phone without them (an iPhone) is set
 /// up without typing the key.
 Future<void> showSetupLinkDialog(BuildContext context, RoomController room) {
-  return showDialog<void>(
+  return showGlassDialog<void>(
     context: context,
-    animationStyle: Motion.dialog(context),
     builder: (context) => GlassAlertDialog(
       title: Text(kIsWeb ? S.setupAnotherWeb : S.setupAnother),
       content: FutureBuilder<String?>(
@@ -80,9 +78,8 @@ Future<void> askToUseSetup(
   RoomController room,
   SetupLink link,
 ) async {
-  final agreed = await showDialog<bool>(
+  final agreed = await showGlassDialog<bool>(
     context: context,
-    animationStyle: Motion.dialog(context),
     builder: (context) => GlassAlertDialog(
       title: Text(S.setupUseTitle),
       content: Text(S.setupUseBody(link.host)),

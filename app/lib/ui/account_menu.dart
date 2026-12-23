@@ -121,23 +121,13 @@ Future<void> showAccountMenu(BuildContext button) async {
   // Where there is a sidebar the account is in it, or in the corner of a page as wide as a tablet's
   if (HomeShell.hasPlayerBarOf(button)) {
     final box = button.findRenderObject() as RenderBox;
-    final overlay =
-        Navigator.of(
-              button,
-              rootNavigator: true,
-            ).overlay!.context.findRenderObject()
-            as RenderBox;
-    final at = box.localToGlobal(Offset.zero, ancestor: overlay) & box.size;
-    choice = await showMenu<_Choice>(
-      context: button,
-      useRootNavigator: true,
-      popUpAnimationStyle: Motion.dialog(button),
-      color: Colors.transparent,
-      elevation: 0,
-      surfaceTintColor: Colors.transparent,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-      position: RelativeRect.fromRect(at, Offset.zero & overlay.size),
-      items: glassMenu([_MenuEntry(model)]),
+    final at = box.localToGlobal(Offset.zero) & box.size;
+    choice = await showGlassMenu<_Choice>(
+      button,
+      entries: [_MenuEntry(model)],
+      origin: at,
+      place: (window, _) =>
+          (RelativeRect.fromRect(at, Offset.zero & window), 0),
     );
   } else {
     focusFirstOfNewRoute();
@@ -186,9 +176,8 @@ Future<void> showAccountMenu(BuildContext button) async {
 Future<void> editProfile(BuildContext context) async {
   final model = AppScope.of(context);
   if ((model.account?.signedIn ?? false) && !model.settings.profileNoticeSeen) {
-    final go = await showDialog<bool>(
+    final go = await showGlassDialog<bool>(
       context: context,
-      animationStyle: Motion.dialog(context),
       builder: (context) => GlassAlertDialog(
         title: Text(S.accountChangeTitle),
         content: Text(S.accountChangeBody),

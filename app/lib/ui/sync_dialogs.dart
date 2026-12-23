@@ -72,17 +72,17 @@ Future<void> openSyncLink(BuildContext context, SyncController sync, SyncKey key
     _say(context, S.syncSameLibrary);
     return;
   }
-  await _askAndJoin(context, sync, key, question: S.syncSwitchQuestion, action: S.syncSwitch);
+  await _askAndJoin(context, sync, key, question: S.syncSwitchQuestion, action: S.syncSwitch, title: S.syncSwitchTitle);
 }
 
 /// Asks, and on a yes joins the library of [key]. `join` finds the library before it changes anything, so a device that syncs
 /// another library keeps it when this one cannot be reached.
-Future<void> _askAndJoin(BuildContext context, SyncController sync, SyncKey key, {required String question, required String action}) async {
-  final ok = await showDialog<bool>(
+Future<void> _askAndJoin(BuildContext context, SyncController sync, SyncKey key, {required String question, required String action, String? title}) async {
+  final ok = await showGlassDialog<bool>(
     context: context,
-    animationStyle: Motion.dialog(context),
-    builder: (context) => GlassAlertDialog(
-      content: Text(question),
+    builder: (context) => GlassAlertDialog.asking(
+      question,
+      title: title,
       actions: [
         TextButton(onPressed: () => Navigator.pop(context, false), child: Text(S.cancel)),
         TextButton(onPressed: () => Navigator.pop(context, true), child: Text(action)),
@@ -98,10 +98,9 @@ Future<void> _askAndJoin(BuildContext context, SyncController sync, SyncKey key,
 Future<void> showRecoveryCode(BuildContext context, SyncController sync, {bool required = false}) {
   final key = sync.key;
   if (key == null) return Future.value();
-  return showDialog<void>(
+  return showGlassDialog<void>(
     context: context,
     barrierDismissible: !required,
-    animationStyle: Motion.dialog(context),
     builder: (context) => PopScope(
       canPop: !required,
       child: GlassAlertDialog(
@@ -157,9 +156,8 @@ Future<void> showRecoveryCode(BuildContext context, SyncController sync, {bool r
 Future<void> showAddDevice(BuildContext context, SyncController sync) {
   final key = sync.key;
   if (key == null) return Future.value();
-  return showDialog<void>(
+  return showGlassDialog<void>(
     context: context,
-    animationStyle: Motion.dialog(context),
     builder: (context) => GlassAlertDialog(
       title: Text(S.syncAddDevice),
       content: SingleChildScrollView(
@@ -221,11 +219,10 @@ Future<void> showSyncVersions(BuildContext context, SyncController sync) async {
     ),
   );
   if (chosen == null || !context.mounted) return;
-  final ok = await showDialog<bool>(
+  final ok = await showGlassDialog<bool>(
     context: context,
-    animationStyle: Motion.dialog(context),
-    builder: (context) => GlassAlertDialog(
-      content: Text(S.syncRestoreQuestion(_when(chosen.at))),
+    builder: (context) => GlassAlertDialog.asking(
+      S.syncRestoreQuestion(_when(chosen.at)),
       actions: [
         TextButton(onPressed: () => Navigator.pop(context, false), child: Text(S.cancel)),
         TextButton(onPressed: () => Navigator.pop(context, true), child: Text(S.syncRestoreDo)),
@@ -249,9 +246,8 @@ String syncTime(DateTime t) => _when(t.millisecondsSinceEpoch).substring(DateUti
 
 /// Asks to go on with a change that takes a lot away; true when the person agrees.
 Future<bool> askSyncRefused(BuildContext context, SyncRefused refused) async {
-  final ok = await showDialog<bool>(
+  final ok = await showGlassDialog<bool>(
     context: context,
-    animationStyle: Motion.dialog(context),
     builder: (context) => GlassAlertDialog(
       title: Text(S.syncPaused(refused.loss.likes, refused.loss.playlists)),
       content: Text(S.syncPausedQuestion(refused.fromHere)),
@@ -265,11 +261,11 @@ Future<bool> askSyncRefused(BuildContext context, SyncRefused refused) async {
 }
 
 /// Turn sync off: the library stays; the copy on the server goes or stays as the person says. Null when they backed out.
-Future<bool?> askTurnOff(BuildContext context) => showDialog<bool>(
+Future<bool?> askTurnOff(BuildContext context) => showGlassDialog<bool>(
   context: context,
-  animationStyle: Motion.dialog(context),
-  builder: (context) => GlassAlertDialog(
-    content: Text(S.syncTurnOffQuestion),
+  builder: (context) => GlassAlertDialog.asking(
+    S.syncTurnOffQuestion,
+    title: S.syncTurnOff,
     actions: [
       TextButton(onPressed: () => Navigator.pop(context), child: Text(S.cancel)),
       TextButton(onPressed: () => Navigator.pop(context, false), child: Text(S.syncKeepCopy)),

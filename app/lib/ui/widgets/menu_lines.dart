@@ -2,7 +2,6 @@ import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'liquid/glass_surfaces.dart';
 
 import 'dart:math' as math;
-import 'dart:ui' show FlutterView;
 
 import 'package:flutter/material.dart';
 
@@ -214,7 +213,7 @@ class _QuickRowState extends State<_QuickRow> {
 }
 
 /// Estimates the height of a popup menu for [lines] at the current [textScale], accounting for the quick row,
-/// two-line subtitles, and group rules, to decide placement and scrolling bounds.
+/// two-line subtitles, and group rules, to decide scrolling bounds and whether a lifted row fits beside it.
 double _estimatedMenuHeight(
   List<MenuLine> lines, {
   required double textScale,
@@ -236,97 +235,118 @@ double _estimatedMenuHeight(
   return h;
 }
 
-/// Where a popup menu of [lines] opens from [button] or [anchorPoint]: below the anchor by default, flipping above it
-/// when that would cross the bottom bars or viewport foot, and clamping within the safe area.
-RelativeRect Function(BuildContext, BoxConstraints) popupAbovePlayer(
+/// The window as a menu over it is laid out in: a page has taken off the room it already keeps from the system's bars.
+MediaQueryData _windowOf(BuildContext context) =>
+    MediaQuery.of(Navigator.of(context, rootNavigator: true).context);
+
+/// Where a popup menu opens from [button] or [anchorPoint]: below the anchor by default, flipping above it
+/// when that would cross the bottom bars or viewport foot, and clamping within the safe area. [anchorRow] is the lifted row
+/// under the finger, which the menu keeps clear of.
+///
+/// The place is taken as the menu opens: it closes when the window changes ([showGlassMenu]), and the button may be made
+/// over by then.
+MenuPlace popupAbovePlayer(
   BuildContext button, {
-  required int lines,
-  bool quick = false,
   Offset? anchorPoint,
-  double? estimatedHeight,
+  Rect? anchorRow,
 }) {
-  final render = button.findRenderObject();
-  final box = render is RenderBox ? render : null;
-  RelativeRect? last;
-  return (route, constraints) {
-    final size = constraints.biggest;
-    final Rect at;
-    if (anchorPoint != null) {
-      at = Rect.fromCenter(center: anchorPoint, width: 1, height: 1);
-    } else if (box != null && box.attached && box.hasSize) {
-      at = box.localToGlobal(Offset.zero) & box.size;
-    } else {
-      return last ?? RelativeRect.fromLTRB(0, 0, size.width, size.height);
-    }
-    final height =
-        estimatedHeight ??
-        (16 +
-            lines * kMinInteractiveDimension +
-            (quick ? _QuickRow.heightOf : 0));
-    final padding = MediaQuery.viewPaddingOf(route);
-    final topSafe = math.max(8.0, padding.top + 8);
-    // Clear of the bars as they are at the top of a page (the mini player open above the tabs), the most they cover
-    final floor = size.height - HomeShell.openBottomInsetOf(button);
-    final bottomSafe = size.height - math.max(8.0, padding.bottom + 8);
+  final Rect at;
+  if (anchorPoint == null) {
+    final box = button.findRenderObject()! as RenderBox;
+    at = box.localToGlobal(Offset.zero) & box.size;
+  } else {
+    at = Rect.fromLTRB(
+      anchorPoint.dx,
+      anchorRow?.top ?? anchorPoint.dy,
+      anchorPoint.dx + 1,
+      anchorRow?.bottom ?? anchorPoint.dy + 1,
+    );
+  }
+  final padding = _windowOf(button).viewPadding;
+  final topSafe = math.max(8.0, padding.top + 8);
+  final footSafe = math.max(8.0, padding.bottom + 8);
+  // Clear of the bars as they are at the top of a page (the mini player open above the tabs), the most they cover
+  final bars = HomeShell.openBottomInsetOf(button);
+  return (window, menu) {
+    final floor = window.height - bars;
     // Prefer below the anchor (right under the "…" button or finger), flipping above if it would cross the player/bars
     var top = at.bottom;
-    if (top + height > floor) {
-      final above = math.min(at.top, floor) - height;
+    var lift = 0.0;
+    if (top + menu.height > floor) {
+      final above = math.min(at.top, floor) - menu.height;
       if (above >= topSafe) {
         top = above;
       } else {
-        // Keep the menu clear of the bottom bar / player bar whenever it fits above [floor]
-        top = (floor - height).clamp(topSafe, bottomSafe);
+        // Keep the menu clear of the bottom bar / player bar whenever it fits above [floor], and the lifted row over it
+        top = math.max(
+          topSafe,
+          math.min(floor - menu.height, window.height - footSafe),
+        );
+        if (anchorRow != null) lift = at.bottom - top;
       }
     }
-    return last = RelativeRect.fromRect(
-      Rect.fromLTWH(at.left, top, at.width, 0),
-      Offset.zero & size,
+    return (
+      RelativeRect.fromRect(
+        Rect.fromLTWH(at.left, top, at.width, 0),
+        Offset.zero & window,
+      ),
+      lift,
     );
   };
 }
 
-/// A popup menu of [lines] from [button] (or [anchorPoint]): [showMenu] with Liquid Glass and zero backdrop dimming,
-/// closing when the window changes size. When [maxHeight] is set, the glass body caps its height and scrolls inside.
+/// A popup menu of [lines] from [button] (or [anchorPoint]), on Liquid Glass and with the page not dimmed, closing when the
+/// window changes size ([showGlassMenu]). With a [preview] it stands beside the lifted row. When [maxHeight] is set, the
+/// glass body caps its height and scrolls inside.
 Future<String?> showPopup(
   BuildContext button, {
   required List<MenuLine> lines,
   Offset? anchorPoint,
-  double? estimatedHeight,
   double? maxHeight,
+  MenuPreview? preview,
 }) {
-  final navigator = Navigator.of(button, rootNavigator: true);
-  final watch = _ClosesOnResize(navigator, View.of(button))..start();
   final quick = quickLines(lines);
-  focusFirstOfNewRoute();
-  final minW = quick.isEmpty ? 220.0 : _QuickRow.width;
-  final maxW = quick.isEmpty ? 280.0 : _QuickRow.width;
-  return showMenu<String>(
-    context: button,
-    useRootNavigator: true,
-    popUpAnimationStyle: Motion.dialog(button),
-    // The glass is the ground of the menu ([glassMenu]); the page behind stays undimmed and unblurred
-    color: Colors.transparent,
-    elevation: 0,
-    surfaceTintColor: Colors.transparent,
-    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+  final box = button.findRenderObject() as RenderBox?;
+  final origin = anchorPoint != null
+      ? Rect.fromCenter(center: anchorPoint, width: 1, height: 1)
+      : box!.localToGlobal(Offset.zero) & box.size;
+  // Beside the lifted row, not over it: under it or above it from where the finger is
+  final beside = preview == null ? null : MenuPreview.placeOf(preview.row);
+  return showGlassMenu<String>(
+    button,
+    entries: popupLines(lines),
+    origin: origin,
     constraints: BoxConstraints(
-      minWidth: minW,
-      maxWidth: maxW,
+      minWidth: quick.isEmpty ? 220 : _QuickRow.width,
+      maxWidth: quick.isEmpty ? 280 : _QuickRow.width,
       maxHeight: maxHeight != null ? maxHeight + 16 : double.infinity,
     ),
-    items: glassMenu(popupLines(lines), maxHeight: maxHeight),
-    positionBuilder: popupAbovePlayer(
+    maxHeight: maxHeight,
+    preview: preview,
+    place: popupAbovePlayer(
       button,
-      lines: lines.length - quick.length,
-      quick: quick.isNotEmpty,
       anchorPoint: anchorPoint,
-      estimatedHeight: estimatedHeight,
+      anchorRow: beside,
     ),
-  ).whenComplete(watch.stop);
+  );
 }
 
-/// Shows an anchored iOS 27 Liquid Glass menu near [context] (or [anchorPoint]). When taller than the viewport (e.g.
+/// [preview] where a menu of [height] and the lifted row have room in the window together; else null, with a line in the
+/// diary.
+MenuPreview? _besideMenu(BuildContext context, MenuPreview preview, double height) {
+  final media = _windowOf(context);
+  final top = math.max(8.0, media.viewPadding.top + 8);
+  final bottom = media.size.height - HomeShell.openBottomInsetOf(context);
+  if (MenuPreview.placeOf(preview.row).height + height <= bottom - top) {
+    return preview;
+  }
+  MenuPreview.skipped('no-room');
+  preview.image.dispose();
+  return null;
+}
+
+/// Shows an anchored iOS 27 Liquid Glass menu near [context] (or [anchorPoint]), with the row a finger rested on lifted
+/// beside it ([preview]). When taller than the viewport (e.g.
 /// phone landscape), caps height and scrolls inside the anchored popup. Falls back to a bottom [ActionSheet] (with
 /// [sheetHead]) and logs one warning (`[ui] song menu fell back to sheet: reason=<tv|no-anchor|too-tall>`) when D-pad
 /// TV mode is active, no anchor can be resolved, or the viewport cannot even fit the quick row plus 3 rows.
@@ -335,6 +355,7 @@ Future<String?> showAnchoredMenu(
   required List<MenuLine> lines,
   Widget? sheetHead,
   Offset? anchorPoint,
+  MenuPreview? Function()? preview,
 }) {
   Future<String?> fallback(String reason) {
     AppLog.w('ui', 'song menu fell back to sheet: reason=$reason');
@@ -358,7 +379,7 @@ Future<String?> showAnchoredMenu(
   final hasBox = render is RenderBox && render.attached && render.hasSize;
   if (anchorPoint == null && !hasBox) return fallback('no-anchor');
 
-  final media = MediaQuery.of(context);
+  final media = _windowOf(context);
   final textScale = media.textScaler.scale(16) / 16;
   final estHeight = _estimatedMenuHeight(lines, textScale: textScale);
   final availHeight =
@@ -372,6 +393,8 @@ Future<String?> showAnchoredMenu(
   final minNeeded = 16.0 + quickHeight + math.min(regularCount, 3) * rowBase;
   if (availHeight < minNeeded) return fallback('too-tall');
 
+  final height = math.min(estHeight, availHeight);
+  final lifted = anchorPoint == null ? null : preview?.call();
   final maxBodyHeight = estHeight > availHeight
       ? math.max(0.0, availHeight - 16)
       : null;
@@ -379,30 +402,11 @@ Future<String?> showAnchoredMenu(
     context,
     lines: lines,
     anchorPoint: anchorPoint,
-    estimatedHeight: math.min(estHeight, availHeight),
     maxHeight: maxBodyHeight,
+    preview: lifted == null || !context.mounted
+        ? null
+        : _besideMenu(context, lifted, height),
   );
-}
-
-/// Pops the menu that is on top of [navigator] when the size of [view] changes. A popup is modal, so while this runs it
-/// is the top route.
-class _ClosesOnResize with WidgetsBindingObserver {
-  _ClosesOnResize(this.navigator, this.view) : _size = view.physicalSize;
-
-  final NavigatorState navigator;
-  final FlutterView view;
-  final Size _size;
-
-  void start() => WidgetsBinding.instance.addObserver(this);
-
-  void stop() => WidgetsBinding.instance.removeObserver(this);
-
-  @override
-  void didChangeMetrics() {
-    if (view.physicalSize == _size) return;
-    stop();
-    if (navigator.mounted) navigator.maybePop();
-  }
 }
 
 /// Lines in a menu of their own, for a row whose "…" is not drawn: anchored glass menu on phones/desktop, falling back
@@ -438,7 +442,7 @@ class SongMenuButton extends StatefulWidget {
 
 /// What a row holds to open the menu of its "…" from a long-press, right click, or remote Menu key.
 class SongMenuHandle {
-  Future<void> Function([Offset? anchorPoint])? open;
+  Future<void> Function([Offset? anchorPoint, MenuPreview? Function()? preview])? open;
 }
 
 class _SongMenuButtonState extends State<SongMenuButton> {
@@ -463,13 +467,17 @@ class _SongMenuButtonState extends State<SongMenuButton> {
     super.dispose();
   }
 
-  Future<void> _open([Offset? anchorPoint]) async {
+  Future<void> _open([
+    Offset? anchorPoint,
+    MenuPreview? Function()? preview,
+  ]) async {
     final made = widget.lines();
     if (made.isEmpty) return;
     final value = await showAnchoredMenu(
       context,
       lines: made,
       anchorPoint: anchorPoint,
+      preview: preview,
       sheetHead: SheetHead(
         leading: Artwork(url: widget.track.thumb, size: 48, radius: 10),
         title: widget.track.title,

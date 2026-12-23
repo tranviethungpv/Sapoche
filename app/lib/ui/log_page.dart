@@ -325,9 +325,8 @@ class _LogPageState extends State<LogPage> {
   Future<void> _mark() async {
     final room = _room;
     final messenger = ScaffoldMessenger.of(context);
-    final note = await showDialog<String>(
+    final note = await showGlassDialog<String>(
       context: context,
-      animationStyle: Motion.dialog(context),
       builder: (_) => const _MarkDialog(),
     );
     if (note == null) return;
@@ -369,9 +368,8 @@ class _LogPageState extends State<LogPage> {
 
   Future<void> _clear() async {
     final room = _room;
-    final sure = await showDialog<bool>(
+    final sure = await showGlassDialog<bool>(
       context: context,
-      animationStyle: Motion.dialog(context),
       builder: (dialog) => GlassAlertDialog(
         title: Text(S.logClearQuestion),
         content: Text(S.logClearHelp),
@@ -624,17 +622,16 @@ class _LogPageState extends State<LogPage> {
   }
 
   Widget _menu(BuildContext context, {required ButtonStyle style}) =>
-      PopupMenuButton<String>(
+      GlassMenuButton<String>(
         key: const ValueKey('log-menu'),
         tooltip: S.logMore,
-        popUpAnimationStyle: Motion.dialog(context),
         style: style,
         icon: const Icon(CupertinoIcons.ellipsis),
         onSelected: (value) => value == 'short' ? _copyShort() : _clear(),
-        itemBuilder: (_) => glassMenu([
+        entries: () => [
           PopupMenuItem(value: 'short', child: Text(S.logCopyShort)),
           PopupMenuItem(value: 'clear', child: Text(S.logClear)),
-        ]),
+        ],
       );
 
   void _showDevice() => showGlassSheet<void>(

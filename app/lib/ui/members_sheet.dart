@@ -21,6 +21,7 @@ void showMembersSheet(BuildContext context) {
     useRootNavigator: true,
     context: context,
     isScrollControlled: true,
+    detents: true,
     sheetAnimationStyle: Motion.sheet(context),
     builder: (_) => _MembersSheet(controller: controller),
   );
@@ -102,9 +103,8 @@ Future<void> confirmRemoveMember(
   RoomController controller,
   Member member,
 ) async {
-  final confirmed = await showDialog<bool>(
+  final confirmed = await showGlassDialog<bool>(
     context: context,
-    animationStyle: Motion.dialog(context),
     builder: (context) => GlassAlertDialog(
       title: Text(S.removeFromRoom),
       content: Text(S.removeQuestion(member.name)),

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 
 import '../data/app_settings.dart';
@@ -162,6 +163,10 @@ class _BodyState extends State<_Body> with TickerProviderStateMixin {
   late final _watch = FrameGapWatch(_sampler, 'change');
   final _root = GlobalKey();
 
+  /// The parts of the player, without the colours behind them: what is kept as a picture when the phone turns.
+  final _parts = GlobalKey();
+  LeavingLayout? _leaving;
+
   /// A new one each time the panel or the layout's turn changes: what makes the player's parts move.
   int _epoch = 0;
   (NowPlayingPanel, _Layout)? _shape;
@@ -189,7 +194,9 @@ class _BodyState extends State<_Body> with TickerProviderStateMixin {
     _epoch++;
     _turned = before.$2 != layout;
     if (tv) return;
-    if (PlayerMotion.of(context) != PlayerMotionLevel.full) return;
+    final level = PlayerMotion.of(context);
+    if (_turned && level != PlayerMotionLevel.none) _keepOld(level);
+    if (level != PlayerMotionLevel.full) return;
     _sampler.forward(from: 0);
     // There the cover slides with the controls under it, as one column
     if (!_turned && layout == _Layout.centred) return;
@@ -205,6 +212,28 @@ class _BodyState extends State<_Body> with TickerProviderStateMixin {
       if (!mounted || root is! RenderBox || !root.hasSize) return;
       _morph.land(root);
     });
+  }
+
+  /// The player as it was last drawn, for it to go out while the new layout comes in.
+  void _keepOld(PlayerMotionLevel level) {
+    final parts = _parts.currentContext?.findRenderObject();
+    if (parts is! RenderRepaintBoundary || !parts.hasSize) return;
+    try {
+      _leaving = LeavingLayout(
+        key: ValueKey(_epoch),
+        image: parts.toImageSync(
+          pixelRatio: MediaQuery.devicePixelRatioOf(context),
+        ),
+        size: parts.size,
+        // A cover that only fades goes with the rest
+        hole: level == PlayerMotionLevel.full ? _morph.placeIn(parts) : null,
+        onGone: () {
+          if (mounted) setState(() => _leaving = null);
+        },
+      );
+    } on Object {
+      PlayerMotion.skipped('old layout not drawn');
+    }
   }
 
   ThemeData? _baseTheme;
@@ -350,16 +379,20 @@ class _BodyState extends State<_Body> with TickerProviderStateMixin {
                       // The TV player and the one on its side keep themselves clear of the system bars: their covers run
                       // to the edges
                       // Laid out anew when the phone turns: faded in under the cover flying to its new place
-                      child: EntranceFade(
-                        key: ValueKey(layout),
-                        animate: _turned && !tv,
-                        child: tv || layout != _Layout.upright
-                            ? player(panel)
-                            : SafeArea(top: !bleed, child: player(panel)),
+                      child: RepaintBoundary(
+                        key: _parts,
+                        child: EntranceFade(
+                          key: ValueKey(layout),
+                          animate: _turned && !tv,
+                          child: tv || layout != _Layout.upright
+                              ? player(panel)
+                              : SafeArea(top: !bleed, child: player(panel)),
+                        ),
                       ),
                     ),
                   ),
                 ),
+                ?_leaving,
                 if (!tv) CoverFlightLayer(morph: _morph),
               ],
             ),

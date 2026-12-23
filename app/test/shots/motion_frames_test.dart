@@ -14,6 +14,7 @@ import 'package:sapoche/ui/player/parts.dart' show NowPlayingPanel;
 import 'package:sapoche/ui/player/player_motion.dart';
 import 'package:sapoche/ui/player_sheet.dart';
 import 'package:sapoche/ui/widgets/mini_player.dart';
+import 'package:sapoche/ui/widgets/track_tile.dart';
 
 import 'shot_covers.dart';
 import 'shot_data.dart';
@@ -150,7 +151,19 @@ void film({int part = 0, int parts = 1}) {
     await shoot(t, 'page-push', 1 + n, n);
   });
 
-  // The menu of a song, from its button: on a phone a sheet, in a wide window a menu beside the button
+  // A finger resting on a song: the row lifted out of the page, and its menu beside it
+  frames('menu-hold', 'liked', phone, (t) async {
+    final finger = await t.startGesture(t.getCenter(find.byType(TrackTile).at(2)));
+    await t.pump(const Duration(milliseconds: 600));
+    await finger.up();
+    await t.pump();
+    await shoot(t, 'menu-hold', 1, n);
+    await t.binding.handlePopRoute();
+    await t.pump();
+    await shoot(t, 'menu-hold', 1 + n, n);
+  });
+
+  // The menu of a song, from its button
   for (final (name, size) in [('menu-phone', phone), ('menu-wide', const ShotSize('t1180', 1180, 820, dpr: 1, top: 24, bottom: 20))]) {
     frames(name, 'liked', size, (t) async {
       await t.tap(find.byIcon(CupertinoIcons.ellipsis).first);

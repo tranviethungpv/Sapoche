@@ -320,6 +320,11 @@ void main() {
       await tester.pump(const Duration(milliseconds: 16));
       expect(find.byType(CentredPlayer), findsOneWidget);
       expect(flying(), findsOneWidget);
+      // What stood there goes out over the new layout: no moment with nothing but the colours of the cover
+      final leaving = find.byKey(const ValueKey('leaving-layout'));
+      expect(leaving, findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 60));
+      expect(leaving, findsOneWidget);
       expect(
         find.ancestor(
           of: find.byType(CentredPlayer),
@@ -329,6 +334,7 @@ void main() {
       );
       await settle(tester);
       expect(flying(), findsNothing);
+      expect(leaving, findsNothing);
       expect(tester.takeException(), isNull);
     });
 
