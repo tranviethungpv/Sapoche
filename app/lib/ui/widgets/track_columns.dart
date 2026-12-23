@@ -99,6 +99,12 @@ class TrackColumnsHeader extends StatelessWidget {
   static const _titleAt =
       TrackTile.horizontalPadding + TrackTile.coverSize + TrackTile.coverGap;
 
+  /// As wide as its words and not as its column, for what measures the words against the ground behind them.
+  static Widget _label(String text, TextStyle? style) => Align(
+    alignment: Alignment.centerLeft,
+    child: Text(text, style: style, maxLines: 1),
+  );
+
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
@@ -133,12 +139,12 @@ class TrackColumnsHeader extends StatelessWidget {
                 children: [
                   Expanded(
                     flex: TrackColumns.titleFlex,
-                    child: Text(S.sortTitle, style: style, maxLines: 1),
+                    child: _label(S.sortTitle, style),
                   ),
                   if (album)
                     Expanded(
                       flex: TrackColumns.albumFlex,
-                      child: Text(S.infoAlbum, style: style, maxLines: 1),
+                      child: _label(S.infoAlbum, style),
                     ),
                   if (length)
                     SizedBox(
