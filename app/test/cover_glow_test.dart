@@ -419,17 +419,15 @@ void main() {
       }
     });
 
-    testWidgets('has no bottom veil in vivid mode', (tester) async {
+    testWidgets('lays no veil over the colours', (tester) async {
       for (final palette in [Palette.light, Palette.dark]) {
         await tester.pumpWidget(
           MaterialApp(
             theme: buildTheme(palette),
-            home: const Scaffold(
-              body: PlayerBackdrop(coverUrl: null, vivid: false),
-            ),
+            home: const Scaffold(body: PlayerBackdrop(coverUrl: null)),
           ),
         );
-        final classic = tester.widget<Stack>(
+        final stack = tester.widget<Stack>(
           find
               .descendant(
                 of: find.byType(PlayerBackdrop),
@@ -437,25 +435,7 @@ void main() {
               )
               .first,
         );
-        expect(classic.children.whereType<DecoratedBox>(), hasLength(1));
-
-        await tester.pumpWidget(
-          MaterialApp(
-            theme: buildTheme(palette),
-            home: const Scaffold(
-              body: PlayerBackdrop(coverUrl: null, vivid: true),
-            ),
-          ),
-        );
-        final vivid = tester.widget<Stack>(
-          find
-              .descendant(
-                of: find.byType(PlayerBackdrop),
-                matching: find.byType(Stack),
-              )
-              .first,
-        );
-        expect(vivid.children.whereType<DecoratedBox>(), isEmpty);
+        expect(stack.children.whereType<DecoratedBox>(), isEmpty);
       }
     });
 

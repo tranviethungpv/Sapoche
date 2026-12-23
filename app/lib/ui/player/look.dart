@@ -5,7 +5,7 @@ import 'parts.dart' show NowPlayingPanel;
 
 /// What the middle button of the transport row looks like.
 enum PlayDisc {
-  /// A disc in the accent of the app, as the player has always had.
+  /// A disc in the accent of the app.
   accent,
 
   /// A white disc with a dark glyph.
@@ -18,7 +18,7 @@ enum PlayDisc {
 /// Which buttons the row of the full player holds.
 enum ToolbarKind {
   /// Lyrics, the queue, the comments, the sleep timer and the output.
-  classic,
+  all,
 
   /// Where the sound goes, the sleep timer and the comments on the left; adding to a playlist and the queue on the
   /// right. Lyrics are a card below the cover, not a button.
@@ -29,7 +29,7 @@ enum ToolbarKind {
 }
 
 /// The part of the full player's drawing that changes from one style to another. The places of the cover, the buttons
-/// and the panels are the same in the three styles on a screen on its side and in a roomy window; only what is in this
+/// and the panels are the same in both styles on a screen on its side and in a roomy window; only what is in this
 /// class differs there. The pieces the styles share read it from [PlayerLookScope].
 class PlayerLook {
   const PlayerLook({
@@ -45,8 +45,6 @@ class PlayerLook {
     this.coverFlies = true,
     this.star = false,
     this.rewindGlyphs = false,
-    this.quietArtist = false,
-    this.compactTitle = false,
   });
 
   final PlayerStyle style;
@@ -58,7 +56,8 @@ class PlayerLook {
   final bool coverShrinks;
 
   /// Whether the cover flies between the mini player and the full player as the sheet moves. False for the full cover,
-  /// whose picture melts into the backdrop and must move with the page instead of a plain square standing in for it.
+  /// whose picture melts into the backdrop and must move with the page instead of a plain square standing in for it (but
+  /// true in a big window, where its cover is a plain square: `fullCoverIsSquare`).
   final bool coverFlies;
   final PlayDisc disc;
 
@@ -81,24 +80,6 @@ class PlayerLook {
   /// Previous and next drawn as a double triangle, the glyphs of rewinding and forwarding.
   final bool rewindGlyphs;
 
-  /// The artist under the title in the quiet colour of the text, not the colour of a link.
-  final bool quietArtist;
-
-  /// The title of the song a little smaller.
-  final bool compactTitle;
-
-  static const classic = PlayerLook(
-    style: PlayerStyle.classic,
-    coverRadius: 16,
-    coverShrinks: true,
-    disc: PlayDisc.accent,
-    shuffleRepeat: false,
-    thinBar: false,
-    toolbar: ToolbarKind.classic,
-    flatBackdrop: false,
-    bigLyrics: false,
-  );
-
   static const spotify = PlayerLook(
     style: PlayerStyle.spotify,
     coverRadius: 6,
@@ -106,11 +87,9 @@ class PlayerLook {
     disc: PlayDisc.accent,
     shuffleRepeat: true,
     thinBar: true,
-    toolbar: ToolbarKind.classic,
+    toolbar: ToolbarKind.all,
     flatBackdrop: true,
     bigLyrics: false,
-    quietArtist: true,
-    compactTitle: true,
   );
 
   static const appleMusic = PlayerLook(
@@ -126,12 +105,14 @@ class PlayerLook {
     coverFlies: false,
     star: true,
     rewindGlyphs: true,
-    quietArtist: true,
-    compactTitle: true,
   );
 
   /// This look with the cover drawn another way.
-  PlayerLook copyWith({double? coverRadius, bool? coverShrinks}) => PlayerLook(
+  PlayerLook copyWith({
+    double? coverRadius,
+    bool? coverShrinks,
+    bool? coverFlies,
+  }) => PlayerLook(
     style: style,
     coverRadius: coverRadius ?? this.coverRadius,
     coverShrinks: coverShrinks ?? this.coverShrinks,
@@ -141,22 +122,19 @@ class PlayerLook {
     toolbar: toolbar,
     flatBackdrop: flatBackdrop,
     bigLyrics: bigLyrics,
-    coverFlies: coverFlies,
+    coverFlies: coverFlies ?? this.coverFlies,
     star: star,
     rewindGlyphs: rewindGlyphs,
-    quietArtist: quietArtist,
-    compactTitle: compactTitle,
   );
 
   static PlayerLook of(PlayerStyle style) => switch (style) {
-    PlayerStyle.classic => classic,
     PlayerStyle.spotify => spotify,
     PlayerStyle.appleMusic => appleMusic,
   };
 }
 
 /// Hands the look of the player, and the way to open one of its panels, to the pieces under it. Without one above them
-/// (the small player, a test of one piece) they are drawn as the classic player is.
+/// (the small player, a test of one piece) they are drawn as the full cover has them.
 class PlayerLookScope extends InheritedWidget {
   const PlayerLookScope({
     super.key,
@@ -172,7 +150,7 @@ class PlayerLookScope extends InheritedWidget {
 
   static PlayerLook of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<PlayerLookScope>()?.look ??
-      PlayerLook.classic;
+      PlayerLook.appleMusic;
 
   static ValueChanged<NowPlayingPanel>? panelOf(BuildContext context) =>
       context.getInheritedWidgetOfExactType<PlayerLookScope>()?.onPanel;

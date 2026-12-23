@@ -14,7 +14,7 @@ import 'package:sapoche/theme/palette.dart';
 import 'package:sapoche/theme/theme.dart';
 import 'package:sapoche/ui/now_playing_page.dart';
 import 'package:sapoche/ui/player/apple_music_player.dart';
-import 'package:sapoche/ui/player/classic_player.dart';
+import 'package:sapoche/ui/player/player_stage.dart';
 import 'package:sapoche/ui/player/comments_view.dart';
 import 'package:sapoche/ui/player/parts.dart';
 import 'package:sapoche/ui/player/spotify_player.dart';
@@ -31,7 +31,7 @@ import 'fake_backend.dart';
 import 'landscape_test.dart' show resize;
 import 'pump_app.dart';
 
-/// Opens the full player in [style] on the first song of a room, as `openPlayer` does for the classic one.
+/// Opens the full player in [style] on the first song of a room, as `openPlayer` does for the default one.
 Future<FakeBackend> openStyled(
   WidgetTester tester,
   PlayerStyle style, {
@@ -40,11 +40,28 @@ Future<FakeBackend> openStyled(
   ThemeMode mode = ThemeMode.light,
   bool video = false,
   int positionMs = 4000,
+}) => openStored(
+  tester,
+  style.name,
+  lyrics: lyrics,
+  mode: mode,
+  video: video,
+  positionMs: positionMs,
+);
+
+/// [openStyled] with [style] as the phone has it stored, a name that is no style any more included.
+Future<FakeBackend> openStored(
+  WidgetTester tester,
+  String style, {
+  Lyrics? lyrics,
+  ThemeMode mode = ThemeMode.light,
+  bool video = false,
+  int positionMs = 4000,
 }) async {
   final (backend, _) = await pumpApp(
     tester,
     mode: mode,
-    prefs: {'player_style': style.name},
+    prefs: {'player_style': style},
   );
   backend.lyricsResult = lyrics;
   backend.emit(StateEvent(sampleRoom(video: video)));
@@ -80,43 +97,30 @@ Finder tip(String start) => find.byWidgetPredicate(
 );
 
 /// Opens the sleep timer of the full cover, which is in the "…" of the song.
-Future<void> openSleepSheet(WidgetTester tester) async {
-  await tester.tap(find.byType(PlayerMoreButton));
-  await tester.pumpAndSettle();
-  await tester.tap(find.text(S.sleepTimer));
-  await tester.pumpAndSettle();
-}
+Future<void> openSleepSheet(WidgetTester tester) => tapInMore(tester, S.sleepTimer);
 
 void main() {
-  testWidgets('the classic player is there when it is chosen', (tester) async {
-    await openStyled(tester, PlayerStyle.classic);
-    expect(find.byType(ClassicPlayer), findsOneWidget);
-    expect(find.byType(SpotifyPlayer), findsNothing);
-    expect(find.byType(AppleMusicPlayer), findsNothing);
-    expect(find.descendant(of: find.byType(NowPlayingPage), matching: find.byType(PlayerBackdrop)), findsOneWidget);
-    expect(tip(S.shuffle), findsNothing);
-  });
-
   testWidgets('a phone that has never chosen has the full cover', (
     tester,
   ) async {
-    // pumpApp sets the classic player for the tests: a fresh phone is read here as the app reads it
     SharedPreferences.setMockInitialValues({});
     final fresh = await AppSettings.load();
     expect(fresh.playerStyle, PlayerStyle.appleMusic);
     expect(PlayerStyle.defaultStyle, PlayerStyle.appleMusic);
   });
 
-  testWidgets('a value that is not a style is the default too', (tester) async {
-    final (_, _) = await pumpApp(tester, prefs: {'player_style': 'neon'});
-    final model = AppScope.of(tester.element(find.byType(Scaffold).first));
-    expect(model.settings.playerStyle, PlayerStyle.appleMusic);
+  testWidgets('a value that is not a style is the default too, as the removed Classic', (tester) async {
+    for (final stored in ['neon', 'classic']) {
+      await openStored(tester, stored);
+      expect(find.byType(AppleMusicPlayer), findsOneWidget, reason: stored);
+      expect(tester.takeException(), isNull, reason: stored);
+    }
   });
 
   testWidgets('changing the style changes the player that is open', (
     tester,
   ) async {
-    await openStyled(tester, PlayerStyle.classic);
+    await openStyled(tester, PlayerStyle.appleMusic);
     final model = AppScope.of(tester.element(find.byType(NowPlayingPage)));
     model.settings.playerStyle = PlayerStyle.spotify;
     await tester.pump();
@@ -147,7 +151,7 @@ void main() {
     expect(styled, 2, reason: 'once for each change, none for the same style');
   });
 
-  testWidgets('the settings offer the three styles and keep the choice', (
+  testWidgets('the settings offer the two styles and keep the choice', (
     tester,
   ) async {
     await pumpApp(tester);
@@ -945,33 +949,33 @@ void main() {
     });
 
     testWidgets(
-      'full cover: the melting cover of a tablet stays too, either way up',
+      'full cover: the square of a tablet flies to the small player, after turning too',
       (tester) async {
         await openStyled(tester, PlayerStyle.appleMusic);
-        for (final (w, h) in [(800.0, 1280.0), (1280.0, 800.0)]) {
-          await resize(tester, w, h);
-          final gesture = await tester.startGesture(Offset(w / 2, 300));
-          await gesture.moveBy(const Offset(0, 60));
-          await gesture.moveBy(const Offset(0, 60));
-          await tester.pump();
-          final sheet = PlayerSheetScope.of(
-            tester.element(find.byType(NowPlayingPage)),
-          );
-          expect(sheet.inMotion, isTrue, reason: '$w');
-          final shown = tester
-              .widget<Opacity>(
-                find
-                    .descendant(
-                      of: find.byType(CoverSlot),
-                      matching: find.byType(Opacity),
-                    )
-                    .first,
-              )
-              .opacity;
-          expect(shown, 1, reason: '$w: no plain square stands in for it');
-          await gesture.up();
-          await tester.pumpAndSettle();
-        }
+        await resize(tester, 800, 1280);
+        await resize(tester, 1280, 800);
+        await resize(tester, 800, 1280);
+        final gesture = await tester.startGesture(const Offset(400, 500));
+        await gesture.moveBy(const Offset(0, 150));
+        await gesture.moveBy(const Offset(0, 150));
+        await tester.pump();
+        final sheet = PlayerSheetScope.of(
+          tester.element(find.byType(NowPlayingPage)),
+        );
+        expect(sheet.inMotion, isTrue);
+        final shown = tester
+            .widget<Opacity>(
+              find
+                  .descendant(
+                    of: find.byType(CoverSlot),
+                    matching: find.byType(Opacity),
+                  )
+                  .first,
+            )
+            .opacity;
+        await gesture.up();
+        await tester.pumpAndSettle();
+        expect(shown, 0, reason: 'the flying cover stands in for it');
       },
     );
 
@@ -1063,9 +1067,6 @@ void main() {
       },
     );
 
-    testWidgets('classic: the cover flies as it always has', (tester) async {
-      expect(await coverWhilePulled(tester, PlayerStyle.classic), 0);
-    });
   });
 
   group('full cover stays white-on-colour in the light theme', () {
@@ -1111,21 +1112,19 @@ void main() {
       },
     );
 
-    testWidgets('classic and cards still follow the light theme of the app', (
+    testWidgets('the cards still follow the light theme of the app', (
       tester,
     ) async {
-      for (final style in [PlayerStyle.classic, PlayerStyle.spotify]) {
-        await openStyled(tester, style);
-        final backdrop = tester.element(find.byType(NowPlayingPage));
-        expect(Theme.of(backdrop).brightness, Brightness.light);
-        final inner = tester.element(
-          find.descendant(
-            of: find.byType(NowPlayingPage),
-            matching: find.byType(TransportRow),
-          ),
-        );
-        expect(Theme.of(inner).brightness, Brightness.light);
-      }
+      await openStyled(tester, PlayerStyle.spotify);
+      final backdrop = tester.element(find.byType(NowPlayingPage));
+      expect(Theme.of(backdrop).brightness, Brightness.light);
+      final inner = tester.element(
+        find.descendant(
+          of: find.byType(NowPlayingPage),
+          matching: find.byType(TransportRow),
+        ),
+      );
+      expect(Theme.of(inner).brightness, Brightness.light);
     });
   });
 }

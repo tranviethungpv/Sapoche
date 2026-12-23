@@ -4,10 +4,12 @@ import 'package:sapoche/data/app_log.dart';
 import 'package:sapoche/data/app_settings.dart' show PlayerStyle;
 import 'package:sapoche/data/backend.dart';
 import 'package:sapoche/data/models.dart';
+import 'package:sapoche/data/music_models.dart' show Lyrics;
 import 'package:sapoche/strings.dart';
 import 'package:sapoche/ui/player/centred_player.dart';
 import 'package:sapoche/ui/player/landscape_player.dart';
 import 'package:sapoche/ui/player/lyrics_view.dart';
+import 'package:sapoche/ui/player/spotify_player.dart' show PlayerCards;
 import 'package:sapoche/ui/player/parts.dart' show NowPlayingPanel, PlayerToolbar, TransportRow;
 import 'package:sapoche/ui/player/up_next_view.dart';
 import 'package:sapoche/ui/player_sheet.dart';
@@ -29,12 +31,14 @@ Future<FakeBackend> openOnSide(
   bool video = false,
   bool solo = false,
   double textScale = 1,
+  Lyrics? lyrics,
 }) async {
   tester.platformDispatcher.clearTextScaleFactorTestValue();
   final (backend, _) = await pumpApp(
     tester,
     prefs: {'player_style': style.name},
   );
+  backend.lyricsResult = lyrics;
   AppLog.attach(backend.note);
   addTearDown(() => AppLog.attach((_, {tag = '', level}) async {}));
   backend.emit(StateEvent(sampleRoom(video: video, solo: solo)));
@@ -113,74 +117,6 @@ void main() {
         );
       },
     );
-
-    test('the classic player: a square cover, the controls beside it, a third column on a wide screen', () {
-      for (final (size, ratio) in [
-        (const Size(844, 390), 3.0),
-        (const Size(1024, 768), 1.7125),
-        (const Size(1440, 900), 2.625),
-      ]) {
-        final f = LandscapeFrame(size, EdgeInsets.zero);
-        final z = ClassicLandscape.of(
-          f,
-          panel: false,
-          video: false,
-          inRoom: true,
-          ratio: ratio,
-        );
-        expect(z.cover.width, closeTo(z.cover.height, 1), reason: '$size');
-        expect(z.cover.right, lessThan(z.controls.left), reason: '$size');
-        expect(f.content.contains(z.cover.topLeft), isTrue, reason: '$size');
-        expect(
-          z.controls.right,
-          lessThanOrEqualTo(f.content.right + 1),
-          reason: '$size',
-        );
-        expect(z.side != null, f.tier == LandscapeTier.l, reason: '$size');
-        for (final r in [z.cover, z.controls, ?z.side]) {
-          for (final v in [r.left, r.top, r.right, r.bottom]) {
-            expect(onWholePixel(v, ratio), isTrue, reason: '$size $r');
-          }
-        }
-      }
-    });
-
-    test('below a wide screen a panel takes the controls\' column, and the cover stays where it was and as large', () {
-      for (final size in [
-        const Size(844, 390),
-        const Size(1024, 768),
-        const Size(1180, 820),
-        const Size(1280, 720),
-      ]) {
-        final f = LandscapeFrame(size, EdgeInsets.zero);
-        ClassicLandscape at(bool panel) => ClassicLandscape.of(
-          f,
-          panel: panel,
-          video: false,
-          inRoom: false,
-          ratio: 2,
-        );
-        final shut = at(false), open = at(true);
-        expect(open.panelBeside, isTrue, reason: '$size');
-        expect(open.side, isNull, reason: '$size');
-        expect(open.cover.size, shut.cover.size, reason: '$size: not shrunk');
-        expect(open.cover.top, shut.cover.top, reason: '$size');
-        expect(open.cover.left, lessThanOrEqualTo(shut.cover.left), reason: '$size: to the left for the panel');
-        expect(open.controls.width, greaterThanOrEqualTo(shut.controls.width - 1), reason: '$size');
-        expect(open.controls.left, greaterThan(open.cover.right), reason: '$size');
-        expect(open.controls.right, lessThanOrEqualTo(f.content.right + 1), reason: '$size');
-        expect(open.controls.height, f.content.height, reason: '$size');
-      }
-      final wide = ClassicLandscape.of(
-        LandscapeFrame(const Size(1440, 900), EdgeInsets.zero),
-        panel: true,
-        video: false,
-        inRoom: false,
-        ratio: 2,
-      );
-      expect(wide.panelBeside, isFalse);
-      expect(wide.side, isNotNull);
-    });
 
     test('the cards of a phone: an open panel puts a cover as tall as the window beside it', () {
       final f = LandscapeFrame(const Size(844, 390), EdgeInsets.zero);
@@ -450,19 +386,20 @@ void main() {
     }
 
     testWidgets(
-      'the classic cover stands on whole pixels at a tablet\'s ratio',
+      'the cover beside a panel of the cards stands on whole pixels',
       (tester) async {
         addTearDown(tester.view.reset);
         await openOnSide(
           tester,
-          PlayerStyle.classic,
-          1600 / 1.7125,
-          1000 / 1.7125,
-          ratio: 1.7125,
+          PlayerStyle.spotify,
+          2340 / 2.625,
+          1080 / 2.625,
+          ratio: 2.625,
         );
+        await show(tester, NowPlayingPanel.lyrics);
         final cover = tester.getRect(find.byType(CoverSlot));
         for (final v in [cover.left, cover.top]) {
-          expect(onWholePixel(v, 1.7125), isTrue, reason: '$v');
+          expect(onWholePixel(v, 2.625), isTrue, reason: '$v');
         }
       },
     );
@@ -506,33 +443,22 @@ void main() {
   });
 
   group('the buttons of each look', () {
-    for (final style in [PlayerStyle.classic, PlayerStyle.appleMusic]) {
-      testWidgets('${style.name}: a phone on its side keeps the icons of its foot', (
-        tester,
-      ) async {
-        addTearDown(tester.view.reset);
-        await openOnSide(tester, style, 844, 390);
-        for (final label in [
-          S.lyrics,
-          S.playOn,
-          // The full cover has these two first in the "…" of the song
-          if (style == PlayerStyle.classic) ...[
-            S.sleepTimer,
-            S.youtubeComments,
-          ],
-          S.upNext,
-        ]) {
-          expect(
-            find.descendant(
-              of: find.byType(LandscapePlayer),
-              matching: find.byTooltip(label),
-            ),
-            findsOneWidget,
-            reason: label,
-          );
-        }
-      });
-    }
+    testWidgets('full cover: a phone on its side keeps the icons of its foot', (
+      tester,
+    ) async {
+      addTearDown(tester.view.reset);
+      await openOnSide(tester, PlayerStyle.appleMusic, 844, 390);
+      for (final label in [S.lyrics, S.playOn, S.upNext]) {
+        expect(
+          find.descendant(
+            of: find.byType(LandscapePlayer),
+            matching: find.byTooltip(label),
+          ),
+          findsOneWidget,
+          reason: label,
+        );
+      }
+    });
 
     testWidgets(
       'cards: shuffle on the face, and a touch on the lyrics card opens the lyrics',
@@ -563,29 +489,13 @@ void main() {
   });
 
   group('the panels', () {
-    testWidgets(
-      'a wide screen\'s third column shows the queue, and the lyrics when they are chosen',
-      (tester) async {
-        addTearDown(tester.view.reset);
-        await openOnSide(tester, PlayerStyle.classic, 1920, 1080);
-        expect(find.byType(UpNextView), findsOneWidget);
-        expect(find.byType(CoverSlot), findsOneWidget);
-        await openPanel(tester, S.lyrics);
-        expect(find.byType(LyricsView), findsOneWidget);
-        expect(find.byType(UpNextView), findsNothing);
-        expect(find.byType(CoverSlot), findsOneWidget);
-        // The lit button again: back to the queue
-        await openPanel(tester, S.lyrics);
-        expect(find.byType(UpNextView), findsOneWidget);
-      },
-    );
-
     for (final solo in [false, true]) {
       testWidgets(
-        'the third column says "Up next" once, marks the next song and keeps the buttons as icons (solo: $solo)',
+        'the queue beside the full cover says "Up next" once, marks the next song and has its buttons as icons (solo: $solo)',
         (tester) async {
           addTearDown(tester.view.reset);
-          await openOnSide(tester, PlayerStyle.classic, 1440, 900, solo: solo);
+          await openOnSide(tester, PlayerStyle.appleMusic, 1440, 900, solo: solo);
+          await show(tester, NowPlayingPanel.upNext);
           final column = find.byType(UpNextView);
           expect(
             find.descendant(of: column, matching: find.text(S.upNext)),
@@ -605,15 +515,11 @@ void main() {
             find.descendant(of: column, matching: find.byTooltip(S.shuffle)),
             findsOneWidget,
           );
-          // Bare icons: no words beside them
+          // Icons alone: no words beside them
           expect(
             find.descendant(of: column, matching: find.text(S.shuffle)),
             findsNothing,
           );
-          // On the colours of the player, top and bottom with the cover and its buttons
-          final side = tester.getRect(column);
-          final cover = tester.getRect(find.byType(CoverSlot));
-          expect(side.top, lessThanOrEqualTo(cover.top + 1));
           expect(tester.takeException(), isNull);
         },
       );
@@ -682,16 +588,13 @@ void main() {
       'the comments open beside the cover and their lit button closes them',
       (tester) async {
         addTearDown(tester.view.reset);
-        await openOnSide(tester, PlayerStyle.classic, 844, 390);
-        await openPanel(tester, S.youtubeComments);
+        await openOnSide(tester, PlayerStyle.spotify, 844, 390);
+        await show(tester, NowPlayingPanel.comments);
         expect(tester.takeException(), isNull);
         expect(find.byType(CoverSlot), findsOneWidget);
         await openPanel(tester, S.youtubeComments);
-        expect(
-          find.byTooltip(S.sleepTimer),
-          findsOneWidget,
-          reason: 'the full controls are back',
-        );
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(find.byType(PlayerCards), findsOneWidget, reason: 'the cards are back');
       },
     );
   });
@@ -701,17 +604,19 @@ void main() {
       tester,
     ) async {
       addTearDown(tester.view.reset);
-      final backend = await openOnSide(tester, PlayerStyle.classic, 851, 393);
-      final line = 'player landscape: tier=S look=classic 851x393 side=none';
+      final backend = await openOnSide(tester, PlayerStyle.spotify, 851, 393);
+      const line = 'player landscape: tier=S look=cards 851x393 side=none';
       expect(backend.notes.where((n) => n == line), hasLength(1));
-      await openPanel(tester, S.upNext);
-      await openPanel(tester, S.upNext);
+      backend.emit(StateEvent(sampleRoom(phase: 'paused')));
+      await tester.pump();
       expect(backend.notes.where((n) => n == line), hasLength(1));
+      await show(tester, NowPlayingPanel.upNext);
+      expect(backend.notes, contains('player landscape: tier=S look=cards 851x393 side=panel'));
       tester.view.physicalSize = const Size(1921 * 2, 1081 * 2);
       await tester.pump();
       expect(
         backend.notes,
-        contains('player landscape: tier=L look=classic 1921x1081 side=queue'),
+        contains('player landscape: tier=L look=cards 1921x1081 side=panel'),
       );
       expect(backend.notes.join('\n'), isNot(contains('Song 0')));
     });
@@ -720,7 +625,7 @@ void main() {
       tester,
     ) async {
       addTearDown(tester.view.reset);
-      final backend = await openOnSide(tester, PlayerStyle.classic, 701, 270);
+      final backend = await openOnSide(tester, PlayerStyle.appleMusic, 701, 270);
       expect(tester.takeException(), isNull);
       expect(find.byType(LandscapePlayer), findsNothing);
       expect(

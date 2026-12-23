@@ -11,7 +11,7 @@ import 'package:sapoche/ui/sleep_sheet.dart';
 
 import 'fake_backend.dart';
 import 'landscape_test.dart' show resize;
-import 'player_styles_test.dart' show openStyled;
+import 'player_styles_test.dart' show openSleepSheet, openStyled;
 
 void main() {
   // 22:30 now; the song is 200 s long and is at 4 s (openStyled)
@@ -20,9 +20,8 @@ void main() {
   tearDown(() => sleepNow = DateTime.now);
 
   Future<FakeBackend> openSheet(WidgetTester tester) async {
-    final backend = await openStyled(tester, PlayerStyle.classic);
-    await tester.tap(find.byTooltip(S.sleepTimer));
-    await tester.pumpAndSettle();
+    final backend = await openStyled(tester, PlayerStyle.appleMusic);
+    await openSleepSheet(tester);
     return backend;
   }
 
@@ -88,7 +87,7 @@ void main() {
   });
 
   testWidgets('the "..." menu of the small player says the hour while one is set', (tester) async {
-    final backend = await openStyled(tester, PlayerStyle.classic);
+    final backend = await openStyled(tester, PlayerStyle.spotify);
     // Too narrow to be laid out on its side: the small player, which has the timer in its menu
     await resize(tester, 540, 360);
     backend.emit(SleepEvent(SleepState(mode: SleepMode.time, endsAt: now.add(const Duration(minutes: 30)))));

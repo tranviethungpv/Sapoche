@@ -24,8 +24,7 @@ void main() {
   group('the screen stays on while the lyrics are read', () {
     testWidgets('on with the words shown and playing, off when paused, closed or the app hidden', (tester) async {
       addTearDown(tester.view.reset);
-      final backend = await openOnSide(tester, PlayerStyle.classic, 393, 852);
-      backend.lyricsResult = const Lyrics(plain: 'Some words');
+      final backend = await openOnSide(tester, PlayerStyle.appleMusic, 393, 852, lyrics: const Lyrics(plain: 'Some words'));
       expect(kept(backend), isEmpty, reason: 'nothing to say before the lyrics open');
 
       await choose(tester, NowPlayingPanel.lyrics);
@@ -69,8 +68,7 @@ void main() {
 
     testWidgets('the lyrics beside the cover of a phone on its side keep it on too', (tester) async {
       addTearDown(tester.view.reset);
-      final backend = await openOnSide(tester, PlayerStyle.classic, 852, 393);
-      backend.lyricsResult = const Lyrics(plain: 'Some words');
+      final backend = await openOnSide(tester, PlayerStyle.appleMusic, 852, 393, lyrics: const Lyrics(plain: 'Some words'));
       await choose(tester, NowPlayingPanel.lyrics);
       expect(kept(backend), ['screenKept true']);
       expect(tester.takeException(), isNull);

@@ -32,6 +32,8 @@ import 'package:sapoche/strings.dart';
 import 'package:sapoche/data/update_controller.dart';
 import 'package:sapoche/ui/home_page.dart';
 import 'package:sapoche/ui/image_share.dart';
+import 'package:sapoche/ui/now_playing_page.dart';
+import 'package:sapoche/ui/player/parts.dart' show PlayerMoreButton;
 import 'package:sapoche/ui/player_sheet.dart' show ScreenTurn;
 import 'package:sapoche/ui/scope.dart';
 import 'package:sapoche/ui/widgets/artwork.dart';
@@ -127,11 +129,8 @@ Future<(FakeBackend, RoomController)> pumpApp(
   const posture = MethodChannel('app.sapoche/posture');
   tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(posture, (_) async => false);
   addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(posture, null));
-  // The player is the classic one in the tests unless a test says another: most of them are about it (the default of the app
-  // is the full cover, which `player_styles_test.dart` has its own tests for)
   SharedPreferences.setMockInitialValues({
     'theme_mode': mode.name,
-    'player_style': 'classic',
     // The note that shows once over the full cover is asked for by its own tests
     AppSettings.playerMenuHintKey: true,
     ...prefs,
@@ -266,4 +265,14 @@ Future<void> goHome(WidgetTester tester) async {
   }
   await tester.pump(const Duration(milliseconds: 500));
   await tester.pump(const Duration(milliseconds: 500));
+}
+
+/// A line of the "…" of the song in the open player: where the full cover has the sleep timer and the comments.
+Future<void> tapInMore(WidgetTester tester, String label) async {
+  await tester.tap(
+    find.descendant(of: find.byType(NowPlayingPage), matching: find.byType(PlayerMoreButton)).first,
+  );
+  await tester.pumpAndSettle();
+  await tester.tap(find.text(label));
+  await tester.pumpAndSettle();
 }

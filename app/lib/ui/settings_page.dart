@@ -376,11 +376,6 @@ class _SettingsPageState extends State<SettingsPage> {
             children: [
               for (final (style, label, about) in [
                 (
-                  PlayerStyle.classic,
-                  S.playerStyleClassic,
-                  S.playerStyleClassicAbout,
-                ),
-                (
                   PlayerStyle.spotify,
                   S.playerStyleCards,
                   S.playerStyleCardsAbout,

@@ -24,7 +24,7 @@ import '../widgets/playback_bar.dart';
 import '../widgets/transport.dart';
 import '../widgets/volume_bar.dart';
 import '../widgets/whole_pixel_clip.dart';
-import 'classic_player.dart';
+import 'player_stage.dart';
 import 'look.dart';
 import 'lyrics_ticker.dart';
 import 'parts.dart';

@@ -10,8 +10,7 @@ import 'low_rate_timer.dart';
 import 'motion.dart';
 
 /// Background of the full player, in the manner of Apple Music: the cover's own colours, enlarged and blurred
-/// until they are only light. In the dark theme the colours are deep and the bottom is darkened for the controls;
-/// in the light theme they are pale and the bottom fades to white. It changes from song to song by fading from one
+/// until they are only light, deep in the dark theme and pale in the light one. It changes from song to song by fading from one
 /// picture to the next. A song with no cover, or one that cannot be read, gets the plain ground of the app.
 ///
 /// The picture is made once per cover (see [CoverGlow]) and is not drawn again until the song changes, so the
@@ -23,15 +22,9 @@ class PlayerBackdrop extends StatefulWidget {
     this.glowHeight,
     this.moving,
     this.mesh = false,
-    this.vivid = false,
   });
 
   final String? coverUrl;
-
-  /// What is at least over the colours of the cover in the dark theme. Without it a vivid cover (a pure magenta) makes
-  /// ground that white words are 2.8:1 on; with it every ground the glow can make is 4.5:1 for them
-  /// (`test/on_cover_test.dart`).
-  static const darkestVeil = Color(0x59000000);
 
   /// A fraction of the height: instead of the whole screen, the colours are a glow along the top that thins out to
   /// nothing by this much of the way down, the rest being left to what is behind. For the pages that are not about one
@@ -48,10 +41,6 @@ class PlayerBackdrop extends StatefulWidget {
   /// cover the full player has: no shape of the cover is left to smear when it is stretched over a page of any shape,
   /// a phone on its side included. For the pages of an album, an artist, a playlist.
   final bool mesh;
-
-  /// The colours of the cover kept stronger in the light theme (a pale wash made them fade away), and less white laid
-  /// over them: for the player whose cover melts into them.
-  final bool vivid;
 
   @override
   State<PlayerBackdrop> createState() => _PlayerBackdropState();
@@ -78,16 +67,13 @@ class _PlayerBackdropState extends State<PlayerBackdrop> {
   static const _rampTicks = 20;
   static const _step = Duration(milliseconds: 50);
 
-  late final LowRateTimer _drift = LowRateTimer(
-    _step,
-    () {
-      _pace = (_pace + (_toMove ? 1 : -1)).clamp(0, _rampTicks);
-      final t = _pace / _rampTicks;
-      // A turn in about a minute at full speed: slow enough to be felt rather than watched
-      _phase.value += t * t * (3 - 2 * t) * 0.05 / 60;
-      if (_pace == 0 && !_toMove) _drift.run(false);
-    },
-  );
+  late final LowRateTimer _drift = LowRateTimer(_step, () {
+    _pace = (_pace + (_toMove ? 1 : -1)).clamp(0, _rampTicks);
+    final t = _pace / _rampTicks;
+    // A turn in about a minute at full speed: slow enough to be felt rather than watched
+    _phase.value += t * t * (3 - 2 * t) * 0.05 / 60;
+    if (_pace == 0 && !_toMove) _drift.run(false);
+  });
 
   /// The picture with its edges faded out, which the drifting copies are made of (a copy with straight edges would show
   /// them as it turns), and the picture it was made from.
@@ -171,7 +157,7 @@ class _PlayerBackdropState extends State<PlayerBackdrop> {
   @override
   void didUpdateWidget(PlayerBackdrop old) {
     super.didUpdateWidget(old);
-    if (widget.coverUrl != old.coverUrl || widget.vivid != old.vivid) _load();
+    if (widget.coverUrl != old.coverUrl) _load();
   }
 
   bool get _drifts =>
@@ -192,7 +178,7 @@ class _PlayerBackdropState extends State<PlayerBackdrop> {
         ? CoverGlow.page(url, light: light)
         : widget.glowHeight != null
         ? CoverGlow.top(url, light: light)
-        : CoverGlow.of(url, light: light, vivid: widget.vivid);
+        : CoverGlow.of(url, light: light, vivid: true);
     made.then((image) async {
       if (!mounted || widget.coverUrl != url || _light != light) return;
       // A page is about one thing: when the larger cover it brings cannot be read, the colours of the small one that
@@ -225,7 +211,6 @@ class _PlayerBackdropState extends State<PlayerBackdrop> {
   Widget build(BuildContext context) {
     final p = context.palette;
     final glow = _glow;
-    final light = p.brightness == Brightness.light;
     _toMove = _drifts && glow != null && !Calm.on.value;
     _drift.run(_toMove || _pace > 0);
     final fraction = widget.glowHeight;
@@ -235,6 +220,7 @@ class _PlayerBackdropState extends State<PlayerBackdrop> {
       fit: StackFit.expand,
       children: [
         ColoredBox(color: p.base),
+        // No veil over the colours: every pixel is already just inside what the text needs ([CoverGlow])
         AnimatedSwitcher(
           duration: Motion.of(context, Motion.tint),
           switchInCurve: Curves.easeInOut,
@@ -253,30 +239,6 @@ class _PlayerBackdropState extends State<PlayerBackdrop> {
                   ),
                 ),
         ),
-        // Darker (lighter, in the light theme) towards the bottom, where the controls are. Left out for the vivid
-        // ground of the full cover: its own pixels are already brought just inside what the text needs, with no white
-        // or black veil laid over the controls
-        if (!widget.vivid)
-          DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                stops: const [0, 0.45, 1],
-                colors: light
-                    ? const [
-                        Color(0x00FFFFFF),
-                        Color(0x0DFFFFFF),
-                        Color(0x4DFFFFFF),
-                      ]
-                    : const [
-                        PlayerBackdrop.darkestVeil,
-                        Color(0x66000000),
-                        Color(0x8C000000),
-                      ],
-              ),
-            ),
-          ),
       ],
     );
   }

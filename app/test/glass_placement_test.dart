@@ -19,7 +19,7 @@ import 'package:sapoche/ui/home_shell.dart';
 import 'package:sapoche/ui/log_page.dart';
 import 'package:sapoche/ui/now_playing_page.dart';
 import 'package:sapoche/ui/player/apple_music_player.dart';
-import 'package:sapoche/ui/player/classic_player.dart';
+import 'package:sapoche/ui/player/player_stage.dart';
 import 'package:sapoche/ui/player/comments_view.dart';
 import 'package:sapoche/ui/player/parts.dart';
 import 'package:sapoche/ui/player/up_next_view.dart';
@@ -138,16 +138,6 @@ void main() {
           expect(icon.shadows, isNotEmpty, reason: 'video=$video');
         }
       }
-    });
-
-    testWidgets('Audio/Video pill of the classic player is a flat surface that never joins a glass layer', (tester) async {
-      await openApplePlayer(tester, style: PlayerStyle.classic);
-      final pill = find.byType(ModePill);
-      expect(pill, findsOneWidget);
-      expect(find.descendant(of: pill, matching: find.byType(LiquidGlass)), findsNothing);
-      final ground = find.descendant(of: pill, matching: find.byType(Glass));
-      expect(ground, findsOneWidget);
-      expect(GlassLayerScope.of(tester.element(ground)), isFalse);
     });
 
     testWidgets('A2 & A3: no LiquidGlass inside PlayerPanelStage (queue and comments)', (tester) async {

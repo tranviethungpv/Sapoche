@@ -4,9 +4,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sapoche/data/backend.dart';
 import 'package:sapoche/data/models.dart';
 import 'package:sapoche/data/music_models.dart';
-import 'package:sapoche/ui/now_playing_page.dart';
+import 'package:sapoche/ui/player/lyrics_view.dart';
 import 'package:sapoche/ui/player_sheet.dart';
-import 'package:sapoche/ui/widgets/player_backdrop.dart';
 import 'package:sapoche/ui/widgets/volume_bar.dart';
 
 import 'fake_backend.dart';
@@ -123,14 +122,6 @@ void main() {
     expect(backend.calls.last, startsWith('seek 14'), reason: 'ten seconds on');
     await tester.pump(const Duration(seconds: 2));
     semantics.dispose();
-  });
-
-  testWidgets('the full player wears the theme of the app', (tester) async {
-    await openPlayer(tester); // the app itself is in the light theme here
-    expect(
-      Theme.of(tester.element(find.descendant(of: find.byType(NowPlayingPage), matching: find.byType(PlayerBackdrop)))).brightness,
-      Brightness.light,
-    );
   });
 
   group('song and video', () {
@@ -440,25 +431,28 @@ void main() {
     testWidgets('run along with the song, and a touch on a line jumps there', (
       tester,
     ) async {
-      final backend = await openPlayer(tester);
-      backend.lyricsResult = const Lyrics(
-        lines: [LyricLine(0, 'First line'), LyricLine(5000, 'Second line')],
+      final backend = await openPlayer(
+        tester,
+        before: (b) => b.lyricsResult = const Lyrics(
+          lines: [LyricLine(0, 'First line'), LyricLine(5000, 'Second line')],
+        ),
       );
       await openPanel(tester, 'Lyrics');
 
       expect(backend.calls, contains('lyrics video0'));
-      expect(find.text('First line'), findsOneWidget);
-      expect(find.text('Second line'), findsOneWidget);
+      // The running line of the player holds the words too, fading out
+      Finder line(String words) => find.descendant(of: find.byType(LyricsView), matching: find.text(words));
+      expect(line('First line'), findsOneWidget);
+      expect(line('Second line'), findsOneWidget);
 
-      await tester.tap(find.text('Second line'));
+      await tester.tap(line('Second line'));
       await tester.pump();
       expect(backend.calls.last, 'seek 5000');
       await tester.pump(const Duration(seconds: 2)); // the seek settles
     });
 
     testWidgets('without times are shown as they are', (tester) async {
-      final backend = await openPlayer(tester);
-      backend.lyricsResult = const Lyrics(plain: 'Only the words');
+      await openPlayer(tester, before: (b) => b.lyricsResult = const Lyrics(plain: 'Only the words'));
       await openPanel(tester, 'Lyrics');
       expect(find.text('Only the words'), findsOneWidget);
     });
@@ -472,8 +466,7 @@ void main() {
     testWidgets('that could not be fetched can be asked for again', (
       tester,
     ) async {
-      final backend = await openPlayer(tester);
-      backend.failWith = StateError('offline');
+      final backend = await openPlayer(tester, before: (b) => b.failWith = StateError('offline'));
       await openPanel(tester, 'Lyrics');
       expect(find.text('Couldn’t load the lyrics'), findsOneWidget);
 

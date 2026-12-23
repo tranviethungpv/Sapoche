@@ -37,9 +37,8 @@ class UpNextView extends StatelessWidget {
 
   final RoomController controller;
 
-  /// The third column of a wide screen, on the colours of the player rather than in a card: one line at the top with
-  /// what it is and where it plays from, and shuffle, repeat and autoplay as icons beside it; the next song marked; on
-  /// a computer the handles only under the pointer.
+  /// In the column right of the full cover, on the colours of the player rather than in a card: at the top what it is
+  /// and where it plays from; the next song marked; on a computer the handles only under the pointer.
   final bool column;
 
   @override
@@ -56,7 +55,7 @@ class UpNextView extends StatelessWidget {
           children: [
             // The full cover has one head at every size: the pills with their icons, under the name where the song is not
             // above it already
-            if (column) _columnHead(context, snapshot, bare: !full),
+            if (column) _columnHead(context, snapshot),
             if (!column || full) _pills(snapshot, words: !full),
             // The last row is not cut off where the list ends: it fades out (the page behind is tinted by the cover, so
             // this is a mask, not a veil of the plain background)
@@ -97,58 +96,42 @@ class UpNextView extends StatelessWidget {
     ),
   );
 
-  /// The head of the [column]: "Up next" and the list it plays from, with the three buttons as [bare] icons beside them
-  /// (or as pills under them, which the caller draws).
-  Widget _columnHead(
-    BuildContext context,
-    RoomSnapshot snapshot, {
-    required bool bare,
-  }) {
+  /// The head of the [column]: "Up next" and the list it plays from, over the pills.
+  Widget _columnHead(BuildContext context, RoomSnapshot snapshot) {
     final theme = Theme.of(context).textTheme;
     final label = snapshot.label;
     final from = !snapshot.inRoom && label != null && label.isNotEmpty
         ? label
         : null;
-    final autoplay = !snapshot.inRoom || snapshot.roomAutoplay != null;
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 0, 4, 8),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Semantics(
-                  header: true,
-                  child: Text(
-                    S.upNext,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.titleLarge?.copyWith(
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
+      child: Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Semantics(
+              header: true,
+              child: Text(
+                S.upNext,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.titleLarge?.copyWith(
+                  fontWeight: FontWeight.w800,
                 ),
-                if (from != null)
-                  Text(
-                    from,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.bodyMedium?.copyWith(
-                      color: context.palette.textSecondary,
-                    ),
-                  ),
-              ],
+              ),
             ),
-          ),
-          if (bare) ...[
-            ShuffleButton(controller: controller, bare: true),
-            RepeatButton(controller: controller, bare: true),
-            if (autoplay)
-              _AutoplayButton(controller: controller, words: false, bare: true),
+            if (from != null)
+              Text(
+                from,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.bodyMedium?.copyWith(
+                  color: context.palette.textSecondary,
+                ),
+              ),
           ],
-        ],
+        ),
       ),
     );
   }
@@ -621,16 +604,12 @@ class _AutoplayButton extends StatelessWidget {
   const _AutoplayButton({
     required this.controller,
     required this.words,
-    this.bare = false,
   });
 
   final RoomController controller;
 
   /// Whether the pill has its word beside the icon.
   final bool words;
-
-  /// Only the icon, lit in the accent while on.
-  final bool bare;
 
   @override
   Widget build(BuildContext context) {
@@ -640,12 +619,11 @@ class _AutoplayButton extends StatelessWidget {
     final on = alone ? controller.autoplay : snapshot.roomAutoplay == true;
     final canChange = alone || snapshot.canControl;
     final color = on
-        ? (bare ? p.primary : p.onPrimary)
+        ? p.onPrimary
         : canChange
         ? p.textSecondary
         : p.textTertiary.withValues(alpha: 0.5);
     return _Pill(
-      bare: bare,
       onPressed: canChange
           ? () => alone
                 ? controller.setAutoplay(!on)

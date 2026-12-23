@@ -29,7 +29,7 @@ import 'spotify_player.dart' show PlayerCards, PlayingFromLine;
 import 'up_next_view.dart';
 
 /// How big the window of a player on its side is: a phone (S), a tablet or a small window (M), a wide computer
-/// screen (L), which has a third column.
+/// screen (L), with wider margins.
 enum LandscapeTier { s, m, l }
 
 /// The narrowest a player on its side is laid out across: narrower, the upright player is drawn.
@@ -100,97 +100,6 @@ class LandscapeFrame {
     size.width - padding.right - margin,
     size.height - padding.bottom - vertical,
   );
-}
-
-/// Where the classic player on its side puts its parts.
-class ClassicLandscape {
-  const ClassicLandscape({
-    required this.cover,
-    required this.controls,
-    this.side,
-    required this.panelBeside,
-  });
-
-  /// The cover, or the picture: as large with a panel open as without, and then as far to the left as a wider panel asks.
-  final Rect cover;
-
-  /// The song's controls, or, with [panelBeside], the panel over a short row of them, all the height.
-  final Rect controls;
-
-  /// The third column of a wide screen.
-  final Rect? side;
-
-  /// Below a wide screen an open panel takes the controls' column and the cover stays as it was.
-  final bool panelBeside;
-
-  factory ClassicLandscape.of(
-    LandscapeFrame f, {
-    required bool panel,
-    required bool video,
-    required bool inRoom,
-    required double ratio,
-  }) {
-    final c = f.content;
-    final u = c.width, v = c.height, g = f.gap;
-    final tier = f.tier;
-    final sideOn = tier == LandscapeTier.l;
-    final side = sideOn ? (u * 0.24).clamp(320.0, 400.0) : 0.0;
-    final uc = u - (sideOn ? side + g : 0);
-    final ctl = switch (tier) {
-      LandscapeTier.s => (uc * 0.46).clamp(260.0, 380.0),
-      LandscapeTier.m => (uc * 0.42).clamp(300.0, 440.0),
-      LandscapeTier.l => (uc * 0.38).clamp(300.0, 400.0),
-    };
-    final cap = tier == LandscapeTier.l
-        ? 720.0
-        : (f.size.height * 0.62).clamp(520.0, 680.0);
-    final minCtl =
-        (tier == LandscapeTier.s ? 270.0 : 400.0) + (inRoom ? 44 : 0);
-    double aw, ah;
-    if (video) {
-      aw = math.max(0.0, math.min(uc - ctl - g, v * 16 / 9));
-      ah = aw * 9 / 16;
-    } else {
-      aw = math.max(0.0, math.min(math.min(v, uc - ctl - g), cap));
-      ah = aw;
-    }
-    final ctlH = math.min(v, math.max(video ? math.min(v, 420.0) : ah, minCtl));
-    final comp = aw + g + ctl + (sideOn ? g + side : 0);
-    final block = math.min(v, math.max(math.max(ah, ctlH), 420.0));
-    final x = c.left + (u - comp) / 2;
-    final beside = panel && !sideOn;
-    // The panel takes what the margins leave over, and the cover goes left for it. A picture stays: it does not slide
-    final pw = video
-        ? ctl
-        : math.min(u - aw - g, tier == LandscapeTier.s ? 420.0 : 640.0);
-    final px = video ? x : c.left + (u - (aw + g + pw)) / 2;
-    return ClassicLandscape(
-      cover: snapRect(
-        Rect.fromLTWH(beside ? px : x, c.top + (v - ah) / 2, aw, ah),
-        ratio,
-      ),
-      // With a panel the column has all the height: the panel over a short row of controls
-      controls: snapRect(
-        beside
-            ? Rect.fromLTWH(px + aw + g, c.top, pw, v)
-            : Rect.fromLTWH(x + aw + g, c.top + (v - ctlH) / 2, ctl, ctlH),
-        ratio,
-      ),
-      // As tall as the cover and the controls, top and foot in line with them, so that the three columns are one block
-      side: sideOn
-          ? snapRect(
-              Rect.fromLTWH(
-                x + aw + g + ctl + g,
-                c.top + (v - block) / 2,
-                side,
-                block,
-              ),
-              ratio,
-            )
-          : null,
-      panelBeside: beside,
-    );
-  }
 }
 
 /// Where the player of cards on its side puts the face of the song and the cards.
@@ -370,15 +279,14 @@ void tellLandscapeTooShort(Size size) {
 }
 
 String _lookName(PlayerStyle style) => switch (style) {
-  PlayerStyle.classic => 'classic',
   PlayerStyle.spotify => 'cards',
   PlayerStyle.appleMusic => 'full',
 };
 
 /// The full player on a screen wider than it is tall: the cover at the left and the song's controls at the right, laid
 /// out for a phone on its side, a tablet or a computer, in the manner of each style (`docs/plans/2026-12-21-landscape-player.md`).
-/// A panel never takes the cover away nor shrinks it: below a wide screen it takes the column right of the cover, over a
-/// short row of controls; on a wide screen it is the third column (or the cards' place).
+/// A panel never takes the cover away nor shrinks it: it takes the column right of the cover, over a short row of
+/// controls, or the cards' place.
 class LandscapePlayer extends StatelessWidget {
   const LandscapePlayer({
     super.key,
@@ -404,11 +312,6 @@ class LandscapePlayer extends StatelessWidget {
       builder: (context, box) {
         final frame = LandscapeFrame(box.biggest, padding);
         return switch (look.style) {
-          PlayerStyle.classic => _Classic(
-            player: this,
-            frame: frame,
-            ratio: ratio,
-          ),
           PlayerStyle.spotify => _Cards(
             player: this,
             frame: frame,
@@ -426,7 +329,7 @@ class LandscapePlayer extends StatelessWidget {
 }
 
 /// A rectangle of the window as a place in a [Stack]. A place with a [role] keeps it through a change of the player (a
-/// panel opened, a third column shown), so that what it shows fades from one to the other ([_switch]) rather than being
+/// panel opened), so that what it shows fades from one to the other ([_switch]) rather than being
 /// built anew. It does not slide: its width changes with what it shows, and a column sliding in from the right was cut
 /// at the window's edge.
 Widget _at(Rect r, Widget child, {String? role}) => Positioned(
@@ -515,67 +418,26 @@ Widget _panelBody(
   ),
 };
 
-/// What the third column of a wide screen holds, straight on the colours of the player with no card round it: the
-/// queue in its column form, the lyrics under their name, or the comments.
-Widget _sideBody(
-  BuildContext context,
+/// What an open panel shows in the column right of the full cover, straight on the colours of the player: the lyrics
+/// fading out at the top and the foot, the queue in its column form, or the comments. Their names are in the row above.
+Widget _columnBody(
   RoomController c,
   QueueEntry current,
   NowPlayingPanel panel,
 ) => switch (panel) {
-  NowPlayingPanel.comments =>
-    PlayerLookScope.of(context).style == PlayerStyle.appleMusic
-        // Its name and the button that closes it are in the row above, as a phone has no height for a head
-        ? CommentsView(controller: c, track: current, named: false)
-        : CommentsView(controller: c, track: current),
+  NowPlayingPanel.comments => CommentsView(
+    controller: c,
+    track: current,
+    named: false,
+  ),
   NowPlayingPanel.upNext ||
   NowPlayingPanel.cover => UpNextView(controller: c, column: true),
-  NowPlayingPanel.lyrics => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      // The height of the head of the queue, whose buttons are 48 high, so the column does not jump between the two
-      Container(
-        constraints: const BoxConstraints(minHeight: 48),
-        alignment: AlignmentDirectional.centerStart,
-        padding: const EdgeInsets.fromLTRB(20, 0, 20, 0),
-        margin: const EdgeInsets.only(bottom: 8),
-        child: Semantics(
-          header: true,
-          child: Text(
-            S.lyrics,
-            style: Theme.of(context).textTheme.titleLarge
-                ?.copyWith(fontWeight: FontWeight.w800),
-          ),
-        ),
-      ),
-      Expanded(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20),
-          child: EdgeFade(
-            top: 40,
-            bottom: 40,
-            child: LyricsView(controller: c, track: current),
-          ),
-        ),
-      ),
-    ],
+  NowPlayingPanel.lyrics => EdgeFade(
+    top: 32,
+    bottom: 32,
+    child: LyricsView(controller: c, track: current),
   ),
 };
-
-/// What an open panel shows in the column right of the cover: the lyrics fading out at the top and the foot (their name
-/// is in the row above), or the queue and the comments as the third column of a wide screen has them.
-Widget _columnBody(
-  BuildContext context,
-  RoomController c,
-  QueueEntry current,
-  NowPlayingPanel panel,
-) => panel == NowPlayingPanel.lyrics
-    ? EdgeFade(
-        top: 32,
-        bottom: 32,
-        child: LyricsView(controller: c, track: current),
-      )
-    : _sideBody(context, c, current, panel);
 
 /// Below a wide screen, an open panel in the column right of the cover, which stays where it was and as large: the way
 /// out and [actions] at the top, the panel, and under it a short row of the song's controls with the buttons of the
@@ -784,168 +646,6 @@ class _PanelCard extends StatelessWidget {
           ),
         ],
       ),
-    );
-  }
-}
-
-/// Lit at the panel the third column shows, and a touch on another shows that one; on the lit one, the column goes back
-/// to what it shows by itself ([fallback]).
-ValueChanged<NowPlayingPanel> _choosing(
-  NowPlayingPanel shown,
-  NowPlayingPanel fallback,
-  ValueChanged<NowPlayingPanel> onChoose,
-) =>
-    (target) => onChoose(
-      target == shown || target == fallback ? NowPlayingPanel.cover : target,
-    );
-
-class _Classic extends StatelessWidget {
-  const _Classic({
-    required this.player,
-    required this.frame,
-    required this.ratio,
-  });
-
-  final LandscapePlayer player;
-  final LandscapeFrame frame;
-  final double ratio;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = player.controller;
-    final current = player.current;
-    final panel = player.panel;
-    final video = c.snapshot.video;
-    final inRoom = c.snapshot.inRoom;
-    final open = panel != NowPlayingPanel.cover;
-    final small = frame.tier == LandscapeTier.s;
-    final z = ClassicLandscape.of(
-      frame,
-      panel: open,
-      video: video,
-      inRoom: inRoom,
-      ratio: ratio,
-    );
-    // The third column of a wide screen shows the queue by itself; the row of icons lights what it shows
-    final always = frame.tier == LandscapeTier.l;
-    final shown = always && !open ? NowPlayingPanel.upNext : panel;
-    _tell(
-      frame,
-      PlayerStyle.classic,
-      z.side == null
-          ? 'none'
-          : open
-          ? 'panel'
-          : 'queue',
-    );
-    return Stack(
-      children: [
-        _at(
-          z.cover,
-          role: 'cover',
-          FadesAnew(
-            at: open,
-            on:
-                !always &&
-                !video &&
-                PlayerMotion.of(context) == PlayerMotionLevel.fade,
-            child: Center(
-              child: PlayerCoverArt(
-                controller: c,
-                current: current,
-                size: z.cover.width,
-              ),
-            ),
-          ),
-        ),
-        if (z.panelBeside)
-          _switchAt(
-            z.controls,
-            'panel',
-            role: 'column',
-            depth: 1,
-            _PanelColumn(
-              player: player,
-              small: small,
-              actions: [ModePill(controller: c)],
-              body: _columnBody(context, c, current, panel),
-            ),
-          )
-        else
-          _switchAt(
-            z.controls,
-            'controls',
-            role: 'column',
-            depth: 0,
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  children: [
-                    const PlayerCloseButton(),
-                    const Spacer(),
-                    ModePill(controller: c),
-                  ],
-                ),
-                Expanded(
-                  child: _middle(
-                    _fitted(z.controls.width, [
-                      PlayerTitleRow(
-                        controller: c,
-                        current: current,
-                        wrapLines: small ? 1 : 2,
-                      ),
-                      SizedBox(height: small ? 4 : 12),
-                      PlaybackBar(controller: c, inline: small),
-                      SizedBox(height: small ? 2 : 10),
-                      TransportRow(
-                        controller: c,
-                        playSize: small
-                            ? 56
-                            : frame.tier == LandscapeTier.m
-                            ? 72
-                            : 76,
-                      ),
-                      if (!small &&
-                          (!kIsWeb || controllingAnother(context))) ...[
-                        const SizedBox(height: 6),
-                        VolumeBar(controller: c),
-                      ],
-                      SizedBox(height: small ? 2 : 8),
-                      PlayerToolbar(
-                        controller: c,
-                        panel: shown,
-                        onPanel: always
-                            ? _choosing(
-                                shown,
-                                NowPlayingPanel.upNext,
-                                player.onChoose,
-                              )
-                            : player.onPanel,
-                      ),
-                      if (controllingAnother(context))
-                        DeviceLine(controller: c),
-                      if (inRoom) ...[
-                        SizedBox(height: small ? 2 : 6),
-                        RoomStrip(controller: c, compact: small),
-                      ],
-                    ]),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        if (z.side != null)
-          _at(
-            z.side!,
-            role: 'side',
-            _switch(
-              shown,
-              _sideBody(context, c, current, shown),
-              depth: shown == NowPlayingPanel.upNext ? 0 : 1,
-            ),
-          ),
-      ],
     );
   }
 }
@@ -1291,7 +991,7 @@ class _Full extends StatelessWidget {
                 SleepChip(controller: c),
                 ModeToggle(controller: c),
               ],
-              body: _columnBody(context, c, current, panel),
+              body: _columnBody(c, current, panel),
             ),
           )
         else

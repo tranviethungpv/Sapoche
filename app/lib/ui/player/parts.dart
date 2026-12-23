@@ -1,5 +1,4 @@
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
-import '../widgets/glass.dart';
 import '../widgets/liquid/glass_snack_bar.dart';
 
 import 'dart:async';
@@ -398,9 +397,7 @@ class _PlayerTitleRowState extends State<PlayerTitleRow> {
             )
           : apple
           ? theme.titleMedium?.copyWith(fontSize: 18)
-          : look.compactTitle
-          ? theme.headlineSmall?.copyWith(fontSize: 18)
-          : theme.headlineSmall,
+          : theme.headlineSmall?.copyWith(fontSize: 18),
       rounds: MarqueeText.playerRounds,
       wrapLines: widget.wrapLines,
     );
@@ -540,9 +537,7 @@ class _ArtistLineState extends State<_ArtistLine> {
             fontSize: widget.dense ? 13 : 18,
           )
         : theme.titleMedium?.copyWith(
-            // The pink accent is 2.8:1 on a peach cover: a name that opens a page is in the deep shade of it in the light
-            // theme (see Palette.link), and in the accent itself in the dark one
-            color: track.isLocal || look.quietArtist ? p.textSecondary : p.link,
+            color: p.textSecondary,
             fontWeight: FontWeight.w500,
             fontSize: widget.dense ? 13 : null,
           );
@@ -1299,103 +1294,9 @@ Future<void> _chooseMode(BuildContext context, bool video) async {
   }
 }
 
-/// Audio or Video, like the switch at the top of YouTube Music's player: two icons, the one chosen filled.
-class ModePill extends StatelessWidget {
-  const ModePill({super.key, required this.controller});
-
-  final RoomController controller;
-
-  @override
-  Widget build(BuildContext context) {
-    // A file on this phone has no video
-    if (controller.snapshot.current?.isLocal ?? false) {
-      return const SizedBox.shrink();
-    }
-    final p = context.palette;
-    final video = videoShown(context, controller);
-    Widget segment(
-      IconData icon,
-      String label,
-      bool selected,
-      VoidCallback onTap,
-    ) => Semantics(
-      label: label,
-      button: true,
-      selected: selected,
-      child: Tooltip(
-        message: label,
-        child: FocusTap(
-          onTap: onTap,
-          // The lit pill is 32 high; the place that answers a touch is the full 48
-          child: SizedBox(
-            width: 52,
-            height: touchSize,
-            child: Center(
-              child: AnimatedContainer(
-                duration: Motion.of(context, Motion.short),
-                width: 52,
-                height: 32,
-                decoration: BoxDecoration(
-                  color: selected ? p.primary : Colors.transparent,
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Icon(
-                  icon,
-                  size: 20,
-                  color: selected ? p.onPrimary : p.textSecondary,
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-    return Stack(
-      alignment: Alignment.center,
-      children: [
-        // The pill is drawn 38 high, 3 round the lit one, behind the full-height places that answer a touch. A flat
-        // control surface, never Liquid Glass: kept out of any [GlassLayer] the player or TV may sit under
-        Positioned.fill(
-          top: (touchSize - 38) / 2,
-          bottom: (touchSize - 38) / 2,
-          child: GlassLayerScope(
-            layered: false,
-            child: Glass(
-              alone: true,
-              borderRadius: BorderRadius.circular(19),
-              child: const SizedBox.expand(),
-            ),
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 3),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              segment(
-                CupertinoIcons.music_note,
-                S.modeAudio,
-                !video,
-                () => _chooseMode(context, false),
-              ),
-              segment(
-                Icons.smart_display_rounded,
-                S.modeVideo,
-                video,
-                () => _chooseMode(context, true),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-/// One button for Audio or Video, for the styles that have no pill of the two over the cover: it shows the mode it goes
-/// to (the picture while the song is heard, the cover while the picture shows) and does what the pill does. Not for a
-/// file on this phone, which has no video. [onPicture] draws a bare white glyph with a subtle shadow so it reads over
-/// any bright or dark artwork or video frame without a disc or glass pill.
+/// One button for Audio or Video: it shows the mode it goes to (the picture while the song is heard, the cover while
+/// the picture shows). Not for a file on this phone, which has no video. [onPicture] draws a bare white glyph with a
+/// subtle shadow so it reads over any bright or dark artwork or video frame without a disc or glass pill.
 class ModeToggle extends StatelessWidget {
   const ModeToggle({
     super.key,

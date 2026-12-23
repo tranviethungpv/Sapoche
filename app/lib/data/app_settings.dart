@@ -13,10 +13,10 @@ import 'tv_mode.dart';
 export 'calm.dart' show EffectsLevel;
 export 'tv_mode.dart' show TvMode;
 
-/// How the full player is drawn: the one Sapoche began with, or one laid out like the players of two other music apps.
+/// How the full player is drawn: laid out like the players of two other music apps. A phone that still has the name of
+/// the style removed in 2026 (`classic`) stored gets [defaultStyle].
 /// The app names them without a brand (`S.playerStyleCards`, `S.playerStyleFullCover`).
 enum PlayerStyle {
-  classic,
   spotify,
   appleMusic;
 

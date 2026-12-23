@@ -4,15 +4,13 @@ import 'package:flutter/material.dart';
 /// mask over a box that ends part-way through a pixel row (a tablet whose pixel ratio is not a whole number, or a box
 /// that stands at a half pixel) leaves that row partly unmasked, and what is under the mask shows in it as a thin line
 /// across the box; with nothing drawn in the last rows there is no line. With [axis] horizontal it is the width that is
-/// cut, for a mask that melts away at the box's right edge; with [sides] its left and right edges lose [trim] pixels too,
-/// for one that melts at its foot and both sides.
+/// cut, for a mask that melts away at the box's right edge.
 class WholePixelClip extends StatelessWidget {
   const WholePixelClip({
     super.key,
     required this.child,
     this.trim = 2,
     this.axis = Axis.vertical,
-    this.sides = false,
   });
 
   final Widget child;
@@ -21,40 +19,30 @@ class WholePixelClip extends StatelessWidget {
   final int trim;
 
   final Axis axis;
-  final bool sides;
 
   @override
   Widget build(BuildContext context) => ClipRect(
-    clipper: _Whole(MediaQuery.devicePixelRatioOf(context), trim, axis, sides),
+    clipper: _Whole(MediaQuery.devicePixelRatioOf(context), trim, axis),
     child: child,
   );
 }
 
 class _Whole extends CustomClipper<Rect> {
-  const _Whole(this.scale, this.trim, this.axis, this.sides);
+  const _Whole(this.scale, this.trim, this.axis);
 
   final double scale;
   final int trim;
   final Axis axis;
-  final bool sides;
 
   double _cut(double extent) =>
       (((extent * scale).floor() - trim) / scale).clamp(0.0, extent);
 
   @override
   Rect getClip(Size size) => axis == Axis.vertical
-      ? Rect.fromLTRB(
-          sides ? trim / scale : 0,
-          0,
-          sides ? _cut(size.width) : size.width,
-          _cut(size.height),
-        )
+      ? Rect.fromLTWH(0, 0, size.width, _cut(size.height))
       : Rect.fromLTWH(0, 0, _cut(size.width), size.height);
 
   @override
   bool shouldReclip(_Whole old) =>
-      old.scale != scale ||
-      old.trim != trim ||
-      old.axis != axis ||
-      old.sides != sides;
+      old.scale != scale || old.trim != trim || old.axis != axis;
 }

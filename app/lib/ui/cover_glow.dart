@@ -95,9 +95,8 @@ class CoverGlow {
   static final _pending = <String, Future<ui.Image?>>{};
   static const _kept = 12;
 
-  /// The one flat colour the full player of the style of cards stands on: the colour of the top of the very picture the
-  /// classic player and the full cover are drawn on ([of]), so that the three styles are of one colour for a cover,
-  /// light or dark as the theme is ([vivid]: the richer light ground the full cover has). Null when the cover cannot be read.
+  /// The one flat colour the full player of the style of cards stands on: the colour of the top of the blurred cover
+  /// ([of]), light or dark as the theme is ([vivid]: the richer light ground the full cover has). Null when the cover cannot be read.
   static Future<Color?> ground(
     String url, {
     bool light = false,
@@ -107,8 +106,8 @@ class CoverGlow {
     return glow == null ? null : groundOf(glow, light: light);
   }
 
-  /// The mean colour of the top of [glow] (a picture of [render]), under what the player lays over its top in the dark
-  /// theme, which is what the colour is at the head of the page. Public so that it can be tested with made-up covers.
+  /// The mean colour of the top of [glow] (a picture of [render]), under a veil in the dark theme that keeps white words
+  /// readable on it. Public so that it can be tested with made-up covers.
   static Future<Color> groundOf(ui.Image glow, {required bool light}) async {
     final data = await glow.toByteData(format: ui.ImageByteFormat.rawRgba);
     if (data == null) return const Color(0xFF808080);

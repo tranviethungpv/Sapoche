@@ -8,7 +8,7 @@ import 'package:sapoche/data/backend.dart';
 import 'package:sapoche/data/calm.dart';
 import 'package:sapoche/data/models.dart' show PlayerPosition;
 import 'package:sapoche/ui/player/centred_player.dart';
-import 'package:sapoche/ui/player/classic_player.dart' show PlayerPanelStage;
+import 'package:sapoche/ui/player/player_stage.dart' show PlayerPanelStage;
 import 'package:sapoche/ui/player/lyrics_view.dart';
 import 'package:sapoche/ui/player/parts.dart' show NowPlayingPanel;
 import 'package:sapoche/ui/player/player_motion.dart';
@@ -154,7 +154,7 @@ void main() {
       tester,
     ) async {
       addTearDown(tester.view.reset);
-      final (_, _) = await openUpright(tester, PlayerStyle.classic);
+      final (_, _) = await openUpright(tester, PlayerStyle.spotify);
       await choose(tester, NowPlayingPanel.lyrics);
       expect(flying(), findsOneWidget, reason: 'one cover in flight');
       final start = tester.getRect(flying());
@@ -324,9 +324,9 @@ void main() {
       }
     });
 
-    testWidgets('a paused Classic cover leaves from the size it is seen at', (tester) async {
+    testWidgets('a paused cover leaves from the size it is seen at', (tester) async {
       addTearDown(tester.view.reset);
-      final (backend, _) = await openUpright(tester, PlayerStyle.classic);
+      final (backend, _) = await openUpright(tester, PlayerStyle.spotify);
       backend.emit(
         const PositionEvent(PlayerPosition(playing: false, positionMs: 4000, durationMs: 200000)),
       );
@@ -366,9 +366,9 @@ void main() {
       });
     }
 
-    // Owner 2026-12-23: Classic and Cards were to move as the full cover does, the cover to the left and the panel in
-    // from the right, and back
-    for (final style in [PlayerStyle.classic, PlayerStyle.spotify]) {
+    // Owner 2026-12-23: the cards were to move as the full cover does, the cover to the left and the panel in from the
+    // right, and back
+    for (final style in [PlayerStyle.spotify]) {
       testWidgets('${style.name} on a tablet on its side: a panel slides in from the right and the cover goes left', (
         tester,
       ) async {
@@ -443,7 +443,7 @@ void main() {
 
     testWidgets('at the Minimal effects nothing flies', (tester) async {
       addTearDown(tester.view.reset);
-      await openUpright(tester, PlayerStyle.classic);
+      await openUpright(tester, PlayerStyle.spotify);
       // After the app is up, which sets the level saved in its settings
       Calm.chosen = EffectsLevel.minimal;
       await tester.pump();
@@ -456,7 +456,7 @@ void main() {
 
     testWidgets('at the Light effects it only fades', (tester) async {
       addTearDown(tester.view.reset);
-      await openUpright(tester, PlayerStyle.classic);
+      await openUpright(tester, PlayerStyle.spotify);
       Calm.chosen = EffectsLevel.light;
       await tester.pump();
       await choose(tester, NowPlayingPanel.lyrics);
@@ -506,7 +506,7 @@ void main() {
       tester,
     ) async {
       addTearDown(tester.view.reset);
-      await openOnSide(tester, PlayerStyle.classic, 1280, 800);
+      await openOnSide(tester, PlayerStyle.spotify, 1280, 800);
       await moving(tester);
       tester.view.physicalSize = const Size(1180 * 2, 820 * 2);
       await tester.pump();

@@ -8,7 +8,7 @@ import 'package:flutter/services.dart';
 import '../../data/app_settings.dart' show PlayerStyle;
 import '../../data/models.dart';
 import '../../data/room_controller.dart';
-import '../player/classic_player.dart' show PlayerPanelStage;
+import '../player/player_stage.dart' show PlayerPanelStage;
 import '../player/look.dart';
 import '../player/parts.dart';
 import '../player/video_controls.dart' show showVideoSettings;
@@ -20,7 +20,7 @@ import '../widgets/motion.dart';
 import '../widgets/playback_bar.dart';
 
 /// The full player on a TV: the whole screen, with the cover at the left and the song, its bar and its buttons at the
-/// right, laid out once for the canvas of a TV. The three styles of the player share it and each keeps what makes it
+/// right, laid out once for the canvas of a TV. Both styles of the player share it and each keeps what makes it
 /// itself: the cover (a card with a shadow, a flat one with square corners, one that fills the left half and fades into the
 /// page), the discs of the buttons, the row of icons. Those come from [PlayerLook], which the pieces read themselves.
 /// Lyrics, the queue and the comments take the place of the right column, and Back closes a panel before the player.
@@ -234,12 +234,10 @@ class _TvPlayerState extends State<TvPlayer> {
 
   /// Audio or Video, in the manner of the style. [overVideo] forces a white shadowed glyph over the full-screen video.
   Widget _mode(PlayerLook look, {bool overVideo = false}) =>
-      look.style == PlayerStyle.classic
-      ? ModePill(controller: _c)
-      : ModeToggle(
-          controller: _c,
-          onPicture: overVideo || look.style == PlayerStyle.appleMusic,
-        );
+      ModeToggle(
+        controller: _c,
+        onPicture: overVideo || look.style == PlayerStyle.appleMusic,
+      );
 
   /// The song, its bar and its buttons.
   Widget _controls(BuildContext context, PlayerLook look) => Column(
@@ -272,7 +270,7 @@ class _TvPlayerState extends State<TvPlayer> {
         child: TransportRow(key: _transportKey, controller: _c),
       ),
       const SizedBox(height: 12),
-      _toolbar(look),
+      _toolbar(),
       if (_c.snapshot.inRoom) ...[
         const SizedBox(height: 6),
         RoomStrip(controller: _c),
@@ -282,12 +280,11 @@ class _TvPlayerState extends State<TvPlayer> {
   );
 
   /// The row of icons. Lyrics are a button here in every style: there is no card for them to be in.
-  Widget _toolbar(PlayerLook look) => PlayerToolbar(
+  Widget _toolbar() => PlayerToolbar(
     key: _toolbarKey,
     controller: _c,
     panel: widget.panel,
     onPanel: widget.onPanel,
-    kind: look.toolbar == ToolbarKind.face ? ToolbarKind.classic : null,
   );
 
   /// Lyrics, the queue or the comments, in the place of the song's column; the bar and the buttons stay under it.
@@ -309,7 +306,7 @@ class _TvPlayerState extends State<TvPlayer> {
         includeSemantics: false,
         child: TransportRow(key: _transportKey, controller: _c, playSize: 56),
       ),
-      _toolbar(look),
+      _toolbar(),
     ],
   );
 
@@ -398,7 +395,7 @@ class _TvPlayerState extends State<TvPlayer> {
                                 playSize: 56,
                               ),
                             ),
-                            _toolbar(look),
+                            _toolbar(),
                           ],
                         ),
                       ),

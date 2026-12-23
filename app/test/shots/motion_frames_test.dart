@@ -92,7 +92,7 @@ void film({int part = 0, int parts = 1}) {
 
   frames('full-tablet', 'player-wide-apple', const ShotSize('t1280', 1280, 800, dpr: 1), thereAndBack('full-tablet', NowPlayingPanel.lyrics), dark: true);
   frames('full-phone', 'player-apple', phone, thereAndBack('full-phone', NowPlayingPanel.lyrics), dark: true);
-  frames('classic-phone', 'player-wide', phone, thereAndBack('classic-phone', NowPlayingPanel.lyrics), dark: true);
+  frames('cards-phone', 'player-spotify', phone, thereAndBack('cards-phone', NowPlayingPanel.lyrics), dark: true);
   frames('full-turn', 'player-apple', const ShotSize('t800', 800, 1280, dpr: 1), (t) async {
     t.view.physicalSize = const Size(1280, 800);
     await t.pump();

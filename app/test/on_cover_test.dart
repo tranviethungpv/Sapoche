@@ -7,7 +7,6 @@ import 'package:sapoche/theme/accents.dart';
 import 'package:sapoche/theme/palette.dart';
 import 'package:sapoche/ui/cover_glow.dart';
 import 'package:sapoche/ui/widgets/glass.dart';
-import 'package:sapoche/ui/widgets/player_backdrop.dart';
 
 import 'cover_glow_test.dart' show painted, solid;
 
@@ -20,9 +19,10 @@ double contrast(Color fg, Color bg) {
 }
 
 void main() {
-  /// The pictures the full player lays down behind everything: [CoverGlow.render] of covers from black to white and
-  /// of every hue at full strength, in each theme. Every pixel is a ground the words and icons can land on.
-  Future<List<Color>> grounds({required bool light, bool vivid = false}) async {
+  /// What the full player lays down behind everything, of covers from black to white and of every hue at full strength,
+  /// in each theme: every pixel of the picture the full cover stands on ([CoverGlow.render]), or for the cards the one
+  /// colour at their top ([CoverGlow.groundOf]), which only goes on to a deeper (paler) one.
+  Future<List<Color>> grounds({required bool light, bool cards = false}) async {
     final covers = <ui.Image>[
       for (final rgb in const [
         [0, 0, 0],
@@ -43,28 +43,28 @@ void main() {
     ];
     final out = <Color>[];
     for (final cover in covers) {
-      final glow = await CoverGlow.render(cover, light: light, vivid: vivid);
+      // The cards stand on the richer picture in the light theme only, as `FlatBackdrop` has it
+      final glow = await CoverGlow.render(cover, light: light, vivid: light || !cards);
+      if (cards) {
+        out.add(await CoverGlow.groundOf(glow, light: light));
+        continue;
+      }
       final data = (await glow.toByteData(format: ui.ImageByteFormat.rawRgba))!;
       for (var i = 0; i < data.lengthInBytes; i += 4 * 7) {
-        final ground = Color.fromARGB(
-          255,
-          data.getUint8(i),
-          data.getUint8(i + 1),
-          data.getUint8(i + 2),
-        );
-        // The veil over it is at least this much; the page's gradient only makes it stronger. The vivid ground of the
-        // full cover has no veil laid over it in either theme
         out.add(
-          light || vivid
-              ? ground
-              : Color.alphaBlend(PlayerBackdrop.darkestVeil, ground),
+          Color.fromARGB(
+            255,
+            data.getUint8(i),
+            data.getUint8(i + 1),
+            data.getUint8(i + 2),
+          ),
         );
       }
     }
     return out;
   }
 
-  // The flat colour of the style of cards, taken from the top of the same picture as the other two: words keep their 4.5:1
+  // The flat colour of the style of cards, taken from the top of the blurred cover: words keep their 4.5:1
   // on it, and on the card of the lyrics, a little deeper (dark theme: white words on the colour with the card at 45%
   // black; light: dark words on it with the card at 6% black)
   for (final light in [true, false]) {
@@ -109,18 +109,18 @@ void main() {
     );
   }
 
-  // The vivid ground of the full cover has no white or black veil over the controls in either theme: words still keep
+  // The ground of the full cover has no white or black veil over the controls in either theme: words still keep
   // 4.5:1 and icons 3:1 on every pixel of every cover
   for (final light in [true, false]) {
     final name = light ? 'light' : 'dark';
     testWidgets(
-      'on the vivid ground of the full cover, words keep 4.5:1 and icons 3:1 ($name)',
+      'on the ground of the full cover, words keep 4.5:1 and icons 3:1 ($name)',
       (tester) async {
         await tester.runAsync(() async {
           final onCover = (light ? Palette.light : Palette.dark).onCover;
           var worstText = double.infinity;
           var worstIcon = double.infinity;
-          for (final ground in await grounds(light: light, vivid: true)) {
+          for (final ground in await grounds(light: light)) {
             final t = contrast(onCover.textSecondary, ground);
             final i = contrast(onCover.textTertiary, ground);
             if (t < worstText) worstText = t;
@@ -137,46 +137,12 @@ void main() {
     final name = light ? 'light' : 'dark';
     final onCover = (light ? Palette.light : Palette.dark).onCover;
 
-    testWidgets('on the colours of a cover, words keep 4.5:1 ($name)', (
+    testWidgets('on the colour of the cards, icons keep 3:1 ($name)', (
       tester,
     ) async {
       await tester.runAsync(() async {
         var worst = double.infinity;
-        for (final ground in await grounds(light: light)) {
-          final c = contrast(onCover.textSecondary, ground);
-          if (c < worst) worst = c;
-        }
-        expect(worst, greaterThanOrEqualTo(4.5));
-      });
-    });
-
-    testWidgets(
-      'on the colours of a cover, a name that is a link keeps 4.5:1 ($name)',
-      (tester) async {
-        await tester.runAsync(() async {
-          final under = await grounds(light: light);
-          for (final (id, accent) in accentPresets) {
-            final link = Palette.forAccent(
-              accent,
-              light ? Brightness.light : Brightness.dark,
-            ).link;
-            var worst = double.infinity;
-            for (final ground in under) {
-              final c = contrast(link, ground);
-              if (c < worst) worst = c;
-            }
-            expect(worst, greaterThanOrEqualTo(4.5), reason: id);
-          }
-        });
-      },
-    );
-
-    testWidgets('on the colours of a cover, icons keep 3:1 ($name)', (
-      tester,
-    ) async {
-      await tester.runAsync(() async {
-        var worst = double.infinity;
-        for (final ground in await grounds(light: light)) {
+        for (final ground in await grounds(light: light, cards: true)) {
           final c = contrast(onCover.textTertiary, ground);
           if (c < worst) worst = c;
         }
@@ -185,13 +151,28 @@ void main() {
     });
   }
 
-  // The seek bar and the volume, in every accent there is
-  for (final (light, vivid) in [(false, true), (false, false), (true, false)]) {
-    testWidgets('on the colours of a cover, the part of a bar that is done keeps 3:1 (light: $light, vivid: $vivid)', (tester) async {
+  // The "Clear" of the queue, the replies of the comments. Not so on the cards in the light theme, where the worst covers
+  // leave the accents at 3.4:1
+  for (final cards in [false, true]) {
+    testWidgets('on the colours of a cover, a button of words keeps 4.5:1 (cards: $cards)', (tester) async {
       await tester.runAsync(() async {
-        final under = await grounds(light: light, vivid: vivid);
+        final under = await grounds(light: false, cards: cards);
         for (final (id, accent) in accentPresets) {
-          final played = Palette.forAccent(accent, light ? Brightness.light : Brightness.dark).onCover.played;
+          final link = Palette.forAccent(accent, Brightness.dark).link;
+          expect(under.map((g) => contrast(link, g)).reduce(math.min), greaterThanOrEqualTo(4.5), reason: id);
+        }
+      });
+    });
+  }
+
+  // The seek bar and the volume, in every accent there is. In the dark theme: the full cover is always in it, and the
+  // bar of the cards in the light one is in the colour of the words
+  for (final cards in [false, true]) {
+    testWidgets('on the colours of a cover, the part of a bar that is done keeps 3:1 (cards: $cards)', (tester) async {
+      await tester.runAsync(() async {
+        final under = await grounds(light: false, cards: cards);
+        for (final (id, accent) in accentPresets) {
+          final played = Palette.forAccent(accent, Brightness.dark).onCover.played;
           expect(under.map((g) => contrast(played, g)).reduce(math.min), greaterThanOrEqualTo(3), reason: id);
         }
       });

@@ -40,10 +40,7 @@ void main() {
     return backend;
   }
 
-  Future<void> openComments(WidgetTester tester) async {
-    await tester.tap(find.byTooltip(S.youtubeComments));
-    await tester.pumpAndSettle();
-  }
+  Future<void> openComments(WidgetTester tester) => tapInMore(tester, S.comments);
 
   testWidgets('asks for nothing until the panel is opened, then shows the total, the likes and the comments', (
     tester,
@@ -107,7 +104,7 @@ void main() {
     expect(find.byType(NowPlayingPage), findsOneWidget);
 
     await openComments(tester);
-    await tester.tap(find.byTooltip(S.youtubeComments));
+    await tester.tap(find.byTooltip(S.closeComments));
     await tester.pumpAndSettle();
     expect(find.byType(CommentsView), findsNothing);
   });

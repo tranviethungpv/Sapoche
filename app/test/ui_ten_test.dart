@@ -273,14 +273,11 @@ void main() {
     testWidgets('names its three buttons and keeps the volume bar', (
       tester,
     ) async {
-      // The font of a test is twice as wide as a real one: the three words fit with the text a little smaller
-      tester.platformDispatcher.textScaleFactorTestValue = 0.6;
-      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
       await _openPlayer(tester, room: sampleRoom(roomAutoplay: true));
       expect(find.byType(VolumeBar), findsOneWidget);
       await openQueue(tester);
       for (final name in ['Shuffle', 'Repeat', 'Autoplay']) {
-        expect(find.text(name), findsWidgets, reason: name);
+        expect(find.byTooltip(RegExp('^$name')), findsWidgets, reason: name);
       }
       // Shown with the panel open: faded in its kept room it gave nothing (owner 2026-12-22)
       expect(find.byType(VolumeBar), findsOneWidget);
@@ -488,8 +485,7 @@ void main() {
   group('the sleep timer', () {
     testWidgets('takes any number of minutes', (tester) async {
       final backend = await _openPlayer(tester);
-      await tester.tap(find.byTooltip('Sleep timer'));
-      await tester.pumpAndSettle();
+      await tapInMore(tester, 'Sleep timer');
       await tester.tap(find.text('Another time…'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField), '25');
@@ -504,8 +500,7 @@ void main() {
 
     testWidgets('does not take what is not minutes', (tester) async {
       final backend = await _openPlayer(tester);
-      await tester.tap(find.byTooltip('Sleep timer'));
-      await tester.pumpAndSettle();
+      await tapInMore(tester, 'Sleep timer');
       await tester.tap(find.text('Another time…'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField), '0');

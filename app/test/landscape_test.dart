@@ -9,6 +9,7 @@ import 'package:sapoche/strings.dart';
 import 'package:sapoche/ui/home_page.dart';
 import 'package:sapoche/ui/home_shell.dart';
 import 'package:sapoche/ui/now_playing_page.dart';
+import 'package:sapoche/ui/player/centred_player.dart';
 import 'package:sapoche/ui/player/landscape_player.dart';
 import 'package:sapoche/ui/player/lyrics_view.dart';
 import 'package:sapoche/ui/player/up_next_view.dart';
@@ -70,14 +71,19 @@ void main() {
             tester.getRect(find.byType(NowPlayingPage)),
             Rect.fromLTWH(0, 0, width, height),
           );
-          expect(find.byType(LandscapePlayer), findsOneWidget);
+          // A big window has one column in the middle, the cover over the controls (`full_player_test.dart`)
+          final centred = width > 900;
+          expect(find.byType(centred ? CentredPlayer : LandscapePlayer), findsOneWidget);
           inside(tester, width, height, find.byTooltip(S.close));
           final bar = inside(tester, width, height, find.byType(PlaybackBar));
           inside(tester, width, height, find.byTooltip(S.lyrics));
           inside(tester, width, height, find.byTooltip(S.upNext));
-          // The cover at the left, the controls at the right
           final cover = inside(tester, width, height, find.byType(CoverSlot));
-          expect(cover.right, lessThan(bar.left + 1));
+          if (centred) {
+            expect(cover.bottom, lessThan(bar.top + 1));
+          } else {
+            expect(cover.right, lessThan(bar.left + 1), reason: 'the controls at the right');
+          }
           expect(cover.height, greaterThan(height * 0.5));
         },
       );
@@ -108,7 +114,7 @@ void main() {
       expect(find.byType(PlayerBar), findsOneWidget);
     });
 
-    testWidgets('the lyrics stand right of the cover, which goes left for them as it is', (
+    testWidgets('the lyrics stand right of the cover, which stays as it is', (
       tester,
     ) async {
       await openPlayer(tester, snapshot: sampleRoom());
@@ -117,12 +123,10 @@ void main() {
       await openPanel(tester, S.lyrics);
       expect(tester.takeException(), isNull);
       expect(find.byType(LyricsView), findsOneWidget);
-      final moved = tester.getRect(find.byType(CoverSlot));
-      expect(moved.size, cover.size);
-      expect(moved.left, lessThan(cover.left));
+      expect(tester.getRect(find.byType(CoverSlot)), cover);
       expect(
         tester.getRect(find.byType(LyricsView)).left,
-        greaterThan(moved.right),
+        greaterThan(cover.right),
       );
       expect(find.byType(PlaybackBar), findsOneWidget);
       // The same button again goes back to the cover

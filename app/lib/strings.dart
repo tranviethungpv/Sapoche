@@ -2426,13 +2426,8 @@ abstract final class S {
     'How the full player looks on this phone. The song bar and the small player stay as they are.',
     'Dáng của trình phát đầy đủ trên máy này. Thanh bài hát và trình phát nhỏ giữ nguyên.',
   );
-  static String get playerStyleClassic => _t('Classic', 'Cổ điển');
   static String get playerStyleCards => _t('Cards', 'Thẻ');
   static String get playerStyleFullCover => _t('Full cover', 'Tràn bìa');
-  static String get playerStyleClassicAbout => _t(
-    'The cover in the middle, colours moving behind it',
-    'Bìa ở giữa, màu trôi phía sau',
-  );
   static String get playerStyleCardsAbout => _t(
     'Shuffle and repeat by the play button; lyrics, the artist, the queue and comments in cards below',
     'Xáo trộn và lặp cạnh nút phát; lời, nghệ sĩ, hàng đợi và bình luận thành thẻ bên dưới',

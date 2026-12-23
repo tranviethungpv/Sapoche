@@ -7,6 +7,8 @@ import 'package:sapoche/ui/widgets/marquee_text.dart';
 import 'package:sapoche/ui/widgets/meta_line.dart';
 
 import 'fake_backend.dart';
+import 'package:sapoche/data/app_settings.dart' show PlayerStyle;
+
 import 'pump_app.dart';
 
 /// `docs/plans/2026-11-12-ui-fixed-yardstick.md` group B (K7): one rule for text that does not fit its place.
@@ -90,7 +92,11 @@ void main() {
 
   group('the three pills over the queue', () {
     Future<void> openQueue(WidgetTester tester, double width, {double text = 1.0, String language = 'en'}) async {
-      final (backend, _) = await pumpApp(tester, prefs: {'language': language});
+      final (backend, _) = await pumpApp(
+        tester,
+        // The full cover has the icons alone
+        prefs: {'language': language, 'player_style': PlayerStyle.spotify.name},
+      );
       tester.view
         ..devicePixelRatio = 2
         ..physicalSize = Size(width * 2, 1800);

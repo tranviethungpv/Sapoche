@@ -10,7 +10,6 @@ import '../theme/palette.dart';
 import '../theme/theme.dart';
 import 'player/apple_music_player.dart';
 import 'player/centred_player.dart';
-import 'player/classic_player.dart';
 import 'player/landscape_player.dart';
 import 'player/look.dart';
 import 'player/parts.dart';
@@ -271,7 +270,12 @@ class _BodyState extends State<_Body> with TickerProviderStateMixin {
   @override
   Widget build(BuildContext context) {
     final media = MediaQuery.of(context);
-    final look = PlayerLook.of(widget.style);
+    final style = PlayerLook.of(widget.style);
+    final look =
+        widget.style == PlayerStyle.appleMusic &&
+            fullCoverIsSquare(media.size, media.padding)
+        ? style.copyWith(coverFlies: true)
+        : style;
     final shown = PlayerSheetScope.of(context).panel;
     // The full cover runs up under the status bar, whose icons are then on the picture: light ones
     final bleed =
@@ -317,13 +321,6 @@ class _BodyState extends State<_Body> with TickerProviderStateMixin {
             onChoose: _choose,
           )
         : switch (widget.style) {
-      PlayerStyle.classic => ClassicPlayer(
-        controller: _c,
-        current: widget.current,
-        panel: panel,
-        onPanel: _show,
-        onChoose: _choose,
-      ),
       PlayerStyle.spotify => SpotifyPlayer(
         controller: _c,
         current: widget.current,
@@ -362,7 +359,6 @@ class _BodyState extends State<_Body> with TickerProviderStateMixin {
                     builder: (context, _) => PlayerBackdrop(
                       coverUrl: widget.current.thumb,
                       moving: _c.isPlaying,
-                      vivid: widget.style == PlayerStyle.appleMusic,
                     ),
                   ),
                 // The safe area keeps the player clear of a notch at the side. Reactions in the room fly up over all of
@@ -373,7 +369,7 @@ class _BodyState extends State<_Body> with TickerProviderStateMixin {
                   child: _PopupTheme(
                     // Plain-page theme matching the player's own brightness: dark glass over the dark full-cover player
                     // even when the app is light (light glass over a dark cover turns hazy and loses contrast), and the
-                    // plain light theme for classic/cards
+                    // plain light theme for the cards
                     theme: Theme.of(context),
                     child: ReactionShower(
                       controller: _c,

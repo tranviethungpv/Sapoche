@@ -127,7 +127,7 @@ class ShotScreen {
     this.listen = false,
     this.only,
     this.comments,
-    this.style = PlayerStyle.classic,
+    this.style = PlayerStyle.defaultStyle,
     this.windows,
     this.sync,
     this.signedIn,

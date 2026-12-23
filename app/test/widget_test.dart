@@ -284,17 +284,17 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 700));
 
-    await tester.tap(find.byTooltip('Sleep timer'));
-    await tester.pumpAndSettle();
+    await tapInMore(tester, 'Sleep timer');
     await tester.tap(find.text('30 minutes'));
     await tester.pumpAndSettle();
     expect(backend.calls.last, 'sleep time 30');
 
     backend.emit(const SleepEvent(SleepState(mode: SleepMode.song)));
     await tester.pumpAndSettle();
-    expect(find.text('Stops after this song'), findsOneWidget);
+    final chip = find.byKey(const ValueKey('sleep-chip'));
+    expect(chip, findsOneWidget);
 
-    await tester.tap(find.text('Stops after this song'));
+    await tester.tap(chip);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Turn off timer'));
     await tester.pumpAndSettle();

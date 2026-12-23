@@ -10,11 +10,10 @@ import '../../data/room_controller.dart';
 import '../../strings.dart';
 import '../../theme/theme.dart';
 import '../connect_ui.dart';
-import '../player_sheet.dart';
 import '../widgets/edge_fade.dart';
 import '../widgets/playback_bar.dart';
 import '../widgets/volume_bar.dart';
-import 'apple_music_player.dart' show FullCoverPicture, PlayerQuality;
+import 'apple_music_player.dart' show PlayerQuality;
 import 'comments_view.dart';
 import 'landscape_player.dart' show snapRect, snapToPixels;
 import 'lyrics_ticker.dart';
@@ -25,8 +24,7 @@ import 'up_next_view.dart';
 
 /// Where the player of the full cover puts its parts in the window of a tablet on its side or a computer, as Apple Music
 /// does on an iPad: one column in the middle (the cover, the song, its bar and buttons), which goes to the left when a
-/// panel opens at its right (`docs/systems/ui-apple.md`, "iPad"). The cover in it is Sapoche's own, not Apple's plain
-/// square (owner 2026-12-23): it runs up to the window's top, and its foot and sides melt into the colours behind it.
+/// panel opens at its right (`docs/systems/ui-apple.md`, "iPad").
 @immutable
 class CentredFrame {
   const CentredFrame({
@@ -57,18 +55,11 @@ class CentredFrame {
   static const _ticker = 30.0;
   static const _gap = 8.0;
 
-  /// How far the song stands over the melted foot of the cover.
-  static const _overlap = 56.0;
-
   /// The cover with the controls under it.
   final Rect column;
 
   /// The cover, or the picture of a video, at the top of [column].
   final Size art;
-
-  /// How wide the song and its controls are, under the middle of the cover: within what of it does not melt away.
-  double get controls =>
-      math.max(340.0, math.min(art.width * 0.84, 560.0)).floorToDouble();
 
   /// Where a panel is; it stays the same while the panel is closed, for it to fade out there.
   final Rect panel;
@@ -97,28 +88,24 @@ class CentredFrame {
         (volume ? _volume : 0) +
         (ticker ? _ticker + (kIsWeb ? 0 : _quality) : 0);
     // The cover is as large open as closed, so that the column only slides; a picture gives way to the panel
-    double whole(double v) => (v * ratio).floor() / ratio;
     final double w, h;
     if (video) {
       final widest = open ? (u * 0.45).clamp(320.0, 560.0) : u * 0.78;
       h = math.max(90.0, math.min(v - under, widest * 9 / 16));
       w = h * 16 / 9;
     } else {
-      // From the window's top, with the song over its foot: in a high window taller than it is wide
-      final room = math.max(120.0, top + v - under + _gap + _overlap);
-      w = whole(math.min(room, u * 0.5).clamp(120.0, 760.0));
-      h = whole(math.min(room, w * 1.25));
+      w = h = math.min(v - under, u * 0.45).clamp(120.0, 560.0).floorToDouble();
     }
     final cw = math.max(w, 340.0);
     final panelW = math.min(u - cw - between, 640.0);
     final x = left + (u - (cw + between + panelW)) / 2;
-    final block = video ? math.min(v, h + under) : top + v;
+    final block = math.min(v, h + under);
     return CentredFrame(
       // The place on whole pixels and the size as it is, for it to be the same open and closed
       column:
           Offset(
             snapToPixels(open ? x : left + (u - cw) / 2, ratio),
-            video ? snapToPixels(top + (v - block) / 2, ratio) : 0,
+            snapToPixels(top + (v - block) / 2, ratio),
           ) &
           Size(cw, block),
       art: Size(w, h),
@@ -217,11 +204,8 @@ class CentredPlayer extends StatelessWidget {
                       ModeToggle(controller: controller),
                     ],
                   ),
-                  // On the picture where the column is under it
                   PlayerGrabber(
-                    color: open || video
-                        ? context.palette.text.withValues(alpha: 0.4)
-                        : const Color(0xB3FFFFFF),
+                    color: context.palette.text.withValues(alpha: 0.4),
                   ),
                 ],
               ),
@@ -240,101 +224,55 @@ class CentredPlayer extends StatelessWidget {
   }
 
   Widget _column(BuildContext context, CentredFrame f, bool volume) {
-    final sheet = PlayerSheetScope.of(context);
-    final video = controller.snapshot.video;
-    const melt = FullCoverPicture.columnMelt;
-    final under = video
-        ? f.art.height + CentredFrame._gap
-        : f.art.height - CentredFrame._overlap;
-    return Stack(
-      alignment: Alignment.topCenter,
+    return Column(
       children: [
         SizedBox(
           width: f.art.width,
           height: f.art.height,
-          child: video
-              ? PlayerCoverArt(
-                  controller: controller,
-                  current: current,
-                  size: f.art.width,
-                )
-              : melt.wrap(
-                  Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      CoverSlot(
-                        controller: sheet,
-                        child: FullCoverPicture(
-                          pageCover: sheet.pageCover,
-                          url: current.thumb,
-                          width: f.art.width,
-                          height: f.art.height,
-                          melt: melt,
-                        ),
-                      ),
-                      // A little dark at the top for the grabber; the clock and the notices are not over the picture
-                      const Align(
-                        alignment: Alignment.topCenter,
-                        child: SizedBox(
-                          width: double.infinity,
-                          height: 80,
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              gradient: LinearGradient(
-                                begin: Alignment.topCenter,
-                                end: Alignment.bottomCenter,
-                                colors: [
-                                  Color(0x47000000),
-                                  Color(0x1F000000),
-                                  Color(0x00000000),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+          child: PlayerCoverArt(
+            controller: controller,
+            current: current,
+            size: f.art.width,
+          ),
         ),
-        Positioned(
-          top: under,
-          bottom: 0,
-          width: f.controls,
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.topCenter,
-            child: SizedBox(
-              width: f.controls,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  PlayerTitleRow(controller: controller, current: current),
-                  if (f.ticker)
-                    PanelHides(
-                      hidden: panel != NowPlayingPanel.cover,
-                      child: LyricsTicker(
-                        controller: controller,
-                        track: current,
+        const SizedBox(height: CentredFrame._gap),
+        Expanded(
+          child: LayoutBuilder(
+            builder: (context, box) => FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.topCenter,
+              child: SizedBox(
+                width: math.min(box.maxWidth, 560),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    PlayerTitleRow(controller: controller, current: current),
+                    if (f.ticker)
+                      PanelHides(
+                        hidden: panel != NowPlayingPanel.cover,
+                        child: LyricsTicker(
+                          controller: controller,
+                          track: current,
+                        ),
                       ),
+                    PlaybackBar(
+                      controller: controller,
+                      snug: true,
+                      middle: f.ticker && !kIsWeb
+                          ? PlayerQuality(controller: controller)
+                          : null,
                     ),
-                  PlaybackBar(
-                    controller: controller,
-                    snug: true,
-                    middle: f.ticker && !kIsWeb
-                        ? PlayerQuality(controller: controller)
-                        : null,
-                  ),
-                  TransportRow(
-                    controller: controller,
-                    shuffleRepeat: true,
-                    snug: true,
-                  ),
-                  if (volume) ...[
-                    const SizedBox(height: 4),
-                    VolumeBar(controller: controller),
+                    TransportRow(
+                      controller: controller,
+                      shuffleRepeat: true,
+                      snug: true,
+                    ),
+                    if (volume) ...[
+                      const SizedBox(height: 4),
+                      VolumeBar(controller: controller),
+                    ],
                   ],
-                ],
+                ),
               ),
             ),
           ),

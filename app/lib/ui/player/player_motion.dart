@@ -183,9 +183,8 @@ class CoverSpring extends Curve {
   }
 }
 
-/// Where a cover melts into the colours behind it: from [footSolid] of its height down to [footClear] it fades out, from
-/// [rightSolid] of its width to [rightClear], and from [leftSolid] back to [leftClear]. 1 and 1 (0 and 0 at the left) is
-/// no melt on that edge.
+/// Where a cover melts into the colours behind it: from [footSolid] of its height down to [footClear] it fades out, and
+/// from [rightSolid] of its width to [rightClear]. 1 and 1 is no melt on that edge.
 @immutable
 class CoverMelt {
   const CoverMelt({
@@ -193,18 +192,13 @@ class CoverMelt {
     this.footClear = 1,
     this.rightSolid = 1,
     this.rightClear = 1,
-    this.leftSolid = 0,
-    this.leftClear = 0,
   });
 
   static const none = CoverMelt();
 
   final double footSolid, footClear, rightSolid, rightClear;
-  final double leftSolid, leftClear;
 
-  bool get _sides => rightSolid < 0.999 || leftSolid > 0.001;
-
-  bool get melts => footSolid < 0.999 || _sides;
+  bool get melts => footSolid < 0.999 || rightSolid < 0.999;
 
   static CoverMelt lerp(CoverMelt a, CoverMelt b, double t) {
     double l(double x, double y) => (x + (y - x) * t).clamp(0.0, 1.0);
@@ -213,45 +207,17 @@ class CoverMelt {
       footClear: l(a.footClear, b.footClear),
       rightSolid: l(a.rightSolid, b.rightSolid),
       rightClear: l(a.rightClear, b.rightClear),
-      leftSolid: l(a.leftSolid, b.leftSolid),
-      leftClear: l(a.leftClear, b.leftClear),
     );
   }
 
-  static const _none = Color(0x00000000), _all = Color(0xFF000000);
-
-  /// The masks of the foot and of the two sides, for a [ShaderMask] with [BlendMode.dstIn].
-  Shader _foot(Rect rect) => LinearGradient(
-    begin: Alignment.topCenter,
-    end: Alignment.bottomCenter,
-    colors: const [_all, _all, _none],
-    stops: [0, footSolid, math.max(footSolid, footClear)],
-  ).createShader(rect);
-
-  Shader _side(Rect rect) {
-    if (leftSolid <= 0.001) {
-      return LinearGradient(
-        colors: const [_all, _all, _none],
-        stops: [0, rightSolid, math.max(rightSolid, rightClear)],
+  /// The mask of one edge, for a [ShaderMask] with [BlendMode.dstIn].
+  static Shader _edge(Rect rect, bool foot, double solid, double clear) =>
+      LinearGradient(
+        begin: foot ? Alignment.topCenter : Alignment.centerLeft,
+        end: foot ? Alignment.bottomCenter : Alignment.centerRight,
+        colors: const [Color(0xFF000000), Color(0xFF000000), Color(0x00000000)],
+        stops: [0, solid, math.max(solid, clear)],
       ).createShader(rect);
-    }
-    // Both sides, in the middle of the colours they melt into: eased at each end, for a straight one shows a line where
-    // it begins and where it ends
-    Color at(double k) => Color.fromRGBO(0, 0, 0, k * k * (3 - 2 * k));
-    const n = 6;
-    return LinearGradient(
-      colors: [
-        for (var i = 0; i <= n; i++) at(i / n),
-        for (var i = n; i >= 0; i--) at(i / n),
-      ],
-      stops: [
-        for (var i = 0; i <= n; i++)
-          leftClear + (leftSolid - leftClear) * i / n,
-        for (var i = n; i >= 0; i--)
-          rightClear + (rightSolid - rightClear) * i / n,
-      ],
-    ).createShader(rect);
-  }
 
   /// [child] under this melt.
   Widget wrap(Widget child) {
@@ -259,14 +225,14 @@ class CoverMelt {
     if (footSolid < 0.999) {
       w = ShaderMask(
         blendMode: BlendMode.dstIn,
-        shaderCallback: _foot,
+        shaderCallback: (r) => _edge(r, true, footSolid, footClear),
         child: w,
       );
     }
-    if (_sides) {
+    if (rightSolid < 0.999) {
       w = ShaderMask(
         blendMode: BlendMode.dstIn,
-        shaderCallback: _side,
+        shaderCallback: (r) => _edge(r, false, rightSolid, rightClear),
         child: w,
       );
     }
@@ -529,8 +495,7 @@ class CoverFlight {
       CoverMelt.lerp(fromMelt, toMelt, t.clamp(0.0, 1.0));
 
   List<BoxShadow> shadowsAt(double t) =>
-      BoxShadow.lerpList(fromShadows, toShadows, t.clamp(0.0, 1.0)) ??
-      const [];
+      BoxShadow.lerpList(fromShadows, toShadows, t.clamp(0.0, 1.0)) ?? const [];
 }
 
 /// A place a cover stands in: hidden while a cover flies to it or from it, so that the two are never seen at once.
@@ -897,9 +862,7 @@ class StaysPut extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final shown = context
-        .dependOnInheritedWidgetOfExactType<_Carried>()
-        ?.shown;
+    final shown = context.dependOnInheritedWidgetOfExactType<_Carried>()?.shown;
     final still = _Carried(shown: null, child: child);
     if (shown == null) return still;
     return ListenableBuilder(
@@ -1160,7 +1123,12 @@ class _LeavingPainter extends CustomPainter {
       Offset.zero & was,
       Paint()
         ..filterQuality = FilterQuality.low
-        ..color = Color.fromRGBO(0, 0, 0, 1 - Curves.easeIn.transform(gone.value)),
+        ..color = Color.fromRGBO(
+          0,
+          0,
+          0,
+          1 - Curves.easeIn.transform(gone.value),
+        ),
     );
   }
 

@@ -34,7 +34,7 @@ Future<FakeBackend> pumpTv(
   WidgetTester tester, {
   double width = 1920,
   double height = 1080,
-  PlayerStyle style = PlayerStyle.classic,
+  PlayerStyle style = PlayerStyle.defaultStyle,
   bool video = false,
   void Function(FakeBackend backend)? prepare,
 }) async {

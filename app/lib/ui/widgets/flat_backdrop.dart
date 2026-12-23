@@ -5,8 +5,8 @@ import '../../theme/theme.dart';
 import '../cover_glow.dart';
 import 'motion.dart';
 
-/// The ground of the player in the style of cards: one colour, that of the top of the picture the classic player and
-/// the full cover are drawn on ([CoverGlow.ground]), fading down to near black (to a pale tint of itself in the light
+/// The ground of the player in the style of cards: one colour, that of the top of the blurred cover
+/// ([CoverGlow.ground]), fading down to near black (to a pale tint of itself in the light
 /// theme), standing still. It changes from song to song by fading.
 class FlatBackdrop extends StatefulWidget {
   const FlatBackdrop({super.key, required this.coverUrl});
@@ -42,7 +42,9 @@ class _FlatBackdropState extends State<FlatBackdrop> {
   Future<void> _load() async {
     final url = widget.coverUrl;
     final light = _light!;
-    final tone = url == null ? null : await CoverGlow.ground(url, light: light, vivid: light);
+    final tone = url == null
+        ? null
+        : await CoverGlow.ground(url, light: light, vivid: light);
     if (!mounted || widget.coverUrl != url || _light != light) return;
     setState(() => _tone = tone);
   }

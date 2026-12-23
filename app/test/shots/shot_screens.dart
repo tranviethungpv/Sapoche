@@ -831,39 +831,15 @@ final shotScreens = <ShotScreen>[
     await _state(t, b, const RoomSnapshot());
     await _search(t, 'zzzz');
   }),
-  ShotScreen('player', bigText: true, listen: true, (t, b) async {
-    await _playing(t, b);
-    await _openPlayer(t);
-  }),
-  ShotScreen('player-lyrics', prepare: (b) => b.lyricsResult = lyricsData, listen: true, (t, b) async {
-    await _playing(t, b);
-    await _openPlayer(t);
-    await t.tap(find.byTooltip(S.lyrics));
-    await _settle(t);
-  }),
-  ShotScreen('player-comments', listen: true, prepare: (b) => b.radioResult = const SongRadio(tracks: [longViVideo]), (t, b) async {
-    await _playing(t, b);
-    await _openPlayer(t);
-    await t.tap(find.byTooltip(S.youtubeComments));
-    await _settle(t);
-  }),
   ShotScreen('player-comments-off', listen: true, comments: shotCommentsOff, (t, b) async {
     await _playing(t, b);
     await _openPlayer(t);
-    await t.tap(find.byTooltip(S.youtubeComments));
-    await _settle(t);
+    await _fromMore(t, S.comments);
   }),
   ShotScreen('player-comments-failed', listen: true, comments: shotCommentsFail, (t, b) async {
     await _playing(t, b);
     await _openPlayer(t);
-    await t.tap(find.byTooltip(S.youtubeComments));
-    await _settle(t);
-  }),
-  ShotScreen('player-queue', listen: true, (t, b) async {
-    await _playing(t, b);
-    await _openPlayer(t);
-    await t.tap(find.byTooltip(S.upNext));
-    await _settle(t);
+    await _fromMore(t, S.comments);
   }),
   ShotScreen('player-queue-groups', listen: true, (t, b) async {
     await _state(t, b, splitQueue());
@@ -1310,9 +1286,8 @@ final shotScreens = <ShotScreen>[
     b.emit(SleepEvent(SleepState(mode: SleepMode.time, endsAt: now.add(const Duration(minutes: 12, seconds: 34)))));
     await _openPlayer(t);
   }),
-  // The three on a phone on its side, each with a small layout of its own (beside the pages, or a sheet when too narrow)
+  // Both styles on a phone on its side, each with a small layout of its own (beside the pages, or a sheet when too narrow)
   for (final (style, suffix) in [
-    (PlayerStyle.classic, ''),
     (PlayerStyle.spotify, '-spotify'),
     (PlayerStyle.appleMusic, '-apple'),
   ]) ...[
@@ -1379,7 +1354,6 @@ List<ShotScreen> _tvScreens() => [
     await _settle(t);
   }),
   for (final (style, suffix) in [
-    (PlayerStyle.classic, ''),
     (PlayerStyle.spotify, '-spotify'),
     (PlayerStyle.appleMusic, '-apple'),
   ]) ...[
@@ -1403,11 +1377,9 @@ List<ShotScreen> _tvScreens() => [
   ],
 ];
 
-/// The player on its side on a tablet and a computer, in each style: with the cover (and on a computer the third column),
-/// the lyrics and the queue.
+/// The player on its side on a tablet and a computer, in each style: with the cover and the lyrics.
 List<ShotScreen> _wideScreens() => [
   for (final (style, suffix) in [
-    (PlayerStyle.classic, ''),
     (PlayerStyle.spotify, '-spotify'),
     (PlayerStyle.appleMusic, '-apple'),
   ]) ...[
@@ -1431,11 +1403,10 @@ Future<void> _fromMore(WidgetTester t, String label) async {
   await _settle(t);
 }
 
-/// The player screens of one style of the full player, named like the classic ones with [suffix] after. The style of
+/// The player screens of one style of the full player, with [suffix] after their names. The style of
 /// cards has no button for the lyrics or the comments: they are cards under the cover, reached by scrolling.
 List<ShotScreen> _playerStyleScreens(PlayerStyle style, String suffix) {
   Future<void> card(WidgetTester t, String title) async {
-    // A wide window has no cards: the places and the buttons are the classic player's
     if (find.byTooltip(title).evaluate().isNotEmpty) {
       await t.tap(find.byTooltip(title));
       return _settle(t);
@@ -1472,7 +1443,7 @@ List<ShotScreen> _playerStyleScreens(PlayerStyle style, String suffix) {
       await _playing(t, b, video: true);
       await _openPlayer(t, settle: false);
     }),
-    ShotScreen('player-$suffix', style: style, prepare: (b) => b.lyricsResult = lyricsData, listen: true, (t, b) async {
+    ShotScreen('player-$suffix', style: style, bigText: true, prepare: (b) => b.lyricsResult = lyricsData, listen: true, (t, b) async {
       await _playing(t, b);
       await _openPlayer(t);
     }),

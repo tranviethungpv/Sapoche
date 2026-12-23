@@ -262,7 +262,7 @@ void main() {
     });
 
     videoTest(
-      'the player on its side on a tablet keeps the picture at the left, beside the controls',
+      'the player on its side on a tablet keeps the picture in its own shape, over the controls',
       (tester) async {
         await openVideo(
           tester,
@@ -280,12 +280,10 @@ void main() {
           ),
         );
         final bar = tester.getRect(find.byType(PlaybackBar));
-        // The player is the whole window; the picture is at the left of the seek bar, in its own shape
         expect(tester.getRect(find.byType(NowPlayingPage)), const Rect.fromLTWH(0, 0, 1280, 800));
-        expect(video.right, lessThanOrEqualTo(bar.left + 0.5));
+        expect(video.bottom, lessThanOrEqualTo(bar.top + 0.5));
         expect(video.width / video.height, closeTo(9 / 16, 0.01));
         expect(video.top, greaterThanOrEqualTo(-0.5));
-        expect(video.bottom, lessThanOrEqualTo(800.5));
       },
     );
   });
