@@ -20,6 +20,7 @@ class PlaybackBar extends StatefulWidget {
     this.compact = false,
     this.inline = false,
     this.middle,
+    this.snug = false,
   });
 
   final RoomController controller;
@@ -33,6 +34,9 @@ class PlaybackBar extends StatefulWidget {
 
   /// Between the two times, in the line under the bar (the quality of the sound).
   final Widget? middle;
+
+  /// The times take up only the room they are seen in: what follows stands close under them, as on Apple's iPad.
+  final bool snug;
 
   @override
   State<PlaybackBar> createState() => _PlaybackBarState();
@@ -177,24 +181,35 @@ class _PlaybackBarState extends State<PlaybackBar> {
         },
       );
     }
+    // Up under the line, as close as when the place round it was 28 high
+    final up = (barTouchHeight(context, 28) - 28) / 2;
+    final times = Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        elapsed,
+        if (widget.middle != null)
+          Expanded(child: Center(heightFactor: 1, child: widget.middle)),
+        left,
+      ],
+    );
+    if (widget.snug) {
+      return Stack(
+        children: [
+          Positioned(left: 0, right: 0, top: 0, child: bar),
+          // Over the place round the line, for what is between the times to be touched in all of its own
+          Padding(
+            padding: EdgeInsets.only(top: barTouchHeight(context, 28) - up),
+            child: times,
+          ),
+        ],
+      );
+    }
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
         bar,
-        // Up under the line, as close as when the place round it was 28 high
-        Transform.translate(
-          offset: Offset(0, -(barTouchHeight(context, 28) - 28) / 2),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              elapsed,
-              if (widget.middle != null)
-                Expanded(child: Center(heightFactor: 1, child: widget.middle)),
-              left,
-            ],
-          ),
-        ),
+        Transform.translate(offset: Offset(0, -up), child: times),
       ],
     );
   }

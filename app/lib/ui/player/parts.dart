@@ -62,10 +62,15 @@ class TransportRow extends StatelessWidget {
     required this.controller,
     this.playSize = 72,
     this.shuffleRepeat,
+    this.snug = false,
   });
 
   final RoomController controller;
   final double playSize;
+
+  /// The five bare glyphs at the sizes and distances Apple Music has them on an iPad (`docs/systems/ui-apple.md`): they
+  /// stand under a cover that is to be the largest thing there, whatever [playSize] says.
+  final bool snug;
 
   /// Whether shuffle and repeat stand at the two ends; the look of the player says when this is null.
   final bool? shuffleRepeat;
@@ -77,6 +82,7 @@ class TransportRow extends StatelessWidget {
     // Without a disc the glyph is all there is, so it gets the room the disc would have had
     final bare = look.disc == PlayDisc.bare;
     final ends = shuffleRepeat ?? look.shuffleRepeat;
+    if (snug) return _snug(look);
     // Shuffle and repeat take a place each at the sides: the rest is a little smaller to keep them on a narrow screen
     final skip = bare
         ? (ends ? 44.0 : 56.0)
@@ -124,6 +130,42 @@ class TransportRow extends StatelessWidget {
       ),
     );
   }
+
+  Widget _snug(PlayerLook look) => ListenableBuilder(
+    listenable: controller.playState,
+    builder: (context, _) => Row(
+      children: [
+        const Spacer(flex: 3),
+        ShuffleButton(controller: controller, bare: true),
+        const Spacer(flex: 2),
+        SkipButton(
+          forward: false,
+          onPressed: controller.prev,
+          size: 40,
+          fast: look.rewindGlyphs,
+        ),
+        const Spacer(flex: 8),
+        PlayPauseButton(
+          playing: controller.isPlaying,
+          starting: controller.isStarting,
+          onPressed: controller.togglePlay,
+          size: 56,
+          glyphSize: 60,
+          filled: false,
+        ),
+        const Spacer(flex: 8),
+        SkipButton(
+          forward: true,
+          onPressed: controller.next,
+          size: 40,
+          fast: look.rewindGlyphs,
+        ),
+        const Spacer(flex: 2),
+        RepeatButton(controller: controller, bare: true),
+        const Spacer(flex: 3),
+      ],
+    ),
+  );
 }
 
 /// Closes the player. The grabber of the upright player is too small a mark when the phone is on its side.

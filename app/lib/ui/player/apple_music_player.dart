@@ -659,9 +659,16 @@ class _CompactCover extends StatelessWidget {
 /// sample rate too, for a while. Hidden until the player knows what it is playing (and never shown on the web, where
 /// YouTube's frame hides it).
 class PlayerQuality extends StatefulWidget {
-  const PlayerQuality({super.key, required this.controller});
+  const PlayerQuality({
+    super.key,
+    required this.controller,
+    this.alignment = Alignment.topCenter,
+  });
 
   final RoomController controller;
+
+  /// Where the words are in the place that answers a touch: level with the times of the bar, unless it stands elsewhere.
+  final Alignment alignment;
 
   /// The height it keeps under the seek bar, whether the format is known yet or not: a finger's.
   static const height = 44.0;
@@ -713,9 +720,8 @@ class _PlayerQualityState extends State<PlayerQuality> {
             onTap: _touch,
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 8),
-              // Level with the times: the place that answers a touch reaches down from them
               child: Align(
-                alignment: Alignment.topCenter,
+                alignment: widget.alignment,
                 widthFactor: 1,
                 child: AnimatedSwitcher(
                   duration: Motion.of(context, Motion.short),

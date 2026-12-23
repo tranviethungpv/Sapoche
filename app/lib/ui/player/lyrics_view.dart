@@ -23,10 +23,18 @@ import '../widgets/spinner.dart';
 /// The words of the song. With times they run along with the music like in Apple Music: the line being sung is
 /// bright and stays where the eye is, and a touch on a line jumps the song there.
 class LyricsView extends StatefulWidget {
-  const LyricsView({super.key, required this.controller, required this.track});
+  const LyricsView({
+    super.key,
+    required this.controller,
+    required this.track,
+    this.large = false,
+  });
 
   final RoomController controller;
   final Track track;
+
+  /// The lines at the size Apple Music has them on an iPad on its side, for a panel wide enough for them.
+  final bool large;
 
   @override
   State<LyricsView> createState() => _LyricsViewState();
@@ -77,7 +85,11 @@ class _LyricsViewState extends State<LyricsView> {
         return _Reading(
           controller: widget.controller,
           child: lyrics.synced
-              ? _SyncedLyrics(controller: widget.controller, lyrics: lyrics)
+              ? _SyncedLyrics(
+                  controller: widget.controller,
+                  lyrics: lyrics,
+                  large: widget.large,
+                )
               : _PlainLyrics(text: lyrics.plain ?? ''),
         );
       },
@@ -159,10 +171,15 @@ class _PlainLyrics extends StatelessWidget {
 }
 
 class _SyncedLyrics extends StatefulWidget {
-  const _SyncedLyrics({required this.controller, required this.lyrics});
+  const _SyncedLyrics({
+    required this.controller,
+    required this.lyrics,
+    required this.large,
+  });
 
   final RoomController controller;
   final Lyrics lyrics;
+  final bool large;
 
   @override
   State<_SyncedLyrics> createState() => _SyncedLyricsState();
@@ -247,7 +264,11 @@ class _SyncedLyricsState extends State<_SyncedLyrics> {
         (PlayerLookScope.of(context).bigLyrics
                 ? text.headlineMedium
                 : text.headlineSmall)
-            ?.copyWith(fontWeight: FontWeight.w800, height: 1.25);
+            ?.copyWith(
+              fontWeight: FontWeight.w800,
+              height: 1.25,
+              fontSize: widget.large ? 34 : null,
+            );
     final lines = widget.lyrics.lines;
     // The full cover blurs the lines the more, the further they are from the one being sung, as Apple Music does; not
     // on a TV, nor where the effects are lightened: each line is a layer of its own

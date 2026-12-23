@@ -18,8 +18,10 @@ import 'package:sapoche/ui/player/parts.dart';
 import 'package:sapoche/ui/player/up_next_view.dart';
 import 'package:sapoche/ui/player_sheet.dart';
 import 'package:sapoche/ui/widgets/motion.dart' show Waits;
+import 'package:sapoche/ui/widgets/playback_bar.dart';
 import 'package:sapoche/ui/widgets/player_bar.dart';
 import 'package:sapoche/ui/widgets/transport.dart' show PlayPauseButton;
+import 'package:sapoche/ui/widgets/volume_bar.dart';
 
 import 'fake_backend.dart';
 import 'landscape_test.dart' show inside, resize;
@@ -422,6 +424,63 @@ void main() {
           expect(open.panel.right, lessThanOrEqualTo(size.width - 30), reason: '$size');
           expect(open.art.height, greaterThanOrEqualTo(180), reason: '$size');
         }
+      }
+    });
+
+    test('the cover is the largest thing there, as on an iPad', () {
+      double cover(Size size, EdgeInsets padding) => CentredFrame.of(
+        size,
+        padding,
+        open: false,
+        video: false,
+        volume: true,
+        ratio: 2,
+      ).art.width;
+      // Apple Music on the 11 inch iPad: 465 of 1210 (docs/systems/ui-apple.md)
+      expect(cover(const Size(1210, 834), EdgeInsets.zero), closeTo(465, 12));
+      // A 16:10 Android tablet, lower and with a taskbar
+      expect(
+        cover(const Size(1205, 753), const EdgeInsets.only(top: 24, bottom: 48)),
+        greaterThan(365),
+      );
+    });
+
+    testWidgets('the controls are as wide as the cover and close under it, drawn at their own size', (tester) async {
+      for (final size in [(1210.0, 834.0), (1205.0, 705.0), (1440.0, 900.0)]) {
+        await openFull(tester, size);
+        Rect of(Type type) => tester.getRect(find.descendant(of: find.byType(CentredPlayer), matching: find.byType(type)).first);
+        final cover = of(CoverSlot);
+        for (final type in [PlayerTitleRow, PlaybackBar, TransportRow, VolumeBar]) {
+          expect(of(type).width, closeTo(cover.width, 1), reason: '$type at $size');
+        }
+        expect(of(TransportRow).height, closeTo(56, 1), reason: '$size: not shrunk to fit');
+        expect(of(PlayerTitleRow).top - cover.bottom, lessThan(12), reason: '$size');
+        // The quality of the sound, or the running line of the lyrics, is all that stands between
+        expect(of(VolumeBar).bottom - cover.bottom, lessThan(280), reason: '$size');
+        // Small to look at, a finger's width to touch
+        final buttons = find.descendant(of: find.byType(TransportRow), matching: find.byType(IconButton));
+        expect(buttons, findsAtLeastNWidgets(4), reason: '$size');
+        for (final button in buttons.evaluate()) {
+          expect(button.size!.shortestSide, greaterThanOrEqualTo(48), reason: '${button.widget} at $size');
+        }
+        // The quality of the sound is between the times where there is the height, else in the row of the output
+        final quality = of(PlayerQuality);
+        if (size.$2 > 780) {
+          expect(quality.center.dx, closeTo(cover.center.dx, 10), reason: '$size');
+        } else {
+          expect(quality.right, lessThan(cover.left), reason: '$size');
+          expect(quality.center.dy, closeTo(tester.getRect(within(find.byTooltip(S.lyrics)).last).center.dy, 2), reason: '$size');
+        }
+        expect(tester.takeException(), isNull);
+      }
+    });
+
+    testWidgets('the words of the song are large where the panel is wide', (tester) async {
+      for (final (size, large) in [((1210.0, 834.0), 34.0), ((800.0, 600.0), 28.0)]) {
+        await openFull(tester, size);
+        await show(tester, NowPlayingPanel.lyrics);
+        final line = tester.widget<Text>(find.descendant(of: find.byType(LyricsView), matching: find.byType(Text)).first);
+        expect(line.style?.fontSize, large, reason: '$size');
       }
     });
 
