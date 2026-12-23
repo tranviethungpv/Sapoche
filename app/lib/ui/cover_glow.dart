@@ -61,7 +61,8 @@ class CoverGlow {
 
   static const _linearLutSize = 2048;
   static final Uint8List _linearToSrgb = Uint8List.fromList([
-    for (var i = 0; i < _linearLutSize; i++) _channelToSrgb(i / (_linearLutSize - 1)),
+    for (var i = 0; i < _linearLutSize; i++)
+      _channelToSrgb(i / (_linearLutSize - 1)),
   ]);
 
   static double _channelToLinear(double c) =>
@@ -226,14 +227,24 @@ class CoverGlow {
   static Future<ui.Image?> page(String url, {bool light = false}) =>
       _of(url, light, page: true);
 
+  /// The same mesh thinning out to nothing at its foot: the glow along the top of the pages that are not about one
+  /// cover (home, library, settings), in the colours of the song playing.
+  static Future<ui.Image?> top(String url, {bool light = false}) =>
+      _of(url, light, page: true, fades: true);
+
   static Future<ui.Image?> _of(
     String url,
     bool light, {
     bool page = false,
+    bool fades = false,
     bool vivid = false,
   }) {
     final key =
-        '${page ? 'page ' : ''}${vivid ? 'vivid-' : ''}${light ? 'light' : 'dark'} $url';
+        '${fades
+            ? 'top '
+            : page
+            ? 'page '
+            : ''}${vivid ? 'vivid-' : ''}${light ? 'light' : 'dark'} $url';
     final image = _cache.remove(key);
     if (image != null) {
       // Most recently used goes last
@@ -241,7 +252,13 @@ class CoverGlow {
       return Future.value(image);
     }
     return _pending.putIfAbsent(key, () async {
-      final image = await _make(url, light, page: page, vivid: vivid);
+      final image = await _make(
+        url,
+        light,
+        page: page,
+        fades: fades,
+        vivid: vivid,
+      );
       // A cover that did not come (a slow network, no network) is asked for again the next time, not given up on
       if (image != null) _remember(key, image);
       _pending.remove(key);
@@ -261,13 +278,14 @@ class CoverGlow {
     String url,
     bool light, {
     bool page = false,
+    bool fades = false,
     bool vivid = false,
   }) async {
     final small = await _load(url);
     if (small == null) return null;
     try {
       return page
-          ? await renderPage(small, light: light)
+          ? await renderPage(small, light: light, fades: fades)
           : await render(small, light: light, vivid: vivid);
     } finally {
       small.dispose();
@@ -355,10 +373,12 @@ class CoverGlow {
   /// The colours of a page, in the manner of Apple Music's mesh of colours: the cover is not blurred but
   /// reduced to a [grid] of patches of colour, which are smoothed into one another. No shape of the cover is left (a
   /// face stretched across a page is a smear), only where its colours are, and they are brought up as in [render]. It
-  /// is see-through, more so towards the foot, over the ground of the page. Public so that it can be tested.
+  /// is see-through, more so towards the foot, over the ground of the page, or gone there when it [fades]. Public so
+  /// that it can be tested.
   static Future<ui.Image> renderPage(
     ui.Image cover, {
     bool light = false,
+    bool fades = false,
   }) async {
     final data = await cover.toByteData(format: ui.ImageByteFormat.rawRgba);
     final rgba = data?.buffer.asUint8List() ?? Uint8List(0);
@@ -405,7 +425,17 @@ class CoverGlow {
           ..shader = ui.Gradient.linear(
             area.topCenter,
             area.bottomCenter,
-            const [Color(0x99FFFFFF), Color(0x80FFFFFF), Color(0x66FFFFFF)],
+            fades
+                ? const [
+                    Color(0x99FFFFFF),
+                    Color(0x52FFFFFF),
+                    Color(0x00FFFFFF),
+                  ]
+                : const [
+                    Color(0x99FFFFFF),
+                    Color(0x80FFFFFF),
+                    Color(0x66FFFFFF),
+                  ],
             const [0, 0.5, 1],
           ),
       )

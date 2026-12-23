@@ -1,4 +1,5 @@
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
+
 import 'dart:math';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
@@ -31,8 +32,10 @@ double coverSize(MediaQueryData media, {double margin = playerMargin}) {
   // Everything except the cover needs about this much height (the seek bar, the buttons, the volume, the icons); the
   // cover takes what is left. Its side margins are the ones of Apple Music, 32 on each side
   final otherContent = 460.0 * playerScale(media);
-  return min(across, media.size.height - media.padding.vertical - otherContent)
-      .clamp(140.0, playerColumnMax - 2 * margin);
+  return min(
+    across,
+    media.size.height - media.padding.vertical - otherContent,
+  ).clamp(140.0, playerColumnMax - 2 * margin);
 }
 
 /// The side margin of the full player: the cover, the title, the seek bar and the buttons all start and end on it.
@@ -103,11 +106,29 @@ class ClassicPlayer extends StatelessWidget {
             children: [
               Expanded(
                 child: PlayerSwitcher(
+                  axis: Axis.vertical,
+                  depth: cover ? 0 : 1,
                   child: cover
                       ? Padding(
                           key: const ValueKey('cover'),
                           padding: const EdgeInsets.symmetric(horizontal: 16),
-                          child: CompactCover(controller: _c, current: current),
+                          child: Column(
+                            children: [
+                              Expanded(
+                                child: CompactCover(
+                                  controller: _c,
+                                  current: current,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              PlayerTitleRow(
+                                controller: _c,
+                                current: current,
+                                dense: true,
+                                extra: ModeToggle(controller: _c),
+                              ),
+                            ],
+                          ),
                         )
                       : PlayerPanelStage(
                           key: ValueKey(panel),
@@ -123,15 +144,6 @@ class ClassicPlayer extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: Column(
                   children: [
-                    if (cover) ...[
-                      const SizedBox(height: 4),
-                      PlayerTitleRow(
-                        controller: _c,
-                        current: current,
-                        dense: true,
-                        extra: ModeToggle(controller: _c),
-                      ),
-                    ],
                     const SizedBox(height: 6),
                     PlaybackBar(controller: _c, inline: true),
                     const SizedBox(height: 2),
@@ -186,6 +198,8 @@ class ClassicPlayer extends StatelessWidget {
         ModePill(controller: _c),
         Expanded(
           child: PlayerSwitcher(
+            axis: Axis.vertical,
+            depth: panel == NowPlayingPanel.cover ? 0 : 1,
             child: switch (panel) {
               NowPlayingPanel.cover => PlayerCoverStage(
                 key: const ValueKey('cover'),
@@ -329,11 +343,18 @@ class PlayerCoverStage extends StatelessWidget {
                 children: [
                   const Spacer(flex: _roomAbove),
                   Center(
-                    child: PlayerCoverArt(controller: controller, current: current, size: side),
+                    child: PlayerCoverArt(
+                      controller: controller,
+                      current: current,
+                      size: side,
+                    ),
                   ),
                   SizedBox(height: gap),
                   const Spacer(flex: _roomBetween),
-                  if (between != null) ...[between!, SizedBox(height: betweenGap)],
+                  if (between != null) ...[
+                    between!,
+                    SizedBox(height: betweenGap),
+                  ],
                   PlayerTitleRow(
                     controller: controller,
                     current: current,
@@ -427,69 +448,73 @@ class PlayerPanelStage extends StatelessWidget {
     final side = compact ? 16.0 : margin;
     return Column(
       children: [
-        Padding(
-          padding: compact
-              ? const EdgeInsets.fromLTRB(16, 0, 12, 6)
-              : EdgeInsets.fromLTRB(margin, 14, 20, 8),
-          child: Row(
-            children: [
-              Semantics(
-                button: true,
-                label: S.showCover,
-                excludeSemantics: true,
-                child: GestureDetector(
-                  onTap: onCover,
-                  // Even in a browser's Video mode: YouTube asks for a frame of 200 pixels, which is not the room a small
-                  // cover has, so the frame is hidden here (it plays on) as it is in Audio and under the closed player
-                  // Where the large cover shrinks to when a panel opens
-                  child: MorphSlot(
-                    url: current.thumb,
-                    radius: compact ? 6 : 10,
-                    natural: compact ? 40 : 56,
-                    child: Artwork(
+        StaysPut(
+          child: Padding(
+            padding: compact
+                ? const EdgeInsets.fromLTRB(16, 0, 12, 6)
+                : EdgeInsets.fromLTRB(margin, 14, 20, 8),
+            child: Row(
+              children: [
+                Semantics(
+                  button: true,
+                  label: S.showCover,
+                  excludeSemantics: true,
+                  child: GestureDetector(
+                    onTap: onCover,
+                    // Even in a browser's Video mode: YouTube asks for a frame of 200 pixels, which is not the room a small
+                    // cover has, so the frame is hidden here (it plays on) as it is in Audio and under the closed player
+                    // Where the large cover shrinks to when a panel opens
+                    child: MorphSlot(
                       url: current.thumb,
-                      size: compact ? 40 : 56,
                       radius: compact ? 6 : 10,
+                      natural: compact ? 40 : 56,
+                      child: Artwork(
+                        url: current.thumb,
+                        size: compact ? 40 : 56,
+                        radius: compact ? 6 : 10,
+                      ),
                     ),
                   ),
                 ),
-              ),
-              SizedBox(width: compact ? 8 : 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    MarqueeText(
-                      current.title,
-                      style: compact
-                          ? theme.titleSmall?.copyWith(
-                              fontWeight: FontWeight.w700,
-                            )
-                          : theme.titleMedium,
-                      rounds: MarqueeText.playerRounds,
-                    ),
-                    MarqueeText(
-                      current.artist,
-                      style: (compact ? theme.bodySmall : theme.bodyMedium)
-                          ?.copyWith(
-                            color: look.quietArtist ? p.textSecondary : p.link,
-                          ),
-                      rounds: MarqueeText.playerRounds,
-                    ),
-                  ],
+                SizedBox(width: compact ? 8 : 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      MarqueeText(
+                        current.title,
+                        style: compact
+                            ? theme.titleSmall?.copyWith(
+                                fontWeight: FontWeight.w700,
+                              )
+                            : theme.titleMedium,
+                        rounds: MarqueeText.playerRounds,
+                      ),
+                      MarqueeText(
+                        current.artist,
+                        style: (compact ? theme.bodySmall : theme.bodyMedium)
+                            ?.copyWith(
+                              color: look.quietArtist
+                                  ? p.textSecondary
+                                  : p.link,
+                            ),
+                        rounds: MarqueeText.playerRounds,
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-              LikeButton(
-                track: current,
-                size: compact ? 22 : 24,
-                star: look.star,
-              ),
-              PlayerMoreButton(
-                controller: controller,
-                current: current,
-                compact: compact,
-              ),
-            ],
+                LikeButton(
+                  track: current,
+                  size: compact ? 22 : 24,
+                  star: look.star,
+                ),
+                PlayerMoreButton(
+                  controller: controller,
+                  current: current,
+                  compact: compact,
+                ),
+              ],
+            ),
           ),
         ),
         Expanded(

@@ -1,4 +1,5 @@
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
+import 'widgets/ambient_backdrop.dart';
 import 'widgets/liquid/glass_surfaces.dart';
 import 'widgets/liquid/glass_snack_bar.dart';
 import 'account_dialogs.dart';
@@ -452,6 +453,7 @@ class _HomeShellState extends State<HomeShell>
     _sheet.addListener(_scheduleNudge);
     _sheet.addListener(_turn);
     _sheet.position.addListener(_turn);
+    _sheet.position.addListener(_cover);
     WidgetsBinding.instance.addObserver(this);
     _scheduleNudge();
     if (kIsWeb) {
@@ -570,6 +572,8 @@ class _HomeShellState extends State<HomeShell>
     showUpdateSheet(context, model.update);
   }
 
+  void _cover() => AmbientBackdrop.covered.value = _sheet.position.value == 1;
+
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
@@ -579,6 +583,9 @@ class _HomeShellState extends State<HomeShell>
     _sheet.removeListener(_scheduleNudge);
     _sheet.removeListener(_turn);
     _sheet.position.removeListener(_turn);
+    _sheet.position.removeListener(_cover);
+    // Not now: the page behind listens, and cannot be built while the tree is being taken apart
+    scheduleMicrotask(() => AmbientBackdrop.covered.value = false);
     HardwareKeyboard.instance.removeHandler(_onKey);
     VideoFullScreen.open.removeListener(_fullScreenChanged);
     if (_statusIs == true) {

@@ -154,6 +154,10 @@ const _peek = 24.0;
 
 class _TallState extends State<_Tall> {
   final _scroll = ScrollController();
+
+  /// The face is in the page that scrolls with the cover, and alone with a panel: the same one, so that what it shows
+  /// goes from the one to the other ([PlayerSwitcher]) and is not built anew.
+  final _faceKey = GlobalKey();
   late final _physics = _PullPhysics(blocked: () => _pulling);
 
   /// Whether a pull down from the top of the page is closing the player.
@@ -201,6 +205,7 @@ class _TallState extends State<_Tall> {
     final current = widget.current;
     const margin = _margin;
     return Center(
+      key: _faceKey,
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: playerColumnMax),
         child: Column(
@@ -257,6 +262,8 @@ class _TallState extends State<_Tall> {
             ),
             Expanded(
               child: PlayerSwitcher(
+                axis: Axis.vertical,
+                depth: panel == NowPlayingPanel.cover ? 0 : 1,
                 child: switch (panel) {
                   NowPlayingPanel.cover => PlayerCoverStage(
                     key: const ValueKey('cover'),
@@ -319,8 +326,13 @@ class _TallState extends State<_Tall> {
 
   @override
   Widget build(BuildContext context) {
+    // The face stops a little short of the screen: the top edge of the lyrics card shows under it, to say there is more
+    // below. As tall with a panel open, for the seek bar and the buttons to stand still while it opens
+    final face = SizedBox(height: widget.height - _peek, child: _face());
     // A page held open (a panel) is one screen: the cards are for the cover
-    if (widget.panel != NowPlayingPanel.cover) return _face();
+    if (widget.panel != NowPlayingPanel.cover) {
+      return Align(alignment: Alignment.topCenter, child: face);
+    }
     final cards = PlayerCards(
       controller: _c,
       current: widget.current,
@@ -334,11 +346,7 @@ class _TallState extends State<_Tall> {
             controller: _scroll,
             physics: _physics,
             slivers: [
-              SliverToBoxAdapter(
-                // The face stops a little short of the screen: the top edge of the lyrics card shows under it, to say there is
-                // more below
-                child: SizedBox(height: widget.height - _peek, child: _face()),
-              ),
+              SliverToBoxAdapter(child: face),
               SliverToBoxAdapter(
                 child: Center(
                   child: ConstrainedBox(
@@ -437,19 +445,28 @@ class _Compact extends StatelessWidget {
           padding: const EdgeInsets.only(top: 8, bottom: 8),
           child: Column(
             children: [
-              if (cover)
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                  child: _header(context),
-                ),
               Expanded(
                 child: PlayerSwitcher(
+                  axis: Axis.vertical,
+                  depth: cover ? 0 : 1,
                   child: cover
-                      ? _Scrolling(
+                      ? Column(
                           key: const ValueKey('cover'),
-                          controller: _c,
-                          current: current,
-                          onChoose: onChoose,
+                          children: [
+                            Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                              ),
+                              child: _header(context),
+                            ),
+                            Expanded(
+                              child: _Scrolling(
+                                controller: _c,
+                                current: current,
+                                onChoose: onChoose,
+                              ),
+                            ),
+                          ],
                         )
                       : PlayerPanelStage(
                           key: ValueKey(panel),
@@ -489,7 +506,6 @@ class _Compact extends StatelessWidget {
 /// leaves it after the song, with a little of the first card showing under, to say that there is more.
 class _Scrolling extends StatelessWidget {
   const _Scrolling({
-    super.key,
     required this.controller,
     required this.current,
     required this.onChoose,

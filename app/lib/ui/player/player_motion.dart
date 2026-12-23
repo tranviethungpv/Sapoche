@@ -22,9 +22,9 @@ abstract final class PlayerMotion {
   static const inDelayMs = 100;
   static const fadeMs = 180;
 
-  /// How long the cover's flight takes: a spring that is past its place by a few hundredths at about 300 ms and settled
-  /// at about 460 ms; the rest only lets it rest exactly.
-  static const coverMs = 600;
+  /// How long the cover's flight takes: a spring that is 98% there after about 290 ms; the rest only lets it rest
+  /// exactly ([CoverSpring]).
+  static const coverMs = 500;
 
   /// How far a new part rises as it comes in.
   static const rise = 16.0;
@@ -32,6 +32,12 @@ abstract final class PlayerMotion {
   /// How far a panel comes in from the right as it opens on a player on its side, and what it takes the place of goes
   /// to the left (and back as it closes), on the spring the cover moves on ([PlayerSwitcher.depth]).
   static const slide = 72.0;
+
+  /// The same upright, where it goes up and down with the cover: a panel comes from under the cover that shrinks to the
+  /// top, and the song goes up with it; back, the panel goes down as the cover grows. Of the height of its place, at most
+  /// [liftMost].
+  static const lift = 0.4;
+  static const liftMost = 200.0;
 
   /// The frames of a change slower than this are counted as slow: twice a frame of 60 Hz.
   static const slowFrame = Duration(milliseconds: 33);
@@ -162,24 +168,24 @@ class PlayerMotionScope extends InheritedWidget {
       epoch != old.epoch || morph != old.morph;
 }
 
-/// A damped spring through [PlayerMotion.coverMs]: past 1 by about 2.5% and back, like Apple Music's covers.
+/// A spring through [PlayerMotion.coverMs] that stops at its place without going past it, as Apple Music's covers do
+/// when a panel opens or closes. Fitted to the owner's recording frame by frame (30 a second, 2026-12-22): 15, 41, 62,
+/// 77, 86, 92, 96, 98% of the way. Only a cover that begins to play goes past its size and back.
 class CoverSpring extends Curve {
   const CoverSpring();
 
-  static const _z = 0.76, _w = 13.0;
+  static const _w = 20.0;
 
   @override
   double transformInternal(double t) {
-    final s = t * PlayerMotion.coverMs / 1000;
-    final wd = _w * math.sqrt(1 - _z * _z);
-    return 1 -
-        math.exp(-_z * _w * s) *
-            (math.cos(wd * s) + (_z * _w / wd) * math.sin(wd * s));
+    final x = _w * t * PlayerMotion.coverMs / 1000;
+    return 1 - (1 + x) * math.exp(-x);
   }
 }
 
-/// Where a cover melts into the colours behind it: from [footSolid] of its height down to [footClear] it fades out, and
-/// from [rightSolid] of its width to [rightClear]. 1 and 1 is no melt on that edge.
+/// Where a cover melts into the colours behind it: from [footSolid] of its height down to [footClear] it fades out, from
+/// [rightSolid] of its width to [rightClear], and from [leftSolid] back to [leftClear]. 1 and 1 (0 and 0 at the left) is
+/// no melt on that edge.
 @immutable
 class CoverMelt {
   const CoverMelt({
@@ -187,13 +193,18 @@ class CoverMelt {
     this.footClear = 1,
     this.rightSolid = 1,
     this.rightClear = 1,
+    this.leftSolid = 0,
+    this.leftClear = 0,
   });
 
   static const none = CoverMelt();
 
   final double footSolid, footClear, rightSolid, rightClear;
+  final double leftSolid, leftClear;
 
-  bool get melts => footSolid < 0.999 || rightSolid < 0.999;
+  bool get _sides => rightSolid < 0.999 || leftSolid > 0.001;
+
+  bool get melts => footSolid < 0.999 || _sides;
 
   static CoverMelt lerp(CoverMelt a, CoverMelt b, double t) {
     double l(double x, double y) => (x + (y - x) * t).clamp(0.0, 1.0);
@@ -202,17 +213,45 @@ class CoverMelt {
       footClear: l(a.footClear, b.footClear),
       rightSolid: l(a.rightSolid, b.rightSolid),
       rightClear: l(a.rightClear, b.rightClear),
+      leftSolid: l(a.leftSolid, b.leftSolid),
+      leftClear: l(a.leftClear, b.leftClear),
     );
   }
 
-  /// The mask of one edge, for a [ShaderMask] with [BlendMode.dstIn].
-  static Shader _edge(Rect rect, bool foot, double solid, double clear) =>
-      LinearGradient(
-        begin: foot ? Alignment.topCenter : Alignment.centerLeft,
-        end: foot ? Alignment.bottomCenter : Alignment.centerRight,
-        colors: const [Color(0xFF000000), Color(0xFF000000), Color(0x00000000)],
-        stops: [0, solid, math.max(solid, clear)],
+  static const _none = Color(0x00000000), _all = Color(0xFF000000);
+
+  /// The masks of the foot and of the two sides, for a [ShaderMask] with [BlendMode.dstIn].
+  Shader _foot(Rect rect) => LinearGradient(
+    begin: Alignment.topCenter,
+    end: Alignment.bottomCenter,
+    colors: const [_all, _all, _none],
+    stops: [0, footSolid, math.max(footSolid, footClear)],
+  ).createShader(rect);
+
+  Shader _side(Rect rect) {
+    if (leftSolid <= 0.001) {
+      return LinearGradient(
+        colors: const [_all, _all, _none],
+        stops: [0, rightSolid, math.max(rightSolid, rightClear)],
       ).createShader(rect);
+    }
+    // Both sides, in the middle of the colours they melt into: eased at each end, for a straight one shows a line where
+    // it begins and where it ends
+    Color at(double k) => Color.fromRGBO(0, 0, 0, k * k * (3 - 2 * k));
+    const n = 6;
+    return LinearGradient(
+      colors: [
+        for (var i = 0; i <= n; i++) at(i / n),
+        for (var i = n; i >= 0; i--) at(i / n),
+      ],
+      stops: [
+        for (var i = 0; i <= n; i++)
+          leftClear + (leftSolid - leftClear) * i / n,
+        for (var i = n; i >= 0; i--)
+          rightClear + (rightSolid - rightClear) * i / n,
+      ],
+    ).createShader(rect);
+  }
 
   /// [child] under this melt.
   Widget wrap(Widget child) {
@@ -220,14 +259,14 @@ class CoverMelt {
     if (footSolid < 0.999) {
       w = ShaderMask(
         blendMode: BlendMode.dstIn,
-        shaderCallback: (r) => _edge(r, true, footSolid, footClear),
+        shaderCallback: _foot,
         child: w,
       );
     }
-    if (rightSolid < 0.999) {
+    if (_sides) {
       w = ShaderMask(
         blendMode: BlendMode.dstIn,
-        shaderCallback: (r) => _edge(r, false, rightSolid, rightClear),
+        shaderCallback: _side,
         child: w,
       );
     }
@@ -268,10 +307,7 @@ class CoverMorph extends ChangeNotifier {
     final root = _root;
     final box = f?.target?.box;
     if (f == null || root == null || box == null || !root.attached) return;
-    final to = MatrixUtils.transformRect(
-      box.getTransformTo(root),
-      Offset.zero & box.size,
-    );
+    final to = f.target!.restingIn(root)!;
     if (to != f.to) _flight = f.towards(to);
   }
 
@@ -393,10 +429,7 @@ class CoverMorph extends ChangeNotifier {
       _stop();
       return;
     }
-    final end = MatrixUtils.transformRect(
-      box.getTransformTo(root),
-      Offset.zero & box.size,
-    );
+    final end = target.restingIn(root)!;
     final moved =
         (end.center - p.from.center).distance > 2 ||
         (end.width - p.from.width).abs() > 2 ||
@@ -538,6 +571,20 @@ class MorphSlotState extends State<MorphSlot> {
     return b is RenderBox && b.attached && b.hasSize ? b : null;
   }
 
+  /// Where it stands in [root]'s space, or will once what carries it in ([PlayerSwitcher]) has stopped: the cover flies
+  /// straight there, not after a place that is still on its way.
+  Rect? restingIn(RenderBox root) {
+    final b = box;
+    if (b == null) return null;
+    final carried =
+        context.getInheritedWidgetOfExactType<_Carried>()?.shown?.offset ??
+        Offset.zero;
+    return MatrixUtils.transformRect(
+      b.getTransformTo(root),
+      Offset.zero & b.size,
+    ).shift(-carried);
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -631,13 +678,22 @@ class CoverFlightLayer extends StatelessWidget {
 /// from where it is, as the same widget: an [AnimatedSwitcher] would put in a second one beside it, and the cover's
 /// [GlobalKey] would then be in the tree twice.
 class PlayerSwitcher extends StatefulWidget {
-  const PlayerSwitcher({super.key, required this.child, this.depth = 0});
+  const PlayerSwitcher({
+    super.key,
+    required this.child,
+    this.depth = 0,
+    this.axis = Axis.horizontal,
+  });
 
   final Widget child;
 
   /// How far in [child] is. At [PlayerMotionLevel.full] a deeper one comes in from the right and moves the old to the
   /// left, and one less deep comes back from the left ([PlayerMotion.slide]); one as deep rises into its place.
   final int depth;
+
+  /// [Axis.vertical] for the upright players: a deeper one comes from below and moves the old up ([PlayerMotion.lift]),
+  /// within the place, which cuts them off while they move.
+  final Axis axis;
 
   @override
   State<PlayerSwitcher> createState() => _PlayerSwitcherState();
@@ -651,7 +707,7 @@ class _Shown {
   /// How far it has faded in.
   final AnimationController anim;
 
-  /// Runs while it goes sideways, from [_from] to [_to].
+  /// Runs while it goes to or from a side, from [_from] to [_to].
   final AnimationController move;
   double _from = 0, _to = 0;
 
@@ -659,6 +715,9 @@ class _Shown {
   bool rises;
 
   Key? get key => child.key;
+
+  /// How far from its place it is drawn now, both ways taken together.
+  Offset offset = Offset.zero;
 
   double get aside =>
       _from + (_to - _from) * const CoverSpring().transform(move.value);
@@ -764,8 +823,14 @@ class _PlayerSwitcherState extends State<PlayerSwitcher>
         : 0;
     if (back == null) _current.rises = way == 0;
     if (way != 0) {
-      before.go(-way * PlayerMotion.slide);
-      _current.go(0, from: back == null ? way * PlayerMotion.slide : null);
+      final box = context.findRenderObject();
+      final far = widget.axis == Axis.horizontal
+          ? PlayerMotion.slide
+          : box is RenderBox && box.hasSize
+          ? math.min(box.size.height * PlayerMotion.lift, PlayerMotion.liftMost)
+          : 0.0;
+      before.go(-way * far);
+      _current.go(0, from: back == null ? way * far : null);
     } else if (back != null) {
       back.go(0);
     }
@@ -782,7 +847,7 @@ class _PlayerSwitcherState extends State<PlayerSwitcher>
   @override
   Widget build(BuildContext context) {
     final ratio = MediaQuery.devicePixelRatioOf(context);
-    return Stack(
+    final stack = Stack(
       fit: StackFit.expand,
       children: [
         for (final s in [..._leaving, _current])
@@ -791,6 +856,7 @@ class _PlayerSwitcherState extends State<PlayerSwitcher>
             child: switch (_level) {
               PlayerMotionLevel.full => _FadeThrough(
                 shown: s,
+                axis: widget.axis,
                 ratio: ratio,
                 child: s.child,
               ),
@@ -803,17 +869,68 @@ class _PlayerSwitcherState extends State<PlayerSwitcher>
           ),
       ],
     );
+    if (widget.axis == Axis.horizontal) return stack;
+    // What goes down with the cover goes under the seek bar, not over it. At rest nothing is cut (the shadow of a cover)
+    final moves = Listenable.merge([
+      for (final s in [..._leaving, _current]) s.move,
+    ]);
+    return ListenableBuilder(
+      listenable: moves,
+      child: stack,
+      builder: (context, child) => ClipRect(
+        clipBehavior:
+            _leaving.any((s) => s.move.isAnimating) || _current.move.isAnimating
+            ? Clip.hardEdge
+            : Clip.none,
+        child: child,
+      ),
+    );
   }
+}
+
+/// In a [PlayerSwitcher] that goes up and down: [child] only fades, where it stands, while what is around it moves. For
+/// the song at the head of a panel, beside the place the cover flies to.
+class StaysPut extends StatelessWidget {
+  const StaysPut({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final shown = context
+        .dependOnInheritedWidgetOfExactType<_Carried>()
+        ?.shown;
+    final still = _Carried(shown: null, child: child);
+    if (shown == null) return still;
+    return ListenableBuilder(
+      listenable: Listenable.merge([shown.anim, shown.move]),
+      child: still,
+      builder: (context, child) =>
+          Transform.translate(offset: -shown.offset, child: child),
+    );
+  }
+}
+
+/// Tells a cover's place ([MorphSlot]) what carries it, null for nothing ([StaysPut]).
+class _Carried extends InheritedWidget {
+  const _Carried({required this.shown, required super.child});
+
+  final _Shown? shown;
+
+  @override
+  bool updateShouldNotify(_Carried old) => shown != old.shown;
 }
 
 class _FadeThrough extends AnimatedWidget {
   _FadeThrough({
     required this.shown,
+    required this.axis,
     required this.ratio,
     required this.child,
   }) : super(listenable: Listenable.merge([shown.anim, shown.move]));
 
   final _Shown shown;
+  final Axis axis;
   final double ratio;
   final Widget child;
 
@@ -838,14 +955,15 @@ class _FadeThrough extends AnimatedWidget {
       opacity = k;
       if (shown.rises) rise = PlayerMotion.rise * (1 - k);
     }
+    double whole(double v) => (v * ratio).roundToDouble() / ratio;
+    shown.offset = axis == Axis.horizontal
+        ? Offset(whole(shown.aside), whole(rise))
+        : Offset(0, whole(shown.aside + rise));
     return Opacity(
       opacity: opacity,
       child: Transform.translate(
-        offset: Offset(
-          (shown.aside * ratio).roundToDouble() / ratio,
-          (rise * ratio).roundToDouble() / ratio,
-        ),
-        child: child,
+        offset: shown.offset,
+        child: _Carried(shown: shown, child: child),
       ),
     );
   }

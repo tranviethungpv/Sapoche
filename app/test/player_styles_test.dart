@@ -93,7 +93,7 @@ void main() {
     expect(find.byType(ClassicPlayer), findsOneWidget);
     expect(find.byType(SpotifyPlayer), findsNothing);
     expect(find.byType(AppleMusicPlayer), findsNothing);
-    expect(find.byType(PlayerBackdrop), findsOneWidget);
+    expect(find.descendant(of: find.byType(NowPlayingPage), matching: find.byType(PlayerBackdrop)), findsOneWidget);
     expect(tip(S.shuffle), findsNothing);
   });
 
@@ -127,7 +127,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.byType(AppleMusicPlayer), findsOneWidget);
-    expect(find.byType(PlayerBackdrop), findsOneWidget);
+    expect(find.descendant(of: find.byType(NowPlayingPage), matching: find.byType(PlayerBackdrop)), findsOneWidget);
   });
 
   testWidgets('choosing a style does not wake what listens to the settings', (
@@ -332,7 +332,9 @@ void main() {
         await tester.pump(const Duration(milliseconds: 400));
         expect(find.byType(PlayerPanelStage), findsOneWidget);
         expect(await tester.binding.handlePopRoute(), isTrue);
-        await tester.pump(const Duration(milliseconds: 400));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 600));
+        await tester.pump();
         expect(find.byType(PlayerPanelStage), findsNothing);
         expect(pageScroll, findsOneWidget, reason: 'back on the face');
         expect(
@@ -714,7 +716,9 @@ void main() {
         );
         // A touch opens the page of the lyrics
         await tester.tap(ticker);
+        await tester.pump();
         await tester.pump(const Duration(milliseconds: 600));
+        await tester.pump();
         expect(find.byType(LyricsView), findsOneWidget);
         // Gone, or faded with its room kept so that the buttons stay still
         expect(
@@ -941,33 +945,33 @@ void main() {
     });
 
     testWidgets(
-      'full cover: the square of a tablet flies to the small player, after turning too',
+      'full cover: the melting cover of a tablet stays too, either way up',
       (tester) async {
         await openStyled(tester, PlayerStyle.appleMusic);
-        await resize(tester, 800, 1280);
-        await resize(tester, 1280, 800);
-        await resize(tester, 800, 1280);
-        final gesture = await tester.startGesture(const Offset(400, 500));
-        await gesture.moveBy(const Offset(0, 150));
-        await gesture.moveBy(const Offset(0, 150));
-        await tester.pump();
-        final sheet = PlayerSheetScope.of(
-          tester.element(find.byType(NowPlayingPage)),
-        );
-        expect(sheet.inMotion, isTrue);
-        final shown = tester
-            .widget<Opacity>(
-              find
-                  .descendant(
-                    of: find.byType(CoverSlot),
-                    matching: find.byType(Opacity),
-                  )
-                  .first,
-            )
-            .opacity;
-        await gesture.up();
-        await tester.pumpAndSettle();
-        expect(shown, 0, reason: 'the flying cover stands in for it');
+        for (final (w, h) in [(800.0, 1280.0), (1280.0, 800.0)]) {
+          await resize(tester, w, h);
+          final gesture = await tester.startGesture(Offset(w / 2, 300));
+          await gesture.moveBy(const Offset(0, 60));
+          await gesture.moveBy(const Offset(0, 60));
+          await tester.pump();
+          final sheet = PlayerSheetScope.of(
+            tester.element(find.byType(NowPlayingPage)),
+          );
+          expect(sheet.inMotion, isTrue, reason: '$w');
+          final shown = tester
+              .widget<Opacity>(
+                find
+                    .descendant(
+                      of: find.byType(CoverSlot),
+                      matching: find.byType(Opacity),
+                    )
+                    .first,
+              )
+              .opacity;
+          expect(shown, 1, reason: '$w: no plain square stands in for it');
+          await gesture.up();
+          await tester.pumpAndSettle();
+        }
       },
     );
 

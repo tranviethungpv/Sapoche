@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -417,6 +419,7 @@ void main() {
           expect(open.column.width, closeTo(shut.column.width, 1e-6), reason: '$size');
           expect(open.column.height, closeTo(shut.column.height, 1e-6), reason: '$size');
           expect(open.art, shut.art, reason: '$size');
+          expect(open.column.top, 0, reason: '$size: up to the window\'s top');
           expect(shut.column.center.dx, closeTo(size.width / 2, 1), reason: '$size');
           expect(open.column.left, lessThan(shut.column.left), reason: '$size');
           expect(open.column.right, lessThan(open.panel.left), reason: '$size');
@@ -437,7 +440,7 @@ void main() {
         ratio: 2,
       ).art.width;
       // Apple Music on the 11 inch iPad: 465 of 1210 (docs/systems/ui-apple.md)
-      expect(cover(const Size(1210, 834), EdgeInsets.zero), closeTo(465, 12));
+      expect(cover(const Size(1210, 834), EdgeInsets.zero), greaterThan(465));
       // A 16:10 Android tablet, lower and with a taskbar
       expect(
         cover(const Size(1205, 753), const EdgeInsets.only(top: 24, bottom: 48)),
@@ -445,16 +448,19 @@ void main() {
       );
     });
 
-    testWidgets('the controls are as wide as the cover and close under it, drawn at their own size', (tester) async {
+    testWidgets('the song stands over the melted foot of the cover, the controls under it, drawn at their own size', (tester) async {
       for (final size in [(1210.0, 834.0), (1205.0, 705.0), (1440.0, 900.0)]) {
         await openFull(tester, size);
         Rect of(Type type) => tester.getRect(find.descendant(of: find.byType(CentredPlayer), matching: find.byType(type)).first);
         final cover = of(CoverSlot);
         for (final type in [PlayerTitleRow, PlaybackBar, TransportRow, VolumeBar]) {
-          expect(of(type).width, closeTo(cover.width, 1), reason: '$type at $size');
+          expect(of(type).width, inInclusiveRange(math.min(340.0, cover.width), math.max(341.0, cover.width)), reason: '$type at $size');
+          expect(of(type).center.dx, closeTo(cover.center.dx, 1), reason: '$type at $size');
         }
         expect(of(TransportRow).height, closeTo(56, 1), reason: '$size: not shrunk to fit');
-        expect(of(PlayerTitleRow).top - cover.bottom, lessThan(12), reason: '$size');
+        expect(cover.top, 0, reason: '$size');
+        expect(of(PlayerTitleRow).top, inInclusiveRange(cover.top + cover.height * 0.8, cover.bottom), reason: '$size');
+        expect(of(PlaybackBar).top, greaterThan(cover.top + cover.height * 0.97), reason: '$size: the bar is not on the picture, gone by nine tenths');
         // The quality of the sound, or the running line of the lyrics, is all that stands between
         expect(of(VolumeBar).bottom - cover.bottom, lessThan(280), reason: '$size');
         // Small to look at, a finger's width to touch
@@ -489,7 +495,6 @@ void main() {
       expect(find.byType(CentredPlayer), findsOneWidget);
       expect(backend.notes, contains('player landscape: tier=centred look=full 1290x810 side=none'));
       final cover = tester.getRect(find.byType(CoverSlot));
-      expect(cover.width, closeTo(cover.height, 1));
       await show(tester, NowPlayingPanel.lyrics);
       expect(tester.getRect(find.byType(CoverSlot)).size, cover.size);
       expect(tester.getRect(find.byType(CoverSlot)).right, lessThan(tester.getRect(find.byType(LyricsView)).left));
@@ -503,15 +508,21 @@ void main() {
       expect(find.byType(LandscapePlayer), findsOneWidget);
     });
 
-    testWidgets('a tablet held up has the square too, with shuffle and repeat by the play button', (tester) async {
-      await openFull(tester, (800, 1280));
-      expect(find.byType(AppleMusicPlayer), findsOneWidget);
-      final cover = tester.getRect(find.byType(CoverSlot));
-      expect(cover.width, closeTo(cover.height, 1));
-      expect(cover.width, lessThan(700));
-      expect(cover.center.dx, closeTo(400, 1));
-      expect(within(find.byTooltip(S.shuffle)), findsOneWidget);
-      expect(tester.takeException(), isNull);
+    testWidgets('a tablet held up has the cover across all of it, with shuffle and repeat by the play button', (tester) async {
+      for (final size in [(800.0, 1280.0), (1024.0, 1366.0)]) {
+        await openFull(tester, size);
+        expect(find.byType(AppleMusicPlayer), findsOneWidget);
+        final cover = tester.getRect(find.byType(CoverSlot));
+        expect(cover.topLeft, Offset.zero, reason: '$size');
+        expect(cover.width, size.$1, reason: '$size: no edge of it inside the window');
+        final song = tester.getRect(find.descendant(of: find.byType(AppleMusicPlayer), matching: find.byType(PlayerTitleRow)));
+        expect(song.width, lessThan(560), reason: '$size');
+        expect(song.top, lessThan(cover.bottom), reason: '$size: over the melted foot');
+        final bar = tester.getRect(find.descendant(of: find.byType(AppleMusicPlayer), matching: find.byType(PlaybackBar)));
+        expect(song.left, closeTo(bar.left, 1), reason: '$size');
+        expect(within(find.byTooltip(S.shuffle)), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      }
     });
   });
 

@@ -326,12 +326,7 @@ class FullLandscape {
       // To the window's own foot, which is a whole pixel; its right edge, where the mask melts it away, on one too
       bleed: Rect.fromLTRB(0, 0, b, f.size.height),
       controls: snapRect(
-        Rect.fromLTWH(
-          start + (end - start - ctl) / 2,
-          c.top,
-          ctl,
-          c.height,
-        ),
+        Rect.fromLTWH(start + (end - start - ctl) / 2, c.top, ctl, c.height),
         ratio,
       ),
       panel: snapRect(
@@ -998,7 +993,7 @@ class _Cards extends StatelessWidget {
           _at(
             cover,
             role: 'cover',
-              Center(
+            Center(
               child: PlayerCoverArt(
                 controller: c,
                 current: current,
@@ -1144,7 +1139,13 @@ class _Cards extends StatelessWidget {
                 showMore: false,
                 wrapLines: short || tight ? 1 : 2,
               ),
-              SizedBox(height: short ? 2 : tight ? 6 : 10),
+              SizedBox(
+                height: short
+                    ? 2
+                    : tight
+                    ? 6
+                    : 10,
+              ),
               PlaybackBar(controller: c, inline: short),
               SizedBox(height: short || tight ? 0 : 6),
               TransportRow(
@@ -1205,11 +1206,7 @@ class _Full extends StatelessWidget {
     final air = small ? ((z.controls.height - 300) / 6).clamp(0.0, 10.0) : 0.0;
     final open = panel != NowPlayingPanel.cover;
     final sheet = PlayerSheetScope.of(context);
-    _tell(
-      frame,
-      PlayerStyle.appleMusic,
-      open ? 'panel' : 'none',
-    );
+    _tell(frame, PlayerStyle.appleMusic, open ? 'panel' : 'none');
     return Stack(
       children: [
         // The cover runs from the window's left edge, top to foot, and melts into the colours at its right. The box is
@@ -1274,91 +1271,89 @@ class _Full extends StatelessWidget {
           _at(
             z.picture,
             role: 'picture',
-              PlayerCoverArt(
+            PlayerCoverArt(
               controller: c,
               current: current,
               size: z.picture.width,
             ),
           ),
-        // A panel takes the controls' column and the cover stays sharp
+        // A panel takes the controls' column, coming from the right as they go left, and the cover stays sharp
         if (open)
-          _at(
+          _switchAt(
             z.panel,
+            'panel',
             role: 'column',
-            _switch(
-              'panel',
-              _PanelColumn(
-                player: player,
-                small: small,
-                actions: [
-                  SleepChip(controller: c),
-                  ModeToggle(controller: c),
-                ],
-                body: _columnBody(context, c, current, panel),
-              ),
+            depth: 1,
+            _PanelColumn(
+              player: player,
+              small: small,
+              actions: [
+                SleepChip(controller: c),
+                ModeToggle(controller: c),
+              ],
+              body: _columnBody(context, c, current, panel),
             ),
           )
         else
-          _at(
+          _switchAt(
             z.controls,
+            'controls',
             role: 'column',
-            _switch(
-              'controls',
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    children: [
-                      const PlayerCloseButton(),
-                      const Spacer(),
-                      SleepChip(controller: c),
-                      ModeToggle(controller: c),
-                    ],
+            depth: 0,
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    const PlayerCloseButton(),
+                    const Spacer(),
+                    SleepChip(controller: c),
+                    ModeToggle(controller: c),
+                  ],
+                ),
+                Expanded(
+                  child: _middle(
+                    _fitted(z.controls.width, [
+                      PlayerTitleRow(
+                        controller: c,
+                        current: current,
+                        wrapLines: small ? 1 : 2,
+                      ),
+                      if (!video) ...[
+                        SizedBox(height: small ? 2 : 8),
+                        LyricsTicker(controller: c, track: current),
+                      ],
+                      SizedBox(height: small ? 4 + air : 10),
+                      PlaybackBar(
+                        controller: c,
+                        inline: small,
+                        middle: video || kIsWeb || small
+                            ? null
+                            : PlayerQuality(controller: c),
+                      ),
+                      SizedBox(height: small ? 2 + air : 8),
+                      TransportRow(controller: c, playSize: small ? 48 : 72),
+                      if (!small &&
+                          (!kIsWeb || controllingAnother(context))) ...[
+                        const SizedBox(height: 6),
+                        VolumeBar(controller: c),
+                      ],
+                      SizedBox(height: small ? 2 + air : 8),
+                      PlayerToolbar(
+                        controller: c,
+                        panel: panel,
+                        onPanel: player.onPanel,
+                      ),
+                      if (!(small && c.snapshot.inRoom))
+                        DeviceLine(controller: c),
+                      if (c.snapshot.inRoom) ...[
+                        SizedBox(height: small ? 2 : 6),
+                        RoomStrip(controller: c, compact: small),
+                      ],
+                    ]),
                   ),
-                  Expanded(
-                    child: _middle(
-                      _fitted(z.controls.width, [
-                        PlayerTitleRow(
-                          controller: c,
-                          current: current,
-                          wrapLines: small ? 1 : 2,
-                        ),
-                        if (!video) ...[
-                          SizedBox(height: small ? 2 : 8),
-                          LyricsTicker(controller: c, track: current),
-                        ],
-                        SizedBox(height: small ? 4 + air : 10),
-                        PlaybackBar(
-                          controller: c,
-                          inline: small,
-                          middle: video || kIsWeb || small
-                              ? null
-                              : PlayerQuality(controller: c),
-                        ),
-                        SizedBox(height: small ? 2 + air : 8),
-                        TransportRow(controller: c, playSize: small ? 48 : 72),
-                        if (!small &&
-                            (!kIsWeb || controllingAnother(context))) ...[
-                          const SizedBox(height: 6),
-                          VolumeBar(controller: c),
-                        ],
-                        SizedBox(height: small ? 2 + air : 8),
-                        PlayerToolbar(
-                          controller: c,
-                          panel: panel,
-                          onPanel: player.onPanel,
-                        ),
-                        if (!(small && c.snapshot.inRoom))
-                          DeviceLine(controller: c),
-                        if (c.snapshot.inRoom) ...[
-                          SizedBox(height: small ? 2 : 6),
-                          RoomStrip(controller: c, compact: small),
-                        ],
-                      ]),
-                    ),
-                  ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
       ],

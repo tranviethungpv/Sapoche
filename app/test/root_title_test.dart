@@ -3,6 +3,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sapoche/data/backend.dart';
 import 'package:sapoche/strings.dart';
 import 'package:sapoche/ui/home_shell.dart';
+import 'package:sapoche/ui/widgets/root_title.dart';
+import 'package:sapoche/ui/widgets/under_bar_fade.dart';
 
 import 'adaptive_test.dart' show pumpAt;
 import 'fake_backend.dart';
@@ -61,18 +63,17 @@ void main() {
     backend.emit(StateEvent(sampleRoom(songs: 40)));
     await tester.tap(find.text(S.tabRoom).first);
     await tester.pumpAndSettle();
-    final fade = find.byKey(const ValueKey('top-fade'));
-    expect(fade, findsNothing);
+    RenderUnderBarFade fade() => tester.renderObject(find.descendant(of: find.byType(RootTitle), matching: find.byType(TopFade)).first);
+    expect(fade().leftAt(0), 1);
     await drag(tester, -250);
     expect(small, findsNothing);
     // The clock over the tabs still does not stand on what scrolls by
-    expect(tester.getRect(fade).top, 0);
-    expect(tester.getRect(fade).bottom, greaterThanOrEqualTo(48));
+    expect(fade().leftAt(0), 0);
+    expect(fade().leftAt(60), 1);
     // Turned, the same page beside the sidebar has it
     await resize(tester, 1180, 600);
     await drag(tester, -100);
     expect(small, findsOneWidget);
-    expect(fade, findsNothing);
   });
 
   testWidgets('a taskbar with icons at the foot of a tablet has the page fade out under it, the line of the gestures not', (tester) async {

@@ -290,7 +290,7 @@ void main() {
     }
 
     RenderUnderBarFade fade(WidgetTester tester) =>
-        tester.renderObject(find.descendant(of: find.byType(UnderBarFade), matching: find.byWidgetPredicate((w) => w is SingleChildRenderObjectWidget && '${w.runtimeType}' == '_Fade')));
+        tester.renderObject(find.descendant(of: find.byType(UnderBarFade), matching: find.byType(TopFade)));
 
     testWidgets('the rows are gone behind the name, and whole a little below the bar', (tester) async {
       final scroll = await open(tester);

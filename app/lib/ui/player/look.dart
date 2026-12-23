@@ -58,8 +58,7 @@ class PlayerLook {
   final bool coverShrinks;
 
   /// Whether the cover flies between the mini player and the full player as the sheet moves. False for the full cover,
-  /// whose picture melts into the backdrop and must move with the page instead of a plain square standing in for it (but
-  /// true in a big window, where its cover is a plain square: `fullCoverIsSquare`).
+  /// whose picture melts into the backdrop and must move with the page instead of a plain square standing in for it.
   final bool coverFlies;
   final PlayDisc disc;
 
@@ -132,11 +131,7 @@ class PlayerLook {
   );
 
   /// This look with the cover drawn another way.
-  PlayerLook copyWith({
-    double? coverRadius,
-    bool? coverShrinks,
-    bool? coverFlies,
-  }) => PlayerLook(
+  PlayerLook copyWith({double? coverRadius, bool? coverShrinks}) => PlayerLook(
     style: style,
     coverRadius: coverRadius ?? this.coverRadius,
     coverShrinks: coverShrinks ?? this.coverShrinks,
@@ -146,7 +141,7 @@ class PlayerLook {
     toolbar: toolbar,
     flatBackdrop: flatBackdrop,
     bigLyrics: bigLyrics,
-    coverFlies: coverFlies ?? this.coverFlies,
+    coverFlies: coverFlies,
     star: star,
     rewindGlyphs: rewindGlyphs,
     quietArtist: quietArtist,

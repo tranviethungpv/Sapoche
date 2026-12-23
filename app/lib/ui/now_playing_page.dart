@@ -271,12 +271,7 @@ class _BodyState extends State<_Body> with TickerProviderStateMixin {
   @override
   Widget build(BuildContext context) {
     final media = MediaQuery.of(context);
-    final style = PlayerLook.of(widget.style);
-    final look =
-        widget.style == PlayerStyle.appleMusic &&
-            fullCoverIsSquare(media.size, media.padding)
-        ? style.copyWith(coverFlies: true)
-        : style;
+    final look = PlayerLook.of(widget.style);
     final shown = PlayerSheetScope.of(context).panel;
     // The full cover runs up under the status bar, whose icons are then on the picture: light ones
     final bleed =

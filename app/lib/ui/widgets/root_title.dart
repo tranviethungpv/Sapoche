@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 
-import '../../theme/theme.dart';
 import '../home_shell.dart';
 import 'motion.dart';
+import 'under_bar_fade.dart';
 
 /// The first page of a tab, whose large title scrolls away with the page: its name comes back small, in the middle of the
-/// top, as in Apple's apps. What scrolls under it fades into the page, with no strip of glass and no line there (a strip
-/// was tried and looked heavy).
+/// top, as in Apple's apps. What scrolls under it melts away ([TopFade]) with no strip of glass and no line there (a
+/// strip was tried and looked heavy), so that the glow behind the page ([AmbientBackdrop]) stays whole.
 ///
 /// Under the tabs at the top of a tablet only the fade: the lit tab is the name there, but the clock over them is not to
 /// stand on the pictures that scroll by.
@@ -38,10 +38,22 @@ class RootTitle extends StatefulWidget {
 
 class _RootTitleState extends State<RootTitle> {
   bool _past = false;
+  final _strength = ValueNotifier(0.0);
+
+  /// How far before [RootTitle.after] what is under the top begins to melt.
+  static const _run = 32.0;
+
+  @override
+  void dispose() {
+    _strength.dispose();
+    super.dispose();
+  }
 
   bool _scrolled(ScrollNotification n) {
     // The rows of covers that scroll sideways inside the page are not the page
     if (n.depth == 0 && n.metrics.axis == Axis.vertical) {
+      _strength.value = ((n.metrics.pixels - RootTitle.after + _run) / _run)
+          .clamp(0.0, 1.0);
       final past = n.metrics.pixels > RootTitle.after;
       if (past != _past) setState(() => _past = past);
     }
@@ -57,38 +69,31 @@ class _RootTitleState extends State<RootTitle> {
     final layout = HomeShell.layoutOf(context);
     if (layout == ShellLayout.rail) return page;
     final named = layout != ShellLayout.tabs;
-    final p = context.palette;
     final top = MediaQuery.paddingOf(context).top;
+    // What the tabs take is in the padding of the page already
+    final height = named ? top + RootTitle.height : top;
     return Stack(
       fit: StackFit.passthrough,
       children: [
-        page,
-        Positioned(
-          left: 0,
-          right: 0,
-          top: 0,
-          // What the tabs take is in the padding of the page already
-          height: named ? top + RootTitle.height : top,
-          child: IgnorePointer(
-            child: AnimatedSwitcher(
-              duration: Motion.of(context, Motion.short),
-              // Not there until it is wanted: the name is on the page once, for a screen reader too
-              child: _past
-                  ? DecoratedBox(
-                      key: ValueKey(named ? 'small-title' : 'top-fade'),
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          stops: named ? const [0, 0.75, 1] : const [0, 0.35, 1],
-                          colors: [
-                            p.base,
-                            p.base.withValues(alpha: 0.94),
-                            p.base.withValues(alpha: 0),
-                          ],
-                        ),
-                      ),
-                      child: !named ? const SizedBox.expand() : Padding(
+        TopFade(
+          strength: _strength,
+          gone: height * (named ? 0.75 : 0.35),
+          whole: height,
+          child: page,
+        ),
+        if (named)
+          Positioned(
+            left: 0,
+            right: 0,
+            top: 0,
+            height: height,
+            child: IgnorePointer(
+              child: AnimatedSwitcher(
+                duration: Motion.of(context, Motion.short),
+                // Not there until it is wanted: the name is on the page once, for a screen reader too
+                child: _past
+                    ? Padding(
+                        key: const ValueKey('small-title'),
                         padding: EdgeInsets.only(top: top, left: 16),
                         child: NavigationToolbar(
                           middleSpacing: 12,
@@ -103,12 +108,11 @@ class _RootTitleState extends State<RootTitle> {
                             ),
                           ),
                         ),
-                      ),
-                    )
-                  : const SizedBox.expand(),
+                      )
+                    : const SizedBox.expand(),
+              ),
             ),
           ),
-        ),
       ],
     );
   }

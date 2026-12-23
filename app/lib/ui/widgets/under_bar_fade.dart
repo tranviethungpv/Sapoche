@@ -49,7 +49,7 @@ class _UnderBarFadeState extends State<UnderBarFade> {
     final bar = MediaQuery.paddingOf(context).top;
     return NotificationListener<ScrollNotification>(
       onNotification: _scrolled,
-      child: _Fade(
+      child: TopFade(
         strength: _strength,
         gone: bar > 0 ? bar - RoundBackButton.barHeight / 4 : 0,
         whole: bar + 16,
@@ -59,8 +59,10 @@ class _UnderBarFadeState extends State<UnderBarFade> {
   }
 }
 
-class _Fade extends SingleChildRenderObjectWidget {
-  const _Fade({
+/// [child] with its top melted away as far as [strength] says.
+class TopFade extends SingleChildRenderObjectWidget {
+  const TopFade({
+    super.key,
     required this.strength,
     required this.gone,
     required this.whole,
@@ -78,7 +80,10 @@ class _Fade extends SingleChildRenderObjectWidget {
       RenderUnderBarFade(strength, gone, whole);
 
   @override
-  void updateRenderObject(BuildContext context, RenderUnderBarFade fade) => fade
+  void updateRenderObject(
+    BuildContext context,
+    RenderUnderBarFade renderObject,
+  ) => renderObject
     ..gone = gone
     ..whole = whole;
 }

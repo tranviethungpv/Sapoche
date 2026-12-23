@@ -522,7 +522,7 @@ void main() {
     ) async {
       await open(tester);
       // The colours come from the picture, as on the page of an album
-      expect(find.byType(PlayerBackdrop), findsOneWidget);
+      expect(find.byWidgetPredicate((w) => w is PlayerBackdrop && w.mesh), findsOneWidget);
       expect(find.byTooltip('Back'), findsOneWidget);
       expect(find.text('1.2M subscribers'), findsOneWidget);
       expect(find.byTooltip('Play'), findsWidgets);

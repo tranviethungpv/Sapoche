@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sapoche/data/backend.dart';
 import 'package:sapoche/data/models.dart';
 import 'package:sapoche/data/music_models.dart';
+import 'package:sapoche/ui/now_playing_page.dart';
 import 'package:sapoche/ui/player_sheet.dart';
 import 'package:sapoche/ui/widgets/player_backdrop.dart';
 import 'package:sapoche/ui/widgets/volume_bar.dart';
@@ -127,7 +128,7 @@ void main() {
   testWidgets('the full player wears the theme of the app', (tester) async {
     await openPlayer(tester); // the app itself is in the light theme here
     expect(
-      Theme.of(tester.element(find.byType(PlayerBackdrop))).brightness,
+      Theme.of(tester.element(find.descendant(of: find.byType(NowPlayingPage), matching: find.byType(PlayerBackdrop)))).brightness,
       Brightness.light,
     );
   });

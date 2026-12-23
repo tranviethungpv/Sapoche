@@ -20,6 +20,7 @@ class PlayerBackdrop extends StatefulWidget {
   const PlayerBackdrop({
     super.key,
     required this.coverUrl,
+    this.glowHeight,
     this.moving,
     this.mesh = false,
     this.vivid = false,
@@ -31,6 +32,11 @@ class PlayerBackdrop extends StatefulWidget {
   /// ground that white words are 2.8:1 on; with it every ground the glow can make is 4.5:1 for them
   /// (`test/on_cover_test.dart`).
   static const darkestVeil = Color(0x59000000);
+
+  /// A fraction of the height: instead of the whole screen, the colours are a glow along the top that thins out to
+  /// nothing by this much of the way down, the rest being left to what is behind. For the pages that are not about one
+  /// cover (home, library, settings).
+  final double? glowHeight;
 
   /// The colours drift slowly, as the background of Now Playing does in Apple Music. Only while true, and not for
   /// someone who asked the phone for less motion; while false, or while the phone is warm or saving power ([Calm]),
@@ -184,6 +190,8 @@ class _PlayerBackdropState extends State<PlayerBackdrop> {
     final light = _light!;
     final made = widget.mesh
         ? CoverGlow.page(url, light: light)
+        : widget.glowHeight != null
+        ? CoverGlow.top(url, light: light)
         : CoverGlow.of(url, light: light, vivid: widget.vivid);
     made.then((image) async {
       if (!mounted || widget.coverUrl != url || _light != light) return;
@@ -220,6 +228,8 @@ class _PlayerBackdropState extends State<PlayerBackdrop> {
     final light = p.brightness == Brightness.light;
     _toMove = _drifts && glow != null && !Calm.on.value;
     _drift.run(_toMove || _pace > 0);
+    final fraction = widget.glowHeight;
+    if (fraction != null) return _topGlow(glow, fraction);
     if (widget.mesh) return _meshPage(glow);
     return Stack(
       fit: StackFit.expand,
@@ -273,6 +283,38 @@ class _PlayerBackdropState extends State<PlayerBackdrop> {
 }
 
 extension on _PlayerBackdropState {
+  /// The colours as a glow along the top, over whatever the page has behind, gone by [fraction] of the height.
+  Widget _topGlow(ui.Image? glow, double fraction) => LayoutBuilder(
+    builder: (context, box) {
+      // A whole number of device pixels: where the glow ends part-way through one, that row keeps part of the
+      // picture and shows as a faint line across the page
+      final scale = MediaQuery.devicePixelRatioOf(context);
+      return Align(
+        alignment: Alignment.topCenter,
+        child: SizedBox(
+          width: double.infinity,
+          height: (box.maxHeight * fraction * scale).floor() / scale,
+          child: AnimatedSwitcher(
+            duration: Motion.of(context, Motion.tint),
+            switchInCurve: Curves.easeInOut,
+            switchOutCurve: Curves.easeInOut,
+            layoutBuilder: (current, previous) =>
+                Stack(fit: StackFit.expand, children: [...previous, ?current]),
+            child: glow == null
+                ? null
+                : RepaintBoundary(
+                    key: ValueKey(_shownFor),
+                    child: CustomPaint(
+                      painter: _GlowPainter(glow),
+                      child: const SizedBox.expand(),
+                    ),
+                  ),
+          ),
+        ),
+      );
+    },
+  );
+
   /// The mesh of colours over the whole page, on the app's own ground, fading from one picture to the next as the
   /// song does. Until it is made, and for a cover that cannot be read, that ground alone.
   Widget _meshPage(ui.Image? glow) {

@@ -4,11 +4,17 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sapoche/data/backend.dart';
+import 'package:sapoche/data/calm.dart';
+import 'package:sapoche/data/models.dart';
 import 'package:sapoche/theme/palette.dart';
 import 'package:sapoche/theme/theme.dart';
 import 'package:sapoche/ui/cover_glow.dart';
+import 'package:sapoche/ui/widgets/ambient_backdrop.dart';
+import 'package:sapoche/ui/widgets/mini_player.dart';
 import 'package:sapoche/ui/widgets/player_backdrop.dart';
 
+import 'pump_app.dart';
 import 'shots/shot_covers.dart';
 
 
@@ -294,6 +300,14 @@ void main() {
       });
     });
 
+    testWidgets('for the pages that are not about one cover it is gone at its foot', (tester) async {
+      await tester.runAsync(() async {
+        final glow = await CoverGlow.renderPage(await solid(220, 40, 60), fades: true);
+        expect((await pixelAt(glow, 32, 0))[3], greaterThan(130));
+        expect((await pixelAt(glow, 32, CoverGlow.pageHeight - 1))[3], lessThan(12));
+      });
+    });
+
     testWidgets('keeps the colours where they were, left and right', (
       tester,
     ) async {
@@ -487,6 +501,90 @@ void main() {
       await tester.pump();
       expect(tester.takeException(), isNull);
       expect(coloured(tester), isTrue);
+    });
+
+    testWidgets('has a glow that ends on a whole device pixel', (tester) async {
+      // The phone this was seen on: 34% of 2340 device pixels is 795.6, part-way through a pixel
+      tester.view
+        ..devicePixelRatio = 2.625
+        ..physicalSize = const Size(1080, 2340);
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildTheme(Palette.light),
+          home: const Scaffold(
+            body: PlayerBackdrop(coverUrl: null, glowHeight: 0.34),
+          ),
+        ),
+      );
+      // The box the glow is drawn in
+      final height = tester
+          .getSize(
+            find
+                .descendant(
+                  of: find.byType(PlayerBackdrop),
+                  matching: find.byType(SizedBox),
+                )
+                .first,
+          )
+          .height;
+      expect(height * 2.625, closeTo((height * 2.625).roundToDouble(), 1e-6));
+      expect(height * 2.625, lessThanOrEqualTo(2340 * 0.34));
+    });
+
+    testWidgets('AmbientBackdrop pauses cover updates while hidden behind the open player sheet', (tester) async {
+      tester.view
+        ..devicePixelRatio = 1
+        ..physicalSize = const Size(390, 844);
+      addTearDown(tester.view.reset);
+      final (backend, _) = await pumpApp(tester, mode: ThemeMode.dark);
+      RoomSnapshot withIndex(int idx) => RoomSnapshot(
+        index: idx,
+        phase: 'playing',
+        queue: const [
+          QueueEntry(id: 'q0', videoId: 'v0', title: 'Song 0', artist: 'A', thumb: 'https://example.test/0.jpg', durMs: 180000, addedBy: ''),
+          QueueEntry(id: 'q1', videoId: 'v1', title: 'Song 1', artist: 'B', thumb: 'https://example.test/1.jpg', durMs: 180000, addedBy: ''),
+        ],
+      );
+      backend.emit(StateEvent(withIndex(0)));
+      await tester.pump();
+      await tester.pump();
+
+      PlayerBackdrop ambientBackdrop() => tester.widget<PlayerBackdrop>(
+        find.descendant(
+          of: find.byType(AmbientBackdrop, skipOffstage: false),
+          matching: find.byType(PlayerBackdrop, skipOffstage: false),
+          skipOffstage: false,
+        ).first,
+      );
+
+      expect(ambientBackdrop().coverUrl, 'https://example.test/0.jpg');
+
+      // Open the full player sheet so HomeShell's AmbientBackdrop is covered (TickerMode disabled)
+      await tester.tap(find.byType(MiniPlayer));
+      await tester.pumpAndSettle();
+
+      // Track 1 while covered: AmbientBackdrop keeps the old coverUrl (no CoverGlow.top work)
+      backend.emit(StateEvent(withIndex(1)));
+      await tester.pump();
+      await tester.pump();
+      expect(ambientBackdrop().coverUrl, 'https://example.test/0.jpg');
+    });
+
+    testWidgets('the pages have the glow of the song that plays, none with nothing playing or at the Minimal effects', (tester) async {
+      final (backend, _) = await pumpApp(tester, mode: ThemeMode.light);
+      addTearDown(() => Calm.chosen = null);
+      Finder glow() => find.descendant(of: find.descendant(of: find.byType(AmbientBackdrop), matching: find.byType(PlayerBackdrop)).first, matching: find.byType(CustomPaint));
+      expect(glow(), findsNothing);
+      await withCovers(tester, () async => backend.emit(
+        const StateEvent(RoomSnapshot(index: 0, phase: 'playing', queue: [
+          QueueEntry(id: 'q0', videoId: 'v0', title: 'Song', artist: 'A', thumb: 'https://example.test/glow.jpg', durMs: 180000, addedBy: ''),
+        ])),
+      ));
+      expect(glow(), findsOneWidget);
+      Calm.chosen = EffectsLevel.minimal;
+      await tester.pumpAndSettle();
+      expect(find.descendant(of: find.byType(AmbientBackdrop), matching: find.byType(PlayerBackdrop)), findsNothing);
     });
   });
 }

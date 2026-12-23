@@ -8,11 +8,14 @@ import 'package:sapoche/data/backend.dart';
 import 'package:sapoche/data/calm.dart';
 import 'package:sapoche/data/models.dart' show PlayerPosition;
 import 'package:sapoche/ui/player/centred_player.dart';
+import 'package:sapoche/ui/player/classic_player.dart' show PlayerPanelStage;
 import 'package:sapoche/ui/player/lyrics_view.dart';
 import 'package:sapoche/ui/player/parts.dart' show NowPlayingPanel;
 import 'package:sapoche/ui/player/player_motion.dart';
+import 'package:sapoche/ui/player/up_next_view.dart';
 import 'package:sapoche/ui/player_sheet.dart';
 import 'package:sapoche/ui/widgets/mini_player.dart';
+import 'package:sapoche/ui/widgets/playback_bar.dart';
 
 import 'fake_backend.dart';
 import 'landscape_player_test.dart' show onWholePixel, openOnSide;
@@ -235,6 +238,91 @@ void main() {
         });
       }
     }
+
+    // Owner 2026-12-23: every style is to move, not only the tablet on its side. Upright (and in the small player) the
+    // way is up and down, as in the owner's recording of Apple Music
+    for (final style in PlayerStyle.values) {
+      for (final (w, h) in [(393.0, 852.0), (800.0, 1280.0), (540.0, 400.0)]) {
+        testWidgets('${style.name} ${w.toInt()}x${h.toInt()}: the queue comes from below as the cover goes up, and goes down as it comes back', (tester) async {
+          addTearDown(tester.view.reset);
+          await openOnSide(tester, style, w, h);
+          await moving(tester);
+          final faces = tester.stateList(find.byType(PlayerSwitcher)).toSet();
+          Rect queue() => tester.getRect(find.byType(UpNextView).first);
+          double bar() => tester.getRect(find.byType(PlaybackBar).first).top;
+          final still = bar();
+
+          await choose(tester, NowPlayingPanel.upNext);
+          expect(tester.stateList(find.byType(PlayerSwitcher)).toSet().intersection(faces), isNotEmpty, reason: 'not built anew');
+          expect(flying(), findsOneWidget);
+          final from = tester.getRect(flying());
+          final tops = <double>[queue().top];
+          final sizes = <double>[from.width];
+          final heads = <Rect>[];
+          for (var i = 0; i < 60 && flying().evaluate().isNotEmpty; i++) {
+            sizes.add(tester.getRect(flying()).width);
+            tops.add(queue().top);
+            expect(bar(), closeTo(still, 0.01), reason: 'the seek bar stands still');
+            heads.add(tester.getRect(find.descendant(of: find.byType(PlayerPanelStage), matching: find.byType(MorphSlot)).first));
+            await tester.pump(const Duration(milliseconds: 16));
+          }
+          await settle(tester);
+          final rest = queue().top;
+          expect(tops.first - rest, greaterThan(40), reason: 'from well below');
+          expect(tops.first - rest, lessThanOrEqualTo(PlayerMotion.liftMost + 1));
+          for (var i = 1; i < tops.length; i++) {
+            expect(tops[i], lessThanOrEqualTo(tops[i - 1] + 0.51), reason: 'only up');
+            expect(tops[i], greaterThanOrEqualTo(rest - 0.51), reason: 'not past its place');
+            expect(sizes[i], lessThanOrEqualTo(sizes[i - 1] + 0.51), reason: 'the cover only shrinks');
+          }
+          // The song at the head of the panel stands where the cover lands
+          final head = tester.getRect(find.descendant(of: find.byType(PlayerPanelStage), matching: find.byType(MorphSlot)).first);
+          for (final r in heads) {
+            expect((r.topLeft - head.topLeft).distance, lessThan(1.1));
+          }
+
+          await choose(tester, NowPlayingPanel.cover);
+          for (var i = 0; i < 4; i++) {
+            expect(bar(), closeTo(still, 0.01), reason: 'the seek bar stands still');
+            expect(queue().top, greaterThanOrEqualTo(rest - 0.51), reason: 'does not jump up first');
+            final song = find.descendant(of: find.byType(PlayerPanelStage), matching: find.byType(MorphSlot)).first;
+            expect((tester.getRect(song).topLeft - head.topLeft).distance, lessThan(1.1), reason: 'nor does the song over it');
+            await tester.pump(const Duration(milliseconds: 16));
+          }
+          expect(queue().top, greaterThan(rest + 20), reason: 'down again');
+          await settle(tester);
+          expect(find.byType(UpNextView), findsNothing);
+          expect(tester.takeException(), isNull);
+        });
+      }
+    }
+
+    testWidgets('the full cover of a phone on its side: the panel slides in from the right', (tester) async {
+      addTearDown(tester.view.reset);
+      await openOnSide(tester, PlayerStyle.appleMusic, 852, 393);
+      await moving(tester);
+      await choose(tester, NowPlayingPanel.lyrics);
+      final start = tester.getRect(find.byType(LyricsView)).left;
+      await settle(tester);
+      final rest = tester.getRect(find.byType(LyricsView)).left;
+      expect(start - rest, inInclusiveRange(30, PlayerMotion.slide + 1));
+      await choose(tester, NowPlayingPanel.cover);
+      await tester.pump(const Duration(milliseconds: 60));
+      expect(tester.getRect(find.byType(LyricsView)).left, greaterThan(rest + 10));
+      await settle(tester);
+      expect(tester.takeException(), isNull);
+    });
+
+    test('the spring stops at its place without going past it, as in the recording of Apple Music', () {
+      const spring = CoverSpring();
+      double at(double ms) => spring.transform(ms / PlayerMotion.coverMs);
+      for (final (ms, there) in [(33.0, 0.15), (67.0, 0.41), (100.0, 0.62), (133.0, 0.77), (167.0, 0.86), (200.0, 0.92), (267.0, 0.98)]) {
+        expect(at(ms), closeTo(there, 0.05), reason: '$ms ms');
+      }
+      for (var ms = 0.0; ms <= PlayerMotion.coverMs; ms += 5) {
+        expect(at(ms), lessThanOrEqualTo(1));
+      }
+    });
 
     testWidgets('a paused Classic cover leaves from the size it is seen at', (tester) async {
       addTearDown(tester.view.reset);

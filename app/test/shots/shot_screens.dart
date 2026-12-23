@@ -284,7 +284,7 @@ Future<void> _storyShare(WidgetTester t, FakeBackend b, Finder until) async {
 /// The screens held beside Apple Music (`SHOTS_MATRIX=apple`): every page and floating layer once, the full cover in every state,
 /// and the two frozen styles of the player with their cover, lyrics and queue.
 const appleScreens = {
-  'home', 'home-picks', 'library', 'library-scrolled', 'library-edit', 'liked', 'recent', 'playlist-wide', 'search-idle', 'search',
+  'home', 'home-playing', 'home-playing-scrolled', 'home-picks', 'library', 'library-scrolled', 'library-edit', 'liked', 'recent', 'playlist-wide', 'search-idle', 'search',
   'search-none', 'search-library', 'listen', 'room', 'room-empty', 'chat-long', 'album', 'artist', 'artist-new-release', //
   'collection-menu', 'track-menu', 'settings', 'settings-appearance', 'account-page', 'account-sign-out-all', 'account-menu-in',
   'notice-unplayable', 'recap', 'player', 'player-lyrics', 'player-queue', 'player-comments', 'player-apple',
@@ -304,6 +304,17 @@ final shotScreens = <ShotScreen>[
     b.homeResult = homeData;
     fillLibrary(b);
   }, (t, b) => _state(t, b, const RoomSnapshot())),
+  // The glow along the top in the colours of the song that is playing, and the small name of the page over it
+  for (final scrolled in [false, true])
+    ShotScreen('home-playing${scrolled ? '-scrolled' : ''}', prepare: (b) {
+      b.homeResult = homeData;
+      fillLibrary(b);
+    }, (t, b) => withCovers(t, () async {
+      await _playing(t, b);
+      if (!scrolled) return;
+      await t.dragFrom(t.getCenter(find.byType(CustomScrollView).first), const Offset(0, -150));
+      await _settle(t);
+    })),
   // Made for you: the mixes of two tastes, named after their artists, with the person's own lists between them
   ShotScreen('home-picks', prepare: (b) {
     b.homeResult = homeData;

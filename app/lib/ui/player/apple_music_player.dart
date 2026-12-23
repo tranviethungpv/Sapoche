@@ -1,4 +1,5 @@
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
+
 import 'dart:async';
 import 'dart:math';
 import 'dart:ui' as ui;
@@ -17,22 +18,11 @@ import '../widgets/motion.dart';
 import '../widgets/playback_bar.dart';
 import '../widgets/volume_bar.dart';
 import '../widgets/whole_pixel_clip.dart';
-import 'centred_player.dart' show CentredFrame;
 import 'classic_player.dart';
 import '../connect_ui.dart';
-import 'landscape_player.dart' show playerIsLandscape;
 import 'lyrics_ticker.dart';
 import 'parts.dart';
 import 'player_motion.dart';
-
-/// Whether the full cover, in a window of [size], is a square in a column rather than across the width: a big window
-/// (a tablet either way up, a computer). A picture as wide as that would leave nothing of the page, and Apple Music has
-/// the square there. Not where the player is laid out on its side as a phone's is.
-bool fullCoverIsSquare(Size size, EdgeInsets padding) =>
-    CentredFrame.fits(size, padding) ||
-    (!playerIsLandscape(size, padding) &&
-        size.width >= 600 &&
-        size.height >= 700);
 
 /// The player of the style of the full cover: the cover runs across the whole width at the top and melts into the
 /// colours behind it, the buttons are plain glyphs with no disc, and the row of icons has the lyrics, where the sound
@@ -110,31 +100,6 @@ class AppleMusicPlayer extends StatelessWidget {
         ],
       ),
     );
-    if (!cover) {
-      return Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: playerCompactWidthMax),
-          child: Padding(
-            padding: const EdgeInsets.only(top: 10, bottom: 8),
-            child: Column(
-              children: [
-                Expanded(
-                  child: PlayerPanelStage(
-                    key: ValueKey(panel),
-                    controller: controller,
-                    current: current,
-                    panel: panel,
-                    onCover: () => onChoose(NowPlayingPanel.cover),
-                    compact: true,
-                  ),
-                ),
-                controls,
-              ],
-            ),
-          ),
-        ),
-      );
-    }
     return Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: playerCompactWidthMax),
@@ -143,10 +108,27 @@ class AppleMusicPlayer extends StatelessWidget {
           child: Column(
             children: [
               Expanded(
-                child: _CompactCover(
-                  controller: controller,
-                  current: current,
-                  video: video,
+                child: PlayerSwitcher(
+                  axis: Axis.vertical,
+                  depth: cover ? 0 : 1,
+                  child: cover
+                      ? _CompactCover(
+                          key: const ValueKey('cover'),
+                          controller: controller,
+                          current: current,
+                          video: video,
+                        )
+                      : Padding(
+                          key: ValueKey(panel),
+                          padding: const EdgeInsets.only(top: 10),
+                          child: PlayerPanelStage(
+                            controller: controller,
+                            current: current,
+                            panel: panel,
+                            onCover: () => onChoose(NowPlayingPanel.cover),
+                            compact: true,
+                          ),
+                        ),
                 ),
               ),
               controls,
@@ -173,124 +155,153 @@ class AppleMusicPlayer extends StatelessWidget {
     // The cover runs up under the status bar; with a picture to show or a panel open the way out is the grabber, as in
     // the classic player
     final media = MediaQuery.of(context);
-    final square = fullCoverIsSquare(media.size, media.padding);
-    final bleed =
-        panel == NowPlayingPanel.cover && !controller.snapshot.video && !square;
-    return Center(
+    // A tablet held up or a window as large: the cover still runs across all of it, and what is under it, and a panel,
+    // stand in a column at the middle, with shuffle and repeat by the play button as Apple Music has them there
+    final big = media.size.width >= 600 && media.size.height >= 700;
+    Widget column(Widget child) => Center(
       child: ConstrainedBox(
         constraints: BoxConstraints(
-          maxWidth: square ? playerColumnMax : playerColumnMax * 1.5,
+          maxWidth: big ? playerColumnMax : playerColumnMax * 1.5,
         ),
-        child: Column(
-          children: [
-            if (!bleed) ...[
+        child: child,
+      ),
+    );
+    // In what it stands over, so that the place under it is as tall with a panel as with the cover: the height changing at
+    // once made what was leaving jump before it moved
+    Widget headed(Key key, Widget child) => LayoutBuilder(
+      key: key,
+      builder: (context, box) {
+        // On the smallest phones the cover leaves its place lower than the head of a panel that is still going out
+        final height = max(box.maxHeight, inset + 44 + 150);
+        return OverflowBox(
+          alignment: Alignment.topCenter,
+          minHeight: height,
+          maxHeight: height,
+          child: Column(
+            children: [
               SizedBox(height: inset),
               // The way out in the middle and the button for Audio or Video on the right
-              SizedBox(
-                height: 44,
-                width: double.infinity,
-                child: Stack(
-                  clipBehavior: Clip.none,
-                  alignment: Alignment.center,
-                  children: [
-                    PlayerGrabber(color: p.textTertiary.withValues(alpha: 0.5)),
-                    if (squeezed)
-                      Positioned(
-                        left: 12,
-                        child: SleepChip(controller: controller),
+              StaysPut(
+                child: SizedBox(
+                  height: 44,
+                  width: double.infinity,
+                  child: Stack(
+                    clipBehavior: Clip.none,
+                    alignment: Alignment.center,
+                    children: [
+                      PlayerGrabber(
+                        color: p.textTertiary.withValues(alpha: 0.5),
                       ),
-                    Positioned(
-                      right: 12,
-                      child: ModeToggle(controller: controller),
-                    ),
-                  ],
+                      if (squeezed)
+                        Positioned(
+                          left: 12,
+                          child: SleepChip(controller: controller),
+                        ),
+                      Positioned(
+                        right: 12,
+                        child: ModeToggle(controller: controller),
+                      ),
+                    ],
+                  ),
                 ),
               ),
+              Expanded(child: column(child)),
             ],
-            Expanded(
-              child: PlayerSwitcher(
-                child: switch (panel) {
-                  // A picture keeps its own frame, with margins, as in the classic player, and so does the square cover
-                  // of a big window
-                  NowPlayingPanel.cover when controller.snapshot.video || square =>
-                    PlayerCoverStage(
-                      key: const ValueKey('cover'),
-                      controller: controller,
-                      current: current,
-                      margin: _margin,
-                    ),
-                  NowPlayingPanel.cover => _FullCover(
-                    key: const ValueKey('cover'),
-                    controller: controller,
-                    current: current,
-                  ),
-                  _ => PlayerPanelStage(
-                    key: ValueKey(panel),
-                    controller: controller,
-                    current: current,
-                    panel: panel,
-                    onCover: () => onChoose(NowPlayingPanel.cover),
-                  ),
-                },
+          ),
+        );
+      },
+    );
+    return Column(
+      children: [
+        Expanded(
+          child: PlayerSwitcher(
+            axis: Axis.vertical,
+            depth: panel == NowPlayingPanel.cover ? 0 : 1,
+            child: switch (panel) {
+              // A picture keeps its own frame, with margins, as in the classic player
+              NowPlayingPanel.cover when controller.snapshot.video => headed(
+                const ValueKey('cover'),
+                PlayerCoverStage(
+                  controller: controller,
+                  current: current,
+                  margin: _margin,
+                ),
               ),
-            ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: _margin),
-              child: Column(
-                children: [
-                  const SizedBox(height: 4),
-                  // The lines of the lyrics, running, above the seek bar
-                  // Faded while a panel is open, its room kept so that the panel is not laid out anew under the fade
-                  if (!controller.snapshot.video &&
-                      !squeezed &&
-                      !(height < _tiny && controller.sleep.on))
-                    PanelHides(
-                      hidden: panel != NowPlayingPanel.cover,
-                      child: LyricsTicker(controller: controller, track: current),
-                    ),
-                  const SizedBox(height: 6),
-                  PlaybackBar(
-                    controller: controller,
-                    middle: controller.snapshot.video || kIsWeb
-                        ? null
-                        : PlayerQuality(controller: controller),
-                  ),
-                  TransportRow(
-                    controller: controller,
-                    shuffleRepeat: square,
-                  ),
-                  const SizedBox(height: 6),
-                  // Shown with a panel open too: faded in its kept room it gave nothing (owner 2026-12-22)
-                  if (!least && (!kIsWeb || controllingAnother(context)))
-                    VolumeBar(controller: controller),
-                  const SizedBox(height: 4),
-                  PlayerToolbar(
-                    controller: controller,
-                    panel: panel,
-                    onPanel: onPanel,
-                  ),
-                  if (!squeezed)
-                    PlayerFootLine(controller: controller)
-                  else if (!least)
-                    DeviceLine(controller: controller),
-                  if (controller.snapshot.inRoom) ...[
-                    if (!controller.sleep.on) const SizedBox(height: 6),
-                    RoomStrip(controller: controller),
-                  ],
-                  // The chip of the timer has a finger's height, which the gap under it takes in
-                  SizedBox(
-                    height: short
-                        ? 8
-                        : controller.sleep.on && !controller.snapshot.inRoom
-                        ? playerBottomGap - 22
-                        : playerBottomGap,
-                  ),
-                ],
+              NowPlayingPanel.cover => _FullCover(
+                key: const ValueKey('cover'),
+                controller: controller,
+                current: current,
+                column: big ? playerColumnMax : double.infinity,
               ),
-            ),
-          ],
+              _ => headed(
+                ValueKey(panel),
+                PlayerPanelStage(
+                  controller: controller,
+                  current: current,
+                  panel: panel,
+                  onCover: () => onChoose(NowPlayingPanel.cover),
+                ),
+              ),
+            },
+          ),
         ),
-      ),
+        ConstrainedBox(
+          constraints: BoxConstraints(
+            maxWidth: big ? playerColumnMax : playerColumnMax * 1.5,
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: _margin),
+            child: Column(
+              children: [
+                const SizedBox(height: 4),
+                // The lines of the lyrics, running, above the seek bar
+                // Faded while a panel is open, its room kept so that the panel is not laid out anew under the fade
+                if (!controller.snapshot.video &&
+                    !squeezed &&
+                    !(height < _tiny && controller.sleep.on))
+                  PanelHides(
+                    hidden: panel != NowPlayingPanel.cover,
+                    child: LyricsTicker(controller: controller, track: current),
+                  ),
+                const SizedBox(height: 6),
+                PlaybackBar(
+                  controller: controller,
+                  middle: controller.snapshot.video || kIsWeb
+                      ? null
+                      : PlayerQuality(controller: controller),
+                ),
+                TransportRow(controller: controller, shuffleRepeat: big),
+                const SizedBox(height: 6),
+                // Shown with a panel open too: faded in its kept room it gave nothing (owner 2026-12-22)
+                if (!least && (!kIsWeb || controllingAnother(context)))
+                  VolumeBar(controller: controller),
+                const SizedBox(height: 4),
+                PlayerToolbar(
+                  controller: controller,
+                  panel: panel,
+                  onPanel: onPanel,
+                ),
+                if (!squeezed)
+                  PlayerFootLine(controller: controller)
+                else if (!least)
+                  DeviceLine(controller: controller),
+                if (controller.snapshot.inRoom) ...[
+                  if (!controller.sleep.on) const SizedBox(height: 6),
+                  RoomStrip(controller: controller),
+                ],
+                // The chip of the timer has a finger's height, which the gap under it takes in
+                SizedBox(
+                  height: short
+                      ? 8
+                      : controller.sleep.on && !controller.snapshot.inRoom
+                      ? playerBottomGap - 22
+                      : playerBottomGap,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -313,10 +324,14 @@ class _FullCover extends StatelessWidget {
     super.key,
     required this.controller,
     required this.current,
+    this.column = double.infinity,
   });
 
   final RoomController controller;
   final QueueEntry current;
+
+  /// The most the song's row takes across, at the middle: as wide as the controls under it.
+  final double column;
 
   /// How far below the status bar the blur fades out.
   static const _blurFade = 40.0;
@@ -458,22 +473,36 @@ class _FullCover extends StatelessWidget {
               Positioned(
                 top: top + 4,
                 right: 12,
-                child: ModeToggle(controller: controller, onPicture: true),
+                child: StaysPut(
+                  child: ModeToggle(controller: controller, onPicture: true),
+                ),
               ),
               // The way out, on the picture
               Positioned(
                 top: top + 6,
                 left: 0,
                 right: 0,
-                child: const Center(
-                  child: PlayerGrabber(color: Color(0xB3FFFFFF)),
+                child: const StaysPut(
+                  child: Center(child: PlayerGrabber(color: Color(0xB3FFFFFF))),
                 ),
               ),
               Positioned(
-                left: _margin,
-                right: _margin,
+                left: 0,
+                right: 0,
                 top: max(0.0, height - _overlap),
-                child: PlayerTitleRow(controller: controller, current: current),
+                child: Center(
+                  heightFactor: 1,
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(maxWidth: column),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: _margin),
+                      child: PlayerTitleRow(
+                        controller: controller,
+                        current: current,
+                      ),
+                    ),
+                  ),
+                ),
               ),
             ],
           ),
@@ -503,6 +532,14 @@ class FullCoverPicture extends StatelessWidget {
   /// The mask over it on a screen on its side: its right edge melts.
   static const rightMelt = CoverMelt(rightSolid: 0.66, rightClear: 1);
 
+  /// The mask over it in the column of a large window on its side: its foot and both its sides melt.
+  static const columnMelt = CoverMelt(
+    footSolid: 0.45,
+    footClear: 0.9,
+    leftSolid: 0.2,
+    rightSolid: 0.8,
+  );
+
   /// The mask the picture is drawn under, which the cover flying from or to it takes on (`player_motion.dart`).
   final CoverMelt melt;
 
@@ -528,6 +565,7 @@ class FullCoverPicture extends StatelessWidget {
       child: WholePixelClip(
         key: pageCover,
         axis: axis,
+        sides: melt.leftSolid > 0,
         child: OverflowBox(
           minHeight: side,
           maxHeight: side,
@@ -550,6 +588,7 @@ class FullCoverPicture extends StatelessWidget {
 /// the song is under it.
 class _CompactCover extends StatelessWidget {
   const _CompactCover({
+    super.key,
     required this.controller,
     required this.current,
     required this.video,

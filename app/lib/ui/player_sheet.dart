@@ -11,7 +11,6 @@ import '../data/app_log.dart';
 import '../data/posture.dart';
 import 'home_shell.dart';
 import 'now_playing_page.dart';
-import 'player/apple_music_player.dart' show fullCoverIsSquare;
 import 'player/look.dart';
 import 'player/parts.dart' show NowPlayingPanel;
 import 'scope.dart';
@@ -382,9 +381,6 @@ class PlayerSheetLayer extends StatelessWidget {
         if (controller.position.value == 0) return const SizedBox.shrink();
         final screen = MediaQuery.sizeOf(context);
         final look = PlayerLook.of(settings.playerStyle);
-        final coverFlies =
-            look.coverFlies ||
-            fullCoverIsSquare(screen, MediaQuery.paddingOf(context));
         final open = controller.eased;
         final mini = controller.miniRect(screen);
         // The sheet's top edge, on the screen: the mini player's at first, then the screen's
@@ -440,7 +436,7 @@ class PlayerSheetLayer extends StatelessWidget {
                       ),
                     ),
                   ),
-                if (controller.inMotion && coverFlies)
+                if (controller.inMotion && look.coverFlies)
                   _CoverFlight(controller: controller),
               ],
             ),
