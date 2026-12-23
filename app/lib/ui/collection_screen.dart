@@ -30,6 +30,7 @@ import 'widgets/queue_actions.dart';
 import 'widgets/track_columns.dart';
 import 'widgets/track_menu.dart';
 import 'widgets/track_tile.dart';
+import 'widgets/under_bar_fade.dart';
 import 'widgets/motion.dart';
 import 'widgets/focus_nav.dart';
 import 'widgets/spinner.dart';
@@ -571,7 +572,7 @@ class _ContentState extends State<_Content> {
             title: widget.title,
             actions: [moreButton],
           ),
-          body: TrackColumnsScope(
+          body: UnderBarFade(child: TrackColumnsScope(
             tracks: _tracks,
             album: !_isAlbum,
             contentMax: wide ? double.infinity : null,
@@ -620,7 +621,7 @@ class _ContentState extends State<_Content> {
                 ),
               ],
             ),
-          ),
+          )),
         );
       },
     );

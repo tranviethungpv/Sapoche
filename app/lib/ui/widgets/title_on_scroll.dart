@@ -14,6 +14,10 @@ class TitleOnScroll extends StatefulWidget {
   /// How far the page has scrolled when its own title is gone under the bar.
   static const after = 240.0;
 
+  /// Whether the page [context] is in has scrolled that far: its cover is no longer under the clock then.
+  static bool pastOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_Past>()?.past ?? false;
+
   @override
   State<TitleOnScroll> createState() => _TitleOnScrollState();
 }
@@ -34,20 +38,29 @@ class _TitleOnScrollState extends State<TitleOnScroll> {
   Widget build(BuildContext context) =>
       NotificationListener<ScrollNotification>(
         onNotification: _scrolled,
-        child: widget.builder(
-          context,
-          AnimatedOpacity(
-            opacity: _past ? 1 : 0,
-            duration: Motion.of(context, Motion.short),
-            // Not drawn until it is wanted, so the name is on the page once, as far as anything that looks for it can tell
-            child: _past
-                ? Text(
-                    widget.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  )
-                : const SizedBox.shrink(),
+        child: _Past(
+          past: _past,
+          child: Builder(
+            builder: (context) => widget.builder(context, _title(context)),
           ),
         ),
       );
+
+  Widget _title(BuildContext context) => AnimatedOpacity(
+    opacity: _past ? 1 : 0,
+    duration: Motion.of(context, Motion.short),
+    // Not drawn until it is wanted, so the name is on the page once, as far as anything that looks for it can tell
+    child: _past
+        ? Text(widget.title, maxLines: 1, overflow: TextOverflow.ellipsis)
+        : const SizedBox.shrink(),
+  );
+}
+
+class _Past extends InheritedWidget {
+  const _Past({required this.past, required super.child});
+
+  final bool past;
+
+  @override
+  bool updateShouldNotify(_Past old) => past != old.past;
 }

@@ -9,6 +9,7 @@ import 'artwork.dart';
 import 'cached_cover.dart';
 import 'cover_scope.dart';
 import 'play_row.dart';
+import 'title_on_scroll.dart';
 import 'whole_pixel_clip.dart';
 
 /// Full-bleed edge-to-edge top cover (Apple Music iOS 27 style) that melts smoothly via an alpha gradient into the
@@ -71,9 +72,10 @@ class CoverHeader extends StatefulWidget {
       Theme.of(context).brightness == Brightness.light &&
       HomeShell.layoutOf(context) == ShellLayout.sidebar;
 
-  /// The style of the status bar over a cover, null for the theme's own.
+  /// The style of the status bar over a cover, null for the theme's own: also once the cover has scrolled away from
+  /// under it, and only the page's own colours are left there.
   static SystemUiOverlayStyle? statusBarStyleOf(BuildContext context) =>
-      _darkIcons(context) ? null : _overCover;
+      _darkIcons(context) || TitleOnScroll.pastOf(context) ? null : _overCover;
 
   @override
   State<CoverHeader> createState() => _CoverHeaderState();
@@ -355,7 +357,8 @@ class _CoverHeaderState extends State<CoverHeader> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 SizedBox(height: math.max(0.0, height - overlap)),
-                widget.bottom,
+                // As wide as the page: a name with no buttons under it is narrow, and stood at the left edge
+                SizedBox(width: double.infinity, child: widget.bottom),
               ],
             ),
           ],

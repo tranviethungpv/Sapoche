@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
@@ -10,6 +11,8 @@ import 'package:sapoche/theme/palette.dart';
 import 'package:sapoche/theme/theme.dart';
 import 'package:sapoche/ui/widgets/cover_header.dart';
 import 'package:sapoche/ui/widgets/play_row.dart';
+import 'package:sapoche/ui/widgets/title_on_scroll.dart';
+import 'package:sapoche/ui/widgets/under_bar_fade.dart';
 
 Uint8List _samplePng({int width = 160, int height = 160}) {
   final image = img.Image(width: width, height: height);
@@ -235,5 +238,98 @@ void main() {
     // The clock is over the sidebar, which is white in the light theme
     expect(await style(const Size(1280, 800), Palette.light), isNull);
     expect((await style(const Size(1280, 800), Palette.dark))?.statusBarIconBrightness, Brightness.light);
+  });
+
+  testWidgets('a short name with nothing wide under it is in the middle of the page', (tester) async {
+    for (final image in [MemoryImage(_samplePng()), null]) {
+      await tester.pumpWidget(
+        _wrap(
+          CoverHeader(
+            imageProvider: image,
+            fallback: const SizedBox(width: 100, height: 100),
+            bottom: const Column(mainAxisSize: MainAxisSize.min, children: [Text('Orinn')]),
+          ),
+        ),
+      );
+      await tester.pump();
+      final page = tester.getRect(find.byType(CoverHeader));
+      expect(tester.getCenter(find.text('Orinn')).dx, closeTo(page.center.dx, 0.5));
+    }
+  });
+
+  group('under the bar of a scrolled page', () {
+    late SystemUiOverlayStyle? clock;
+    Future<ScrollController> open(WidgetTester tester, {bool behind = true}) async {
+      final scroll = ScrollController();
+      addTearDown(scroll.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildTheme(Palette.light),
+          home: TitleOnScroll(
+            title: 'An album',
+            builder: (context, title) => Scaffold(
+              extendBodyBehindAppBar: behind,
+              appBar: AppBar(
+                systemOverlayStyle: clock = CoverHeader.statusBarStyleOf(context),
+                toolbarHeight: RoundBackButton.barHeight,
+                title: title,
+              ),
+              body: UnderBarFade(
+                child: ListView.builder(
+                  controller: scroll,
+                  itemExtent: 56,
+                  itemCount: 60,
+                  itemBuilder: (_, i) => Text('Song $i'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      return scroll;
+    }
+
+    RenderUnderBarFade fade(WidgetTester tester) =>
+        tester.renderObject(find.descendant(of: find.byType(UnderBarFade), matching: find.byWidgetPredicate((w) => w is SingleChildRenderObjectWidget && '${w.runtimeType}' == '_Fade')));
+
+    testWidgets('the rows are gone behind the name, and whole a little below the bar', (tester) async {
+      final scroll = await open(tester);
+      const bar = RoundBackButton.barHeight;
+      expect(fade(tester).leftAt(0), 1, reason: 'the cover at the top of the page is not faded');
+      expect(fade(tester).alwaysNeedsCompositing, isFalse, reason: 'no layer while nothing is masked');
+
+      scroll.jumpTo(210);
+      await tester.pumpAndSettle();
+      expect(fade(tester).leftAt(0), closeTo(0.5, 0.01), reason: 'it comes in with the scrolling');
+
+      scroll.jumpTo(600);
+      await tester.pumpAndSettle();
+      expect(find.text('An album'), findsOneWidget);
+      final name = tester.getRect(find.text('An album'));
+      expect(fade(tester).leftAt(name.center.dy), 0);
+      expect(fade(tester).leftAt(name.bottom), lessThan(0.1));
+      expect(fade(tester).leftAt(bar + 16), 1);
+      expect(tester.layers.whereType<ShaderMaskLayer>(), hasLength(1));
+
+      scroll.jumpTo(0);
+      await tester.pumpAndSettle();
+      expect(tester.layers.whereType<ShaderMaskLayer>(), isEmpty);
+    });
+
+    testWidgets('a list that ends below the bar loses only its hard edge', (tester) async {
+      final scroll = await open(tester, behind: false);
+      scroll.jumpTo(600);
+      await tester.pumpAndSettle();
+      expect(fade(tester).leftAt(0), 0);
+      expect(fade(tester).leftAt(16), 1);
+    });
+
+    testWidgets('the clock takes the colour of the theme once the cover has scrolled away', (tester) async {
+      final scroll = await open(tester);
+      expect(clock?.statusBarIconBrightness, Brightness.light);
+      scroll.jumpTo(600);
+      await tester.pumpAndSettle();
+      expect(clock, isNull);
+    });
   });
 }

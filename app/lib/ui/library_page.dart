@@ -45,9 +45,11 @@ import 'widgets/queue_actions.dart';
 import 'widgets/root_title.dart';
 import 'widgets/scroll_edge.dart';
 import 'widgets/text_dialog.dart';
+import 'widgets/title_on_scroll.dart';
 import 'widgets/track_columns.dart';
 import 'widgets/track_menu.dart';
 import 'widgets/track_tile.dart';
+import 'widgets/under_bar_fade.dart';
 import 'widgets/motion.dart';
 import 'widgets/focus_nav.dart';
 import 'widgets/glass.dart';
@@ -1411,7 +1413,7 @@ class _FolderPage extends StatelessWidget {
         ),
         Padding(
           padding: SideInset.flushOf(context),
-          child: LayoutBuilder(
+          child: TitleOnScroll(title: folder?.name ?? '', builder: (context, small) => LayoutBuilder(
             builder: (context, box) {
               final wide = WidePage.fits(box.maxWidth);
               final gutter = WidePage.gutter(box.maxWidth);
@@ -1591,6 +1593,7 @@ class _FolderPage extends StatelessWidget {
                   toolbarHeight: RoundBackButton.barHeight,
                   leadingWidth: RoundBackButton.barWidth,
                   leading: const RoundBackButton(),
+                  title: small,
                   actions: [
                     if (menu.isNotEmpty)
                       TopActionSlot(
@@ -1610,7 +1613,7 @@ class _FolderPage extends StatelessWidget {
                       ),
                   ],
                 ),
-                body: CustomScrollView(
+                body: UnderBarFade(child: CustomScrollView(
                   physics: const AlwaysScrollableScrollPhysics(),
                   slivers: [
                     SliverPadding(
@@ -1623,10 +1626,10 @@ class _FolderPage extends StatelessWidget {
                       ),
                     ),
                   ],
-                ),
+                )),
               );
             },
-          ),
+          )),
         ),
       ],
     );
@@ -2072,7 +2075,7 @@ class _TrackList extends StatelessWidget {
             ),
             Padding(
               padding: SideInset.flushOf(context),
-              child: LayoutBuilder(
+              child: TitleOnScroll(title: title, builder: (context, small) => LayoutBuilder(
                 builder: (context, box) {
                   // Wide, the cover goes beside what is said of it, and the songs take the whole width under them
                   final wide = WidePage.fits(box.maxWidth);
@@ -2189,6 +2192,7 @@ class _TrackList extends StatelessWidget {
                       toolbarHeight: RoundBackButton.barHeight,
                       leadingWidth: RoundBackButton.barWidth,
                       leading: const RoundBackButton(),
+                      title: small,
                       actions: [
                         if (menu.isNotEmpty)
                           TopActionSlot(
@@ -2207,7 +2211,7 @@ class _TrackList extends StatelessWidget {
                           ),
                       ],
                     ),
-                    body: TrackColumnsScope(
+                    body: UnderBarFade(child: TrackColumnsScope(
                       tracks: tracks,
                       contentMax: wide ? double.infinity : null,
                       child: CustomScrollView(
@@ -2323,10 +2327,10 @@ class _TrackList extends StatelessWidget {
                           ),
                         ],
                       ),
-                    ),
+                    )),
                   );
                 },
-              ),
+              )),
             ),
           ],
         );

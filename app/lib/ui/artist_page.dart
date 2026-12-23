@@ -20,6 +20,7 @@ import 'widgets/music_shelf.dart';
 import 'widgets/play_row.dart';
 import 'widgets/queue_actions.dart';
 import 'widgets/title_on_scroll.dart';
+import 'widgets/under_bar_fade.dart';
 import 'widgets/player_backdrop.dart';
 import 'widgets/motion.dart';
 import 'widgets/focus_nav.dart';
@@ -201,7 +202,7 @@ class _ContentState extends State<_Content> {
             title: widget.title,
             actions: [?more],
           ),
-          body: _column(context, box.maxWidth),
+          body: UnderBarFade(child: _column(context, box.maxWidth)),
         );
       },
     );
