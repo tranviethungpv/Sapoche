@@ -56,6 +56,9 @@ class _PlayerBackdropState extends State<PlayerBackdrop> {
   ui.Image? _glow;
   String? _shownFor;
 
+  /// The theme [_glow] was made for.
+  bool? _glowLight;
+
   /// The theme the picture on show was made for; the picture is made again when the app changes theme.
   bool? _light;
 
@@ -173,6 +176,7 @@ class _PlayerBackdropState extends State<PlayerBackdrop> {
     if (url == null) {
       setState(() {
         _glow = null;
+        _glowLight = null;
         _shownFor = null;
       });
       return;
@@ -183,6 +187,10 @@ class _PlayerBackdropState extends State<PlayerBackdrop> {
         : CoverGlow.of(url, light: light, vivid: widget.vivid);
     made.then((image) async {
       if (!mounted || widget.coverUrl != url || _light != light) return;
+      // A page is about one thing: when the larger cover it brings cannot be read, the colours of the small one that
+      // was tapped are still its own
+      if (image == null && widget.mesh && _glowLight == light) return;
+      _glowLight = image == null ? null : light;
       if (widget.moving != null && image != null && _softOf != image) {
         final soft = await _feather(image);
         if (!mounted || widget.coverUrl != url || _light != light) {

@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/gestures.dart' show kSecondaryButton;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -244,6 +245,17 @@ void main() {
       );
     });
   });
+
+  for (final (width, height, bar) in [(393.0, 852.0, MiniPlayer), (820.0, 1180.0, PlayerBar), (1180.0, 820.0, PlayerBar)]) {
+    testWidgets('${width}x$height: next and previous beside the song are the double triangles of Apple Music', (tester) async {
+      await pumpAt(tester, width, height);
+      Finder glyph(IconData icon) => find.descendant(of: find.byType(bar), matching: find.byIcon(icon));
+      expect(glyph(CupertinoIcons.forward_fill), findsOneWidget);
+      expect(glyph(CupertinoIcons.backward_fill), bar == PlayerBar ? findsOneWidget : findsNothing);
+      expect(glyph(CupertinoIcons.forward_end_fill), findsNothing);
+      expect(glyph(CupertinoIcons.backward_end_fill), findsNothing);
+    });
+  }
 
   testWidgets('beside the sidebar of the smallest window, the song still has room for its name', (
     tester,

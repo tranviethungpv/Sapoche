@@ -1586,7 +1586,7 @@ class _FolderPage extends StatelessWidget {
                 appBar: AppBar(
                   backgroundColor: fullBleed ? Colors.transparent : null,
                   systemOverlayStyle:
-                      fullBleed ? CoverHeader.statusBarStyle : null,
+                      fullBleed ? CoverHeader.statusBarStyleOf(context) : null,
                   clipBehavior: Clip.none,
                   toolbarHeight: RoundBackButton.barHeight,
                   leadingWidth: RoundBackButton.barWidth,
@@ -2184,7 +2184,7 @@ class _TrackList extends StatelessWidget {
                     appBar: AppBar(
                       backgroundColor: fullBleed ? Colors.transparent : null,
                       systemOverlayStyle:
-                          fullBleed ? CoverHeader.statusBarStyle : null,
+                          fullBleed ? CoverHeader.statusBarStyleOf(context) : null,
                       clipBehavior: Clip.none,
                       toolbarHeight: RoundBackButton.barHeight,
                       leadingWidth: RoundBackButton.barWidth,

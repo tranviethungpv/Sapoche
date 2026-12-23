@@ -193,7 +193,7 @@ class _ContentState extends State<_Content> {
           extendBodyBehindAppBar: true,
           appBar: AppBar(
             backgroundColor: Colors.transparent,
-            systemOverlayStyle: hasCover ? CoverHeader.statusBarStyle : null,
+            systemOverlayStyle: hasCover ? CoverHeader.statusBarStyleOf(context) : null,
             clipBehavior: Clip.none,
             toolbarHeight: RoundBackButton.barHeight,
             leadingWidth: RoundBackButton.barWidth,

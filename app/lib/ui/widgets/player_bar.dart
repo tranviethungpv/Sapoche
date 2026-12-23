@@ -144,6 +144,7 @@ class PlayerBarBody extends StatelessWidget {
                             forward: false,
                             onPressed: controller.prev,
                             size: 26,
+                            fast: true,
                           ),
                         PlayPauseButton(
                           playing: controller.isPlaying,
@@ -156,6 +157,7 @@ class PlayerBarBody extends StatelessWidget {
                           forward: true,
                           onPressed: controller.next,
                           size: 26,
+                          fast: true,
                         ),
                         if (box.maxWidth >= _allButtons)
                           RepeatButton(controller: controller, bare: true),

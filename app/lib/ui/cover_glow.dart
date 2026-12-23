@@ -90,7 +90,7 @@ class CoverGlow {
   static const _pageLightSaturation = 1.6;
 
   /// In the order they were last used, the oldest first (a map literal keeps the order of insertion).
-  static final _cache = <String, ui.Image?>{};
+  static final _cache = <String, ui.Image>{};
   static final _pending = <String, Future<ui.Image?>>{};
   static const _kept = 12;
 
@@ -234,25 +234,26 @@ class CoverGlow {
   }) {
     final key =
         '${page ? 'page ' : ''}${vivid ? 'vivid-' : ''}${light ? 'light' : 'dark'} $url';
-    if (_cache.containsKey(key)) {
+    final image = _cache.remove(key);
+    if (image != null) {
       // Most recently used goes last
-      final image = _cache.remove(key);
       _cache[key] = image;
       return Future.value(image);
     }
     return _pending.putIfAbsent(key, () async {
       final image = await _make(url, light, page: page, vivid: vivid);
-      _remember(key, image);
+      // A cover that did not come (a slow network, no network) is asked for again the next time, not given up on
+      if (image != null) _remember(key, image);
       _pending.remove(key);
       return image;
     });
   }
 
-  static void _remember(String key, ui.Image? image) {
+  static void _remember(String key, ui.Image image) {
     _cache[key] = image;
+    // Let go of, not disposed of: a page left open in another tab may still be drawn with it
     while (_cache.length > _kept) {
-      final oldest = _cache.keys.first;
-      _cache.remove(oldest)?.dispose();
+      _cache.remove(_cache.keys.first);
     }
   }
 

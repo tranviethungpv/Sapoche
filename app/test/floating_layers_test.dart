@@ -394,6 +394,31 @@ void main() {
       expect(height(tester), lessThan(200));
     });
 
+    for (final count in [6, 60]) {
+      testWidgets('stays under a finger that pulls the grip of $count rows down and up again', (tester) async {
+        await _page(tester, sheet(count));
+        await tester.tap(find.text('Open'));
+        await tester.pumpAndSettle();
+        final grip = find.byType(SheetGrip);
+        final top = tester.getTopLeft(grip).dy;
+        final finger = await tester.startGesture(tester.getCenter(grip));
+        await finger.moveBy(const Offset(0, 30));
+        await tester.pump(_frame);
+        for (final step in [40.0, 40.0, 40.0, -40.0, 40.0]) {
+          final before = tester.getTopLeft(grip).dy;
+          await finger.moveBy(Offset(0, step));
+          await tester.pump(_frame);
+          await tester.pump(_frame);
+          expect(tester.takeException(), isNull);
+          expect(tester.getTopLeft(grip).dy - before, moreOrLessEquals(step, epsilon: 1));
+        }
+        expect(tester.getTopLeft(grip).dy, greaterThan(top + 100));
+        await finger.up();
+        await tester.pumpAndSettle();
+        expect(tester.getTopLeft(grip).dy, moreOrLessEquals(top, epsilon: 1));
+      });
+    }
+
     testWidgets('has one height in a low window', (tester) async {
       await _page(tester, sheet(40), size: const Size(800, 400));
       await tester.tap(find.text('Open'));

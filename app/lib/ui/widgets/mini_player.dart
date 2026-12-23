@@ -209,6 +209,7 @@ class MiniPlayerCapsule extends StatelessWidget {
                         forward: true,
                         onPressed: controller.next,
                         box: button,
+                        fast: true,
                       ),
                     ),
                   ),

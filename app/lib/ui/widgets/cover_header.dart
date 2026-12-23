@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../data/app_log.dart';
+import '../home_shell.dart';
 import 'artwork.dart';
 import 'cached_cover.dart';
 import 'cover_scope.dart';
@@ -58,11 +59,21 @@ class CoverHeader extends StatefulWidget {
   final Alignment focus;
 
   /// Light status-bar icons over the full-bleed cover and its subtle top dark scrim, even in Light theme.
-  static const statusBarStyle = SystemUiOverlayStyle(
+  static const _overCover = SystemUiOverlayStyle(
     statusBarColor: Colors.transparent,
     statusBarIconBrightness: Brightness.light,
     statusBarBrightness: Brightness.dark,
   );
+
+  /// Whether the clock stands over the pale sidebar while the other icons are over the cover. All of them are one colour,
+  /// so there they are the dark ones of the light theme, and the shade at the top of the cover is pale.
+  static bool _darkIcons(BuildContext context) =>
+      Theme.of(context).brightness == Brightness.light &&
+      HomeShell.layoutOf(context) == ShellLayout.sidebar;
+
+  /// The style of the status bar over a cover, null for the theme's own.
+  static SystemUiOverlayStyle? statusBarStyleOf(BuildContext context) =>
+      _darkIcons(context) ? null : _overCover;
 
   @override
   State<CoverHeader> createState() => _CoverHeaderState();
@@ -326,13 +337,15 @@ class _CoverHeaderState extends State<CoverHeader> {
                 right: 0,
                 top: 0,
                 height: top + 36,
-                child: const IgnorePointer(
+                child: IgnorePointer(
                   child: DecoratedBox(
                     decoration: BoxDecoration(
                       gradient: LinearGradient(
                         begin: Alignment.topCenter,
                         end: Alignment.bottomCenter,
-                        colors: [Color(0x52000000), Color(0x00000000)],
+                        colors: CoverHeader._darkIcons(context)
+                            ? const [Color(0x99FFFFFF), Color(0x00FFFFFF)]
+                            : const [Color(0x52000000), Color(0x00000000)],
                       ),
                     ),
                   ),

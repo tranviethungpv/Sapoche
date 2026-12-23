@@ -269,17 +269,28 @@ class _DetentPosition extends ScrollPositionWithSingleContext {
 
   final _SheetDetentsState sheet;
 
+  /// Whether the finger on the list is moving the sheet. A finger on the grip is not the list's to let go of: the list
+  /// is told to settle ([goBallistic]) whenever the sheet changes its size, in the middle of the layout.
+  bool _pulling = false;
+
   @override
   void applyUserOffset(double delta) {
     // Down to its top the list scrolls, and what is left of the move is the sheet's
     final own = delta > 0 ? math.min(delta, math.max(0.0, pixels - minScrollExtent)) : 0.0;
     if (own > 0) super.applyUserOffset(own);
     final rest = delta - own;
-    if (rest == 0 || pixels <= minScrollExtent && sheet.pull(rest)) return;
+    if (rest == 0) return;
+    if (pixels <= minScrollExtent && sheet.pull(rest)) {
+      _pulling = true;
+      return;
+    }
     super.applyUserOffset(rest);
   }
 
   @override
-  void goBallistic(double velocity) =>
-      super.goBallistic(sheet.release(-velocity) ? 0 : velocity);
+  void goBallistic(double velocity) {
+    final sheets = _pulling && sheet.release(-velocity);
+    _pulling = false;
+    super.goBallistic(sheets ? 0 : velocity);
+  }
 }

@@ -9,6 +9,8 @@ import 'package:sapoche/theme/theme.dart';
 import 'package:sapoche/ui/cover_glow.dart';
 import 'package:sapoche/ui/widgets/player_backdrop.dart';
 
+import 'shots/shot_covers.dart';
+
 
 Future<ui.Image> solid(int r, int g, int b, {int size = 16}) async {
   final bytes = Uint8List(size * size * 4);
@@ -441,6 +443,50 @@ void main() {
         );
         expect(vivid.children.whereType<DecoratedBox>(), isEmpty);
       }
+    });
+
+    /// The picture the ground is painted with, null for the plain ground.
+    bool coloured(WidgetTester tester) => tester.any(find.descendant(of: find.byType(PlayerBackdrop), matching: find.byType(CustomPaint)));
+
+    Widget page(String url, {Palette palette = Palette.light}) => MaterialApp(theme: buildTheme(palette), home: Scaffold(body: PlayerBackdrop(coverUrl: url, mesh: true)));
+
+    testWidgets('of a cover that did not come is asked for again the next time', (tester) async {
+      const url = 'https://example.invalid/slowcover.jpg';
+      await tester.pumpWidget(page(url));
+      await settleCovers(tester);
+      expect(coloured(tester), isFalse);
+
+      await tester.pumpWidget(const SizedBox());
+      await withCovers(tester, () => tester.pumpWidget(page(url)));
+      expect(coloured(tester), isTrue);
+    });
+
+    testWidgets('of a page keeps the colours of the small cover when the larger one cannot be read, in the theme they were made for', (tester) async {
+      await withCovers(tester, () => tester.pumpWidget(page('https://example.invalid/small.jpg')));
+      expect(coloured(tester), isTrue);
+
+      await tester.pumpWidget(page('https://example.invalid/large.jpg'));
+      await settleCovers(tester);
+      expect(coloured(tester), isTrue);
+
+      // Pale colours under the white words of the dark theme would hide them
+      await tester.pumpWidget(page('https://example.invalid/large.jpg', palette: Palette.dark));
+      await settleCovers(tester);
+      expect(coloured(tester), isFalse);
+    });
+
+    testWidgets('of a page still open is drawn again after many other covers were read, as when a tablet is turned', (tester) async {
+      await withCovers(tester, () => tester.pumpWidget(page('https://example.invalid/mine.jpg')));
+      await withCovers(tester, () async {
+        for (var i = 0; i < 20; i++) {
+          CoverGlow.page('https://example.invalid/other$i.jpg', light: true).ignore();
+        }
+      });
+      tester.view.physicalSize = const Size(1600, 2560);
+      addTearDown(tester.view.reset);
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+      expect(coloured(tester), isTrue);
     });
   });
 }
