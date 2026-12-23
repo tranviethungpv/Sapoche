@@ -54,7 +54,7 @@ class MiniPlayer extends StatelessWidget {
               begin: const Offset(0, 0.6),
               end: Offset.zero,
             ).animate(animation),
-            child: FadeTransition(opacity: animation, child: child),
+            child: GlassFadeTransition(opacity: animation, child: child),
           ),
           child: offered != null
               ? RoomNearbyCapsule(
@@ -69,8 +69,7 @@ class MiniPlayer extends StatelessWidget {
               ? const SizedBox(key: ValueKey('none'), width: double.infinity)
               : PlayerOpenDrag(
                   key: const ValueKey('player'),
-                  child: KeyedSubtree(
-                    key: sheet.miniBar,
+                  child: MiniRide(
                     child: MiniPlayerCapsule(
                       controller: controller,
                       onTap: sheet.open,
@@ -84,20 +83,17 @@ class MiniPlayer extends StatelessWidget {
   }
 }
 
-/// The capsule itself. With [ghost] it is only a picture of the capsule, drawn by the opening player as the capsule
-/// turns into it: it takes no touches and leaves the cover to the cover that flies.
+/// The capsule itself.
 class MiniPlayerCapsule extends StatelessWidget {
   const MiniPlayerCapsule({
     super.key,
     required this.controller,
     this.onTap,
-    this.ghost = false,
     this.folded = 0,
   });
 
   final RoomController controller;
   final VoidCallback? onTap;
-  final bool ghost;
 
   /// See [MiniPlayer.folded].
   final double folded;
@@ -122,7 +118,6 @@ class MiniPlayerCapsule extends StatelessWidget {
     // What folding takes away is gone half way
     final fading = (1 - 2 * folded).clamp(0.0, 1.0);
     return Glass(
-      alone: ghost,
       borderRadius: BorderRadius.circular(height / 2),
       child: Stack(
         children: [
@@ -139,15 +134,14 @@ class MiniPlayerCapsule extends StatelessWidget {
                       children: [
                         // Far enough in that the corners of the cover stay clear of the curve of the capsule's end
                         const SizedBox(width: coverInset),
-                        if (ghost)
-                          SizedBox.square(dimension: cover)
-                        else
-                          Artwork(
+                        MiniCoverSlot(
+                          child: Artwork(
                             key: sheet.miniCover,
                             url: current.thumb,
                             size: cover,
                             radius: PlayerSheetController.miniCoverRadius,
                           ),
+                        ),
                         const SizedBox(width: 12),
                         Expanded(
                           // A bar of a fixed height: two lines of very large text would not fit, so the words stop at 1.3
@@ -218,16 +212,15 @@ class MiniPlayerCapsule extends StatelessWidget {
             ),
           ),
           // How far the song has gone, along the lower edge of the capsule, as Spotify's and YouTube Music's have it
-          if (!ghost)
-            Positioned(
-              left: 0,
-              right: 0,
-              bottom: 0,
-              height: 2,
-              child: IgnorePointer(
-                child: _MiniProgress(controller: controller),
-              ),
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            height: 2,
+            child: IgnorePointer(
+              child: _MiniProgress(controller: controller),
             ),
+          ),
         ],
       ),
     );

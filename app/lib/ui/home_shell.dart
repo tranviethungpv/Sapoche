@@ -262,9 +262,11 @@ class _HomeShellState extends State<HomeShell>
   /// The groups of the sidebar that are folded shut, for as long as the app runs.
   final _groups = ValueNotifier<Set<SidebarGroup>>(const {});
 
-  late final _sheet = PlayerSheetController(
+  late final PlayerSheetController _sheet = PlayerSheetController(
     this,
     isStill: () => mounted && Motion.still(context),
+    coverFlies: () => mounted && PlayerSheetLayer.coverFliesIn(context),
+    miniAway: () => mounted && !HomeShell.hasPlayerBarOf(context) && _sheet.miniHidden.value && _drop.value == 0,
   );
 
   /// 0 with the bars open, 1 with them folded away while a page is scrolled down, as Apple Music does: the tabs shrink
@@ -1243,7 +1245,6 @@ class _HomeShellState extends State<HomeShell>
                 child: stack!,
               );
             },
-            // Around the sheet as well, for the picture of the mini player it draws while it opens
             child: BackdropGroup(
               backdropKey: _backdrop,
               child: Stack(
@@ -1266,7 +1267,7 @@ class _HomeShellState extends State<HomeShell>
                       );
                     },
                   ),
-                  PlayerSheetLayer(controller: _sheet, folded: _drop),
+                  PlayerSheetLayer(controller: _sheet),
                   if (kIsWeb) VideoFrameHost(sheet: _sheet),
                   // While another device plays, the buttons of the phone's volume are for it
                   const RemoteVolumeKeys(),
@@ -2276,7 +2277,11 @@ class _Bars extends StatelessWidget {
                           valueListenable: hideMini,
                           builder: (context, hidden, child) =>
                               TweenAnimationBuilder<double>(
-                                duration: Motion.of(context, Motion.medium),
+                                // At once under the full player, whose page the card is not in view on: the capsule
+                                // would be seen on its way out as that closes
+                                duration: PlayerSheetScope.of(context).coversMini
+                                    ? Duration.zero
+                                    : Motion.of(context, Motion.medium),
                                 // Folded, the capsule sits beside the tab, where nothing else is
                                 tween: Tween(
                                   end: hidden && drop == 0 ? 0 : 1,

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:liquid_glass_renderer/liquid_glass_renderer.dart' show LiquidGlassVisibility;
 import 'package:motor/motor.dart' as motor;
 
 import '../../../data/glass_config.dart';
@@ -197,10 +198,8 @@ class _GlassSwitchState extends State<GlassSwitch>
       p.primary,
       t,
     )!.withValues(alpha: fade);
-    final glassy =
-        (_held || lift > 0.05) &&
-        _enabled &&
-        GlassConfig.mode != GlassMode.solid;
+    // The white thumb gives way to the droplet as the finger lifts it, and comes back the same way
+    final glassy = _enabled && GlassConfig.mode != GlassMode.solid ? lift : 0.0;
     final w =
         GlassSwitch._rest.width +
         (GlassSwitch._held.width - GlassSwitch._rest.width) * lift +
@@ -229,27 +228,36 @@ class _GlassSwitchState extends State<GlassSwitch>
             top: (GlassSwitch.height - h) / 2,
             width: w,
             height: h,
-            child: glassy
-                ? Glass(
-                    alone: true,
-                    clear: true,
-                    clearSettings: Glass.switchLensSettings,
-                    borderRadius: BorderRadius.circular(h / 2),
-                    child: const SizedBox.expand(),
-                  )
-                : DecoratedBox(
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                if (glassy < 1)
+                  DecoratedBox(
                     decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: fade),
+                      color: Colors.white.withValues(alpha: fade * (1 - glassy)),
                       borderRadius: BorderRadius.circular(h / 2),
-                      boxShadow: const [
+                      boxShadow: [
                         BoxShadow(
-                          color: Color(0x33000000),
+                          color: Colors.black.withValues(alpha: 0.2 * (1 - glassy)),
                           blurRadius: 4,
-                          offset: Offset(0, 1.5),
+                          offset: const Offset(0, 1.5),
                         ),
                       ],
                     ),
                   ),
+                if (glassy > 0)
+                  LiquidGlassVisibility(
+                    visibility: glassy,
+                    child: Glass(
+                      alone: true,
+                      clear: true,
+                      clearSettings: Glass.switchLensSettings,
+                      borderRadius: BorderRadius.circular(h / 2),
+                      child: const SizedBox.expand(),
+                    ),
+                  ),
+              ],
+            ),
           ),
         ],
       ),

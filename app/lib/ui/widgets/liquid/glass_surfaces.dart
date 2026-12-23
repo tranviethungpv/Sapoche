@@ -52,6 +52,7 @@ Future<T?> showGlassSheet<T>({
         modalBarrierColor: backgroundColor == null && light ? _lightShade : null,
         constraints: constraints,
         useSafeArea: useSafeArea,
+        onGlass: backgroundColor == null,
       ),
     );
   }
@@ -145,19 +146,16 @@ class GlassSheet extends StatelessWidget {
     final light = p.brightness == Brightness.light;
     return Padding(
       padding: const EdgeInsets.fromLTRB(_gap, 0, _gap, _gap),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(34),
-          boxShadow: light
-              ? const [
-                  BoxShadow(
-                    color: Color(0x22000000),
-                    blurRadius: 28,
-                    offset: Offset(0, 8),
-                  ),
-                ]
-              : null,
-        ),
+      child: GlassShadow(
+        borderRadius: BorderRadius.circular(34),
+        shadows: [
+          if (light)
+            const BoxShadow(
+              color: Color(0x22000000),
+              blurRadius: 28,
+              offset: Offset(0, 8),
+            ),
+        ],
         child: Glass(
           alone: true,
           live: true,
@@ -224,25 +222,21 @@ class _GlassMenuBodyState<T> extends State<GlassMenuBody<T>> {
     }
     // iOS 27 context menus sit on translucent glass that absorbs the backdrop colour, with a light lift shadow and no
     // dark outer border (solid when Reduce Transparency or classic mode is active).
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(24),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: light ? 0.08 : 0.24),
-            blurRadius: light ? 18 : 22,
-            spreadRadius: -2,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      // Flat while the menu grows in, real glass once it stands: refracting the page on every frame of the opening cost
-      // 2–5 ms of raster p95 against the old sheet on SH-51G. The veil keeps the shape of what is behind (a pink button)
+    return GlassShadow(
+      borderRadius: BorderRadius.circular(24),
+      shadows: [
+        BoxShadow(
+          color: Colors.black.withValues(alpha: light ? 0.08 : 0.24),
+          blurRadius: light ? 18 : 22,
+          spreadRadius: -2,
+          offset: const Offset(0, 4),
+        ),
+      ],
+      // The veil keeps the shape of what is behind (a pink button)
       // from standing as a streak among the lines; what is left of it is its colour
       child: Glass(
         alone: true,
         live: true,
-        deferTransition: true,
         tint: context.palette.menu.withValues(alpha: light ? 0.6 : 0.5),
         borderRadius: BorderRadius.circular(24),
         child: content,
@@ -306,20 +300,17 @@ class GlassAlertDialog extends StatelessWidget {
       child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(minWidth: 280, maxWidth: 420),
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(32),
-              // Subtle elevation shadow in Light Mode lifts the glass alert off bright pages, matching iOS 26
-              boxShadow: light
-                  ? const [
-                      BoxShadow(
-                        color: Color(0x26000000),
-                        blurRadius: 32,
-                        offset: Offset(0, 12),
-                      ),
-                    ]
-                  : null,
-            ),
+          child: GlassShadow(
+            borderRadius: BorderRadius.circular(32),
+            // Subtle elevation shadow in Light Mode lifts the glass alert off bright pages, matching iOS 26
+            shadows: [
+              if (light)
+                const BoxShadow(
+                  color: Color(0x26000000),
+                  blurRadius: 32,
+                  offset: Offset(0, 12),
+                ),
+            ],
             child: Glass(
               alone: true,
               live: true,

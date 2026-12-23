@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:liquid_glass_renderer/liquid_glass_renderer.dart' show LiquidGlassVisibility;
 import 'package:motor/motor.dart' as motor;
 
 import '../../../data/glass_config.dart';
@@ -215,10 +216,10 @@ class _GlassSegmentedState<T> extends State<GlassSegmented<T>>
                     builder: (context, _) => AnimatedBuilder(
                       animation: Listenable.merge([_at, _press]),
                       builder: (context, _) {
-                        final lens =
-                            (_held || _press.value > 0.05) &&
-                            enabled &&
-                            GlassConfig.mode != GlassMode.solid;
+                        // The platter gives way to the lens as the finger lifts it, and comes back the same way
+                        final lens = enabled && GlassConfig.mode != GlassMode.solid
+                            ? _press.value.clamp(0.0, 1.0)
+                            : 0.0;
                         final grow = 5.0 * _press.value;
                         final platterLeft = _at.value * each + 4 - grow;
                         final platterWidth = each - 8 + 2 * grow;
@@ -227,7 +228,7 @@ class _GlassSegmentedState<T> extends State<GlassSegmented<T>>
                         return Stack(
                           clipBehavior: Clip.none,
                           children: [
-                            if (!lens)
+                            if (lens < 1)
                               Positioned(
                                 left: _at.value * each + 4,
                                 top: 4,
@@ -235,7 +236,7 @@ class _GlassSegmentedState<T> extends State<GlassSegmented<T>>
                                 height: GlassSegmented.height - 8,
                                 child: DecoratedBox(
                                   decoration: BoxDecoration(
-                                    color: p.text.withValues(alpha: 0.14),
+                                    color: p.text.withValues(alpha: 0.14 * (1 - lens)),
                                     borderRadius: BorderRadius.circular(
                                       GlassSegmented.height,
                                     ),
@@ -256,20 +257,23 @@ class _GlassSegmentedState<T> extends State<GlassSegmented<T>>
                             ),
                             // Mounted above the labels while held/dragged so the clear lens refracts & magnifies them,
                             // matching LiquidTabBar without interfering with single taps.
-                            if (lens)
+                            if (lens > 0)
                               Positioned(
                                 left: platterLeft,
                                 top: 4 - grow,
                                 width: platterWidth,
                                 height: platterHeight,
                                 child: IgnorePointer(
-                                  child: Glass(
-                                    alone: true,
-                                    clear: true,
-                                    borderRadius: BorderRadius.circular(
-                                      platterHeight / 2,
+                                  child: LiquidGlassVisibility(
+                                    visibility: lens,
+                                    child: Glass(
+                                      alone: true,
+                                      clear: true,
+                                      borderRadius: BorderRadius.circular(
+                                        platterHeight / 2,
+                                      ),
+                                      child: const SizedBox.expand(),
                                     ),
-                                    child: const SizedBox.expand(),
                                   ),
                                 ),
                               ),

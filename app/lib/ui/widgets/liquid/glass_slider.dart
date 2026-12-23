@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:liquid_glass_renderer/liquid_glass_renderer.dart' show LiquidGlassVisibility;
 
 import '../../../data/glass_config.dart';
 import '../glass.dart';
+import '../motion.dart';
 
 /// A slider as iOS 27 draws it: the thumb, while a finger is on it, turns into a bigger pill of clear glass that shows
 /// the track under it and bends it where the device can; let go, it is the plain thumb again. In place of [Slider],
@@ -84,73 +86,80 @@ class _GlassSliderState extends State<GlassSlider> {
     final t = span <= 0
         ? 0.0
         : ((widget.value - widget.min) / span).clamp(0.0, 1.0);
-    final lens = _held && enabled;
     return LayoutBuilder(
-      builder: (context, box) {
-        final width = box.maxWidth.isFinite ? box.maxWidth : 0.0;
-        final x = GlassSlider._edge + t * (width - 2 * GlassSlider._edge);
-        return Stack(
-          clipBehavior: Clip.none,
-          alignment: Alignment.center,
-          children: [
-            SliderTheme(
-              data: theme.copyWith(
-                thumbShape: lens
-                    ? SliderComponentShape.noThumb
-                    : const RoundSliderThumbShape(
-                        enabledThumbRadius: GlassSlider._thumb,
-                      ),
-                overlayShape: const RoundSliderOverlayShape(
-                  overlayRadius: GlassSlider._halo,
+      // The thumb gives way to the lens as the finger comes down, and comes back the same way
+      builder: (context, box) => TweenAnimationBuilder<double>(
+        duration: Motion.of(context, Motion.quick),
+        tween: Tween(end: _held && enabled ? 1 : 0),
+        builder: (context, lens, _) {
+          final width = box.maxWidth.isFinite ? box.maxWidth : 0.0;
+          final x = GlassSlider._edge + t * (width - 2 * GlassSlider._edge);
+          return Stack(
+            clipBehavior: Clip.none,
+            alignment: Alignment.center,
+            children: [
+              SliderTheme(
+                data: theme.copyWith(
+                  thumbShape: lens == 1
+                      ? SliderComponentShape.noThumb
+                      : RoundSliderThumbShape(
+                          enabledThumbRadius: GlassSlider._thumb * (1 - lens),
+                        ),
+                  overlayShape: const RoundSliderOverlayShape(
+                    overlayRadius: GlassSlider._halo,
+                  ),
+                  trackShape: const RoundedRectSliderTrackShape(),
                 ),
-                trackShape: const RoundedRectSliderTrackShape(),
-              ),
-              child: Listener(
-                onPointerDown: (_) => _hold(true),
-                onPointerUp: (_) => _hold(false),
-                onPointerCancel: (_) => _hold(false),
-                child: Slider(
-                  value: widget.value,
-                  onChanged: widget.onChanged,
-                  onChangeStart: widget.onChangeStart,
-                  onChangeEnd: widget.onChangeEnd,
-                  min: widget.min,
-                  max: widget.max,
-                  divisions: widget.divisions,
-                  label: widget.label,
-                  semanticFormatterCallback: widget.semanticFormatterCallback,
-                  activeColor: widget.activeColor,
-                  inactiveColor: widget.inactiveColor,
+                child: Listener(
+                  onPointerDown: (_) => _hold(true),
+                  onPointerUp: (_) => _hold(false),
+                  onPointerCancel: (_) => _hold(false),
+                  child: Slider(
+                    value: widget.value,
+                    onChanged: widget.onChanged,
+                    onChangeStart: widget.onChangeStart,
+                    onChangeEnd: widget.onChangeEnd,
+                    min: widget.min,
+                    max: widget.max,
+                    divisions: widget.divisions,
+                    label: widget.label,
+                    semanticFormatterCallback: widget.semanticFormatterCallback,
+                    activeColor: widget.activeColor,
+                    inactiveColor: widget.inactiveColor,
+                  ),
                 ),
               ),
-            ),
-            if (lens)
-              Positioned(
-                left: 0,
-                top: 0,
-                bottom: 0,
-                child: Transform.translate(
-                  offset: Offset(x - GlassSlider._lens.width / 2, 0),
-                  child: IgnorePointer(
-                    child: Center(
-                      child: SizedBox.fromSize(
-                        size: GlassSlider._lens,
-                        child: Glass(
-                          alone: true,
-                          clear: true,
-                          borderRadius: BorderRadius.circular(
-                            GlassSlider._lens.height / 2,
+              if (lens > 0)
+                Positioned(
+                  left: 0,
+                  top: 0,
+                  bottom: 0,
+                  child: Transform.translate(
+                    offset: Offset(x - GlassSlider._lens.width / 2, 0),
+                    child: IgnorePointer(
+                      child: Center(
+                        child: SizedBox.fromSize(
+                          size: GlassSlider._lens,
+                          child: LiquidGlassVisibility(
+                            visibility: lens,
+                            child: Glass(
+                              alone: true,
+                              clear: true,
+                              borderRadius: BorderRadius.circular(
+                                GlassSlider._lens.height / 2,
+                              ),
+                              child: const SizedBox.expand(),
+                            ),
                           ),
-                          child: const SizedBox.expand(),
                         ),
                       ),
                     ),
                   ),
                 ),
-              ),
-          ],
-        );
-      },
+            ],
+          );
+        },
+      ),
     );
   }
 }

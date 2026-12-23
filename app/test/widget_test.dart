@@ -927,11 +927,11 @@ void main() {
       tester.getTopLeft(find.byType(NowPlayingPage)).dy,
       closeTo(miniTop - 240, 1),
     );
-    // The page is whole from the start; a picture of the capsule on top of it melts away as it grows
-    expect(find.byType(MiniPlayerCapsule), findsNWidgets(2));
+    // The page comes in over the capsule, the one there is (glass_transition_test.dart)
+    expect(find.byType(MiniPlayerCapsule), findsOneWidget);
     await gesture.moveBy(const Offset(0, -2000));
     await tester.pump(const Duration(milliseconds: 20));
-    // Fully open, the home screen is hidden and so is its capsule; the picture is gone
+    // Fully open, the home screen is hidden and so is its capsule
     expect(find.byType(MiniPlayerCapsule), findsNothing);
     expect(find.byType(MiniPlayerCapsule, skipOffstage: false), findsOneWidget);
     await gesture.moveBy(const Offset(0, 2000));
@@ -965,7 +965,7 @@ void main() {
       findsOneWidget,
     );
 
-    // The picture of the mini player that the opening player draws has no layer above it: it is blurred glass of its own
+    // The opening player draws no glass of its own
     final gesture = await tester.startGesture(
       tester.getCenter(find.byType(MiniPlayer)),
     );

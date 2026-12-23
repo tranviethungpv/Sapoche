@@ -112,6 +112,18 @@ void film({int part = 0, int parts = 1}) {
     await shoot(t, 'player-open', 1 + n, n);
   });
 
+  // Down into the mini player where the cover flies: the cards of a phone, and the player bar of a wide window
+  for (final (name, id, size) in [
+    ('player-close-cards', 'player-spotify', phone),
+    ('player-close-wide', 'player-wide-apple', const ShotSize('t1280', 1280, 800, dpr: 1)),
+  ]) {
+    frames(name, id, size, (t) async {
+      PlayerSheetScope.of(t.element(find.byType(CoverFlightLayer))).close();
+      await t.pump();
+      await shoot(t, name, 1, n);
+    });
+  }
+
   // The bars at the foot folding as the page is scrolled down, and coming back at its top
   frames('bars-fold', 'home-in-room', phone, (t) async {
     Future<void> scroll(double dy) async {
@@ -176,7 +188,7 @@ void film({int part = 0, int parts = 1}) {
   }
 
   // A sheet: the sleep timer of the player
-  frames('sheet', 'player', phone, (t) async {
+  frames('sheet', 'player-spotify', phone, (t) async {
     await t.tap(find.byTooltip(S.sleepTimer).first);
     await t.pump();
     await shoot(t, 'sheet', 1, n);

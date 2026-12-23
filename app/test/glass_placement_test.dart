@@ -395,12 +395,11 @@ void main() {
 
       expect(find.byType(ActionSheet), findsNothing);
       expect(find.byType(GlassMenuBody<String>), findsOneWidget);
-      // Real glass once it stands, flat while it grows in (refracting each frame of the opening is what costs)
+      // Real glass, all the way in and out (glass_transition_test.dart)
       final menuGlass = tester.widget<Glass>(
         find.descendant(of: find.byType(GlassMenuBody<String>), matching: find.byType(Glass)).first,
       );
       expect(menuGlass.live, isTrue);
-      expect(menuGlass.deferTransition, isTrue);
       // No duplicate song header inside floating menu
       expect(find.text('Just Tonight'), findsOneWidget);
 

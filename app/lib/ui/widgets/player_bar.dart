@@ -57,7 +57,7 @@ class PlayerBar extends StatelessWidget {
               begin: const Offset(0, 0.6),
               end: Offset.zero,
             ).animate(animation),
-            child: FadeTransition(opacity: animation, child: child),
+            child: GlassFadeTransition(opacity: animation, child: child),
           ),
           child: offered != null
               ? RoomNearbyCapsule(
@@ -71,8 +71,7 @@ class PlayerBar extends StatelessWidget {
               ? const SizedBox(key: ValueKey('none'), width: double.infinity)
               : PlayerOpenDrag(
                   key: const ValueKey('player'),
-                  child: KeyedSubtree(
-                    key: sheet.miniBar,
+                  child: MiniRide(
                     child: PlayerBarBody(
                       controller: controller,
                       onTap: sheet.open,
@@ -85,19 +84,16 @@ class PlayerBar extends StatelessWidget {
   }
 }
 
-/// The bar itself. With [ghost] it is only a picture of it, drawn by the opening player as the bar turns into it: it
-/// takes no touches and leaves the cover to the cover that flies.
+/// The bar itself.
 class PlayerBarBody extends StatelessWidget {
   const PlayerBarBody({
     super.key,
     required this.controller,
     this.onTap,
-    this.ghost = false,
   });
 
   final RoomController controller;
   final VoidCallback? onTap;
-  final bool ghost;
 
   static const _cover = 44.0;
 
@@ -119,7 +115,6 @@ class PlayerBarBody extends StatelessWidget {
         ? connectOf(context)?.activeDevice
         : null;
     return Glass(
-      alone: ghost,
       borderRadius: BorderRadius.circular(PlayerBar.height / 2),
       child: InkWell(
         onTap: onTap,
@@ -166,15 +161,14 @@ class PlayerBarBody extends StatelessWidget {
                   ),
                   const SizedBox(width: 12),
                   // The cover flies from here into the full player
-                  if (ghost)
-                    const SizedBox.square(dimension: _cover)
-                  else
-                    Artwork(
+                  MiniCoverSlot(
+                    child: Artwork(
                       key: sheet.miniCover,
                       url: current.thumb,
                       size: _cover,
                       radius: PlayerSheetController.miniCoverRadius,
                     ),
+                  ),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(

@@ -3,10 +3,13 @@ import 'package:flutter/material.dart';
 import '../../../data/glass_config.dart';
 import '../../../theme/theme.dart';
 import '../glass.dart';
+import '../motion.dart';
+import 'glass_routes.dart';
 
 /// A snack bar as iOS 27 draws a toast: a floating pill of glass, in place of [SnackBar]. The glass is the snack bar's
 /// whole face, so the action, if there is one, sits on it with the words. Everything else is as a [SnackBar] is: the
-/// theme's insets (`ToastLayout`), how long it stays, the swipe that sends it away.
+/// theme's insets (`ToastLayout`), how long it stays, the swipe that sends it away. It comes and goes by its glass
+/// ([GlassFadeTransition]) and not in the fade of a [SnackBar], which would show the glass only once it was over.
 class GlassSnackBar extends SnackBar {
   GlassSnackBar({
     super.key,
@@ -31,6 +34,50 @@ class GlassSnackBar extends SnackBar {
          padding: GlassConfig.classic ? null : EdgeInsets.zero,
          shape: GlassConfig.classic ? null : const StadiumBorder(),
        );
+
+  /// What the messenger shows: this snack bar with the animation it runs.
+  @override
+  SnackBar withAnimation(Animation<double> newAnimation, {Key? fallbackKey}) {
+    if (content is! _Toast) return super.withAnimation(newAnimation, fallbackKey: fallbackKey);
+    return SnackBar(
+      key: key ?? fallbackKey,
+      content: _Arriving(animation: newAnimation, child: content),
+      backgroundColor: backgroundColor,
+      elevation: elevation,
+      padding: padding,
+      shape: shape,
+      behavior: behavior,
+      duration: duration,
+      persist: persist,
+      // To the snack bar it is all there from the start
+      animation: Standing(newAnimation),
+    );
+  }
+}
+
+/// A toast on its way: it rises a little into its place as its glass fades in, and only fades as it goes.
+class _Arriving extends StatelessWidget {
+  const _Arriving({required this.animation, required this.child});
+
+  final Animation<double> animation;
+  final Widget child;
+
+  static const _rise = 12.0;
+
+  @override
+  Widget build(BuildContext context) => GlassFadeTransition(
+    opacity: animation.drive(CurveTween(curve: Curves.easeOut)),
+    child: AnimatedBuilder(
+      animation: animation,
+      child: child,
+      builder: (context, child) => Transform.translate(
+        offset: animation.status == AnimationStatus.reverse || Motion.reduced(context)
+            ? Offset.zero
+            : Offset(0, _rise * (1 - Motion.curve.transform(animation.value))),
+        child: child,
+      ),
+    ),
+  );
 }
 
 class _Toast extends StatelessWidget {
@@ -44,19 +91,16 @@ class _Toast extends StatelessWidget {
     final p = context.palette;
     final light = p.brightness == Brightness.light;
     final radius = BorderRadius.circular(22);
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        borderRadius: radius,
-        boxShadow: light
-            ? const [
-                BoxShadow(
-                  color: Color(0x22000000),
-                  blurRadius: 20,
-                  offset: Offset(0, 6),
-                ),
-              ]
-            : null,
-      ),
+    return GlassShadow(
+      borderRadius: radius,
+      shadows: [
+        if (light)
+          const BoxShadow(
+            color: Color(0x22000000),
+            blurRadius: 20,
+            offset: Offset(0, 6),
+          ),
+      ],
       child: Glass(
         alone: true,
         live: true,

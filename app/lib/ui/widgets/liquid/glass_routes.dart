@@ -9,6 +9,7 @@ import 'package:flutter/rendering.dart';
 import '../../../data/app_log.dart';
 import '../../../theme/theme.dart';
 import '../focus_nav.dart';
+import '../glass.dart';
 import '../motion.dart';
 import 'glass_surfaces.dart';
 
@@ -77,7 +78,7 @@ class _AlertRoute<T> extends DialogRoute<T> with _Paced<T> {
     Animation<double> animation,
     Animation<double> secondaryAnimation,
     Widget child,
-  ) => FadeTransition(
+  ) => GlassFadeTransition(
     opacity: animation.drive(pace.opacity),
     child: pace == MotionPace.full
         ? AnimatedBuilder(
@@ -260,7 +261,7 @@ class _MenuRoute<T> extends PopupRoute<T> with _Paced<T> {
     ),
   );
 
-  Widget _grown(Animation<double> animation, Widget menu) => FadeTransition(
+  Widget _grown(Animation<double> animation, Widget menu) => GlassFadeTransition(
     opacity: animation.drive(pace.opacity),
     child: pace == MotionPace.full
         ? AnimatedBuilder(
@@ -520,20 +521,24 @@ class FadedSheetRoute<T> extends ModalBottomSheetRoute<T> {
     required super.modalBarrierColor,
     required super.constraints,
     required super.useSafeArea,
+    required this.onGlass,
     super.elevation = 0,
   }) : super(
          showDragHandle: false,
          transitionAnimationController: _fades(vsync),
        );
 
-  _Stands? _there;
+  /// Whether the sheet's ground is glass, and not one it draws itself.
+  final bool onGlass;
+
+  Standing? _there;
 
   /// What the sheet is placed by: always up. The route itself comes and goes as any other.
   @override
   Animation<double>? get animation {
     final own = super.animation;
     if (own == null) return null;
-    if (_there?.parent != own) _there = _Stands(own);
+    if (_there?.parent != own) _there = Standing(own);
     return _there;
   }
 
@@ -554,12 +559,14 @@ class FadedSheetRoute<T> extends ModalBottomSheetRoute<T> {
     Animation<double> animation,
     Animation<double> secondaryAnimation,
     Widget child,
-  ) => FadeTransition(opacity: super.animation!, child: child);
+  ) => onGlass
+      ? GlassFadeTransition(opacity: super.animation!, child: child)
+      : FadeTransition(opacity: super.animation!, child: child);
 }
 
 /// The state of [parent] with the value of one that has arrived.
-class _Stands extends Animation<double> with AnimationWithParentMixin<double> {
-  _Stands(this.parent);
+class Standing extends Animation<double> with AnimationWithParentMixin<double> {
+  Standing(this.parent);
 
   @override
   final Animation<double> parent;

@@ -9,16 +9,13 @@ import 'package:flutter/services.dart' show DeviceOrientation, SystemChrome;
 
 import '../data/app_log.dart';
 import '../data/posture.dart';
-import 'home_shell.dart';
 import 'now_playing_page.dart';
 import 'player/apple_music_player.dart' show fullCoverIsSquare;
 import 'player/look.dart';
 import 'player/parts.dart' show NowPlayingPanel;
 import 'scope.dart';
 import 'widgets/artwork.dart';
-import 'widgets/mini_player.dart';
 import 'widgets/motion.dart';
-import 'widgets/player_bar.dart';
 
 /// The full player as a sheet inside the home screen rather than a route: a pushed route would
 /// cancel the finger that is dragging it open. One animation value, 0 closed to 1 open, is the
@@ -30,7 +27,7 @@ import 'widgets/player_bar.dart';
 /// travels from the mini player to the top of the screen, and a finger that holds the sheet stays
 /// level with it all the way.
 class PlayerSheetController extends ChangeNotifier {
-  PlayerSheetController(TickerProvider vsync, {this.isStill})
+  PlayerSheetController(TickerProvider vsync, {this.isStill, this.coverFlies, this.miniAway})
     : position = AnimationController(vsync: vsync);
 
   final AnimationController position;
@@ -38,14 +35,22 @@ class PlayerSheetController extends ChangeNotifier {
   /// Asks whether the sheet should jump to where it is going instead of gliding (Minimal effects, reduce motion).
   final bool Function()? isStill;
 
+  /// Asks whether the cover flies between the two players, or the page brings its own ([PlayerSheetLayer.coverFliesIn]).
+  final bool Function()? coverFlies;
+
+  /// Asks whether there is no mini player to land on, as a card on the page shows the song in its place ([miniHidden]).
+  final bool Function()? miniAway;
+
   /// Keys the cover flight measures: the mini player's cover, the full player's cover and page.
   final miniCover = GlobalKey();
 
   /// The corners of that cover: a small square with a little round to it, as Apple Music's.
   static const miniCoverRadius = 6.0;
 
-  /// The mini player's capsule, which the sheet grows out of.
+  /// The place of the mini player's capsule, which the sheet grows out of, and the capsule itself, which rides up with the
+  /// sheet from there ([MiniRide]).
   final miniBar = GlobalKey();
+  final miniFace = GlobalKey();
 
   /// Whether a card on the page in front already shows the song and its button, so that the mini player gives way.
   final miniHidden = ValueNotifier<bool>(false);
@@ -89,12 +94,23 @@ class PlayerSheetController extends ChangeNotifier {
       placeOf(miniBar) ??
       Rect.fromLTWH(12, screen.height * 0.85, screen.width - 24, 64);
 
-  /// Where what has [key] is on the screen, or null while that is not known.
-  static Rect? placeOf(GlobalKey key) {
+  /// The page is all there, over the mini player it came out of, once this much of the way is open.
+  static const solid = 0.18;
+
+  /// Whether the page hides the mini player altogether, so that what changes there is not seen.
+  bool get coversMini => position.value > 0 && eased > solid;
+
+  /// How far the capsule is above its place: at the top edge of the sheet, for as long as it is seen through the page.
+  double rideOf(Size screen) => inMotion ? eased.clamp(0.0, solid) * miniRect(screen).top : 0;
+
+  /// Where what has [key] is on the screen, or inside what has the key [within], or null while that is not known.
+  static Rect? placeOf(GlobalKey key, {GlobalKey? within}) {
     try {
       final box = key.currentContext?.findRenderObject();
+      final around = within?.currentContext?.findRenderObject();
+      if (within != null && around == null) return null;
       if (box is RenderBox && box.attached && box.hasSize) {
-        return box.localToGlobal(Offset.zero) & box.size;
+        return MatrixUtils.transformRect(box.getTransformTo(around), Offset.zero & box.size);
       }
     } on FlutterError {
       // On its way to another place in the tree, as when a phone is turned while the player is open
@@ -352,22 +368,17 @@ class PlayerSheetScope extends InheritedWidget {
 
 /// Draws the sheet over the home screen, and the cover flying between the two players.
 class PlayerSheetLayer extends StatelessWidget {
-  const PlayerSheetLayer({
-    super.key,
-    required this.controller,
-    required this.folded,
-  });
+  const PlayerSheetLayer({super.key, required this.controller});
 
   final PlayerSheetController controller;
 
-  /// How far the mini player has come down into the folded bars, which its picture has to match.
-  final Animation<double> folded;
+  /// Whether the cover flies between the mini player and the player that the settings and the window of [context] make.
+  static bool coverFliesIn(BuildContext context) =>
+      PlayerLook.of(AppScope.of(context).settings.playerStyle).coverFlies ||
+      fullCoverIsSquare(MediaQuery.sizeOf(context), MediaQuery.paddingOf(context));
 
   /// The sheet has taken the whole width once this much of the way is open.
   static const _settled = 0.5;
-
-  /// The picture of the mini player's capsule on top of the page is gone once this much of the way is open.
-  static const _melted = 0.3;
 
   @override
   Widget build(BuildContext context) {
@@ -381,10 +392,6 @@ class PlayerSheetLayer extends StatelessWidget {
       builder: (context, page) {
         if (controller.position.value == 0) return const SizedBox.shrink();
         final screen = MediaQuery.sizeOf(context);
-        final look = PlayerLook.of(settings.playerStyle);
-        final coverFlies =
-            look.coverFlies ||
-            fullCoverIsSquare(screen, MediaQuery.paddingOf(context));
         final open = controller.eased;
         final mini = controller.miniRect(screen);
         // The sheet's top edge, on the screen: the mini player's at first, then the screen's
@@ -402,9 +409,11 @@ class PlayerSheetLayer extends StatelessWidget {
           mini.height + (screen.height - mini.height) * open,
           Radius.circular(mini.height / 2 * (1 - grown)),
         );
-        // The page is there, whole, from the first moment. What turns it into the mini player's capsule at first is a
-        // picture of the capsule on top of it, which melts away as the page grows
-        final capsule = 1 - (open / _melted).clamp(0.0, 1.0);
+        // Closed, there is nothing of the page over the mini player, glass and words and all: it comes in over the capsule,
+        // which rides up under it ([MiniRide]). So the last of a sheet that settles is the mini player itself, and nothing
+        // is left to change when the sheet goes. (It ended in a flat picture of the capsule once, which turned to glass
+        // after a rest: owner 2026-12-23)
+        final there = (open / PlayerSheetController.solid).clamp(0.0, 1.0);
         // The flying cover is part of the sheet, so it moves with it and can never lag behind or
         // stick out past its edge
         return Transform.translate(
@@ -415,33 +424,13 @@ class PlayerSheetLayer extends StatelessWidget {
             child: Stack(
               fit: StackFit.expand,
               children: [
-                page!,
-                if (capsule > 0)
-                  Positioned(
-                    left: mini.left,
-                    top: 0,
-                    width: mini.width,
-                    height: mini.height,
-                    child: IgnorePointer(
-                      child: Opacity(
-                        opacity: capsule,
-                        // Its glass is in the bars' backdrop group, so opening the player takes no second reading of
-                        // the screen behind it
-                        child: HomeShell.hasPlayerBarOf(context)
-                            ? PlayerBarBody(
-                                controller: AppScope.roomOf(context),
-                                ghost: true,
-                              )
-                            : MiniPlayerCapsule(
-                                controller: AppScope.roomOf(context),
-                                ghost: true,
-                                folded: folded.value,
-                              ),
-                      ),
-                    ),
+                Opacity(opacity: there, child: page),
+                if (controller.inMotion && coverFliesIn(context))
+                  // With no mini player to land on, the cover goes with the page
+                  Opacity(
+                    opacity: controller.miniAway?.call() ?? false ? there : 1,
+                    child: Stack(children: [_CoverFlight(controller: controller)]),
                   ),
-                if (controller.inMotion && coverFlies)
-                  _CoverFlight(controller: controller),
               ],
             ),
           ),
@@ -469,6 +458,8 @@ class _ShapeClipper extends CustomClipper<RRect> {
 class _CoverFlight extends StatelessWidget {
   const _CoverFlight({required this.controller});
 
+  static const flying = ValueKey('cover-in-flight');
+
   final PlayerSheetController controller;
 
   RenderBox? _box(GlobalKey key) {
@@ -479,30 +470,30 @@ class _CoverFlight extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final room = AppScope.roomOf(context);
-    // The mini player is not inside the sheet, so this is where it is on the screen
-    final mini = PlayerSheetController.placeOf(controller.miniCover);
+    final small = PlayerSheetController.placeOf(controller.miniCover, within: controller.miniFace);
     final pageBox = _box(controller.pageCover);
     final root = _box(controller.pageRoot);
-    if (mini == null || pageBox == null || root == null) {
-      return const SizedBox.shrink();
+    if (small == null) return const SizedBox.shrink();
+    // In the sheet's own space, where the capsule is at the top
+    final start = small.shift(Offset(controller.miniRect(MediaQuery.sizeOf(context)).left, 0));
+    // The page is not laid out yet in the first frame of all: the cover is still where the capsule has it
+    if (pageBox == null || root == null) {
+      return Positioned.fromRect(
+        key: flying,
+        rect: start,
+        child: Artwork(
+          url: room.snapshot.current?.thumb,
+          size: start.width,
+          radius: PlayerSheetController.miniCoverRadius,
+        ),
+      );
     }
     // Measured inside the page, so the sheet's own movement does not enter into it
     final page = MatrixUtils.transformRect(
       pageBox.getTransformTo(root),
       Offset.zero & pageBox.size,
     );
-    final screen = MediaQuery.sizeOf(context);
-    final open = controller.eased;
-    // Where the sheet's top edge is, so that the start can be named in the sheet's own space and stay
-    // where the mini player's cover is on the screen
-    final top = (1 - open) * controller.miniRect(screen).top;
-    final t = Curves.easeInOut.transform(open);
-    final start = Rect.fromLTWH(
-      mini.left,
-      mini.top - top,
-      mini.width,
-      mini.height,
-    );
+    final t = Curves.easeInOut.transform(controller.eased);
     final rect = Rect.lerp(start, page, t)!;
     // Drawn at the full player's size and scaled down, so it is the very picture already
     // decoded there; a size that changed every frame would decode a new one each time
@@ -514,6 +505,7 @@ class _CoverFlight extends StatelessWidget {
     ).coverRadius;
     final radius = round + (end - round) * t;
     return Positioned.fromRect(
+      key: flying,
       rect: rect,
       child: IgnorePointer(
         child: FittedBox(
@@ -524,6 +516,50 @@ class _CoverFlight extends StatelessWidget {
             sharp: true,
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// The mini player's capsule (or the player bar) on its way with the sheet: it stays at the sheet's top edge as that goes
+/// up, under the page that comes in over it.
+class MiniRide extends StatelessWidget {
+  const MiniRide({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final sheet = PlayerSheetScope.of(context);
+    return KeyedSubtree(
+      key: sheet.miniBar,
+      child: AnimatedBuilder(
+        animation: sheet.position,
+        child: KeyedSubtree(key: sheet.miniFace, child: child),
+        builder: (context, child) => Transform.translate(
+          offset: Offset(0, -sheet.rideOf(MediaQuery.sizeOf(context))),
+          child: child,
+        ),
+      ),
+    );
+  }
+}
+
+/// The mini player's cover, which gives its place to the cover in flight.
+class MiniCoverSlot extends StatelessWidget {
+  const MiniCoverSlot({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final sheet = PlayerSheetScope.of(context);
+    return AnimatedBuilder(
+      animation: sheet.position,
+      child: child,
+      builder: (context, child) => Opacity(
+        opacity: sheet.inMotion && (sheet.coverFlies?.call() ?? false) ? 0 : 1,
+        child: child,
       ),
     );
   }

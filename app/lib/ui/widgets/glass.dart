@@ -21,6 +21,10 @@ import 'motion.dart';
 /// Glass samples what is behind it once for every layer, which is what costs: so the glass of a bar sits under one
 /// [GlassLayer], which every [Glass] below it shares. A [Glass] with no layer above it draws the blur and veil of
 /// [GlassMode.fake] with a backdrop of its own, and says so in a debug build.
+///
+/// Glass is glass from the first frame it is seen to the last, whatever moves it (owner 2026-12-13 for pages, 2026-12-23
+/// for all): one that is drawn flat on the way and turns to glass once it stands shows as a hitch. What fades does so by
+/// its glass ([GlassFade], [GlassFadeTransition]), never by an `Opacity` round it, in which a blur has nothing to read.
 class Glass extends StatelessWidget {
   const Glass({
     super.key,
@@ -31,7 +35,6 @@ class Glass extends StatelessWidget {
     this.lifted = false,
     this.squish = false,
     this.clear = false,
-    this.deferTransition = false,
     this.pinned = false,
     this.tint,
     this.clearSettings,
@@ -66,14 +69,8 @@ class Glass extends StatelessWidget {
   /// Optional lens override when [clear] is true (e.g. a switch droplet that shrinks the track strongly inside the face).
   final LiquidGlassSettings? clearSettings;
 
-  /// Glass of a menu over a page: drawn flat while its route moves (opens, closes, or another page slides over it), and
-  /// live once it is still. Shares one reading of the screen with the other glass of its route, as [pinned] glass does.
-  final bool deferTransition;
-
   /// Glass pinned on a page (Back, ⋯, the Library's capsule): all of one page's share one reading of it ([_backdropOf])
-  /// instead of reading the whole screen back once each, every frame. Live from the first frame of a slide, as the
-  /// owner chose (2026-12-13): drawn flat while the page moved, it turned to glass only once the page stood, which showed
-  /// as a wait every time a page opened or closed.
+  /// instead of reading the whole screen back once each, every frame.
   final bool pinned;
 
   /// The reading of a page that its pinned glass shares, one per route: never shared with another page, which may be
@@ -145,100 +142,71 @@ class Glass extends StatelessWidget {
           );
     // A content surface does not depend on the tint slider: skip rebuilding it on every pixel of it
     final listenable = (alone && !live) ? GlassConfig.modeChanges : GlassConfig.changes;
-    Widget buildBody(BuildContext context, {required bool transitioning, Key? keep}) {
-      final content = keep == null ? tinted : KeyedSubtree(key: keep, child: tinted);
-      return ListenableBuilder(
-        listenable: listenable,
-        builder: (context, _) {
-          final mode = GlassConfig.mode;
-          final shape = LiquidRoundedSuperellipse(
-            borderRadius: borderRadius.topLeft.x,
-          );
-          if (mode != GlassMode.solid && layered) {
-            return _raised(
-              context,
-              LiquidGlass(
-                shape: shape,
-                clipBehavior: Clip.antiAlias,
-                child: content,
-              ),
-            );
-          }
-          if (alone && (!live && !clear || (deferTransition && transitioning))) {
-            return _raised(
-              context,
-              deferTransition && transitioning
-                  // What the live glass will look like, near enough, and not a thin veil with the page's words in it
-                  ? ClipRRect(
-                      borderRadius: borderRadius,
-                      child: ColoredBox(
-                        color: Color.lerp(
-                          p.menu,
-                          Colors.black,
-                          p.brightness == Brightness.light ? 0.13 : 0,
-                        )!.withValues(alpha: 0.94),
-                        child: content,
-                      ),
-                    )
-                  : _surface(p, content: content),
-            );
-          }
-          if (mode == GlassMode.full && alone && (live || clear)) {
-            final brightness = p.brightness;
-            return _raised(
-              context,
-              LiquidGlass.withOwnLayer(
-                settings: clear
-                    ? (clearSettings ?? lensSettings)
-                    : GlassLayer.settingsOf(brightness),
-                backdropKey: (pinned || deferTransition) && !clear ? _backdropOf(context) : null,
-                appearance: clear
-                    ? const LiquidGlassAppearance.ios27Clear()
-                    : LiquidGlassAppearance.ios27Regular(brightness: brightness),
-                shape: shape,
-                clipBehavior: Clip.antiAlias,
-                child: content,
-              ),
-            );
-          }
-          if (mode != GlassMode.solid && !layered && !alone && kDebugMode) {
-            AppLog.w('glass', 'no layer above, drawn fake');
-          }
-          final solid = mode == GlassMode.solid;
+    return ListenableBuilder(
+      listenable: listenable,
+      builder: (context, _) {
+        final mode = GlassConfig.mode;
+        final shape = LiquidRoundedSuperellipse(
+          borderRadius: borderRadius.topLeft.x,
+        );
+        if (mode != GlassMode.solid && layered) {
           return _raised(
             context,
-            ClipRRect(
-              borderRadius: borderRadius,
-              // A piece of glass that stands alone has no group to read the backdrop with
-              child: (alone ? BackdropFilter.new : BackdropFilter.grouped)(
-                enabled: !solid,
-                filter: _blur,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: tintOf(
-                      p,
-                      calm: solid,
-                      tint: GlassConfig.tint.value,
-                    ).withValues(alpha: clear && !solid ? 0.12 : null),
-                    borderRadius: borderRadius,
-                    border: Border.all(color: p.text.withValues(alpha: 0.09)),
-                  ),
-                  child: content,
-                ),
-              ),
+            LiquidGlass(
+              shape: shape,
+              clipBehavior: Clip.antiAlias,
+              child: tinted,
             ),
           );
-        },
-      );
-    }
-
-    if (deferTransition && alone && live) {
-      return _RouteTransitionGate(
-        builder: (context, transitioning, keep) =>
-            buildBody(context, transitioning: transitioning, keep: keep),
-      );
-    }
-    return buildBody(context, transitioning: false);
+        }
+        if (alone && !live && !clear) return _raised(context, _surface(p, content: tinted));
+        if (mode == GlassMode.full && alone && (live || clear)) {
+          final brightness = p.brightness;
+          return _raised(
+            context,
+            LiquidGlass.withOwnLayer(
+              settings: clear
+                  ? (clearSettings ?? lensSettings)
+                  : GlassLayer.settingsOf(brightness),
+              backdropKey: pinned && !clear ? _backdropOf(context) : null,
+              appearance: clear
+                  ? const LiquidGlassAppearance.ios27Clear()
+                  : LiquidGlassAppearance.ios27Regular(brightness: brightness),
+              shape: shape,
+              clipBehavior: Clip.antiAlias,
+              child: tinted,
+            ),
+          );
+        }
+        if (mode != GlassMode.solid && !layered && !alone && kDebugMode) {
+          AppLog.w('glass', 'no layer above, drawn fake');
+        }
+        final solid = mode == GlassMode.solid;
+        final seen = LiquidGlassVisibility.of(context);
+        final veil = tintOf(p, calm: solid, tint: GlassConfig.tint.value);
+        return _raised(
+          context,
+          ClipRRect(
+            borderRadius: borderRadius,
+            // A piece of glass that stands alone has no group to read the backdrop with
+            child: (alone ? BackdropFilter.new : BackdropFilter.grouped)(
+              enabled: !solid && seen > 0,
+              filter: seen == 1
+                  ? _blur
+                  : ui.ImageFilter.blur(sigmaX: sigma * seen, sigmaY: sigma * seen),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: veil.withValues(alpha: (clear && !solid ? 0.12 : veil.a) * seen),
+                  borderRadius: borderRadius,
+                  border: Border.all(color: p.text.withValues(alpha: 0.09 * seen)),
+                ),
+                child: Opacity(opacity: seen, child: tinted),
+              ),
+            ),
+          ),
+        );
+      },
+    );
   }
 
   /// A surface of the content layer (cards, grouped settings, chips, fields, buttons in a list). As in iOS 26 Settings and
@@ -337,68 +305,6 @@ class GlassLayer extends StatelessWidget {
   }
 }
 
-/// Reports whether the nearest [ModalRoute] (a menu's) is moving: sliding in until it first stands, sliding out, or
-/// with another page over it or sliding over it or away. The glass of a moving menu is drawn flat, and mounts once the
-/// menu is still, when a slow first frame is not seen. A finger dragging a page or a sheet that already stood (its animation goes forward again
-/// under the finger) keeps the glass live, so it does not flash flat. Rebuilds only when that changes, never on every
-/// tick of a slide. What the glass holds goes under [_RouteTransitionGateState._keep], so that it moves between the flat
-/// and the live glass instead of being built anew, and keeps its state (a field being typed in, a timer of a sheet).
-class _RouteTransitionGate extends StatefulWidget {
-  const _RouteTransitionGate({required this.builder});
-
-  final Widget Function(BuildContext context, bool transitioning, Key keep) builder;
-
-  @override
-  State<_RouteTransitionGate> createState() => _RouteTransitionGateState();
-}
-
-class _RouteTransitionGateState extends State<_RouteTransitionGate> {
-  final _keep = GlobalKey();
-  ModalRoute<Object?>? _route;
-  Animation<double>? _anim;
-  Animation<double>? _over;
-  bool _entered = false;
-  bool _transitioning = false;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final route = _route = ModalRoute.of(context);
-    if (!identical(route?.animation, _anim) || !identical(route?.secondaryAnimation, _over)) {
-      _anim?.removeStatusListener(_onStatus);
-      _over?.removeStatusListener(_onStatus);
-      _anim = route?.animation?..addStatusListener(_onStatus);
-      _over = route?.secondaryAnimation?..addStatusListener(_onStatus);
-    }
-    _transitioning = _moving;
-  }
-
-  bool get _moving {
-    final anim = _anim;
-    // A page built offstage (measured for a hero before it slides in) has a finished animation that says nothing
-    if (anim == null || (anim.isCompleted && !(_route?.offstage ?? false))) _entered = true;
-    final self = anim != null && (anim.status == AnimationStatus.reverse || !_entered);
-    return self || (_over != null && !_over!.isDismissed);
-  }
-
-  void _onStatus(AnimationStatus _) {
-    final now = _moving;
-    if (now != _transitioning && mounted) {
-      setState(() => _transitioning = now);
-    }
-  }
-
-  @override
-  void dispose() {
-    _anim?.removeStatusListener(_onStatus);
-    _over?.removeStatusListener(_onStatus);
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => widget.builder(context, _transitioning, _keep);
-}
-
 /// Tells a [Glass] below whether a [GlassLayer] stands above it.
 class GlassLayerScope extends InheritedWidget {
   const GlassLayerScope({
@@ -433,4 +339,47 @@ class GlassFade extends StatelessWidget {
   Widget build(BuildContext context) => GlassLayerScope.of(context)
       ? LiquidGlassVisibility(visibility: visibility, child: child)
       : Opacity(opacity: visibility.clamp(0.0, 1.0), child: child);
+}
+
+/// Fades what stands on glass of its own (a menu, an alert, a toast) or on the glass of a bar in and out by [opacity],
+/// glass and all: in place of a [FadeTransition], in which the glass would have only its own fading picture to blur, and
+/// jump to what is really behind it at the end. A shadow round the glass is a [GlassShadow].
+class GlassFadeTransition extends StatelessWidget {
+  const GlassFadeTransition({super.key, required this.opacity, required this.child});
+
+  final Animation<double> opacity;
+
+  /// Glass, whose own [Glass] sees to the fade: anything else is not faded.
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: opacity,
+    child: child,
+    builder: (context, child) => LiquidGlassVisibility(visibility: opacity.value, child: child!),
+  );
+}
+
+/// The shadow that lifts a piece of glass off the page, as faint as the glass is while that fades.
+class GlassShadow extends StatelessWidget {
+  const GlassShadow({super.key, required this.borderRadius, required this.shadows, required this.child});
+
+  final BorderRadius borderRadius;
+  final List<BoxShadow> shadows;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final seen = LiquidGlassVisibility.of(context);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: borderRadius,
+        boxShadow: [
+          for (final shadow in shadows)
+            shadow.copyWith(color: shadow.color.withValues(alpha: shadow.color.a * seen)),
+        ],
+      ),
+      child: child,
+    );
+  }
 }

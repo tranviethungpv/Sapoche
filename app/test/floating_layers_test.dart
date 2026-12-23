@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid_glass_renderer/liquid_glass_renderer.dart' show LiquidGlassVisibility;
 import 'package:sapoche/data/app_log.dart';
 import 'package:sapoche/data/backend.dart';
 import 'package:sapoche/data/calm.dart';
@@ -60,12 +61,18 @@ Future<void> _tapOpen(WidgetTester tester) async {
   await tester.pump(_frame);
 }
 
-/// How opaque [finder] is drawn: every fade over it together.
-double _opacity(WidgetTester tester, Finder finder) => tester
-    .widgetList<FadeTransition>(
-      find.ancestor(of: finder, matching: find.byType(FadeTransition)),
-    )
-    .fold(1.0, (all, fade) => all * fade.opacity.value);
+/// How opaque [finder] is drawn: every fade over it together, and how much its glass is seen.
+double _opacity(WidgetTester tester, Finder finder) =>
+    tester
+        .widgetList<FadeTransition>(
+          find.ancestor(of: finder, matching: find.byType(FadeTransition)),
+        )
+        .fold(1.0, (all, fade) => all * fade.opacity.value) *
+    tester
+        .widgetList<LiquidGlassVisibility>(
+          find.ancestor(of: finder, matching: find.byType(LiquidGlassVisibility)),
+        )
+        .fold(1.0, (all, glass) => all * glass.visibility);
 
 /// Catches the lines of the diary.
 List<String> _diary() {
