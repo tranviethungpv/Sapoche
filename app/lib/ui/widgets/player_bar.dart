@@ -203,7 +203,11 @@ class PlayerBarBody extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: 12),
-                  PlayerMoreButton(controller: controller, current: current),
+                  PlayerMoreButton(
+                    controller: controller,
+                    current: current,
+                    bar: true,
+                  ),
                   IconButton(
                     onPressed: () => sheet.openOn(PlayerPanel.lyrics),
                     tooltip: S.lyrics,

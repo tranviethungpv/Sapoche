@@ -17,11 +17,13 @@ import 'package:sapoche/ui/chat_sheet.dart';
 import 'package:sapoche/ui/collection_screen.dart';
 import 'package:sapoche/ui/home_shell.dart';
 import 'package:sapoche/ui/log_page.dart';
+import 'package:sapoche/ui/now_playing_page.dart';
 import 'package:sapoche/ui/player/apple_music_player.dart';
 import 'package:sapoche/ui/player/classic_player.dart';
 import 'package:sapoche/ui/player/comments_view.dart';
 import 'package:sapoche/ui/player/parts.dart';
 import 'package:sapoche/ui/player/up_next_view.dart';
+import 'package:sapoche/ui/player_sheet.dart';
 import 'package:sapoche/ui/search_page.dart';
 import 'package:sapoche/ui/widgets/glass.dart';
 import 'package:sapoche/ui/widgets/like_button.dart';
@@ -166,7 +168,7 @@ void main() {
       );
 
       // Comments panel: Top / Newest pills inside ListView stay flat (no LiquidGlass)
-      await tester.tap(find.byTooltip(S.youtubeComments));
+      PlayerSheetScope.of(tester.element(find.byType(NowPlayingPage))).panel.value = NowPlayingPanel.comments;
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
       expect(find.byType(CommentsView), findsOneWidget);

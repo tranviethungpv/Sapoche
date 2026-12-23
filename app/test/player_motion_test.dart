@@ -7,7 +7,7 @@ import 'package:sapoche/data/app_settings.dart' show PlayerStyle;
 import 'package:sapoche/data/backend.dart';
 import 'package:sapoche/data/calm.dart';
 import 'package:sapoche/data/models.dart' show PlayerPosition;
-import 'package:sapoche/ui/player/landscape_player.dart';
+import 'package:sapoche/ui/player/centred_player.dart';
 import 'package:sapoche/ui/player/parts.dart' show NowPlayingPanel;
 import 'package:sapoche/ui/player/player_motion.dart';
 import 'package:sapoche/ui/player_sheet.dart';
@@ -318,11 +318,11 @@ void main() {
       tester.view.physicalSize = const Size(1280 * 2, 800 * 2);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 16));
-      expect(find.byType(LandscapePlayer), findsOneWidget);
+      expect(find.byType(CentredPlayer), findsOneWidget);
       expect(flying(), findsOneWidget);
       expect(
         find.ancestor(
-          of: find.byType(LandscapePlayer),
+          of: find.byType(CentredPlayer),
           matching: find.byType(FadeTransition),
         ),
         findsWidgets,

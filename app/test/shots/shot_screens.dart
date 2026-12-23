@@ -23,7 +23,10 @@ import 'package:sapoche/ui/collection_screen.dart';
 import 'package:sapoche/ui/home_shell.dart';
 import 'package:sapoche/ui/player/spotify_player.dart';
 import 'package:sapoche/ui/player/landscape_player.dart';
+import 'package:sapoche/ui/player/parts.dart' show PlayerMoreButton;
 import 'package:sapoche/ui/scope.dart';
+import 'package:sapoche/ui/sleep_sheet.dart' show sleepNow;
+import 'package:sapoche/ui/tv/tv.dart' show TvScope;
 import 'package:sapoche/ui/widgets/reactions.dart' show showReactionPicker;
 
 import '../fake_backend.dart';
@@ -285,7 +288,7 @@ const appleScreens = {
   'search-none', 'search-library', 'listen', 'room', 'room-empty', 'chat-long', 'album', 'artist', 'artist-new-release', //
   'collection-menu', 'track-menu', 'settings', 'settings-appearance', 'account-page', 'account-sign-out-all', 'account-menu-in',
   'notice-unplayable', 'recap', 'player', 'player-lyrics', 'player-queue', 'player-comments', 'player-apple',
-  'player-lyrics-apple', 'player-queue-apple', 'player-comments-apple', 'player-menu-apple', 'player-sleep-apple',
+  'player-lyrics-apple', 'player-queue-apple', 'player-comments-apple', 'player-menu-apple', 'player-sleep-apple', 'player-timer-apple',
   'player-apple-pink', 'player-apple-red', 'player-apple-peach', 'player-apple-white', 'player-apple-black', 'player-spotify',
   'player-lyrics-spotify', 'player-queue-spotify',
 };
@@ -1284,8 +1287,17 @@ final shotScreens = <ShotScreen>[
   ShotScreen('player-sleep-apple', style: PlayerStyle.appleMusic, listen: true, (t, b) async {
     await _playing(t, b);
     await _openPlayer(t);
-    await t.tap(find.byTooltip(S.sleepTimer).first);
-    await _settle(t);
+    await _fromMore(t, S.sleepTimer);
+  }),
+  // The timer running: what is left of it on the face of the player, and in the "…"
+  ShotScreen('player-timer-apple', style: PlayerStyle.appleMusic, listen: true, (t, b) async {
+    await _playing(t, b);
+    // A clock that stands still, for every run to draw the same time
+    final now = DateTime(2026, 12, 23, 21, 30);
+    sleepNow = () => now;
+    addTearDown(() => sleepNow = DateTime.now);
+    b.emit(SleepEvent(SleepState(mode: SleepMode.time, endsAt: now.add(const Duration(minutes: 12, seconds: 34)))));
+    await _openPlayer(t);
   }),
   // The three on a phone on its side, each with a small layout of its own (beside the pages, or a sheet when too narrow)
   for (final (style, suffix) in [
@@ -1400,6 +1412,14 @@ List<ShotScreen> _wideScreens() => [
   ],
 ];
 
+/// Opens what the full cover has first in the "…" of the song.
+Future<void> _fromMore(WidgetTester t, String label) async {
+  await t.tap(find.descendant(of: find.byType(NowPlayingPage), matching: find.byType(PlayerMoreButton)).first);
+  await _settle(t);
+  await t.tap(find.text(label).hitTestable().first);
+  await _settle(t);
+}
+
 /// The player screens of one style of the full player, named like the classic ones with [suffix] after. The style of
 /// cards has no button for the lyrics or the comments: they are cards under the cover, reached by scrolling.
 List<ShotScreen> _playerStyleScreens(PlayerStyle style, String suffix) {
@@ -1425,6 +1445,9 @@ List<ShotScreen> _playerStyleScreens(PlayerStyle style, String suffix) {
 
   Future<void> comments(WidgetTester t) async {
     if (style == PlayerStyle.spotify) return card(t, S.youtubeComments);
+    if (style == PlayerStyle.appleMusic && !TvScope.of(t.element(find.byType(NowPlayingPage)))) {
+      return _fromMore(t, S.comments);
+    }
     await t.tap(find.byTooltip(S.youtubeComments));
     await _settle(t);
   }

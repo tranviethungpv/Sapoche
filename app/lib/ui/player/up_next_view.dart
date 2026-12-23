@@ -50,54 +50,14 @@ class UpNextView extends StatelessWidget {
         final snapshot = controller.snapshot;
         final upNext = snapshot.upNext;
         final current = snapshot.current;
+        final full =
+            PlayerLookScope.of(context).style == PlayerStyle.appleMusic;
         return Column(
           children: [
-            if (column)
-              _columnHead(context, snapshot)
-            else
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
-                child: LayoutBuilder(
-                  builder: (context, box) {
-                    final autoplay =
-                        !snapshot.inRoom || snapshot.roomAutoplay != null;
-                    // Full cover (Apple Music iOS 27) uses icon-only evenly divided pills; classic and cards keep words
-                    // when they fit and drop them together when the longest word does not fit its pill.
-                    final iconOnly =
-                        PlayerLookScope.of(context).style ==
-                        PlayerStyle.appleMusic;
-                    final words =
-                        !iconOnly &&
-                        _pillWordsFit(context, box.maxWidth, autoplay);
-                    return Row(
-                      children: [
-                        Expanded(
-                          child: ShuffleButton(
-                            controller: controller,
-                            words: words,
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: RepeatButton(
-                            controller: controller,
-                            words: words,
-                          ),
-                        ),
-                        if (autoplay) ...[
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: _AutoplayButton(
-                              controller: controller,
-                              words: words,
-                            ),
-                          ),
-                        ],
-                      ],
-                    );
-                  },
-                ),
-              ),
+            // The full cover has one head at every size: the pills with their icons, under the name where the song is not
+            // above it already
+            if (column) _columnHead(context, snapshot, bare: !full),
+            if (!column || full) _pills(snapshot, words: !full),
             // The last row is not cut off where the list ends: it fades out (the page behind is tinted by the cover, so
             // this is a mask, not a veil of the plain background)
             Expanded(
@@ -112,8 +72,38 @@ class UpNextView extends StatelessWidget {
     );
   }
 
-  /// The head of the [column]: "Up next" and the list it plays from, with the three buttons as bare icons.
-  Widget _columnHead(BuildContext context, RoomSnapshot snapshot) {
+  /// Shuffle, repeat and autoplay as three pills of one width. With [words] they say what they are where the words fit,
+  /// and drop them together where the longest does not; without, they are icons alone (Apple Music iOS 27).
+  Widget _pills(RoomSnapshot snapshot, {required bool words}) => Padding(
+    padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
+    child: LayoutBuilder(
+      builder: (context, box) {
+        final autoplay = !snapshot.inRoom || snapshot.roomAutoplay != null;
+        final said = words && _pillWordsFit(context, box.maxWidth, autoplay);
+        return Row(
+          children: [
+            Expanded(child: ShuffleButton(controller: controller, words: said)),
+            const SizedBox(width: 10),
+            Expanded(child: RepeatButton(controller: controller, words: said)),
+            if (autoplay) ...[
+              const SizedBox(width: 10),
+              Expanded(
+                child: _AutoplayButton(controller: controller, words: said),
+              ),
+            ],
+          ],
+        );
+      },
+    ),
+  );
+
+  /// The head of the [column]: "Up next" and the list it plays from, with the three buttons as [bare] icons beside them
+  /// (or as pills under them, which the caller draws).
+  Widget _columnHead(
+    BuildContext context,
+    RoomSnapshot snapshot, {
+    required bool bare,
+  }) {
     final theme = Theme.of(context).textTheme;
     final label = snapshot.label;
     final from = !snapshot.inRoom && label != null && label.isNotEmpty
@@ -152,10 +142,12 @@ class UpNextView extends StatelessWidget {
               ],
             ),
           ),
-          ShuffleButton(controller: controller, bare: true),
-          RepeatButton(controller: controller, bare: true),
-          if (autoplay)
-            _AutoplayButton(controller: controller, words: false, bare: true),
+          if (bare) ...[
+            ShuffleButton(controller: controller, bare: true),
+            RepeatButton(controller: controller, bare: true),
+            if (autoplay)
+              _AutoplayButton(controller: controller, words: false, bare: true),
+          ],
         ],
       ),
     );

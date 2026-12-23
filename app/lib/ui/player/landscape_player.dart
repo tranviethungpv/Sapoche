@@ -260,50 +260,41 @@ class CardsLandscape {
   }
 }
 
-/// Where the player of the full cover on its side puts its parts.
+/// Where the player of the full cover on its side puts its parts: a phone's, or a window as low (a bigger one has
+/// `CentredPlayer`).
 class FullLandscape {
   const FullLandscape({
     required this.bleed,
     required this.controls,
     required this.panel,
     required this.picture,
-    this.side,
   });
 
   /// The cover from the left edge of the window, top to foot, melting into the colours at its right.
   final Rect bleed;
   final Rect controls;
 
-  /// Below a wide screen, where an open panel stands over a short row of controls, right of the sharp cover.
+  /// Where an open panel stands over a short row of controls, right of the sharp cover.
   final Rect panel;
 
   /// Where the picture of a video stands over the blurred cover.
   final Rect picture;
 
-  /// The lyrics of a wide screen.
-  final Rect? side;
-
   factory FullLandscape.of(LandscapeFrame f, {required double ratio}) {
     final c = f.content;
-    final u = c.width, g = f.gap;
-    final l = f.tier == LandscapeTier.l;
+    final g = f.gap;
     // The cover takes the left edge, so the words keep more air at the right one than the margin gives (owner
     // 2026-12-22: the controls and the lyrics sat too close to it)
-    final air = f.tier == LandscapeTier.m ? 24.0 : 16.0;
-    final right = c.right - air;
-    final side = l ? ((u - air) * 0.27).clamp(340.0, 480.0) : 0.0;
-    final end = right - (l ? side + g : 0);
+    final end = c.right - (f.tier == LandscapeTier.s ? 16.0 : 24.0);
     final want = f.tier == LandscapeTier.s ? 380.0 : 440.0;
-    // Below a wide screen the cover is a little wider than the window is high (its top and foot cropped), but never so
+    // The cover is a little wider than the window is high (its top and foot cropped), but never so
     // wide that the controls lose their width: they and the lyrics start a whole gap past it, clear of its melting edge
     // (owner 2026-12-22 on a phone: they sat on it)
     final b = snapToPixels(
-      l
-          ? math.min(f.size.height, f.size.width * 0.36)
-          : math.min(
-              math.min(f.size.height * 1.2, f.size.width * 0.56),
-              math.max(end - want - g, f.size.height * 0.8),
-            ),
+      math.min(
+        math.min(f.size.height * 1.2, f.size.width * 0.56),
+        math.max(end - want - g, f.size.height * 0.8),
+      ),
       ratio,
     );
     final start = b + g;
@@ -339,12 +330,6 @@ class FullLandscape {
         Rect.fromLTWH(c.left, (f.size.height - ph) / 2, ph * 16 / 9, ph),
         ratio,
       ),
-      side: l
-          ? snapRect(
-              Rect.fromLTWH(right - side, c.top, side, c.height),
-              ratio,
-            )
-          : null,
     );
   }
 }
@@ -511,7 +496,11 @@ Widget _sideBody(
   QueueEntry current,
   NowPlayingPanel panel,
 ) => switch (panel) {
-  NowPlayingPanel.comments => CommentsView(controller: c, track: current),
+  NowPlayingPanel.comments =>
+    PlayerLookScope.of(context).style == PlayerStyle.appleMusic
+        // Its name and the button that closes it are in the row above, as a phone has no height for a head
+        ? CommentsView(controller: c, track: current, named: false)
+        : CommentsView(controller: c, track: current),
   NowPlayingPanel.upNext ||
   NowPlayingPanel.cover => UpNextView(controller: c, column: true),
   NowPlayingPanel.lyrics => Column(
@@ -586,6 +575,13 @@ class _PanelColumn extends StatelessWidget {
     final c = player.controller;
     final panel = player.panel;
     final p = context.palette;
+    // The full cover's comments are opened from the "…" and close by a button of their own
+    final full = PlayerLookScope.of(context).style == PlayerStyle.appleMusic;
+    final name = switch (panel) {
+      NowPlayingPanel.lyrics => S.lyrics,
+      NowPlayingPanel.comments when full => S.comments,
+      _ => null,
+    };
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -593,11 +589,11 @@ class _PanelColumn extends StatelessWidget {
           children: [
             const PlayerCloseButton(),
             Expanded(
-              child: panel == NowPlayingPanel.lyrics
+              child: name != null
                   ? Semantics(
                       header: true,
                       child: Text(
-                        S.lyrics,
+                        name,
                         textAlign: TextAlign.center,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -610,6 +606,8 @@ class _PanelColumn extends StatelessWidget {
                   : const SizedBox.shrink(),
             ),
             ...actions,
+            if (full && panel == NowPlayingPanel.comments)
+              const CommentsClose(),
           ],
         ),
         Expanded(
@@ -639,7 +637,7 @@ class _PanelColumn extends StatelessWidget {
                     panel: panel,
                     onPanel: player.onPanel,
                   ),
-                  trailing: panel == NowPlayingPanel.comments
+                  trailing: panel == NowPlayingPanel.comments && !full
                       ? PanelButton(
                           icon: CupertinoIcons.chat_bubble,
                           label: S.youtubeComments,
@@ -1155,17 +1153,11 @@ class _Full extends StatelessWidget {
     // 2026-12-22: too close together); a short window keeps them close, so that the column is not scaled down
     final air = small ? ((z.controls.height - 300) / 6).clamp(0.0, 10.0) : 0.0;
     final open = panel != NowPlayingPanel.cover;
-    // The lyrics of a wide screen are a column of their own; elsewhere a panel takes the controls' column and the cover
-    // stays sharp
-    final always = z.side != null;
-    final shown = always && !open ? NowPlayingPanel.lyrics : panel;
-    final beside = !always && open;
-    final blurred = video;
     final sheet = PlayerSheetScope.of(context);
     _tell(
       frame,
       PlayerStyle.appleMusic,
-      always ? (open ? 'panel' : 'lyrics') : 'none',
+      open ? 'panel' : 'none',
     );
     return Stack(
       children: [
@@ -1178,7 +1170,7 @@ class _Full extends StatelessWidget {
           ShaderMask(
             blendMode: BlendMode.dstIn,
             shaderCallback: _melt,
-            child: blurred
+            child: video
                 ? WholePixelClip(
                     axis: Axis.horizontal,
                     child: Stack(
@@ -1237,7 +1229,8 @@ class _Full extends StatelessWidget {
               size: z.picture.width,
             ),
           ),
-        if (beside)
+        // A panel takes the controls' column and the cover stays sharp
+        if (open)
           _at(
             z.panel,
             role: 'column',
@@ -1246,7 +1239,10 @@ class _Full extends StatelessWidget {
               _PanelColumn(
                 player: player,
                 small: small,
-                actions: [ModeToggle(controller: c)],
+                actions: [
+                  SleepChip(controller: c),
+                  ModeToggle(controller: c),
+                ],
                 body: _columnBody(context, c, current, panel),
               ),
             ),
@@ -1264,6 +1260,7 @@ class _Full extends StatelessWidget {
                     children: [
                       const PlayerCloseButton(),
                       const Spacer(),
+                      SleepChip(controller: c),
                       ModeToggle(controller: c),
                     ],
                   ),
@@ -1275,7 +1272,7 @@ class _Full extends StatelessWidget {
                           current: current,
                           wrapLines: small ? 1 : 2,
                         ),
-                        if (!open && !video && !always) ...[
+                        if (!video) ...[
                           SizedBox(height: small ? 2 : 8),
                           LyricsTicker(controller: c, track: current),
                         ],
@@ -1297,14 +1294,8 @@ class _Full extends StatelessWidget {
                         SizedBox(height: small ? 2 + air : 8),
                         PlayerToolbar(
                           controller: c,
-                          panel: shown,
-                          onPanel: always
-                              ? _choosing(
-                                  shown,
-                                  NowPlayingPanel.lyrics,
-                                  player.onChoose,
-                                )
-                              : player.onPanel,
+                          panel: panel,
+                          onPanel: player.onPanel,
                         ),
                         if (!(small && c.snapshot.inRoom))
                           DeviceLine(controller: c),
@@ -1317,21 +1308,6 @@ class _Full extends StatelessWidget {
                   ),
                 ],
               ),
-            ),
-          ),
-        if (z.side != null)
-          _at(
-            z.side!,
-            role: 'side',
-            _switch(
-              shown,
-              shown == NowPlayingPanel.lyrics
-                  ? EdgeFade(
-                      top: 32,
-                      bottom: 32,
-                      child: LyricsView(controller: c, track: current),
-                    )
-                  : _sideBody(context, c, current, shown),
             ),
           ),
       ],

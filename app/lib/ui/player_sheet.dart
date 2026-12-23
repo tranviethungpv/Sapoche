@@ -10,6 +10,7 @@ import 'package:flutter/services.dart' show DeviceOrientation, SystemChrome;
 import '../data/app_log.dart';
 import 'home_shell.dart';
 import 'now_playing_page.dart';
+import 'player/apple_music_player.dart' show fullCoverIsSquare;
 import 'player/look.dart';
 import 'player/parts.dart' show NowPlayingPanel;
 import 'scope.dart';
@@ -135,6 +136,7 @@ class PlayerSheetController extends ChangeNotifier {
     panel.value = switch (which) {
       PlayerPanel.lyrics => NowPlayingPanel.lyrics,
       PlayerPanel.upNext => NowPlayingPanel.upNext,
+      PlayerPanel.comments => NowPlayingPanel.comments,
     };
     open();
   }
@@ -296,7 +298,7 @@ abstract final class ScreenTurn {
 }
 
 /// The panels of the full player that can be opened on from outside it.
-enum PlayerPanel { lyrics, upNext }
+enum PlayerPanel { lyrics, upNext, comments }
 
 class PlayerSheetScope extends InheritedWidget {
   const PlayerSheetScope({
@@ -345,8 +347,11 @@ class PlayerSheetLayer extends StatelessWidget {
       child: const NowPlayingPage(),
       builder: (context, page) {
         if (controller.position.value == 0) return const SizedBox.shrink();
-        final coverFlies = PlayerLook.of(settings.playerStyle).coverFlies;
         final screen = MediaQuery.sizeOf(context);
+        final look = PlayerLook.of(settings.playerStyle);
+        final coverFlies =
+            look.coverFlies ||
+            fullCoverIsSquare(screen, MediaQuery.paddingOf(context));
         final open = controller.eased;
         final mini = controller.miniRect(screen);
         // The sheet's top edge, on the screen: the mini player's at first, then the screen's
@@ -471,7 +476,10 @@ class _CoverFlight extends StatelessWidget {
     final natural = pageBox.size.width;
     // From the mini player's small square to the full player's
     const round = PlayerSheetController.miniCoverRadius;
-    final radius = round + (16 - round) * t;
+    final end = PlayerLook.of(
+      AppScope.of(context).settings.playerStyle,
+    ).coverRadius;
+    final radius = round + (end - round) * t;
     return Positioned.fromRect(
       rect: rect,
       child: IgnorePointer(

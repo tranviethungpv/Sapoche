@@ -1,13 +1,19 @@
+import 'dart:math' as math;
+import 'dart:ui' as ui;
+
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show ScrollDirection;
 
+import '../../data/app_settings.dart' show PlayerStyle;
+import '../../data/calm.dart';
 import '../../data/models.dart';
 import '../../data/music_models.dart';
 import '../../data/room_controller.dart';
 import '../../strings.dart';
 import '../../theme/theme.dart';
 import '../scope.dart';
+import '../tv/tv.dart' show TvScope;
 import '../widgets/low_rate_timer.dart';
 import 'look.dart';
 import 'player_message.dart';
@@ -180,6 +186,9 @@ class _SyncedLyricsState extends State<_SyncedLyrics> {
   int? _active;
   DateTime _scrolledAt = DateTime.fromMillisecondsSinceEpoch(0);
 
+  /// The person is reading ahead or back: every line is as sharp as the next until the view follows the song again.
+  bool _byHand = false;
+
   RoomController get _c => widget.controller;
 
   @override
@@ -219,6 +228,7 @@ class _SyncedLyricsState extends State<_SyncedLyrics> {
     if (DateTime.now().difference(_scrolledAt).inMilliseconds < _handOffMs) {
       return;
     }
+    if (_byHand) setState(() => _byHand = false);
     final context = _keys[line].currentContext;
     if (context == null) return;
     Scrollable.ensureVisible(
@@ -239,9 +249,17 @@ class _SyncedLyricsState extends State<_SyncedLyrics> {
                 : text.headlineSmall)
             ?.copyWith(fontWeight: FontWeight.w800, height: 1.25);
     final lines = widget.lyrics.lines;
+    // The full cover blurs the lines the more, the further they are from the one being sung, as Apple Music does; not
+    // on a TV, nor where the effects are lightened: each line is a layer of its own
+    final deep =
+        PlayerLookScope.of(context).style == PlayerStyle.appleMusic &&
+        !TvScope.of(context);
     return NotificationListener<UserScrollNotification>(
       onNotification: (n) {
-        if (n.direction != ScrollDirection.idle) _scrolledAt = DateTime.now();
+        if (n.direction != ScrollDirection.idle) {
+          _scrolledAt = DateTime.now();
+          if (!_byHand) setState(() => _byHand = true);
+        }
         return false;
       },
       child: SingleChildScrollView(
@@ -265,9 +283,9 @@ class _SyncedLyricsState extends State<_SyncedLyrics> {
                 },
                 child: Padding(
                   padding: const EdgeInsets.symmetric(vertical: 9),
-                  child: AnimatedOpacity(
-                    opacity: i == _active ? 1 : 0.55,
-                    duration: Motion.of(context, Motion.long),
+                  child: _Distance(
+                    from: _active == null ? null : (i - _active!).abs(),
+                    deep: deep && !_byHand,
                     child: lines[i].text.isEmpty
                         ? Icon(CupertinoIcons.ellipsis, color: p.text)
                         : Text(lines[i].text, style: style),
@@ -279,4 +297,55 @@ class _SyncedLyricsState extends State<_SyncedLyrics> {
       ),
     );
   }
+}
+
+/// A line of the lyrics as far [from] the one being sung as it is: that one bright, the others dim, and with [deep] the
+/// dimmer and the more blurred the further they are.
+class _Distance extends StatelessWidget {
+  const _Distance({required this.from, required this.deep, required this.child});
+
+  /// How many lines away; null before the first is sung.
+  final int? from;
+  final bool deep;
+  final Widget child;
+
+  /// Lines this far away are off the screen: they are not worth a layer.
+  static const _seen = 14;
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<bool>(
+    valueListenable: Calm.on,
+    child: child,
+    builder: (context, calm, child) {
+      final from = this.from;
+      final blurs = deep && !calm && from != null;
+      final duration = Motion.of(context, Motion.long);
+      final line = AnimatedOpacity(
+        opacity: from == 0
+            ? 1
+            : blurs
+            ? math.max(0.32, 0.6 - 0.06 * from)
+            : 0.55,
+        duration: duration,
+        child: child,
+      );
+      if (!deep && !blurs) return line;
+      return TweenAnimationBuilder<double>(
+        tween: Tween(
+          end: blurs && from <= _seen ? math.min(0.8 * from, 3.6) : 0.0,
+        ),
+        duration: duration,
+        child: line,
+        builder: (context, sigma, child) => ImageFiltered(
+          enabled: sigma > 0.1,
+          imageFilter: ui.ImageFilter.blur(
+            sigmaX: sigma,
+            sigmaY: sigma,
+            tileMode: TileMode.decal,
+          ),
+          child: child,
+        ),
+      );
+    },
+  );
 }

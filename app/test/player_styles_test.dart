@@ -15,6 +15,7 @@ import 'package:sapoche/theme/theme.dart';
 import 'package:sapoche/ui/now_playing_page.dart';
 import 'package:sapoche/ui/player/apple_music_player.dart';
 import 'package:sapoche/ui/player/classic_player.dart';
+import 'package:sapoche/ui/player/comments_view.dart';
 import 'package:sapoche/ui/player/parts.dart';
 import 'package:sapoche/ui/player/spotify_player.dart';
 import 'package:sapoche/ui/player/lyrics_ticker.dart';
@@ -77,6 +78,14 @@ Finder cardTitle(String title) =>
 Finder tip(String start) => find.byWidgetPredicate(
   (w) => w is IconButton && (w.tooltip ?? '').startsWith(start),
 );
+
+/// Opens the sleep timer of the full cover, which is in the "…" of the song.
+Future<void> openSleepSheet(WidgetTester tester) async {
+  await tester.tap(find.byType(PlayerMoreButton));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text(S.sleepTimer));
+  await tester.pumpAndSettle();
+}
 
 void main() {
   testWidgets('the classic player is there when it is chosen', (tester) async {
@@ -381,12 +390,12 @@ void main() {
     testWidgets(
       'the cover ends on a whole device pixel, so that no row of it is left unmasked',
       (tester) async {
-        // A tablet whose pixel ratio is not a whole number (the Tab S7): a cover that ends part-way through a pixel row
+        // A screen whose pixel ratio is not a whole number (seen on the Tab S7): a cover that ends part-way through a pixel row
         // leaves that row partly unmasked, and the picture's last row shows as a thin line across the screen
         addTearDown(tester.view.reset);
         await openStyled(tester, PlayerStyle.appleMusic);
         tester.view.devicePixelRatio = 1.7125;
-        tester.view.physicalSize = const Size(1600, 2560);
+        tester.view.physicalSize = const Size(400 * 1.7125, 860 * 1.7125);
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 600));
         final masks = find.descendant(
@@ -408,17 +417,14 @@ void main() {
     );
 
     testWidgets(
-      'bare icons across the foot for all five controls; plain buttons',
+      'three bare icons across the foot, the timer and the comments first in the "…"; plain buttons',
       (tester) async {
         await openStyled(tester, PlayerStyle.appleMusic);
-        for (final label in [
-          S.lyrics,
-          S.playOn,
-          S.sleepTimer,
-          S.youtubeComments,
-          S.upNext,
-        ]) {
+        for (final label in [S.lyrics, S.playOn, S.upNext]) {
           expect(find.byTooltip(label), findsOneWidget, reason: label);
+        }
+        for (final label in [S.sleepTimer, S.youtubeComments]) {
+          expect(find.byTooltip(label), findsNothing, reason: label);
         }
         // Bare icons, no glass pill wrapping the toolbar
         expect(
@@ -429,7 +435,7 @@ void main() {
           findsNothing,
         );
         // The quality of the sound sits between the two times
-        expect(find.textContaining('kbps'), findsOneWidget);
+        expect(find.byType(PlayerQuality), findsOneWidget);
         expect(tip(S.shuffle), findsNothing);
         expect(find.byType(VolumeBar), findsOneWidget);
         // The play button has no disc
@@ -513,11 +519,14 @@ void main() {
       expect(tester.getTopLeft(mask.first).dy, 0);
     });
 
-    testWidgets('the comments open from the pill', (tester) async {
+    testWidgets('the comments open from the "…" of the song', (tester) async {
       await openStyled(tester, PlayerStyle.appleMusic);
-      await tester.tap(find.byTooltip(S.youtubeComments));
-      await tester.pump(const Duration(milliseconds: 400));
+      await tester.tap(find.byType(PlayerMoreButton));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(S.comments));
+      await tester.pumpAndSettle();
       expect(find.byType(PlayerPanelStage), findsOneWidget);
+      expect(find.byType(CommentsPanel), findsOneWidget);
       expect(await tester.binding.handlePopRoute(), isTrue);
     });
   });
@@ -932,7 +941,7 @@ void main() {
     });
 
     testWidgets(
-      'full cover: still stays after turning to landscape and back on a tablet',
+      'full cover: the square of a tablet flies to the small player, after turning too',
       (tester) async {
         await openStyled(tester, PlayerStyle.appleMusic);
         await resize(tester, 800, 1280);
@@ -958,7 +967,7 @@ void main() {
             .opacity;
         await gesture.up();
         await tester.pumpAndSettle();
-        expect(shown, 1);
+        expect(shown, 0, reason: 'the flying cover stands in for it');
       },
     );
 
@@ -1078,8 +1087,7 @@ void main() {
       'a glass sheet opened from it, as the sleep timer, uses plain dark glass over the dark cover',
       (tester) async {
         await openStyled(tester, PlayerStyle.appleMusic);
-        await tester.tap(find.byTooltip(S.sleepTimer));
-        await tester.pumpAndSettle();
+        await openSleepSheet(tester);
         final sheet = tester.element(find.text(S.sleepSongEnd));
         expect(Theme.of(sheet).brightness, Brightness.dark);
         // Plain dark page greys, not the see-through ones made for a cover
@@ -1092,8 +1100,7 @@ void main() {
       (tester) async {
         await openStyled(tester, PlayerStyle.appleMusic, mode: ThemeMode.dark);
         final app = tester.element(find.byType(NowPlayingPage));
-        await tester.tap(find.byTooltip(S.sleepTimer));
-        await tester.pumpAndSettle();
+        await openSleepSheet(tester);
         final sheet = tester.element(find.text(S.sleepSongEnd));
         expect(Theme.of(sheet).brightness, Brightness.dark);
         expect(sheet.palette.textSecondary, app.palette.textSecondary);

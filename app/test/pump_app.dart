@@ -127,6 +127,8 @@ Future<(FakeBackend, RoomController)> pumpApp(
   SharedPreferences.setMockInitialValues({
     'theme_mode': mode.name,
     'player_style': 'classic',
+    // The note that shows once over the full cover is asked for by its own tests
+    AppSettings.playerMenuHintKey: true,
     ...prefs,
   });
   final backend = FakeBackend();

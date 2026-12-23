@@ -13,6 +13,8 @@ import '../../theme/theme.dart';
 import '../scope.dart';
 import '../widgets/avatars.dart';
 import '../widgets/cached_cover.dart';
+import 'look.dart';
+import 'parts.dart' show NowPlayingPanel;
 import 'player_message.dart';
 import '../widgets/spinner.dart';
 
@@ -20,10 +22,18 @@ import '../widgets/spinner.dart';
 /// and how many liked the song when YouTube says. Writing and liking need a YouTube account, which the app does not
 /// have, so the last line sends whoever wants to comment to YouTube.
 class CommentsView extends StatefulWidget {
-  const CommentsView({super.key, required this.controller, required this.track});
+  const CommentsView({
+    super.key,
+    required this.controller,
+    required this.track,
+    this.named = true,
+  });
 
   final RoomController controller;
   final Track track;
+
+  /// Whether the first row says what this is and how many there are; [CommentsPanel] says it above the list.
+  final bool named;
 
   @override
   State<CommentsView> createState() => _CommentsViewState();
@@ -105,10 +115,73 @@ class _CommentsViewState extends State<CommentsView> {
         if (feed.comments.isEmpty) {
           return PlayerMessage(icon: CupertinoIcons.chat_bubble, text: S.commentsNone);
         }
-        return _CommentList(feed: feed, likes: _likes!, videoId: _for!);
+        return _CommentList(feed: feed, likes: _likes!, videoId: _for!, named: widget.named);
       },
     );
   }
+}
+
+/// The comments as a panel of the player of the full cover: opened from the "…" of the song, with no lit button in the
+/// row at the foot to close it by, it has its name and a button of its own to close it, which stay as the list scrolls.
+class CommentsPanel extends StatelessWidget {
+  const CommentsPanel({super.key, required this.controller, required this.track});
+
+  final RoomController controller;
+  final Track track;
+
+  @override
+  Widget build(BuildContext context) {
+    final feed = AppScope.of(context).comments.feed(track.videoId);
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(left: 4),
+          child: Row(
+            children: [
+              Expanded(
+                child: ListenableBuilder(
+                  listenable: feed,
+                  builder: (context, _) => Semantics(
+                    header: true,
+                    child: Text(
+                      feed.total == null
+                          ? S.comments
+                          : '${S.comments} · ${feed.total}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.titleLarge,
+                    ),
+                  ),
+                ),
+              ),
+              const CommentsClose(),
+            ],
+          ),
+        ),
+        Expanded(
+          child: CommentsView(controller: controller, track: track, named: false),
+        ),
+      ],
+    );
+  }
+}
+
+/// The button that closes the comments of the player of the full cover.
+class CommentsClose extends StatelessWidget {
+  const CommentsClose({super.key});
+
+  @override
+  Widget build(BuildContext context) => IconButton(
+    key: const ValueKey('comments-close'),
+    onPressed: () =>
+        PlayerLookScope.panelOf(context)?.call(NowPlayingPanel.cover),
+    tooltip: S.closeComments,
+    icon: Icon(
+      CupertinoIcons.xmark,
+      size: 20,
+      color: context.palette.textSecondary,
+    ),
+  );
 }
 
 /// One row of the list: the header, a comment or a reply, the button of the replies, or the foot.
@@ -139,7 +212,9 @@ class _MoreReplies extends _Row {
 }
 
 class _CommentList extends StatelessWidget {
-  const _CommentList({required this.feed, required this.likes, required this.videoId});
+  const _CommentList({required this.feed, required this.likes, required this.videoId, required this.named});
+
+  final bool named;
 
   final CommentsFeed feed;
   final Future<String?> likes;
@@ -185,7 +260,7 @@ class _CommentList extends StatelessWidget {
         padding: const EdgeInsets.only(bottom: 24),
         itemCount: rows.length,
         itemBuilder: (context, i) => switch (rows[i]) {
-          _Header() => _HeaderRow(feed: feed, likes: likes),
+          _Header() => _HeaderRow(feed: feed, likes: likes, named: named),
           _Item(:final comment, :final reply) => _CommentRow(key: ValueKey(comment.id), comment: comment, reply: reply),
           _RepliesButton row => _RepliesRow(feed: feed, row: row),
           _MoreReplies(:final comment, :final loading) => _TextAction(
@@ -202,7 +277,9 @@ class _CommentList extends StatelessWidget {
 }
 
 class _HeaderRow extends StatelessWidget {
-  const _HeaderRow({required this.feed, required this.likes});
+  const _HeaderRow({required this.feed, required this.likes, required this.named});
+
+  final bool named;
 
   final CommentsFeed feed;
   final Future<String?> likes;
@@ -219,14 +296,15 @@ class _HeaderRow extends StatelessWidget {
         children: [
           Row(
             children: [
-              Expanded(
-                child: Text(
-                  total == null ? S.comments : '${S.comments} · $total',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.titleLarge,
+              if (named)
+                Expanded(
+                  child: Text(
+                    total == null ? S.comments : '${S.comments} · $total',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.titleLarge,
+                  ),
                 ),
-              ),
               // How many liked the song, where YouTube says (a song's own page does not, a video's does)
               FutureBuilder<String?>(
                 future: likes,
@@ -234,7 +312,7 @@ class _HeaderRow extends StatelessWidget {
                   final text = snapshot.data;
                   if (text == null) return const SizedBox.shrink();
                   return Padding(
-                    padding: const EdgeInsets.only(left: 12),
+                    padding: EdgeInsets.only(left: named ? 12 : 0),
                     child: Semantics(
                       label: S.likeCount(text),
                       excludeSemantics: true,

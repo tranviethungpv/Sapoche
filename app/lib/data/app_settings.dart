@@ -277,6 +277,11 @@ class AppSettings extends ChangeNotifier {
 
   set profileNoticeSeen(bool on) => _prefs.setBool(_profileNoticeKey, on);
 
+  /// The person has been told, once on this device, that the sleep timer and the comments are in the "…" of the player.
+  bool get playerMenuHintSeen => _prefs.getBool(playerMenuHintKey) ?? false;
+
+  set playerMenuHintSeen(bool on) => _prefs.setBool(playerMenuHintKey, on);
+
   static Uint8List? _readAvatar(SharedPreferences prefs) {
     final text = prefs.getString(_avatarKey);
     if (text == null) return null;
@@ -291,6 +296,7 @@ class AppSettings extends ChangeNotifier {
   static const _avatarFromAccountKey = 'avatarFromAccount';
   static const _nameFromAccountKey = 'nameFromAccount';
   static const _profileNoticeKey = 'profileNoticeSeen';
+  static const playerMenuHintKey = 'playerMenuHintSeen';
   static const _recapGenresKey = 'recapGenres';
   static const _storyMusicKey = 'storyMusic';
   static const _noticeOfferedKey = 'noticeOfferedAt';

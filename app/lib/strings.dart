@@ -1713,6 +1713,23 @@ abstract final class S {
   /// The line of the sleep timer in a menu while one is set: "Sleep timer · 23:45".
   static String sleepTimerAt(String what) => '$sleepTimer · $what';
 
+  /// What is left of the timer under its line in the menu of the player: "12 min left", said as a line of its own.
+  static String sleepLeftLine(Duration left) {
+    final text = sleepLeft(left);
+    return text[0].toUpperCase() + text.substring(1);
+  }
+
+  /// The chip of the timer that runs, for a screen reader (what is drawn is a countdown).
+  static String sleepChip(String line) => _t('Sleep timer, $line', 'Hẹn giờ tắt, $line');
+
+  /// Said once, at the "…" of the player: where the two buttons that were in the bottom row went.
+  static String get closeComments => _t('Close comments', 'Đóng bình luận');
+  static String get playerMenuHint =>
+      _t('Sleep timer and Comments are here', 'Hẹn giờ và Bình luận ở đây');
+
+  /// The short label between the two times of the player: what the sound is coded in, for a screen reader.
+  static String soundFormat(String what) => _t('Sound: $what', 'Âm thanh: $what');
+
   // Player
   static String get buffering => _t('Loading…', 'Đang tải…');
   static String get inSync => _t('In sync', 'Cùng nhịp');

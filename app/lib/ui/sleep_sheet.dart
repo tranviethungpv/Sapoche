@@ -57,6 +57,22 @@ String sleepMenuLabel(BuildContext context, RoomController controller) {
   };
 }
 
+/// How long the music still plays with a timer that ends at [end]; never less than nothing.
+Duration timeToSleep(DateTime end) {
+  final left = end.difference(sleepNow());
+  return left.isNegative ? Duration.zero : left;
+}
+
+/// How the timer stands, as a line of its own: "12 min left", "End of this song". Null while none is set.
+String? sleepStatusLine(RoomController controller) {
+  final sleep = controller.sleep;
+  return switch (sleep.mode) {
+    SleepMode.time => S.sleepLeftLine(timeToSleep(sleep.endsAt!)),
+    SleepMode.song => S.sleepSongEnd,
+    SleepMode.off => null,
+  };
+}
+
 /// Lets the person choose when the music stops by itself.
 Future<void> showSleepSheet(BuildContext context, RoomController controller) =>
     showGlassSheet<void>(

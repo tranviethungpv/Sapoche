@@ -29,6 +29,7 @@ class Palette {
     required this.snack,
     required this.onSnack,
     this.accent,
+    this.overCover = false,
   });
 
   final Brightness brightness;
@@ -63,6 +64,9 @@ class Palette {
   /// The colour the person picked this palette from; null for the pink the app was designed with.
   final Color? accent;
 
+  /// Whether this is [onCover], for what is drawn on the colours of a cover.
+  final bool overCover;
+
   /// The see-through fill of what sits on a page (groups of settings, the search field, filters, round buttons): iOS's
   /// grouped grey, `#F2F2F7` on white and `#1C1C1E` on black, thinned so that the colours of a cover show through it.
   final Color veil;
@@ -77,7 +81,11 @@ class Palette {
   /// The empty part of a bar that fills as it goes (the seek bar, the volume): at least 3:1 on the plain background in
   /// both themes and in every colour that can be picked, where [outline] was 1.5:1 and the bar read as no bar until it
   /// had filled (`test/wide_lists_test.dart`). The quiet-words colour, thinned as far as that allows.
+  ///
+  /// On the colours of a cover it is the text colour thinned, as Apple Music's is: a grey mixed for the plain background
+  /// was a muddy band on a pink cover.
   Color get track {
+    if (overCover) return text.withValues(alpha: 0.3);
     for (var alpha = 0.5; alpha < 1; alpha += 0.05) {
       final mixed = Color.alphaBlend(textTertiary.withValues(alpha: alpha), base);
       if (_contrast(mixed, base) >= 3) return mixed;
@@ -142,6 +150,7 @@ class Palette {
       snack: snack,
       onSnack: onSnack,
       accent: accent,
+      overCover: true,
     );
   }
 

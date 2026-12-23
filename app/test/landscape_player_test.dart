@@ -5,6 +5,7 @@ import 'package:sapoche/data/app_settings.dart' show PlayerStyle;
 import 'package:sapoche/data/backend.dart';
 import 'package:sapoche/data/models.dart';
 import 'package:sapoche/strings.dart';
+import 'package:sapoche/ui/player/centred_player.dart';
 import 'package:sapoche/ui/player/landscape_player.dart';
 import 'package:sapoche/ui/player/lyrics_view.dart';
 import 'package:sapoche/ui/player/parts.dart' show NowPlayingPanel, PlayerToolbar, TransportRow;
@@ -60,9 +61,12 @@ Future<FakeBackend> openOnSide(
   return backend;
 }
 
+/// The player laid out on its side, or as the one column in the middle that the full cover has in a big window.
+final sideways = find.byWidgetPredicate((w) => w is LandscapePlayer || w is CentredPlayer);
+
 /// Shows [panel], as its button or its card does.
 Future<void> show(WidgetTester tester, NowPlayingPanel panel) async {
-  PlayerSheetScope.of(tester.element(find.byType(LandscapePlayer)))
+  PlayerSheetScope.of(tester.element(sideways))
           .panel
           .value =
       panel;
@@ -210,11 +214,9 @@ void main() {
       for (final (size, air) in [
         (const Size(844, 390), 32.0),
         (const Size(1280, 800), 64.0),
-        (const Size(1440, 900), 72.0),
       ]) {
         final z = FullLandscape.of(LandscapeFrame(size, EdgeInsets.zero), ratio: 1);
-        final words = z.side ?? z.panel;
-        expect(size.width - words.right, greaterThanOrEqualTo(air), reason: '$size');
+        expect(size.width - z.panel.right, greaterThanOrEqualTo(air), reason: '$size');
         expect(size.width - z.controls.right, greaterThanOrEqualTo(air), reason: '$size');
       }
     });
@@ -226,16 +228,13 @@ void main() {
         (const Size(844, 390), EdgeInsets.zero),
         (const Size(640, 360), EdgeInsets.zero),
         (const Size(1280, 800), EdgeInsets.zero),
-        (const Size(1440, 900), EdgeInsets.zero),
       ]) {
         final f = LandscapeFrame(size, pad);
         final z = FullLandscape.of(f, ratio: 2.625);
         expect(z.controls.left - z.bleed.right, greaterThanOrEqualTo(f.gap - 0.5), reason: '$size');
         expect(z.panel.left - z.bleed.right, greaterThanOrEqualTo(f.gap - 0.5), reason: '$size');
         expect(z.controls.width, greaterThanOrEqualTo(280), reason: '$size');
-        if (f.tier != LandscapeTier.l) {
-          expect(z.bleed.right, greaterThanOrEqualTo(size.height * 0.8 - 0.5), reason: '$size: the cover stays big');
-        }
+        expect(z.bleed.right, greaterThanOrEqualTo(size.height * 0.8 - 0.5), reason: '$size: the cover stays big');
       }
       // The controls keep their whole width on a phone
       final phone = FullLandscape.of(
@@ -304,7 +303,7 @@ void main() {
             addTearDown(tester.view.reset);
             await openOnSide(tester, style, w, h);
             expect(tester.takeException(), isNull, reason: 'cover');
-            expect(find.byType(LandscapePlayer), findsOneWidget);
+            expect(sideways, findsOneWidget);
             for (final panel in [
               NowPlayingPanel.lyrics,
               NowPlayingPanel.upNext,
@@ -359,7 +358,7 @@ void main() {
               textScale: 1.3,
             );
             expect(tester.takeException(), isNull);
-            expect(find.byType(LandscapePlayer), findsOneWidget);
+            expect(sideways, findsOneWidget);
           },
         );
       }
@@ -367,7 +366,8 @@ void main() {
   });
 
   group('no line across', () {
-    for (final ratio in [1.7125, 2.625]) {
+    // A phone's window of whole device pixels at each ratio (the second is the SH-51G)
+    for (final (ratio, w, h) in [(1.7125, 1500, 700), (2.625, 2340, 1080)]) {
       testWidgets(
         'the full cover\'s mask ends on whole pixels and leaves its last columns undrawn at $ratio',
         (tester) async {
@@ -375,8 +375,8 @@ void main() {
           await openOnSide(
             tester,
             PlayerStyle.appleMusic,
-            1280 / ratio * 1.7125,
-            800 / ratio * 1.7125,
+            w / ratio,
+            h / ratio,
             ratio: ratio,
           );
           expect(tester.takeException(), isNull);
@@ -490,7 +490,7 @@ void main() {
 
   group('the buttons of each look', () {
     for (final style in [PlayerStyle.classic, PlayerStyle.appleMusic]) {
-      testWidgets('${style.name}: a phone on its side keeps all five icons', (
+      testWidgets('${style.name}: a phone on its side keeps the icons of its foot', (
         tester,
       ) async {
         addTearDown(tester.view.reset);
@@ -498,8 +498,11 @@ void main() {
         for (final label in [
           S.lyrics,
           S.playOn,
-          S.sleepTimer,
-          S.youtubeComments,
+          // The full cover has these two first in the "…" of the song
+          if (style == PlayerStyle.classic) ...[
+            S.sleepTimer,
+            S.youtubeComments,
+          ],
           S.upNext,
         ]) {
           expect(
@@ -630,7 +633,10 @@ void main() {
             final cover = tester.getRect(find.byType(CoverSlot));
             expect(lyrics.left, greaterThan(cover.left + cover.width / 2));
             expect(find.byType(ImageFiltered), findsNothing, reason: 'sharp');
-            if (style != PlayerStyle.spotify) {
+            if (style == PlayerStyle.appleMusic && w > 900) {
+              expect(cover.size, before.size, reason: 'moved as it is');
+              expect(cover.left, lessThan(before.left));
+            } else if (style != PlayerStyle.spotify) {
               expect(cover, before, reason: 'not moved, not shrunk');
             } else if (!keeps) {
               expect(cover.height, greaterThan(before.height));
@@ -639,7 +645,7 @@ void main() {
             if (keeps) return;
             // The lit Lyrics under the panel goes back
             final lit = find.descendant(
-              of: find.byType(LandscapePlayer),
+              of: sideways,
               matching: find.byTooltip(S.lyrics),
             );
             expect(lit, findsOneWidget);

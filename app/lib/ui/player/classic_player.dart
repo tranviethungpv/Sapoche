@@ -4,6 +4,7 @@ import 'dart:math';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 
+import '../../data/app_settings.dart' show PlayerStyle;
 import '../../data/models.dart';
 import '../../data/room_controller.dart';
 import '../../strings.dart';
@@ -503,7 +504,9 @@ class PlayerPanelStage extends StatelessWidget {
             ),
             NowPlayingPanel.comments => Padding(
               padding: EdgeInsets.symmetric(horizontal: side),
-              child: CommentsView(controller: controller, track: current),
+              child: look.style == PlayerStyle.appleMusic
+                  ? CommentsPanel(controller: controller, track: current)
+                  : CommentsView(controller: controller, track: current),
             ),
             // The queue has 20 of its own at each side, and the song above it 32: the difference is made up here
             _ => Padding(

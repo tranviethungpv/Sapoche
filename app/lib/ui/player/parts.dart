@@ -2,6 +2,7 @@ import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import '../widgets/glass.dart';
 import '../widgets/liquid/glass_snack_bar.dart';
 
+import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
@@ -19,6 +20,7 @@ import '../../theme/theme.dart';
 import '../chat_sheet.dart';
 import '../members_sheet.dart';
 import 'look.dart';
+import 'player_menu_hint.dart';
 import 'player_motion.dart';
 import 'up_next_view.dart' show RepeatButton, ShuffleButton;
 import 'video_controls.dart';
@@ -55,10 +57,18 @@ double playerScale(MediaQueryData media) =>
 /// looked; the look of the player (`PlayerLook`) can make the disc white or take it away, and put shuffle and repeat
 /// either side. Otherwise they live in Up Next, as in Apple Music.
 class TransportRow extends StatelessWidget {
-  const TransportRow({super.key, required this.controller, this.playSize = 72});
+  const TransportRow({
+    super.key,
+    required this.controller,
+    this.playSize = 72,
+    this.shuffleRepeat,
+  });
 
   final RoomController controller;
   final double playSize;
+
+  /// Whether shuffle and repeat stand at the two ends; the look of the player says when this is null.
+  final bool? shuffleRepeat;
 
   @override
   Widget build(BuildContext context) {
@@ -66,10 +76,11 @@ class TransportRow extends StatelessWidget {
     final look = PlayerLookScope.of(context);
     // Without a disc the glyph is all there is, so it gets the room the disc would have had
     final bare = look.disc == PlayDisc.bare;
+    final ends = shuffleRepeat ?? look.shuffleRepeat;
     // Shuffle and repeat take a place each at the sides: the rest is a little smaller to keep them on a narrow screen
     final skip = bare
-        ? 56.0
-        : look.shuffleRepeat
+        ? (ends ? 44.0 : 56.0)
+        : ends
         ? 40.0
         : 52.0;
     return ListenableBuilder(
@@ -77,7 +88,7 @@ class TransportRow extends StatelessWidget {
       builder: (context, _) => Row(
         mainAxisAlignment: MainAxisAlignment.spaceEvenly,
         children: [
-          if (look.shuffleRepeat)
+          if (ends)
             ShuffleButton(controller: controller, bare: true),
           SkipButton(
             forward: false,
@@ -93,11 +104,11 @@ class TransportRow extends StatelessWidget {
                 (bare
                     // Keep the button box the same width as before; the bare pause glyph is enlarged via glyphSize to ~48 pt like Apple Music
                     ? playSize * 1.4
-                    : look.shuffleRepeat
+                    : ends
                     ? playSize * 0.9
                     : playSize) *
                 scale,
-            glyphSize: bare ? 78 * scale : null,
+            glyphSize: bare ? 78 * scale * (playSize / 72).clamp(0.8, 1.0) : null,
             filled: !bare,
             white: look.disc == PlayDisc.white,
           ),
@@ -107,7 +118,7 @@ class TransportRow extends StatelessWidget {
             size: skip * scale,
             fast: look.rewindGlyphs,
           ),
-          if (look.shuffleRepeat)
+          if (ends)
             RepeatButton(controller: controller, bare: true),
         ],
       ),
@@ -559,13 +570,16 @@ class _ArtistLineState extends State<_ArtistLine> {
   }
 }
 
-/// The "…" of the song: the menu every song row has, without putting the song that is playing on the queue.
+/// The "…" of the song: the menu every song row has, without putting the song that is playing on the queue. In the
+/// player of the full cover, and in the player bar of a wide window ([bar]), the sleep timer and the comments come first
+/// in it, each with a line that says how it stands.
 class PlayerMoreButton extends StatelessWidget {
   const PlayerMoreButton({
     super.key,
     required this.controller,
     required this.current,
     this.compact = false,
+    this.bar = false,
   });
 
   final RoomController controller;
@@ -574,37 +588,69 @@ class PlayerMoreButton extends StatelessWidget {
   /// The small player has no row of icons: the comments, where the sound goes and the sleep timer are in the menu.
   final bool compact;
 
+  /// In the bar over the pages, where there is no panel yet: the comments open the player on them.
+  final bool bar;
+
   @override
   Widget build(BuildContext context) {
     final snapshot = controller.snapshot;
     final who = current.addedBy == snapshot.you
         ? S.you
         : snapshot.nameOf(current.addedBy);
+    final full =
+        PlayerLookScope.of(context).style == PlayerStyle.appleMusic &&
+        !TvScope.of(context);
+    final first = bar || full;
     final extra = [
-      if (compact)
+      if (compact && !first)
         MenuLine('comments', CupertinoIcons.chat_bubble, S.youtubeComments),
       if (compact && showsConnectButton(context))
         MenuLine('output', connectLook(context, controller).icon, connectLook(context, controller).tooltip),
-      if (compact)
+      if (compact && !first)
         MenuLine(
           'sleep',
           controller.sleep.on ? CupertinoIcons.moon_fill : CupertinoIcons.moon,
           sleepMenuLabel(context, controller),
         ),
     ];
-    return TrackMenu(
+    final menu = TrackMenu(
       track: current,
       addedBy: who.isEmpty ? null : who,
+      leadOf: first ? () => _first(context) : null,
       extra: extra,
       onExtra: (value) => switch (value) {
         'sleep' => showSleepSheet(context, controller),
         'output' => openConnect(context, controller),
-        'comments' => PlayerLookScope.panelOf(
-          context,
-        )?.call(NowPlayingPanel.comments),
+        'comments' =>
+          bar
+              ? PlayerSheetScope.of(context).openOn(PlayerPanel.comments)
+              : PlayerLookScope.panelOf(
+                  context,
+                )?.call(NowPlayingPanel.comments),
         _ => null,
       },
     );
+    return full && !bar ? PlayerMenuHint(child: menu) : menu;
+  }
+
+  /// The sleep timer and the comments, with what is known of each as the menu opens.
+  List<MenuLine> _first(BuildContext context) {
+    final sleep = controller.sleep;
+    return [
+      MenuLine(
+        'sleep',
+        sleep.on ? CupertinoIcons.moon_fill : CupertinoIcons.moon,
+        S.sleepTimer,
+        subtitle: sleepStatusLine(controller),
+      ),
+      if (!current.isLocal)
+        MenuLine(
+          'comments',
+          CupertinoIcons.chat_bubble,
+          S.comments,
+          subtitle: AppScope.of(context).comments.feed(current.videoId).total,
+        ),
+    ];
   }
 }
 
@@ -639,7 +685,10 @@ class PlayerToolbar extends StatelessWidget {
     // A browser plays through whatever the computer is set to: it has the button only to move the sound to another device
     final kind = this.kind ?? PlayerLookScope.of(context).toolbar;
     final connectShown = showsConnectButton(context);
-    final count = connectShown ? 5 : 4;
+    // The full cover has Apple Music's three (the sleep timer and the comments are in the "…"); a TV keeps them all, as a
+    // remote reaches them faster there
+    final three = kind == ToolbarKind.plain && !TvScope.of(context);
+    final count = (connectShown ? 5 : 4) - (three ? 2 : 0);
     return LayoutBuilder(
       builder: (context, box) {
         // Five buttons of 52 are 260 wide: more than a phone of 320 dp leaves between the margins of the player
@@ -693,7 +742,7 @@ class PlayerToolbar extends StatelessWidget {
           );
         }
         if (plain) {
-          // Bare thin-stroke icons across the foot of the Full cover player, matching Apple Music iOS 27 while keeping all five controls
+          // Bare thin-stroke icons across the foot of the Full cover player, as in Apple Music iOS 27
           final items = [
             button(CupertinoIcons.quote_bubble, S.lyrics, NowPlayingPanel.lyrics),
             if (connectShown)
@@ -704,18 +753,20 @@ class PlayerToolbar extends StatelessWidget {
                 iconSize: glyphSize,
                 outlined: true,
               ),
-            SleepButton(
-              controller: controller,
-              width: slot,
-              height: height,
-              iconSize: glyphSize,
-              pill: false,
-            ),
-            button(
-              CupertinoIcons.chat_bubble,
-              S.youtubeComments,
-              NowPlayingPanel.comments,
-            ),
+            if (!three) ...[
+              SleepButton(
+                controller: controller,
+                width: slot,
+                height: height,
+                iconSize: glyphSize,
+                pill: false,
+              ),
+              button(
+                CupertinoIcons.chat_bubble,
+                S.youtubeComments,
+                NowPlayingPanel.comments,
+              ),
+            ],
             button(
               CupertinoIcons.list_bullet,
               S.upNext,
@@ -890,9 +941,12 @@ class CompactCover extends StatelessWidget {
 /// phone's own, else this phone's name. Set like the line of the sound's quality above the seek bar, with room of its
 /// own between it and the buttons. Not in a browser, which plays through whatever the computer is set to.
 class DeviceLine extends StatelessWidget {
-  const DeviceLine({super.key, required this.controller});
+  const DeviceLine({super.key, required this.controller, this.top = 10});
 
   final RoomController controller;
+
+  /// The room above it.
+  final double top;
 
   @override
   Widget build(BuildContext context) {
@@ -906,7 +960,7 @@ class DeviceLine extends StatelessWidget {
         : controller.profile.device;
     if ((kIsWeb && !elsewhere) || name.isEmpty) return const SizedBox.shrink();
     return Padding(
-      padding: const EdgeInsets.only(top: 10),
+      padding: EdgeInsets.only(top: top),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         // Under the buttons' middle also where the column stretches it (the player on its side)
@@ -933,6 +987,126 @@ class DeviceLine extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The line at the foot of the player of the full cover: the device the sound comes out of, and beside it, while the
+/// sleep timer runs, how long is left of it ([SleepChip]).
+class PlayerFootLine extends StatelessWidget {
+  const PlayerFootLine({super.key, required this.controller});
+
+  final RoomController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!controller.sleep.on) return DeviceLine(controller: controller);
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        Flexible(child: DeviceLine(controller: controller, top: 0)),
+        const SizedBox(width: 10),
+        SleepChip(controller: controller),
+      ],
+    );
+  }
+}
+
+/// The sleep timer that runs, always on the face of the player of the full cover, whose row of icons has no button for
+/// it: what is left, counting down, and a touch opens its sheet. Nothing while no timer is set.
+class SleepChip extends StatefulWidget {
+  const SleepChip({super.key, required this.controller});
+
+  final RoomController controller;
+
+  @override
+  State<SleepChip> createState() => _SleepChipState();
+}
+
+class _SleepChipState extends State<SleepChip> {
+  Timer? _tick;
+
+  RoomController get _c => widget.controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _c.addListener(_watch);
+    _watch();
+  }
+
+  @override
+  void didUpdateWidget(SleepChip old) {
+    super.didUpdateWidget(old);
+    if (old.controller == _c) return;
+    old.controller.removeListener(_watch);
+    _c.addListener(_watch);
+    _watch();
+  }
+
+  @override
+  void dispose() {
+    _c.removeListener(_watch);
+    _tick?.cancel();
+    super.dispose();
+  }
+
+  /// Counts only while there is an hour to count to.
+  void _watch() {
+    final counts = _c.sleep.mode == SleepMode.time;
+    if (counts == (_tick != null)) return;
+    _tick?.cancel();
+    _tick = counts
+        ? Timer.periodic(const Duration(seconds: 1), (_) => setState(() {}))
+        : null;
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: _c,
+    builder: (context, _) {
+      final sleep = _c.sleep;
+      if (!sleep.on) return const SizedBox.shrink();
+      final p = context.palette;
+      final endsAt = sleep.endsAt;
+      return Semantics(
+        container: true,
+        button: true,
+        label: S.sleepChip(sleepStatusLine(_c) ?? ''),
+        onTap: () => showSleepSheet(context, _c),
+        excludeSemantics: true,
+        child: TouchBox(
+          key: const ValueKey('sleep-chip'),
+          semantic: false,
+          onTap: () => showSleepSheet(context, _c),
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(8, 4, 10, 4),
+            decoration: BoxDecoration(
+              color: p.primary,
+              borderRadius: BorderRadius.circular(999),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(CupertinoIcons.moon_fill, size: 13, color: p.onPrimary),
+                const SizedBox(width: 5),
+                Text(
+                  sleep.mode == SleepMode.time && endsAt != null
+                      // Rounded up: it says 0:01 until the music stops
+                      ? formatDuration(timeToSleep(endsAt).inMilliseconds + 999)
+                      : S.sleepSongEnd,
+                  maxLines: 1,
+                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                    color: p.onPrimary,
+                    fontWeight: FontWeight.w600,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    },
+  );
 }
 
 /// Opens the list of devices to play on: this one, the person's others, and the system's own outputs. Its icon says where

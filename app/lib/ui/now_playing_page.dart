@@ -8,6 +8,7 @@ import '../data/room_controller.dart';
 import '../theme/palette.dart';
 import '../theme/theme.dart';
 import 'player/apple_music_player.dart';
+import 'player/centred_player.dart';
 import 'player/classic_player.dart';
 import 'player/landscape_player.dart';
 import 'player/look.dart';
@@ -124,6 +125,10 @@ class _PlayerPage extends StatelessWidget {
   }
 }
 
+/// How the player is laid out: upright, on its side with the cover at the left, or the full cover's one column in the
+/// middle of a big window.
+enum _Layout { upright, side, centred }
+
 class _Body extends StatefulWidget {
   const _Body({
     required this.controller,
@@ -159,7 +164,7 @@ class _BodyState extends State<_Body> with TickerProviderStateMixin {
 
   /// A new one each time the panel or the layout's turn changes: what makes the player's parts move.
   int _epoch = 0;
-  (NowPlayingPanel, bool)? _shape;
+  (NowPlayingPanel, _Layout)? _shape;
   Size? _size;
 
   /// Whether the last change was the phone turning, which lays the player out anew and fades it in.
@@ -175,17 +180,19 @@ class _BodyState extends State<_Body> with TickerProviderStateMixin {
 
   /// Called as the player is built: when the panel or the layout's turn changed, a new epoch, and at the full level the
   /// cover's place is taken now, while the old layout still stands, and its flight starts once the new one is laid out.
-  void _changed(NowPlayingPanel panel, bool landscape, Size size, bool tv) {
+  void _changed(NowPlayingPanel panel, _Layout layout, Size size, bool tv) {
     final before = _shape;
     final oldSize = _size;
-    _shape = (panel, landscape);
+    _shape = (panel, layout);
     _size = size;
     if (before == null || before == _shape) return;
     _epoch++;
-    _turned = before.$2 != landscape;
+    _turned = before.$2 != layout;
     if (tv) return;
     if (PlayerMotion.of(context) != PlayerMotionLevel.full) return;
     _sampler.forward(from: 0);
+    // There the cover slides with the controls under it, as one column
+    if (!_turned && layout == _Layout.centred) return;
     final root = _root.currentContext?.findRenderObject();
     if (root is! RenderBox || !root.hasSize) return;
     _morph.capture(
@@ -228,21 +235,33 @@ class _BodyState extends State<_Body> with TickerProviderStateMixin {
 
   @override
   Widget build(BuildContext context) {
-    final look = PlayerLook.of(widget.style);
+    final media = MediaQuery.of(context);
+    final style = PlayerLook.of(widget.style);
+    final look =
+        widget.style == PlayerStyle.appleMusic &&
+            fullCoverIsSquare(media.size, media.padding)
+        ? style.copyWith(coverFlies: true)
+        : style;
     final shown = PlayerSheetScope.of(context).panel;
     // The full cover runs up under the status bar, whose icons are then on the picture: light ones
     final bleed =
         widget.style == PlayerStyle.appleMusic &&
         MediaQuery.orientationOf(context) == Orientation.portrait;
     final tv = TvScope.of(context);
-    final media = MediaQuery.of(context);
     // On its side the player keeps clear of the system's bars and a notch itself, as the TV's does: the full cover runs
     // to the window's edge (a safe area pushed it in and left a seam on the TV, 2026-12-03)
     final wide =
         media.size.width > media.size.height &&
         media.size.width >= landscapeMinWidth;
-    final landscape = !tv && playerIsLandscape(media.size, media.padding);
-    if (!tv && wide && !landscape) tellLandscapeTooShort(media.size);
+    final layout = tv || !playerIsLandscape(media.size, media.padding)
+        ? _Layout.upright
+        : widget.style == PlayerStyle.appleMusic &&
+              CentredFrame.fits(media.size, media.padding)
+        ? _Layout.centred
+        : _Layout.side;
+    if (!tv && wide && layout == _Layout.upright) {
+      tellLandscapeTooShort(media.size);
+    }
     Widget player(NowPlayingPanel panel) => tv
         ? TvPlayer(
             controller: _c,
@@ -251,7 +270,15 @@ class _BodyState extends State<_Body> with TickerProviderStateMixin {
             onPanel: _show,
             onChoose: _choose,
           )
-        : landscape
+        : layout == _Layout.centred
+        ? CentredPlayer(
+            controller: _c,
+            current: widget.current,
+            panel: panel,
+            onPanel: _show,
+            onChoose: _choose,
+          )
+        : layout == _Layout.side
         ? LandscapePlayer(
             controller: _c,
             current: widget.current,
@@ -285,7 +312,7 @@ class _BodyState extends State<_Body> with TickerProviderStateMixin {
     return ValueListenableBuilder<NowPlayingPanel>(
       valueListenable: shown,
       builder: (context, panel, _) {
-        _changed(panel, landscape, media.size, tv);
+        _changed(panel, layout, media.size, tv);
         return PlayerMotionScope(
           epoch: _epoch,
           morph: _morph,
@@ -324,9 +351,9 @@ class _BodyState extends State<_Body> with TickerProviderStateMixin {
                       // to the edges
                       // Laid out anew when the phone turns: faded in under the cover flying to its new place
                       child: EntranceFade(
-                        key: ValueKey(landscape),
+                        key: ValueKey(layout),
                         animate: _turned && !tv,
-                        child: tv || landscape
+                        child: tv || layout != _Layout.upright
                             ? player(panel)
                             : SafeArea(top: !bleed, child: player(panel)),
                       ),

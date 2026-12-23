@@ -8,7 +8,9 @@ import 'package:sapoche/data/backend.dart';
 import 'package:sapoche/data/models.dart';
 import 'package:sapoche/data/music_models.dart';
 import 'package:sapoche/strings.dart';
+import 'package:sapoche/ui/player/apple_music_player.dart' show PlayerQuality;
 import 'package:sapoche/ui/widgets/explicit_badge.dart';
+import 'package:sapoche/ui/widgets/motion.dart' show Waits;
 import 'package:sapoche/ui/widgets/track_tile.dart';
 
 import 'fake_backend.dart';
@@ -62,6 +64,7 @@ void main() {
     testWidgets('Full cover shows live audioFormat and hides when null or video', (
       tester,
     ) async {
+      final semantics = tester.ensureSemantics();
       const song = QueueEntry(
         id: 'q1',
         videoId: 'H4RELGc9su8',
@@ -76,8 +79,26 @@ void main() {
         entry: song,
         audioFormat: const AudioFormat(codec: 'Opus', kbps: 131, hz: 48000),
       );
-      expect(find.text('Opus · 131 kbps · 48 kHz'), findsOneWidget);
+      // Only what it is coded in; a touch tells the rest, for a while
+      const whole = 'Opus · 131 kbps · 48 kHz';
+      expect(find.text('Opus'), findsOneWidget);
+      expect(find.text(whole), findsNothing);
       expect(find.byIcon(CupertinoIcons.waveform), findsOneWidget);
+      final place = tester.getRect(find.byType(PlayerQuality));
+      expect(place.height, greaterThanOrEqualTo(44));
+      await tester.tap(find.text('Opus'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text(whole), findsOneWidget);
+      final now = tester.getRect(find.byType(PlayerQuality));
+      expect((now.top, now.bottom), (place.top, place.bottom), reason: 'nothing under it moves');
+      await tester.pump(Waits.offer);
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text(whole), findsNothing);
+      expect(find.text('Opus'), findsOneWidget);
+      // A screen reader is told all of it at once
+      expect(find.bySemanticsLabel(S.soundFormat(whole)), findsOneWidget);
+      semantics.dispose();
 
       // Updating audioFormat updates the line live
       backend.emit(
@@ -93,7 +114,7 @@ void main() {
       // One turn to deliver the event, one frame to draw it: no animation keeps frames coming now
       await tester.pump();
       await tester.pump();
-      expect(find.text('AAC · 129 kbps · 44.1 kHz'), findsOneWidget);
+      expect(find.text('AAC'), findsOneWidget);
 
       // Clearing audioFormat hides the quality line completely
       backend.emit(

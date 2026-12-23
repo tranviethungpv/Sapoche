@@ -187,10 +187,11 @@ class _PlaybackBarState extends State<PlaybackBar> {
           offset: Offset(0, -(barTouchHeight(context, 28) - 28) / 2),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               elapsed,
               if (widget.middle != null)
-                Expanded(child: Center(child: widget.middle)),
+                Expanded(child: Center(heightFactor: 1, child: widget.middle)),
               left,
             ],
           ),

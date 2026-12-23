@@ -1,4 +1,5 @@
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
+import 'dart:async';
 import 'dart:math';
 import 'dart:ui' as ui;
 
@@ -11,18 +12,31 @@ import '../../strings.dart';
 import '../../theme/theme.dart';
 import '../player_sheet.dart';
 import '../widgets/artwork.dart';
+import '../widgets/focus_nav.dart' show FocusTap;
+import '../widgets/motion.dart';
 import '../widgets/playback_bar.dart';
 import '../widgets/volume_bar.dart';
 import '../widgets/whole_pixel_clip.dart';
+import 'centred_player.dart' show CentredFrame;
 import 'classic_player.dart';
 import '../connect_ui.dart';
+import 'landscape_player.dart' show playerIsLandscape;
 import 'lyrics_ticker.dart';
 import 'parts.dart';
 import 'player_motion.dart';
 
+/// Whether the full cover, in a window of [size], is a square in a column rather than across the width: a big window
+/// (a tablet either way up, a computer). A picture as wide as that would leave nothing of the page, and Apple Music has
+/// the square there. Not where the player is laid out on its side as a phone's is.
+bool fullCoverIsSquare(Size size, EdgeInsets padding) =>
+    CentredFrame.fits(size, padding) ||
+    (!playerIsLandscape(size, padding) &&
+        size.width >= 600 &&
+        size.height >= 700);
+
 /// The player of the style of the full cover: the cover runs across the whole width at the top and melts into the
 /// colours behind it, the buttons are plain glyphs with no disc, and the row of icons has the lyrics, where the sound
-/// goes and the queue (the comments and the sleep timer are in the "…" of the song). With a picture to show, a panel
+/// goes and the queue (the comments and the sleep timer are first in the "…" of the song). With a picture to show, a panel
 /// open, the places are the classic player's, with this style's look. On a screen on its side the cover runs across the
 /// whole width of the player and up to its top edge, whatever the height.
 class AppleMusicPlayer extends StatelessWidget {
@@ -47,7 +61,7 @@ class AppleMusicPlayer extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, box) => playerIsCompact(context, box.maxHeight)
           ? _compact(context)
-          : _tall(context),
+          : _tall(context, box.maxHeight),
     );
   }
 
@@ -82,7 +96,17 @@ class AppleMusicPlayer extends StatelessWidget {
               onPanel: onPanel,
             ),
           ),
-          if (inRoom) RoomStrip(controller: controller, compact: true),
+          if (inRoom || controller.sleep.on)
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                if (inRoom)
+                  Expanded(
+                    child: RoomStrip(controller: controller, compact: true),
+                  ),
+                SleepChip(controller: controller),
+              ],
+            ),
         ],
       ),
     );
@@ -133,15 +157,30 @@ class AppleMusicPlayer extends StatelessWidget {
     );
   }
 
-  Widget _tall(BuildContext context) {
+  /// Lower than this the upright player has no room to spare: an open panel takes the running line's, and the last row
+  /// stands nearer the foot.
+  static const _short = 700.0;
+
+  /// Lower still (the smallest phones), a panel takes the room of the volume and of the device's name too.
+  static const _tiny = 600.0;
+
+  Widget _tall(BuildContext context, double height) {
+    final short = height < _short;
+    final squeezed = panel != NowPlayingPanel.cover && short;
+    final least = squeezed && height < _tiny;
     final p = context.palette;
     final inset = MediaQuery.paddingOf(context).top;
     // The cover runs up under the status bar; with a picture to show or a panel open the way out is the grabber, as in
     // the classic player
-    final bleed = panel == NowPlayingPanel.cover && !controller.snapshot.video;
+    final media = MediaQuery.of(context);
+    final square = fullCoverIsSquare(media.size, media.padding);
+    final bleed =
+        panel == NowPlayingPanel.cover && !controller.snapshot.video && !square;
     return Center(
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: playerColumnMax * 1.5),
+        constraints: BoxConstraints(
+          maxWidth: square ? playerColumnMax : playerColumnMax * 1.5,
+        ),
         child: Column(
           children: [
             if (!bleed) ...[
@@ -155,6 +194,11 @@ class AppleMusicPlayer extends StatelessWidget {
                   alignment: Alignment.center,
                   children: [
                     PlayerGrabber(color: p.textTertiary.withValues(alpha: 0.5)),
+                    if (squeezed)
+                      Positioned(
+                        left: 12,
+                        child: SleepChip(controller: controller),
+                      ),
                     Positioned(
                       right: 12,
                       child: ModeToggle(controller: controller),
@@ -166,8 +210,9 @@ class AppleMusicPlayer extends StatelessWidget {
             Expanded(
               child: PlayerSwitcher(
                 child: switch (panel) {
-                  // A picture keeps its own frame, with margins, as in the classic player
-                  NowPlayingPanel.cover when controller.snapshot.video =>
+                  // A picture keeps its own frame, with margins, as in the classic player, and so does the square cover
+                  // of a big window
+                  NowPlayingPanel.cover when controller.snapshot.video || square =>
                     PlayerCoverStage(
                       key: const ValueKey('cover'),
                       controller: controller,
@@ -195,8 +240,10 @@ class AppleMusicPlayer extends StatelessWidget {
                 children: [
                   const SizedBox(height: 4),
                   // The lines of the lyrics, running, above the seek bar
-                  // Faded while a panel is open, its room kept so that the buttons under it stay still
-                  if (!controller.snapshot.video)
+                  // Faded while a panel is open, its room kept so that the panel is not laid out anew under the fade
+                  if (!controller.snapshot.video &&
+                      !squeezed &&
+                      !(height < _tiny && controller.sleep.on))
                     PanelHides(
                       hidden: panel != NowPlayingPanel.cover,
                       child: LyricsTicker(controller: controller, track: current),
@@ -208,11 +255,13 @@ class AppleMusicPlayer extends StatelessWidget {
                         ? null
                         : PlayerQuality(controller: controller),
                   ),
-                  const SizedBox(height: 6),
-                  TransportRow(controller: controller),
+                  TransportRow(
+                    controller: controller,
+                    shuffleRepeat: square,
+                  ),
                   const SizedBox(height: 6),
                   // Shown with a panel open too: faded in its kept room it gave nothing (owner 2026-12-22)
-                  if (!kIsWeb || controllingAnother(context))
+                  if (!least && (!kIsWeb || controllingAnother(context)))
                     VolumeBar(controller: controller),
                   const SizedBox(height: 4),
                   PlayerToolbar(
@@ -220,12 +269,22 @@ class AppleMusicPlayer extends StatelessWidget {
                     panel: panel,
                     onPanel: onPanel,
                   ),
-                  DeviceLine(controller: controller),
+                  if (!squeezed)
+                    PlayerFootLine(controller: controller)
+                  else if (!least)
+                    DeviceLine(controller: controller),
                   if (controller.snapshot.inRoom) ...[
-                    const SizedBox(height: 6),
+                    if (!controller.sleep.on) const SizedBox(height: 6),
                     RoomStrip(controller: controller),
                   ],
-                  const SizedBox(height: playerBottomGap),
+                  // The chip of the timer has a finger's height, which the gap under it takes in
+                  SizedBox(
+                    height: short
+                        ? 8
+                        : controller.sleep.on && !controller.snapshot.inRoom
+                        ? playerBottomGap - 22
+                        : playerBottomGap,
+                  ),
                 ],
               ),
             ),
@@ -596,17 +655,44 @@ class _CompactCover extends StatelessWidget {
   }
 }
 
-/// The actual codec, bitrate and sample rate of the stream or file playing right now, in the line between the two
-/// times. Hidden until the player knows what it is playing (and never shown on the web, where YouTube's frame hides it).
-class PlayerQuality extends StatelessWidget {
+/// What the stream or file playing right now is coded in ("Opus"), between the two times; a touch shows its bitrate and
+/// sample rate too, for a while. Hidden until the player knows what it is playing (and never shown on the web, where
+/// YouTube's frame hides it).
+class PlayerQuality extends StatefulWidget {
   const PlayerQuality({super.key, required this.controller});
 
   final RoomController controller;
 
+  /// The height it keeps under the seek bar, whether the format is known yet or not: a finger's.
+  static const height = 44.0;
+
   @override
-  Widget build(BuildContext context) {
-    return ValueListenableBuilder<PlayerPosition>(
-      valueListenable: controller.player,
+  State<PlayerQuality> createState() => _PlayerQualityState();
+}
+
+class _PlayerQualityState extends State<PlayerQuality> {
+  bool _whole = false;
+  Timer? _back;
+
+  void _touch() {
+    _back?.cancel();
+    setState(() => _whole = !_whole);
+    if (_whole) {
+      _back = Timer(Waits.offer, () => setState(() => _whole = false));
+    }
+  }
+
+  @override
+  void dispose() {
+    _back?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    height: PlayerQuality.height,
+    child: ValueListenableBuilder<PlayerPosition>(
+      valueListenable: widget.controller.player,
       builder: (context, position, _) {
         final fmt = position.audioFormat;
         final full = fmt?.format() ?? '';
@@ -614,58 +700,50 @@ class PlayerQuality extends StatelessWidget {
         final p = context.palette;
         final style = Theme.of(context).textTheme.labelMedium
             ?.copyWith(color: p.textSecondary);
-        // Drop the sample rate whole (then fall back to codec) on narrow / 1.3x screens instead of cutting "48 k…"
-        final short = fmt.format(includeHz: false);
-        final candidates = <String>[
-          full,
-          if (short.isNotEmpty && short != full) short,
-          if (fmt.codec != null && fmt.codec!.isNotEmpty && fmt.codec != short)
-            fmt.codec!,
-        ];
-        return Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 8),
-          child: LayoutBuilder(
-            builder: (context, box) {
-              // 14dp icon + 4dp gap = 18dp beside the label
-              final textMax = max(0.0, box.maxWidth - 18);
-              final merged = DefaultTextStyle.of(context).style.merge(style);
-              String chosen = candidates.last;
-              for (final text in candidates) {
-                final w = (TextPainter(
-                  text: TextSpan(text: text, style: merged),
-                  textDirection: Directionality.of(context),
-                  textScaler: MediaQuery.textScalerOf(context),
-                  maxLines: 1,
-                )..layout()).width;
-                if (w <= textMax) {
-                  chosen = text;
-                  break;
-                }
-              }
-              return Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    CupertinoIcons.waveform,
-                    size: 14,
-                    color: p.textSecondary,
+        final codec = fmt.codec;
+        final short = codec == null || codec.isEmpty ? full : codec;
+        final text = _whole ? full : short;
+        // Read whole at once: there is nothing for a touch to add
+        return Semantics(
+          container: true,
+          label: S.soundFormat(full),
+          excludeSemantics: true,
+          child: FocusTap(
+            semantic: false,
+            onTap: _touch,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              // Level with the times: the place that answers a touch reaches down from them
+              child: Align(
+                alignment: Alignment.topCenter,
+                widthFactor: 1,
+                child: AnimatedSwitcher(
+                  duration: Motion.of(context, Motion.short),
+                  child: Row(
+                    key: ValueKey(_whole),
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        CupertinoIcons.waveform,
+                        size: 14,
+                        color: p.textSecondary,
+                      ),
+                      const SizedBox(width: 4),
+                      Flexible(
+                        // Large words on a narrow phone: shrunk rather than cut, as the last of them is a number
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(text, maxLines: 1, style: style),
+                        ),
+                      ),
+                    ],
                   ),
-                  const SizedBox(width: 4),
-                  Flexible(
-                    child: Text(
-                      chosen,
-                      maxLines: 1,
-                      softWrap: false,
-                      overflow: TextOverflow.ellipsis,
-                      style: style,
-                    ),
-                  ),
-                ],
-              );
-            },
+                ),
+              ),
+            ),
           ),
         );
       },
-    );
-  }
+    ),
+  );
 }

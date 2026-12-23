@@ -28,6 +28,7 @@ class TrackMenu extends StatelessWidget {
     this.onAdd,
     this.onPlayNext,
     this.addedBy,
+    this.leadOf,
     this.extra = const [],
     this.onExtra,
   });
@@ -36,6 +37,10 @@ class TrackMenu extends StatelessWidget {
   final VoidCallback? onAdd;
   final VoidCallback? onPlayNext;
   final String? addedBy;
+
+  /// Lines of the place the menu is in that come before every other, right under the quick buttons (the sleep timer and
+  /// the comments, in the player).
+  final List<MenuLine> Function()? leadOf;
 
   /// Lines of the place the menu is in (the player), before the song's info, and what a touch on one does.
   final List<MenuLine> extra;
@@ -50,7 +55,9 @@ class TrackMenu extends StatelessWidget {
     final albumName = track is MusicTrack ? (track as MusicTrack).album : null;
     final liked = library.isLikedSong(track);
     final hasQueueGroup = onPlayNext != null || onAdd != null;
-    List<MenuLine> lines() => [
+    List<MenuLine> lines() {
+      final lead = leadOf?.call() ?? const <MenuLine>[];
+      return [
       // Quick top row (Apple Music iOS 27: Download, Like, Share — borderless icon+label buttons)
       if (online && !kIsWeb)
         ...switch (library.downloadState(track.videoId)) {
@@ -93,8 +100,14 @@ class TrackMenu extends StatelessWidget {
           S.shareSong,
           short: S.shareSong,
         ),
+      ...lead,
       // Group 1: Add to playlist
-      MenuLine('playlist', CupertinoIcons.text_badge_plus, S.addToPlaylist),
+      MenuLine(
+        'playlist',
+        CupertinoIcons.text_badge_plus,
+        S.addToPlaylist,
+        apart: lead.isNotEmpty,
+      ),
       // Group 2: Queue actions (Play next, Add to queue)
       if (onPlayNext != null)
         MenuLine(
@@ -134,7 +147,9 @@ class TrackMenu extends StatelessWidget {
       // Group 4: Less like this
       if (online)
         MenuLine('blocked', Icons.block_rounded, S.notInterested, apart: true),
-    ];
+      ];
+    }
+
     return SongMenuButton(
       // The row this is in opens it from a right click
       menuKey: RowMenuKey.maybeOf(context),
