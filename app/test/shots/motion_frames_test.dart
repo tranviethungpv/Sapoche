@@ -1,23 +1,35 @@
-// Frames of the player's changes, 20 ms apart, for a look at the motion (`docs/plans/2026-12-22-player-motion.md`).
+// Frames of what moves, 20 ms apart, for a look at the motion: the player's changes (`docs/plans/2026-12-22-player-motion.md`)
+// and the changes between pages, sheets, menus and dialogs (`docs/systems/ui-apple.md`).
 //
-//   MOTION_OUT=/some/folder flutter test test/shots/motion_frames_test.dart
+//   MOTION_OUT=/some/folder [MOTION_ONLY=menu,dialog] flutter test test/shots/motion_frames_test.dart
 import 'dart:io';
 
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sapoche/strings.dart';
+import 'package:sapoche/ui/collection_screen.dart';
+import 'package:sapoche/ui/home_shell.dart';
 import 'package:sapoche/ui/player/parts.dart' show NowPlayingPanel;
 import 'package:sapoche/ui/player/player_motion.dart';
 import 'package:sapoche/ui/player_sheet.dart';
+import 'package:sapoche/ui/widgets/mini_player.dart';
 
+import 'shot_covers.dart';
+import 'shot_data.dart';
 import 'shot_harness.dart';
 import 'shot_screens.dart';
 
-void main() {
+void main() => film();
+
+/// Films every change, or the share [part] of [parts] of them (`tool/shots.py motion` runs several at once).
+void film({int part = 0, int parts = 1}) {
   final out = Platform.environment['MOTION_OUT'];
   if (out == null) {
     test('draws the frames', () {}, skip: 'set MOTION_OUT to draw them');
     return;
   }
+  final only = Platform.environment['MOTION_ONLY']?.split(',');
   final dir = Directory(out)..createSync(recursive: true);
   setUpAll(() async {
     await loadFonts();
@@ -34,58 +46,112 @@ void main() {
 
   // Frames enough for the cover's spring to rest ([PlayerMotion.coverMs])
   const n = 32;
+  const phone = ShotSize('p393', 393, 852, top: 59, bottom: 34);
 
   void panel(WidgetTester t, NowPlayingPanel p) =>
       PlayerSheetScope.of(t.element(find.byType(CoverFlightLayer))).panel.value = p;
 
-  Future<void> start(WidgetTester t, String id, ShotSize size) async {
-    final screen = shotScreens.firstWhere((s) => s.id == id);
-    await pumpShot(t, screen, ShotCombo(size, dark: true));
-    t.platformDispatcher.clearAccessibilityFeaturesTestValue();
-    await t.pump();
+  var at = 0;
+
+  /// One change: the screen [id] at [size], still, then with motion on and [act] done to it.
+  void frames(String name, String id, ShotSize size, Future<void> Function(WidgetTester t) act, {bool dark = false}) {
+    if (only != null && !only.contains(name) || at++ % parts != part) return;
+    testWidgets(name, (t) async {
+      startCovers();
+      try {
+        final screen = shotScreens.firstWhere((s) => s.id == id);
+        await pumpShot(t, screen, ShotCombo(size, dark: dark));
+        await settleCovers(t);
+        t.platformDispatcher.clearAccessibilityFeaturesTestValue();
+        await t.pump();
+        await shoot(t, name, 0, 1);
+        await act(t);
+        // What still runs (a long title, a timer) is not to outlive the test
+        t.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(disableAnimations: true);
+        await t.pump(const Duration(seconds: 2));
+      } finally {
+        for (final c in shotCleanups) {
+          c();
+        }
+        shotCleanups.clear();
+        stopCovers();
+      }
+    });
   }
 
-  testWidgets('full cover on a tablet on its side: lyrics, then back', (t) async {
-    await start(t, 'player-wide-apple', const ShotSize('t1280', 1280, 800, dpr: 1));
-    await shoot(t, 'full-tablet', 0, 1);
-    panel(t, NowPlayingPanel.lyrics);
+  /// Opens [to] and goes back to the cover.
+  Future<void> Function(WidgetTester) thereAndBack(String name, NowPlayingPanel to) => (t) async {
+    panel(t, to);
     await t.pump();
-    await shoot(t, 'full-tablet', 1, n);
+    await shoot(t, name, 1, n);
     panel(t, NowPlayingPanel.cover);
     await t.pump();
-    await shoot(t, 'full-tablet', 1 + n, n);
-  });
+    await shoot(t, name, 1 + n, n);
+  };
 
-  testWidgets('full cover upright: the melting cover shrinks over the lyrics, then back', (t) async {
-    await start(t, 'player-apple', const ShotSize('w393', 393, 852));
-    await shoot(t, 'full-phone', 0, 1);
-    panel(t, NowPlayingPanel.lyrics);
-    await t.pump();
-    await shoot(t, 'full-phone', 1, n);
-    panel(t, NowPlayingPanel.cover);
-    await t.pump();
-    await shoot(t, 'full-phone', 1 + n, n);
-  });
-
-  testWidgets('classic upright: the cover shrinks over the lyrics, then back', (t) async {
-    await start(t, 'player-wide', const ShotSize('w393', 393, 852));
-    await shoot(t, 'classic-phone', 0, 1);
-    panel(t, NowPlayingPanel.lyrics);
-    await t.pump();
-    await shoot(t, 'classic-phone', 1, n);
-    panel(t, NowPlayingPanel.cover);
-    await t.pump();
-    await shoot(t, 'classic-phone', 1 + n, n);
-  });
-
-  testWidgets('full cover turned on its side', (t) async {
-    await start(t, 'player-apple', const ShotSize('t800', 800, 1280, dpr: 1));
-    await shoot(t, 'full-turn', 0, 1);
+  frames('full-tablet', 'player-wide-apple', const ShotSize('t1280', 1280, 800, dpr: 1), thereAndBack('full-tablet', NowPlayingPanel.lyrics), dark: true);
+  frames('full-phone', 'player-apple', phone, thereAndBack('full-phone', NowPlayingPanel.lyrics), dark: true);
+  frames('classic-phone', 'player-wide', phone, thereAndBack('classic-phone', NowPlayingPanel.lyrics), dark: true);
+  frames('full-turn', 'player-apple', const ShotSize('t800', 800, 1280, dpr: 1), (t) async {
     t.view.physicalSize = const Size(1280, 800);
     await t.pump();
     await shoot(t, 'full-turn', 1, n);
     t.view.physicalSize = const Size(800, 1280);
     await t.pump();
     await shoot(t, 'full-turn', 1 + n, n);
+  }, dark: true);
+
+  // The player out of the mini player, and down again
+  frames('player-open', 'home-in-room', phone, (t) async {
+    await t.tap(find.byType(MiniPlayer));
+    await t.pump();
+    await shoot(t, 'player-open', 1, n);
+    PlayerSheetScope.of(t.element(find.byType(CoverFlightLayer))).close();
+    await t.pump();
+    await shoot(t, 'player-open', 1 + n, n);
+  });
+
+  // A page of a tab, and Back
+  frames('page-push', 'home', phone, (t) async {
+    final shell = t.element(find.byType(HomeShell));
+    openCollection(shell, id: albumPage.id, title: albumPage.title);
+    await t.pump();
+    await shoot(t, 'page-push', 1, n);
+    await t.pump(const Duration(milliseconds: 300));
+    await t.binding.handlePopRoute();
+    await t.pump();
+    await shoot(t, 'page-push', 1 + n, n);
+  });
+
+  // The menu of a song, from its button: on a phone a sheet, in a wide window a menu beside the button
+  for (final (name, size) in [('menu-phone', phone), ('menu-wide', const ShotSize('t1180', 1180, 820, dpr: 1, top: 24, bottom: 20))]) {
+    frames(name, 'liked', size, (t) async {
+      await t.tap(find.byIcon(CupertinoIcons.ellipsis).first);
+      await t.pump();
+      await shoot(t, name, 1, n);
+      await t.binding.handlePopRoute();
+      await t.pump();
+      await shoot(t, name, 1 + n, n);
+    });
+  }
+
+  // A sheet: the sleep timer of the player
+  frames('sheet', 'player', phone, (t) async {
+    await t.tap(find.byTooltip(S.sleepTimer).first);
+    await t.pump();
+    await shoot(t, 'sheet', 1, n);
+    await t.binding.handlePopRoute();
+    await t.pump();
+    await shoot(t, 'sheet', 1 + n, n);
+  });
+
+  // An alert that asks before it signs out
+  frames('dialog', 'account-page', phone, (t) async {
+    await t.tap(find.byKey(const ValueKey('account-sign-out-all')));
+    await t.pump();
+    await shoot(t, 'dialog', 1, n);
+    await t.binding.handlePopRoute();
+    await t.pump();
+    await shoot(t, 'dialog', 1 + n, n);
   });
 }

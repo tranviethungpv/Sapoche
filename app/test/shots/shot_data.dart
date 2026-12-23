@@ -26,6 +26,7 @@ const longVi = MusicTrack(
   albumId: 'MPREb_hientai',
   stats: '205M plays',
   isSong: true,
+  thumb: 'https://lh3.googleusercontent.com/long00000vi=w120-h120-l90-rj',
 );
 const noLength = MusicTrack(
   videoId: 'nolength000',
@@ -36,6 +37,7 @@ const noLength = MusicTrack(
   album: 'First Light',
   albumId: 'MPREb_first',
   isSong: true,
+  thumb: 'https://lh3.googleusercontent.com/nolength000=w120-h120-l90-rj',
 );
 const noAlbum = MusicTrack(
   videoId: 'noalbum0000',
@@ -45,6 +47,7 @@ const noAlbum = MusicTrack(
   artistId: 'UCbinh',
   stats: '734K plays',
   isSong: true,
+  thumb: 'https://lh3.googleusercontent.com/noalbum0000=w120-h120-l90-rj',
 );
 const hello = MusicTrack(
   videoId: 'hello000000',
@@ -58,6 +61,7 @@ const hello = MusicTrack(
   albumId: 'MPREb_25',
   stats: '1.4B plays',
   isSong: true,
+  thumb: 'https://lh3.googleusercontent.com/hello000000=w120-h120-l90-rj',
 );
 const clip = MusicTrack(
   videoId: 'clip0000000',
@@ -66,6 +70,7 @@ const clip = MusicTrack(
   durMs: 241000,
   artistId: 'UCzen',
   stats: '12M views',
+  thumb: 'https://i.ytimg.com/vi/clip0000000/hqdefault.jpg',
 );
 
 const tracks = [longVi, noLength, noAlbum, hello, clip];
@@ -78,6 +83,7 @@ const longViVideo = MusicTrack(
   durMs: 305000,
   artistId: 'UCsontung',
   stats: '205M views · 4.2M likes',
+  thumb: 'https://i.ytimg.com/vi/long00000vi/hqdefault.jpg',
 );
 
 String _comments(String name) => File('test/fixtures/comments/$name').readAsStringSync();
@@ -101,6 +107,7 @@ const albumPage = CollectionPage(
   owner: 'Sơn Tùng M-TP',
   ownerId: 'UCsontung',
   description: 'A single, released on its own.',
+  thumb: 'https://lh3.googleusercontent.com/MPREb_hientai=w544-h544-l90-rj',
   stats: ['5 songs', '21 minutes'],
   tracks: tracks,
 );
@@ -109,6 +116,7 @@ const artistPage = ArtistPage(
   id: 'UCsontung',
   name: 'Sơn Tùng M-TP',
   subscribers: '9.2M subscribers',
+  thumb: 'https://lh3.googleusercontent.com/UCsontung=w1000-h560-p-l90-rj',
   description:
       'Nguyễn Thanh Tùng, known by his stage name Sơn Tùng M-TP, is a singer and songwriter. '
       'He began releasing songs online in 2011 and has been in the charts ever since.',
@@ -117,14 +125,13 @@ const artistPage = ArtistPage(
     Release(
       id: 'MPREb_hientai',
       title: 'Chúng Ta Của Hiện Tại',
-      subtitle: '2020',
-    ),
-    Release(id: 'MPREb_first', title: 'First Light', subtitle: '2017'),
+      subtitle: '2020', thumb: 'https://lh3.googleusercontent.com/MPREb_hientai=w226-h226-l90-rj'),
+    Release(id: 'MPREb_first', title: 'First Light', subtitle: '2017', thumb: 'https://lh3.googleusercontent.com/MPREb_first=w226-h226-l90-rj'),
   ],
-  singles: [Release(id: 'MPREb_one', title: 'One Of Those', subtitle: '2021')],
+  singles: [Release(id: 'MPREb_one', title: 'One Of Those', subtitle: '2021', thumb: 'https://lh3.googleusercontent.com/MPREb_one=w226-h226-l90-rj')],
   similar: [
-    ArtistCard(id: 'UCanna', name: 'Anna Lee'),
-    ArtistCard(id: 'UCbinh', name: 'Binh'),
+    ArtistCard(id: 'UCanna', name: 'Anna Lee', thumb: 'https://lh3.googleusercontent.com/UCanna=w226-h226-l90-rj'),
+    ArtistCard(id: 'UCbinh', name: 'Binh', thumb: 'https://lh3.googleusercontent.com/UCbinh=w226-h226-l90-rj'),
   ],
 );
 
@@ -139,9 +146,9 @@ const homeData = MusicHome(
     MusicShelf(
       title: 'Featured playlists for you',
       playlists: [
-        Release(id: 'PL1', title: 'Calm Evenings', subtitle: 'Playlist'),
-        Release(id: 'PL2', title: 'Sơn Tùng M-TP Mix', subtitle: 'Mix'),
-        Release(id: 'PL3', title: 'Morning Run', subtitle: 'Playlist'),
+        Release(id: 'PL1', title: 'Calm Evenings', subtitle: 'Playlist', thumb: 'https://lh3.googleusercontent.com/PL1=w226-h226-l90-rj'),
+        Release(id: 'PL2', title: 'Sơn Tùng M-TP Mix', subtitle: 'Mix', thumb: 'https://lh3.googleusercontent.com/PL2=w226-h226-l90-rj'),
+        Release(id: 'PL3', title: 'Morning Run', subtitle: 'Playlist', thumb: 'https://lh3.googleusercontent.com/PL3=w226-h226-l90-rj'),
       ],
     ),
     MusicShelf(
@@ -150,18 +157,17 @@ const homeData = MusicHome(
         Release(
           id: 'MPREb_hientai',
           title: 'Chúng Ta Của Hiện Tại',
-          subtitle: 'Sơn Tùng M-TP',
-        ),
-        Release(id: 'MPREb_first', title: 'First Light', subtitle: 'Anna Lee'),
-        Release(id: 'MPREb_25', title: '25', subtitle: 'Adele'),
+          subtitle: 'Sơn Tùng M-TP', thumb: 'https://lh3.googleusercontent.com/MPREb_hientai=w226-h226-l90-rj'),
+        Release(id: 'MPREb_first', title: 'First Light', subtitle: 'Anna Lee', thumb: 'https://lh3.googleusercontent.com/MPREb_first=w226-h226-l90-rj'),
+        Release(id: 'MPREb_25', title: '25', subtitle: 'Adele', thumb: 'https://lh3.googleusercontent.com/MPREb_25=w226-h226-l90-rj'),
       ],
     ),
     MusicShelf(
       title: 'Similar artists',
       artists: [
-        ArtistCard(id: 'UCanna', name: 'Anna Lee'),
-        ArtistCard(id: 'UCbinh', name: 'Binh'),
-        ArtistCard(id: 'UCadele', name: 'Adele'),
+        ArtistCard(id: 'UCanna', name: 'Anna Lee', thumb: 'https://lh3.googleusercontent.com/UCanna=w226-h226-l90-rj'),
+        ArtistCard(id: 'UCbinh', name: 'Binh', thumb: 'https://lh3.googleusercontent.com/UCbinh=w226-h226-l90-rj'),
+        ArtistCard(id: 'UCadele', name: 'Adele', thumb: 'https://lh3.googleusercontent.com/UCadele=w226-h226-l90-rj'),
       ],
     ),
   ],
@@ -223,6 +229,7 @@ RoomSnapshot splitQueue() => RoomSnapshot(
         title: t.title,
         artist: t.artist,
         durMs: t.durMs,
+        thumb: t.thumb,
         explicit: t.explicit,
         year: t.year,
         addedBy: '',
@@ -232,7 +239,7 @@ RoomSnapshot splitQueue() => RoomSnapshot(
 );
 
 /// Three people in a room, a queue of five and the first song playing.
-RoomSnapshot busyRoom({String phase = 'playing', int index = 0, Link link = Link.connected, bool video = false, String? theme}) {
+RoomSnapshot busyRoom({String phase = 'playing', int index = 0, Link link = Link.connected, bool video = false, String? theme, String? cover}) {
   final base = sampleRoom(phase: phase, index: index, songs: 0);
   return RoomSnapshot(
     theme: theme,
@@ -256,6 +263,7 @@ RoomSnapshot busyRoom({String phase = 'playing', int index = 0, Link link = Link
           title: t.title,
           artist: t.artist,
           durMs: t.durMs,
+          thumb: i == 0 && cover != null ? 'https://i.ytimg.com/vi/$cover/hqdefault.jpg' : t.thumb,
           explicit: t.explicit,
           year: t.year,
           addedBy: const ['me', 'b', 'c'][i % 3],

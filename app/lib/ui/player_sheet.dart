@@ -73,21 +73,26 @@ class PlayerSheetController extends ChangeNotifier {
   static const _flingVelocity = 800.0;
 
   /// Where the mini player's capsule is on the screen; a guess while it is not on it.
-  Rect miniRect(Size screen) {
+  Rect miniRect(Size screen) =>
+      placeOf(miniBar) ??
+      Rect.fromLTWH(12, screen.height * 0.85, screen.width - 24, 64);
+
+  /// Where what has [key] is on the screen, or null while that is not known.
+  static Rect? placeOf(GlobalKey key) {
     try {
-      final box = miniBar.currentContext?.findRenderObject();
+      final box = key.currentContext?.findRenderObject();
       if (box is RenderBox && box.attached && box.hasSize) {
         return box.localToGlobal(Offset.zero) & box.size;
       }
     } on FlutterError {
-      // The capsule is on its way to another place in the tree, as when a phone is turned while the player is open
+      // On its way to another place in the tree, as when a phone is turned while the player is open
     } on AssertionError {
       // A box above it is made anew in this very frame and not laid out yet (a build without assertions fails the
-      // same way, in a null check): the guess below will do for a frame
+      // same way, in a null check): it is known again in the next one
     } on TypeError {
       // The same, in a build without assertions
     }
-    return Rect.fromLTWH(12, screen.height * 0.85, screen.width - 24, 64);
+    return null;
   }
 
   /// Being opened, or open.
@@ -363,14 +368,13 @@ class _CoverFlight extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final room = AppScope.roomOf(context);
-    final miniBox = _box(controller.miniCover);
+    // The mini player is not inside the sheet, so this is where it is on the screen
+    final mini = PlayerSheetController.placeOf(controller.miniCover);
     final pageBox = _box(controller.pageCover);
     final root = _box(controller.pageRoot);
-    if (miniBox == null || pageBox == null || root == null) {
+    if (mini == null || pageBox == null || root == null) {
       return const SizedBox.shrink();
     }
-    // The mini player is not inside the sheet, so this is where it is on the screen
-    final mini = miniBox.localToGlobal(Offset.zero) & miniBox.size;
     // Measured inside the page, so the sheet's own movement does not enter into it
     final page = MatrixUtils.transformRect(
       pageBox.getTransformTo(root),

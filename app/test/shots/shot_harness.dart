@@ -26,7 +26,7 @@ import 'shot_data.dart';
 
 /// One window the picture set is drawn in: the five sizes of the plan, `docs/plans/2026-11-12-ui-fixed-yardstick.md` K0.
 class ShotSize {
-  const ShotSize(this.name, this.width, this.height, {this.dpr = 2, this.bottom = 0});
+  const ShotSize(this.name, this.width, this.height, {this.dpr = 2, this.bottom = 0, this.top = 0, this.side = 0});
 
   final String name;
   final double width;
@@ -35,7 +35,30 @@ class ShotSize {
 
   /// The system's own bar under the app (the home indicator), in dp.
   final double bottom;
+
+  /// The status bar with the island or the notch, and with the phone on its side what that takes at the left and the right, in dp.
+  final double top;
+  final double side;
+
+  FakeViewPadding get padding => FakeViewPadding(left: side * dpr, top: top * dpr, right: side * dpr, bottom: bottom * dpr);
+
+  /// Gives [view] this window, with what the system takes of it.
+  void applyTo(TestFlutterView view) => view
+    ..devicePixelRatio = dpr
+    ..physicalSize = Size(width * dpr, height * dpr)
+    ..padding = padding
+    ..viewPadding = padding;
 }
+
+/// The windows the app is held beside Apple Music in (`docs/systems/ui-apple.md`), with the safe areas of the devices: an iPhone 16
+/// Pro upright and on its side, an iPad Air 11" upright and on its side, and a computer's browser.
+const shotApple = [
+  ShotSize('p393', 393, 852, top: 59, bottom: 34),
+  ShotSize('l852', 852, 393, side: 59, bottom: 21),
+  ShotSize('t820', 820, 1180, dpr: 1, top: 24, bottom: 20),
+  ShotSize('t1180', 1180, 820, dpr: 1, top: 24, bottom: 20),
+  ShotSize('w1440', 1440, 900, dpr: 1),
+];
 
 /// A phone turned on its side: the player laid out on its side, on a large phone (844 by 390) and a small one (732 by 360).
 const shotLandscape = [ShotSize('l844', 844, 390), ShotSize('l732', 732, 360)];
@@ -70,6 +93,13 @@ const shotSizes = [
   ShotSize('w393', 393, 852, bottom: 34),
   ShotSize('w1280', 1280, 800, dpr: 1),
   ShotSize('w1440', 1440, 900, dpr: 1),
+];
+
+/// The phones of [shotSizes], for what is only in the player that stands upright.
+const shotPhones = [
+  ShotSize('w360', 360, 800),
+  ShotSize('w411', 411, 914),
+  ShotSize('w393', 393, 852, bottom: 34),
 ];
 
 /// One way the app can be set: size, theme, language, text size.
@@ -168,11 +198,20 @@ class _ShotReminderStore implements RecapReminderStore {
   Future<void> writeState({int? done, String? plan}) async {}
 }
 
+/// Which set of windows and settings is drawn.
+final shotMatrix = Platform.environment['SHOTS_MATRIX'] ?? 'base';
+
 /// The combos to draw: `SHOTS_MATRIX=base` (the default: five sizes, light and dark, English), `full` (all of the plan:
 /// also Vietnamese and text at 1.3, and at 2.0 for a [big] screen), `quick` (one phone and one wide window, light,
-/// English).
+/// English), `apple` ([shotApple], light and dark, English, whatever windows the screen names).
 List<ShotCombo> combos({List<ShotSize>? sizes, bool big = false}) {
-  final mode = Platform.environment['SHOTS_MATRIX'] ?? 'base';
+  final mode = shotMatrix;
+  if (mode == 'apple') {
+    return [
+      for (final size in shotApple)
+        for (final dark in [false, true]) ShotCombo(size, dark: dark),
+    ];
+  }
   if (mode == 'quick') {
     return [for (final size in sizes ?? [shotSizes[1], shotSizes[3]]) ShotCombo(size)];
   }
@@ -299,11 +338,7 @@ Future<FakeBackend> pumpShot(WidgetTester tester, ShotScreen screen, ShotCombo c
     await waitReal(tester, () => mine!.recent.length == 1, why: 'one of them is seen as gone');
   }
   final size = combo.size;
-  tester.view
-    ..devicePixelRatio = size.dpr
-    ..physicalSize = Size(size.width * size.dpr, size.height * size.dpr)
-    ..padding = FakeViewPadding(bottom: size.bottom * size.dpr)
-    ..viewPadding = FakeViewPadding(bottom: size.bottom * size.dpr);
+  size.applyTo(tester.view);
   tester.platformDispatcher.textScaleFactorTestValue = combo.text;
   addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
   S.current = combo.vi ? 'vi' : 'en';

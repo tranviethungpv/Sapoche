@@ -11,9 +11,11 @@ import 'package:sapoche/ui/player/landscape_player.dart';
 import 'package:sapoche/ui/player/parts.dart' show NowPlayingPanel;
 import 'package:sapoche/ui/player/player_motion.dart';
 import 'package:sapoche/ui/player_sheet.dart';
+import 'package:sapoche/ui/widgets/mini_player.dart';
 
 import 'fake_backend.dart';
 import 'landscape_player_test.dart' show onWholePixel, openOnSide;
+import 'pump_app.dart';
 
 /// The cover drawn in flight, if one flies.
 Finder flying() => find.descendant(
@@ -45,6 +47,26 @@ void main() {
     Calm.chosen = null;
     Calm.warm = false;
     PlayerMotion.reset();
+  });
+
+  testWidgets('out of the mini player and back: the flying cover never asks for a place that is not laid out', (
+    tester,
+  ) async {
+    final (backend, _) = await pumpApp(tester, listen: false);
+    backend.emit(StateEvent(sampleRoom()));
+    await tester.pumpAndSettle();
+    await moving(tester);
+    await tester.tap(find.byType(MiniPlayer));
+    for (var i = 0; i < 30; i++) {
+      await tester.pump(const Duration(milliseconds: 20));
+      expect(tester.takeException(), isNull, reason: 'opening, frame $i');
+    }
+    PlayerSheetScope.of(tester.element(find.byType(CoverFlightLayer))).close();
+    for (var i = 0; i < 30; i++) {
+      await tester.pump(const Duration(milliseconds: 20));
+      expect(tester.takeException(), isNull, reason: 'closing, frame $i');
+    }
+    await settle(tester);
   });
 
   group('the level', () {

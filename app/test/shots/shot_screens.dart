@@ -1,7 +1,4 @@
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
-import 'dart:async';
-import 'dart:math' as math;
-import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -33,6 +30,7 @@ import 'package:sapoche/ui/widgets/player_bar.dart';
 import '../fake_backend.dart';
 import '../pump_app.dart';
 import '../sync/sync_harness.dart';
+import 'shot_covers.dart';
 import 'shot_data.dart';
 import 'shot_harness.dart';
 
@@ -52,8 +50,8 @@ Future<void> _state(WidgetTester t, FakeBackend b, RoomSnapshot s) async {
 }
 
 /// The playing room, with the song playing a little way in.
-Future<void> _playing(WidgetTester t, FakeBackend b, {bool video = false}) async {
-  await _state(t, b, busyRoom(video: video));
+Future<void> _playing(WidgetTester t, FakeBackend b, {bool video = false, String? cover}) async {
+  await _state(t, b, busyRoom(video: video, cover: cover));
   b.emit(
     const PositionEvent(
       PlayerPosition(
@@ -148,8 +146,14 @@ Future<void> _openSettings(WidgetTester t) async {
   await _settle(t);
 }
 
+/// The control called [label]: by its words, or by its tooltip where it is only an icon (the rail of a phone on its side).
+Finder _named(String label) {
+  final words = find.text(label);
+  return words.evaluate().isNotEmpty ? words.last : find.byTooltip(label).last;
+}
+
 Future<void> _tab(WidgetTester t, String label) async {
-  await t.tap(find.text(label).last);
+  await t.tap(_named(label));
   await _settle(t);
 }
 
@@ -239,106 +243,6 @@ Uint8List _shotCover(String url) {
   return Uint8List.fromList(img.encodePng(image));
 }
 
-/// A cover that looks like an album's, for an address: a smooth diagonal between two colours and a soft disc, both
-/// chosen by the video id in the address (so the sizes a cover is asked in are one picture), the same every run.
-Uint8List _albumCover(String url) {
-  final id = RegExp(r'/vi/([^/]+)/').firstMatch(url)?.group(1) ?? url;
-  var hash = 7;
-  for (final unit in id.codeUnits) {
-    hash = (hash * 131 + unit) & 0x7FFFFFFF;
-  }
-  final hue = (hash % 360).toDouble();
-  (int, int, int) rgb(double h, double s, double l) {
-    final c = HSLColor.fromAHSL(1, h % 360, s, l).toColor();
-    return ((c.r * 255).round(), (c.g * 255).round(), (c.b * 255).round());
-  }
-
-  final a = rgb(hue, 0.65, 0.55);
-  final b = rgb(hue + 50, 0.7, 0.3);
-  final disc = rgb(hue + 180, 0.5, 0.75);
-  const side = 240;
-  final image = img.Image(width: side, height: side);
-  final cx = side * (0.3 + (hash >> 8) % 40 / 100), cy = side * (0.3 + (hash >> 12) % 40 / 100);
-  for (var y = 0; y < side; y++) {
-    for (var x = 0; x < side; x++) {
-      final k = (x + y) / (2 * side);
-      var r = a.$1 * (1 - k) + b.$1 * k, g = a.$2 * (1 - k) + b.$2 * k, bl = a.$3 * (1 - k) + b.$3 * k;
-      final d = math.sqrt((x - cx) * (x - cx) + (y - cy) * (y - cy)) / (side * 0.28);
-      if (d < 1) {
-        final m = 0.55 * (1 - d * d);
-        r = r * (1 - m) + disc.$1 * m;
-        g = g * (1 - m) + disc.$2 * m;
-        bl = bl * (1 - m) + disc.$3 * m;
-      }
-      image.setPixelRgb(x, y, r.round(), g.round(), bl.round());
-    }
-  }
-  return Uint8List.fromList(img.encodePng(image));
-}
-
-/// Covers for the songs of a screen, from [_albumCover]: the address of every picture asked for answers with one, as
-/// long as the screen runs (the test's own client answers every address with an error, which draws the note).
-Future<void> _withCovers(WidgetTester t, Future<void> Function() draw) async {
-  debugNetworkImageHttpClientProvider = _CoverClient.new;
-  try {
-    await draw();
-    // The pictures are fetched and decoded outside the test's clock
-    for (var i = 0; i < 20; i++) {
-      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 25)));
-      await t.pump();
-    }
-    await _settle(t);
-  } finally {
-    debugNetworkImageHttpClientProvider = null;
-  }
-}
-
-class _CoverClient implements HttpClient {
-  @override
-  bool autoUncompress = false;
-
-  @override
-  Future<HttpClientRequest> getUrl(Uri url) async => _CoverRequest(url);
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
-
-class _CoverRequest implements HttpClientRequest {
-  _CoverRequest(this.uri);
-
-  @override
-  final Uri uri;
-
-  @override
-  Future<HttpClientResponse> close() async => _CoverResponse(_albumCover(uri.toString()));
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
-
-class _CoverResponse extends Stream<List<int>> implements HttpClientResponse {
-  _CoverResponse(this.bytes);
-
-  final Uint8List bytes;
-
-  @override
-  int get statusCode => HttpStatus.ok;
-
-  @override
-  int get contentLength => bytes.length;
-
-  @override
-  HttpClientResponseCompressionState get compressionState => HttpClientResponseCompressionState.notCompressed;
-
-  @override
-  StreamSubscription<List<int>> listen(void Function(List<int>)? onData, {Function? onError, void Function()? onDone, bool? cancelOnError}) =>
-      Stream<List<int>>.value(bytes).listen(onData, onError: onError, onDone: onDone, cancelOnError: cancelOnError);
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
-
 /// The Recap of 2026 with its sheet to share pictures open, on [kind]; waits for the covers to come in.
 Future<void> _openShare(WidgetTester t, FakeBackend b, {String? kind, Future<void> Function()? then}) async {
   shareCoverFetch = (url) async => _shotCover(url);
@@ -380,6 +284,18 @@ Future<void> _storyShare(WidgetTester t, FakeBackend b, Finder until) async {
   await _settle(t);
 }
 
+/// The screens held beside Apple Music (`SHOTS_MATRIX=apple`): every page and floating layer once, the full cover in every state,
+/// and the two frozen styles of the player with their cover, lyrics and queue.
+const appleScreens = {
+  'home', 'home-picks', 'library', 'library-scrolled', 'library-edit', 'liked', 'recent', 'playlist-wide', 'search-idle', 'search',
+  'search-none', 'search-library', 'listen', 'room', 'room-empty', 'chat-long', 'album', 'artist', 'artist-new-release', //
+  'collection-menu', 'track-menu', 'settings', 'settings-appearance', 'account-page', 'account-sign-out-all', 'account-menu-in',
+  'notice-unplayable', 'recap', 'player', 'player-lyrics', 'player-queue', 'player-comments', 'player-apple',
+  'player-lyrics-apple', 'player-queue-apple', 'player-comments-apple', 'player-menu-apple', 'player-sleep-apple',
+  'player-apple-pink', 'player-apple-red', 'player-apple-peach', 'player-apple-white', 'player-apple-black', 'player-spotify',
+  'player-lyrics-spotify', 'player-queue-spotify',
+};
+
 final shotScreens = <ShotScreen>[
   _notice('slow', 'load_slow'),
   _notice('offline', 'load_offline'),
@@ -395,7 +311,7 @@ final shotScreens = <ShotScreen>[
   ShotScreen('home-picks', prepare: (b) {
     b.homeResult = homeData;
     fillTastes(b);
-  }, (t, b) => _withCovers(t, () => _state(t, b, const RoomSnapshot()))),
+  }, (t, b) => withCovers(t, () => _state(t, b, const RoomSnapshot()))),
   // The same, when the songs have no picture (no network yet, or files with none): the drawn colour and its sign
   ShotScreen('home-picks-bare', prepare: (b) {
     b.homeResult = homeData;
@@ -417,7 +333,7 @@ final shotScreens = <ShotScreen>[
       b.playlistSongs[i] = [tracks[i % tracks.length]];
     }
   }, (t, b) async {
-    await _withCovers(t, () async {
+    await withCovers(t, () async {
       await _state(t, b, const RoomSnapshot());
       await _tab(t, S.tabLibrary);
       final page = find.ancestor(of: find.byKey(const ValueKey('recap-row')), matching: find.byType(ListView));
@@ -1100,14 +1016,14 @@ final shotScreens = <ShotScreen>[
   for (final signedIn in [false, true]) ...[
     ShotScreen('account-menu-${signedIn ? 'in' : 'guest'}', signedIn: signedIn, (t, b) async {
       await _state(t, b, const RoomSnapshot());
-      await t.tap(find.text(S.tabHome).last);
+      await t.tap(_named(S.tabHome));
       await _settle(t);
       await t.tap(find.byKey(const ValueKey('account-button')).first);
       await _settle(t);
     }),
     ShotScreen('settings-account-${signedIn ? 'in' : 'guest'}', signedIn: signedIn, bigText: true, (t, b) async {
       await _state(t, b, const RoomSnapshot());
-      await t.tap(find.text(S.tabHome).last);
+      await t.tap(_named(S.tabHome));
       await _settle(t);
       await _openSettings(t);
     }),
@@ -1134,7 +1050,7 @@ final shotScreens = <ShotScreen>[
   }, (t, b) => _state(t, b, const RoomSnapshot())),
   ShotScreen('pairing-code', signedIn: false, (t, b) async {
     await _state(t, b, const RoomSnapshot());
-    await t.tap(find.text(S.tabHome).last);
+    await t.tap(_named(S.tabHome));
     await _settle(t);
     await _openSettings(t);
     await t.tap(find.byKey(const ValueKey('account-pair-from-device')));
@@ -1151,7 +1067,7 @@ final shotScreens = <ShotScreen>[
   }),
   ShotScreen('pair-other', signedIn: true, (t, b) async {
     await _state(t, b, const RoomSnapshot());
-    await t.tap(find.text(S.tabHome).last);
+    await t.tap(_named(S.tabHome));
     await _settle(t);
     await _openSettings(t);
     await t.tap(find.byKey(const ValueKey('settings-account')));
@@ -1161,7 +1077,7 @@ final shotScreens = <ShotScreen>[
   }),
   ShotScreen('account-privacy', signedIn: true, (t, b) async {
     await _state(t, b, const RoomSnapshot());
-    await t.tap(find.text(S.tabHome).last);
+    await t.tap(_named(S.tabHome));
     await _settle(t);
     await _openSettings(t);
     await t.tap(find.byKey(const ValueKey('settings-account')));
@@ -1171,7 +1087,7 @@ final shotScreens = <ShotScreen>[
   }),
   ShotScreen('account-sign-out-all', signedIn: true, (t, b) async {
     await _state(t, b, const RoomSnapshot());
-    await t.tap(find.text(S.tabHome).last);
+    await t.tap(_named(S.tabHome));
     await _settle(t);
     await _openSettings(t);
     await t.tap(find.byKey(const ValueKey('settings-account')));
@@ -1181,7 +1097,7 @@ final shotScreens = <ShotScreen>[
   }),
   ShotScreen('account-page', signedIn: true, (t, b) async {
     await _state(t, b, const RoomSnapshot());
-    await t.tap(find.text(S.tabHome).last);
+    await t.tap(_named(S.tabHome));
     await _settle(t);
     await _openSettings(t);
     await t.tap(find.byKey(const ValueKey('settings-account')));
@@ -1189,7 +1105,7 @@ final shotScreens = <ShotScreen>[
   }),
   ShotScreen('settings-account-devices', signedIn: true, devices: true, bigText: true, (t, b) async {
     await _state(t, b, const RoomSnapshot());
-    await t.tap(find.text(S.tabHome).last);
+    await t.tap(_named(S.tabHome));
     await _settle(t);
     await _openSettings(t);
     await t.tap(find.byKey(const ValueKey('settings-account')));
@@ -1197,7 +1113,7 @@ final shotScreens = <ShotScreen>[
   }),
   ShotScreen('account-notice', signedIn: true, (t, b) async {
     await _state(t, b, const RoomSnapshot());
-    await t.tap(find.text(S.tabHome).last);
+    await t.tap(_named(S.tabHome));
     await _settle(t);
     await t.tap(find.byKey(const ValueKey('account-button')).first);
     await _settle(t);
@@ -1206,7 +1122,7 @@ final shotScreens = <ShotScreen>[
   }),
   ShotScreen('settings', bigText: true, (t, b) async {
     await _state(t, b, const RoomSnapshot());
-    await t.tap(find.text(S.tabHome).last);
+    await t.tap(_named(S.tabHome));
     await _settle(t);
     await _openSettings(t);
     await _settle(t);
@@ -1223,7 +1139,7 @@ final shotScreens = <ShotScreen>[
   ])
     ShotScreen('settings-${path.last}', (t, b) async {
       await _state(t, b, const RoomSnapshot());
-      await t.tap(find.text(S.tabHome).last);
+      await t.tap(_named(S.tabHome));
       await _settle(t);
       await _openSettings(t);
       await _settle(t);
@@ -1237,7 +1153,7 @@ final shotScreens = <ShotScreen>[
   // The notices: the chat's switch and the one of the Recap, on a phone that has let the app show notices
   ShotScreen('settings-notices', reminder: true, prepare: (b) => b.noticeInfo = const NotificationInfo(supported: true, permission: NoticePermission.granted, enabled: true, recapSupported: true), (t, b) async {
     await _state(t, b, const RoomSnapshot());
-    await t.tap(find.text(S.tabHome).last);
+    await t.tap(_named(S.tabHome));
     await _settle(t);
     await _openSettings(t);
     await _settle(t);
@@ -1248,7 +1164,7 @@ final shotScreens = <ShotScreen>[
   // The statistics' two groups: the switch of the listening statistics, and the one that lets the Recap ask MusicBrainz
   ShotScreen('settings-recap', info: shotRecapInfo, (t, b) async {
     await _state(t, b, const RoomSnapshot());
-    await t.tap(find.text(S.tabHome).last);
+    await t.tap(_named(S.tabHome));
     await _settle(t);
     await _openSettings(t);
     await _settle(t);
@@ -1263,7 +1179,7 @@ final shotScreens = <ShotScreen>[
   }),
   ShotScreen('settings-sync-off', sync: _newShotSync, (t, b) async {
     await _state(t, b, const RoomSnapshot());
-    await t.tap(find.text(S.tabHome).last);
+    await t.tap(_named(S.tabHome));
     await _settle(t);
     await _openSettings(t);
     await _settle(t);
@@ -1274,7 +1190,7 @@ final shotScreens = <ShotScreen>[
     await _state(t, b, const RoomSnapshot());
     await _shotSync!.enable();
     await _shotSync!.markSaved();
-    await t.tap(find.text(S.tabHome).last);
+    await t.tap(_named(S.tabHome));
     await _settle(t);
     await _openSettings(t);
     await _settle(t);
@@ -1283,7 +1199,7 @@ final shotScreens = <ShotScreen>[
   }),
   ShotScreen('sync-recovery', sync: _newShotSync, (t, b) async {
     await _state(t, b, const RoomSnapshot());
-    await t.tap(find.text(S.tabHome).last);
+    await t.tap(_named(S.tabHome));
     await _settle(t);
     await _openSettings(t);
     await _settle(t);
@@ -1318,7 +1234,7 @@ final shotScreens = <ShotScreen>[
     b.scrobble = const ScrobbleState(connected: true, user: 'tvh', pending: 3);
   }, (t, b) async {
     await _state(t, b, const RoomSnapshot());
-    await t.tap(find.text(S.tabHome).last);
+    await t.tap(_named(S.tabHome));
     await _settle(t);
     await _openSettings(t);
     await _settle(t);
@@ -1331,7 +1247,7 @@ final shotScreens = <ShotScreen>[
   // The heights of the picture, shared across the width, and the notes under the cards
   ShotScreen('settings-video', windows: const [ShotSize('w411', 411, 914)], (t, b) async {
     await _state(t, b, const RoomSnapshot());
-    await t.tap(find.text(S.tabHome).last);
+    await t.tap(_named(S.tabHome));
     await _settle(t);
     await _openSettings(t);
     await _settle(t);
@@ -1343,7 +1259,7 @@ final shotScreens = <ShotScreen>[
   }),
   ShotScreen('settings-equalizer', (t, b) async {
     await _state(t, b, const RoomSnapshot());
-    await t.tap(find.text(S.tabHome).last);
+    await t.tap(_named(S.tabHome));
     await _settle(t);
     await _openSettings(t);
     await _settle(t);
@@ -1358,6 +1274,25 @@ final shotScreens = <ShotScreen>[
   ..._tvScreens(),
   ..._playerStyleScreens(PlayerStyle.spotify, 'spotify'),
   ..._playerStyleScreens(PlayerStyle.appleMusic, 'apple'),
+  // The full cover over covers its pink bars may be lost on (`docs/plans/2026-12-23-apple-music-parity.md` 6)
+  for (final tone in ['pink', 'red', 'peach', 'white', 'black'])
+    ShotScreen('player-apple-$tone', style: PlayerStyle.appleMusic, listen: true, (t, b) async {
+      await _playing(t, b, cover: '${tone}cover'.padRight(11, '0'));
+      await _openPlayer(t);
+    }),
+  ShotScreen('player-menu-apple', style: PlayerStyle.appleMusic, listen: true, (t, b) async {
+    await _playing(t, b);
+    await _openPlayer(t);
+    await t.tap(find.descendant(of: find.byType(NowPlayingPage), matching: find.byIcon(CupertinoIcons.ellipsis)).first);
+    await _settle(t);
+  }),
+  // The sheet of the sleep timer
+  ShotScreen('player-sleep-apple', style: PlayerStyle.appleMusic, listen: true, (t, b) async {
+    await _playing(t, b);
+    await _openPlayer(t);
+    await t.tap(find.byTooltip(S.sleepTimer).first);
+    await _settle(t);
+  }),
   // The three on a phone on its side, each with a small layout of its own (beside the pages, or a sheet when too narrow)
   for (final (style, suffix) in [
     (PlayerStyle.classic, ''),
@@ -1480,6 +1415,7 @@ List<ShotScreen> _playerStyleScreens(PlayerStyle style, String suffix) {
       await t.tap(find.byTooltip(title));
       return _settle(t);
     }
+    if (find.byType(LandscapePlayer).evaluate().isNotEmpty) return _openPanel(t, title);
     var scroll = find.descendant(of: find.byType(SpotifyPlayer), matching: find.byType(CustomScrollView));
     // A phone on its side scrolls a column instead of a page
     if (scroll.evaluate().isEmpty) {
@@ -1519,7 +1455,7 @@ List<ShotScreen> _playerStyleScreens(PlayerStyle style, String suffix) {
         await _openPlayer(t);
       }),
     if (style == PlayerStyle.spotify)
-      ShotScreen('player-$suffix-cards', style: style, prepare: (b) => b.lyricsResult = lyricsData, listen: true, (t, b) async {
+      ShotScreen('player-$suffix-cards', style: style, windows: shotPhones, prepare: (b) => b.lyricsResult = lyricsData, listen: true, (t, b) async {
         await _playing(t, b);
         await _openPlayer(t);
         await t.drag(find.descendant(of: find.byType(SpotifyPlayer), matching: find.byType(CustomScrollView)), const Offset(0, -600));
@@ -1543,8 +1479,7 @@ List<ShotScreen> _playerStyleScreens(PlayerStyle style, String suffix) {
     ShotScreen('player-queue-$suffix', style: style, listen: true, (t, b) async {
       await _playing(t, b);
       await _openPlayer(t);
-      await t.tap(find.byTooltip(S.upNext));
-      await _settle(t);
+      await _openPanel(t, S.upNext);
     }),
   ];
 }
