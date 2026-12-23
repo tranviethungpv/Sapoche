@@ -1318,6 +1318,9 @@ class _Side extends StatelessWidget {
   /// Space under the player, over the system's bar.
   static const playerBottom = 16.0;
 
+  /// From this height the system's own bar at the foot is one with icons or buttons in it.
+  static const _taskbar = 40.0;
+
   /// The one reading of the pages that the glass of the tabs (or the sidebar) and of the player share: nothing is drawn
   /// between them, and two readings of a tablet's whole screen every frame is what made it stutter
   /// (`docs/systems/ui.md`).
@@ -1376,6 +1379,32 @@ class _Side extends StatelessWidget {
                 ),
               ),
             ),
+            // A tablet's taskbar has no ground of its own: the words of the page would be read through its icons. The
+            // thin line of the gestures alone needs none
+            if (layout != ShellLayout.rail && padding.bottom >= _taskbar)
+              Positioned(
+                left: inset,
+                right: 0,
+                bottom: 0,
+                height: padding.bottom + 24,
+                child: IgnorePointer(
+                  child: DecoratedBox(
+                    key: const ValueKey('taskbar-fade'),
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        stops: [0, 24 / (padding.bottom + 24), 1],
+                        colors: [
+                          context.palette.base.withValues(alpha: 0),
+                          context.palette.base.withValues(alpha: 0.85),
+                          context.palette.base.withValues(alpha: 0.94),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
             // The mini player floats in the middle of the pages, and so does the player bar: a wide window can be wider
             // than the song and its buttons need
             Positioned(

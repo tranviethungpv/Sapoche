@@ -158,7 +158,8 @@ class _PlaybackBarState extends State<PlaybackBar> {
     );
     final elapsed = Text(formatDuration(shownMs), style: _timeStyle(context));
     final left = Text(
-      '−${formatDuration(duration - shownMs)}',
+      // A song kept from the last time the app ran has no length until it is played
+      duration > 0 ? '−${formatDuration(duration - shownMs)}' : '--:--',
       style: _timeStyle(context),
     );
     if (compact) {

@@ -61,11 +61,34 @@ void main() {
     backend.emit(StateEvent(sampleRoom(songs: 40)));
     await tester.tap(find.text(S.tabRoom).first);
     await tester.pumpAndSettle();
+    final fade = find.byKey(const ValueKey('top-fade'));
+    expect(fade, findsNothing);
     await drag(tester, -250);
     expect(small, findsNothing);
+    // The clock over the tabs still does not stand on what scrolls by
+    expect(tester.getRect(fade).top, 0);
+    expect(tester.getRect(fade).bottom, greaterThanOrEqualTo(48));
     // Turned, the same page beside the sidebar has it
     await resize(tester, 1180, 600);
     await drag(tester, -100);
     expect(small, findsOneWidget);
+    expect(fade, findsNothing);
+  });
+
+  testWidgets('a taskbar with icons at the foot of a tablet has the page fade out under it, the line of the gestures not', (tester) async {
+    final fade = find.byKey(const ValueKey('taskbar-fade'));
+    await pumpAt(tester, 1180, 800);
+    expect(fade, findsNothing);
+    for (final (bottom, shown) in [(24.0, false), (48.0, true)]) {
+      tester.view
+        ..viewPadding = FakeViewPadding(bottom: bottom * tester.view.devicePixelRatio)
+        ..padding = FakeViewPadding(bottom: bottom * tester.view.devicePixelRatio);
+      await tester.pumpAndSettle();
+      expect(fade, shown ? findsOneWidget : findsNothing, reason: '$bottom');
+    }
+    final rect = tester.getRect(fade);
+    expect(rect.bottom, 800);
+    expect(rect.height, 72);
+    expect(rect.left, 280, reason: 'the sidebar has its own ground');
   });
 }

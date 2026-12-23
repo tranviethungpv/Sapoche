@@ -8,7 +8,8 @@ import 'motion.dart';
 /// top, as in Apple's apps. What scrolls under it fades into the page, with no strip of glass and no line there (a strip
 /// was tried and looked heavy).
 ///
-/// Not under the tabs at the top of a tablet: the lit tab is the name there.
+/// Under the tabs at the top of a tablet only the fade: the lit tab is the name there, but the clock over them is not to
+/// stand on the pictures that scroll by.
 class RootTitle extends StatefulWidget {
   const RootTitle({
     super.key,
@@ -54,7 +55,8 @@ class _RootTitleState extends State<RootTitle> {
       child: widget.child,
     );
     final layout = HomeShell.layoutOf(context);
-    if (layout == ShellLayout.tabs || layout == ShellLayout.rail) return page;
+    if (layout == ShellLayout.rail) return page;
+    final named = layout != ShellLayout.tabs;
     final p = context.palette;
     final top = MediaQuery.paddingOf(context).top;
     return Stack(
@@ -65,19 +67,20 @@ class _RootTitleState extends State<RootTitle> {
           left: 0,
           right: 0,
           top: 0,
-          height: top + RootTitle.height,
+          // What the tabs take is in the padding of the page already
+          height: named ? top + RootTitle.height : top,
           child: IgnorePointer(
             child: AnimatedSwitcher(
               duration: Motion.of(context, Motion.short),
               // Not there until it is wanted: the name is on the page once, for a screen reader too
               child: _past
                   ? DecoratedBox(
-                      key: const ValueKey('small-title'),
+                      key: ValueKey(named ? 'small-title' : 'top-fade'),
                       decoration: BoxDecoration(
                         gradient: LinearGradient(
                           begin: Alignment.topCenter,
                           end: Alignment.bottomCenter,
-                          stops: const [0, 0.75, 1],
+                          stops: named ? const [0, 0.75, 1] : const [0, 0.35, 1],
                           colors: [
                             p.base,
                             p.base.withValues(alpha: 0.94),
@@ -85,7 +88,7 @@ class _RootTitleState extends State<RootTitle> {
                           ],
                         ),
                       ),
-                      child: Padding(
+                      child: !named ? const SizedBox.expand() : Padding(
                         padding: EdgeInsets.only(top: top, left: 16),
                         child: NavigationToolbar(
                           middleSpacing: 12,

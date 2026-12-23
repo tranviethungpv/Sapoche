@@ -295,7 +295,19 @@ class UpNextView extends StatelessWidget {
         ] else if (queued.isNotEmpty)
           SliverToBoxAdapter(child: _queuedHeading(context, queued))
         else if (contextList.isNotEmpty && !column)
-          SliverToBoxAdapter(child: SectionHeading(contextTitle)),
+          SliverToBoxAdapter(child: SectionHeading(contextTitle))
+        // Autoplay off too: nothing below says anything, and the empty page reads as broken
+        else if (upNext.isEmpty && current != null && !controller.autoplay)
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
+              child: Text(
+                S.nothingAfter,
+                style: Theme.of(context).textTheme.bodyMedium
+                    ?.copyWith(color: context.palette.textSecondary),
+              ),
+            ),
+          ),
         SliverReorderableList(
           itemCount: itemCount,
           onReorderItem: onReorder,

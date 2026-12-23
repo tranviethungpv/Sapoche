@@ -6,6 +6,7 @@ import 'package:sapoche/strings.dart';
 import 'package:sapoche/ui/collection_screen.dart' show openCollection;
 import 'package:sapoche/ui/home_shell.dart';
 import 'package:sapoche/ui/player/up_next_view.dart';
+import 'package:sapoche/ui/scope.dart';
 import 'package:sapoche/ui/widgets/edge_fade.dart';
 import 'package:sapoche/ui/widgets/menu_lines.dart';
 import 'package:sapoche/ui/widgets/reactions.dart';
@@ -54,6 +55,19 @@ void main() {
       expect(find.textContaining(S.autoplay), findsOneWidget);
       expect(find.text(S.nothingAfter), findsNothing);
       expect(find.text(S.upNext), findsNothing, reason: 'only the button of the panel has that name');
+    });
+
+    testWidgets('with autoplay off and nothing queued it says so, and is not an empty page', (tester) async {
+      final (backend, _) = await pumpApp(tester);
+      await resize(tester, 411, 914);
+      backend.emit(StateEvent(sampleRoom(local: true, songs: 1)));
+      await AppScope.roomOf(tester.element(find.byType(HomeShell))).setAutoplay(false);
+      await tester.pump(const Duration(milliseconds: 500));
+      await tapMiniPlayer(tester);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip(S.upNext));
+      await tester.pumpAndSettle();
+      expect(find.text(S.nothingAfter), findsOneWidget);
     });
 
     testWidgets('in a room that has lined nothing up the radio is only a suggestion', (tester) async {

@@ -2747,7 +2747,7 @@ void main() {
 
       expect(find.byIcon(CupertinoIcons.arrow_down_circle_fill), findsOneWidget);
       await openMenu(tester);
-      await tester.tap(find.text('Remove download'));
+      await tester.tap(find.text(S.removeDownloadShort));
       await tester.pumpAndSettle();
       expect(backend.calls, contains('removeDownload aaaaaaaaaaa'));
       expect(find.byIcon(CupertinoIcons.arrow_down_circle_fill), findsNothing);

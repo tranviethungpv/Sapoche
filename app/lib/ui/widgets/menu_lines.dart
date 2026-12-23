@@ -657,6 +657,7 @@ class _QuickButton extends StatelessWidget {
                     const SizedBox(height: 5),
                     Text(
                       line.short!,
+                      semanticsLabel: line.label,
                       textAlign: TextAlign.center,
                       maxLines: compact ? 1 : 2,
                       overflow: TextOverflow.ellipsis,

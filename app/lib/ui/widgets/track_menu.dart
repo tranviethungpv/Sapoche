@@ -66,7 +66,7 @@ class TrackMenu extends StatelessWidget {
               'undownload',
               CupertinoIcons.arrow_down_circle_fill,
               S.removeDownload,
-              short: S.removeDownload,
+              short: S.removeDownloadShort,
             ),
           ],
           DownloadState.queued || DownloadState.waiting => [

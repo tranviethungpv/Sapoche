@@ -329,6 +329,7 @@ abstract final class S {
   // Downloads and storage
   static String get download => _t('Download', 'Tải về');
   static String get removeDownload => _t('Remove download', 'Xoá bản tải');
+  static String get removeDownloadShort => _t('Remove', 'Bỏ tải');
   static String get downloading => _t('Downloading…', 'Đang tải…');
   static String get downloadAll => _t('Download all', 'Tải tất cả');
   static String get downloadedSongs => _t('Downloaded', 'Đã tải');
