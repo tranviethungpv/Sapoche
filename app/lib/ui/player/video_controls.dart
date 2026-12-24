@@ -228,9 +228,12 @@ class VideoControlsState extends State<VideoControls> {
     final full = widget.fullScreen;
     return LayoutBuilder(
       builder: (context, box) {
-        final Widget surface = GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTapUp: (d) => _tapped(d, box.maxWidth),
+        final Widget surface = Semantics(
+          label: S.videoTouch,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTapUp: (d) => _tapped(d, box.maxWidth),
+          ),
         );
         // Full screen, pinching and pulling down work over the buttons too: they win once the fingers move
         return GestureDetector(

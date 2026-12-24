@@ -66,6 +66,12 @@ abstract final class S {
     '$n người đang nghe',
   );
   static String get nowPlaying => _t('Now playing', 'Đang phát');
+
+  /// The picture of a video, to a screen reader.
+  static String get videoTouch => _t(
+    'Video, show or hide the controls',
+    'Video, hiện hoặc ẩn các nút',
+  );
   static String get upNext => _t('Up next', 'Tiếp theo');
 
   /// Beside the first song of the queue in the column of a wide screen: the one that plays when this ends.
@@ -362,7 +368,7 @@ abstract final class S {
       _t('Not available on YouTube', 'Không có trên YouTube');
   static String get willTryAgain => _t('Will try again', 'Sẽ thử lại');
   static String downloadsTake(String size) =>
-      _t('Takes $size on this phone', 'Chiếm $size trên điện thoại');
+      _t('Takes $size on this device', 'Chiếm $size trên máy này');
   static String notDownloadedCount(int n) => _t(
     n == 1 ? '1 song not downloaded' : '$n songs not downloaded',
     '$n bài chưa tải được',
@@ -375,13 +381,13 @@ abstract final class S {
   );
   static String get stopDownloading => _t('Stop', 'Dừng');
   static String stopDownloadingQuestion(int n) => _t(
-    'Stop downloading and take the $n songs not downloaded yet off the list? What is on the phone stays.',
+    'Stop downloading and take the $n songs not downloaded yet off the list? What is on the device stays.',
     'Dừng tải và bỏ $n bài chưa tải khỏi danh sách? Bài đã tải vẫn còn trên máy.',
   );
   static String get deleteAll => _t('Delete all', 'Xoá tất cả');
   static String get deleteDownloadsQuestion => _t(
-    'Remove every downloaded song from this phone?',
-    'Xoá mọi bài đã tải khỏi điện thoại này?',
+    'Remove every downloaded song from this device?',
+    'Xoá mọi bài đã tải khỏi máy này?',
   );
   static String get noDownloadsTitle =>
       _t('Nothing downloaded', 'Chưa tải gì cả');
@@ -452,9 +458,9 @@ abstract final class S {
       _t('Stop downloading this folder?', 'Thôi tự tải thư mục này?');
   static String stopOfflineBody(int n) => _t(
     n == 1
-        ? 'Songs added later will not download. Remove the 1 downloaded song from this phone too?'
-        : 'Songs added later will not download. Remove the $n downloaded songs from this phone too?',
-    'Bài thêm sau sẽ không tự tải nữa. Xoá luôn $n bài đã tải khỏi điện thoại?',
+        ? 'Songs added later will not download. Remove the 1 downloaded song from this device too?'
+        : 'Songs added later will not download. Remove the $n downloaded songs from this device too?',
+    'Bài thêm sau sẽ không tự tải nữa. Xoá luôn $n bài đã tải khỏi máy này?',
   );
   static String get keepSongs => _t('Keep songs', 'Giữ bài');
 
@@ -468,30 +474,30 @@ abstract final class S {
   );
 
   // Music on this phone
-  static String get localMusic => _t('On this phone', 'Trên máy này');
+  static String get localMusic => _t('On this device', 'Trên máy này');
   static String get localMusicSwitch =>
-      _t('Show music on this phone', 'Hiện nhạc trên máy này');
+      _t('Show music on this device', 'Hiện nhạc trên máy này');
   static String get localMusicSwitchBody => _t(
-    'Plays the music files stored on this phone. They stay on it: they cannot be added to a room.',
+    'Plays the music files stored on this device. They stay on it: they cannot be added to a room.',
     'Phát các tệp nhạc có trong máy. Chúng chỉ nằm trên máy này: không thể thêm vào phòng.',
   );
   static String get localAllowTitle =>
-      _t('Play the music on your phone', 'Phát nhạc có trong máy');
+      _t('Play the music on your device', 'Phát nhạc có trong máy');
   static String get localAllowBody => _t(
-    'Allow Sapoche to read the music files on this phone to play them next to your YouTube songs. Nothing leaves your phone.',
+    'Allow Sapoche to read the music files on this device to play them next to your YouTube songs. Nothing leaves your device.',
     'Cho phép Sapoche đọc các tệp nhạc trong máy để phát cùng các bài YouTube. Không có gì rời khỏi máy.',
   );
   static String get localAllow => _t('Allow', 'Cho phép');
   static String get localBlockedBody => _t(
-    'Access to your music was refused. You can allow it in the settings of your phone.',
-    'Quyền đọc nhạc đã bị từ chối. Bạn có thể cho phép lại trong cài đặt của điện thoại.',
+    'Access to your music was refused. You can allow it in the settings of your device.',
+    'Quyền đọc nhạc đã bị từ chối. Bạn có thể cho phép lại trong cài đặt của máy.',
   );
   static String get localOpenSettings =>
-      _t('Open phone settings', 'Mở cài đặt điện thoại');
+      _t('Open device settings', 'Mở cài đặt của máy');
   static String get localEmptyTitle =>
       _t('No music found', 'Không thấy bài nhạc nào');
   static String get localEmptyAndroid => _t(
-    'Music files on this phone show up here. Songs shorter than 30 seconds are left out.',
+    'Music files on this device show up here. Songs shorter than 30 seconds are left out.',
     'Các tệp nhạc trong máy sẽ hiện ở đây. Bài ngắn hơn 30 giây được bỏ qua.',
   );
   static String get localEmptyIos => _t(
@@ -509,7 +515,7 @@ abstract final class S {
         : '$n files cannot be played on an iPhone',
     '$n tệp không phát được trên iPhone',
   );
-  static String get localFilter => _t('Search this phone', 'Tìm trong máy');
+  static String get localFilter => _t('Search this device', 'Tìm trong máy');
   static String get localRefresh => _t('Refresh', 'Làm mới');
   static String get sortBy => _t('Sort by', 'Sắp xếp theo');
   static String get sortRecent => _t('Recently added', 'Mới thêm');
@@ -518,19 +524,19 @@ abstract final class S {
   static String get sortAlbum => _t('Album', 'Album');
   static String get fileMissing => _t('File not found', 'Không tìm thấy tệp');
   static String get localNoRoom => _t(
-    'This song is a file on your phone: others in the room do not have it',
+    'This song is a file on your device: others in the room do not have it',
     'Bài này là tệp trong máy bạn: người khác trong phòng không có',
   );
   static String localLeftOut(int n) => _t(
     n == 1
-        ? 'Left out 1 song that is only on this phone'
-        : 'Left out $n songs that are only on this phone',
+        ? 'Left out 1 song that is only on this device'
+        : 'Left out $n songs that are only on this device',
     'Đã bỏ $n bài chỉ có trên máy này',
   );
   static String backupLocalLeftOut(int n) => _t(
     n == 1
-        ? '1 song from this phone was not saved'
-        : '$n songs from this phone were not saved',
+        ? '1 song from this device was not saved'
+        : '$n songs from this device were not saved',
     '$n bài trên máy này không được lưu',
   );
 
@@ -731,8 +737,8 @@ abstract final class S {
   static String get recapReminderBody => recapCardBody;
   static String get recapReminderSwitch => _t('Tell me when my Recap is ready', 'Báo khi Nhìn lại của tôi sẵn sàng');
   static String get recapReminderHelp => _t(
-    'Once a year, on 1 December, if you have listened enough. Set on this phone; nothing is sent.',
-    'Mỗi năm một lần, ngày 1/12, nếu bạn đã nghe đủ. Đặt ngay trên điện thoại này, không gửi gì đi.',
+    'Once a year, on 1 December, if you have listened enough. Set on this device; nothing is sent.',
+    'Mỗi năm một lần, ngày 1/12, nếu bạn đã nghe đủ. Đặt ngay trên máy này, không gửi gì đi.',
   );
   static String get recapCardBody => _t('See what you listened to most', 'Xem bạn đã nghe gì nhiều nhất');
   static String get recapCardDismiss => _t('Hide this for now', 'Ẩn thẻ này');
@@ -1672,8 +1678,8 @@ abstract final class S {
   static String get sleepCustomHint => _t('Minutes', 'Số phút');
   static String get sleepOff => _t('Turn off timer', 'Tắt hẹn giờ');
   static String get sleepInRoom => _t(
-    'In a room only this phone stops; the room plays on without you.',
-    'Trong phòng thì chỉ điện thoại này dừng; phòng vẫn phát tiếp mà không có bạn.',
+    'In a room only this device stops; the room plays on without you.',
+    'Trong phòng thì chỉ máy này dừng; phòng vẫn phát tiếp mà không có bạn.',
   );
   static String sleepStopsAt(String time) =>
       _t('Stops at $time', 'Dừng lúc $time');
@@ -2114,7 +2120,7 @@ abstract final class S {
     'Bài to được hạ xuống để các bài nghe to bằng nhau.',
   );
   static String get normalizeVolumeHelp => _t(
-    'Loud songs are turned down to the level YouTube plays them at; quiet ones stay as they are. Files on this phone are not changed.',
+    'Loud songs are turned down to the level YouTube plays them at; quiet ones stay as they are. Files on this device are not changed.',
     'Bài to được hạ xuống mức YouTube vẫn phát; bài nhỏ giữ nguyên. Tệp trên máy không bị đổi.',
   );
 
@@ -2151,9 +2157,9 @@ abstract final class S {
       : '$hz Hz';
   static String eqGain(int db) => db > 0 ? '+$db dB' : '$db dB';
   static String get eqSystem =>
-      _t('Open the equalizer of this phone', 'Mở bộ chỉnh âm của điện thoại');
+      _t('Open the equalizer of this device', 'Mở bộ chỉnh âm của máy');
   static String get eqHelp => _t(
-    'Six bands, up to 12 dB each way, on this phone only. Boosting turns the whole sound down a little first, so that it does not crackle.',
+    'Six bands, up to 12 dB each way, on this device only. Boosting turns the whole sound down a little first, so that it does not crackle.',
     'Sáu dải, mỗi chiều tối đa 12 dB, chỉ trên máy này. Khi tăng, cả bài được hạ nhẹ trước để không vỡ tiếng.',
   );
   static String get eqHelpIos => _t(
@@ -2168,7 +2174,7 @@ abstract final class S {
   static String scrobbleConnectedAs(String user) =>
       _t('Connected as $user', 'Đã kết nối: $user');
   static String get scrobbleHelp => _t(
-    'Sends the songs you play on this phone to your ListenBrainz account.',
+    'Sends the songs you play on this device to your ListenBrainz account.',
     'Gửi các bài bạn nghe trên máy này lên tài khoản ListenBrainz.',
   );
   static String get scrobbleMore => _t(
@@ -2203,7 +2209,7 @@ abstract final class S {
   );
   static String get lastFmName => 'Last.fm';
   static String get lastFmHelp => _t(
-    'Sends the songs you play on this phone to your Last.fm account. You allow it on the Last.fm page; no password is typed here.',
+    'Sends the songs you play on this device to your Last.fm account. You allow it on the Last.fm page; no password is typed here.',
     'Gửi các bài bạn nghe trên máy này lên tài khoản Last.fm. Bạn cho phép trên trang Last.fm, không gõ mật khẩu ở đây.',
   );
   static String get lastFmMore => _t(
@@ -2388,7 +2394,7 @@ abstract final class S {
       'Khi có mạng, bấm phát để nghe “$title”.',
     ),
     'load_skipped' => _t(
-      '“$title” was removed, is private or is blocked where you are. Skipped to the next song. It is not a fault of your phone or the app.',
+      '“$title” was removed, is private or is blocked where you are. Skipped to the next song. It is not a fault of your device or the app.',
       '“$title” đã bị gỡ, để riêng tư hoặc bị chặn ở khu vực của bạn. Đã chuyển sang bài tiếp. Đây không phải lỗi của điện thoại hay app.',
     ),
     'load_unplayable' => _t(
@@ -2423,7 +2429,7 @@ abstract final class S {
   static String get tvOff => _t('Off', 'Tắt');
   static String get playerStyle => _t('Player style', 'Kiểu trình phát');
   static String get playerStyleHelp => _t(
-    'How the full player looks on this phone. The song bar and the small player stay as they are.',
+    'How the full player looks on this device. The song bar and the small player stay as they are.',
     'Dáng của trình phát đầy đủ trên máy này. Thanh bài hát và trình phát nhỏ giữ nguyên.',
   );
   static String get playerStyleSpotify => 'Spotify';
@@ -2517,8 +2523,8 @@ abstract final class S {
     'Chỉnh sớm hoặc muộn',
   );
   static String get latencyTrimHelp => _t(
-    'If this phone is always a little early or late compared with the others, nudge it here.',
-    'Nếu điện thoại này luôn nhanh hoặc chậm hơn các máy khác một chút, hãy chỉnh ở đây.',
+    'If this device is always a little early or late compared with the others, nudge it here.',
+    'Nếu máy này luôn nhanh hoặc chậm hơn các máy khác một chút, hãy chỉnh ở đây.',
   );
   static String get latencyTrimHelpWeb => _t(
     'If this browser is always a little early or late compared with the others, nudge it here.',
@@ -2855,7 +2861,7 @@ abstract final class S {
       _t('Release notes', 'Lịch sử bản phát hành');
   static String get releaseNotesNew => _t('New', 'Mới');
   static String get releaseNotesUpdateHint => _t(
-    'These are in a newer version than the one on this phone: install it under Updates.',
+    'These are in a newer version than the one on this device: install it under Updates.',
     'Những điều này nằm ở bản mới hơn bản trên máy: cài ở mục Cập nhật.',
   );
   static String get releaseNotesInstalled => _t('Installed', 'Đang dùng');
@@ -3036,7 +3042,7 @@ abstract final class S {
       'Không kết nối được máy chủ để tìm cập nhật.',
     ),
     'key' => _t(
-      'The server turned the group key down, or this phone has none yet. Set it in Settings > Advanced > Server.',
+      'The server turned the group key down, or this device has none yet. Set it in Settings > Advanced > Server.',
       'Máy chủ từ chối khoá nhóm, hoặc máy này chưa có khoá. Hãy đặt ở Cài đặt > Nâng cao > Máy chủ.',
     ),
     'download' => _t(

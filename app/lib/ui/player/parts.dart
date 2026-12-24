@@ -8,7 +8,6 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 
 import '../../data/app_settings.dart' show PlayerStyle;
-import '../../data/connect/connect_wire.dart' show DeviceKind;
 import '../../data/models.dart';
 import '../../data/music_models.dart';
 import '../../data/room_controller.dart';
@@ -83,8 +82,9 @@ class TransportRow extends StatelessWidget {
     final ends = shuffleRepeat ?? look.shuffleRepeat;
     if (snug) return _snug(look);
     // Shuffle and repeat take a place each at the sides: the rest is a little smaller to keep them on a narrow screen
+    // The bare glyphs are as large as Apple Music's on an iPhone, measured on its pictures (`docs/systems/ui-apple.md`)
     final skip = bare
-        ? (ends ? 44.0 : 56.0)
+        ? 44.0
         : ends
         ? 40.0
         : 52.0;
@@ -107,13 +107,12 @@ class TransportRow extends StatelessWidget {
             onPressed: controller.togglePlay,
             size:
                 (bare
-                    // Keep the button box the same width as before; the bare pause glyph is enlarged via glyphSize to ~48 pt like Apple Music
                     ? playSize * 1.4
                     : ends
                     ? playSize * 0.9
                     : playSize) *
                 scale,
-            glyphSize: bare ? 78 * scale * (playSize / 72).clamp(0.8, 1.0) : null,
+            glyphSize: bare ? 60 * scale : null,
             filled: !bare,
             white: look.disc == PlayDisc.white,
           ),
@@ -374,6 +373,8 @@ class _PlayerTitleRowState extends State<PlayerTitleRow> {
 
   @override
   Widget build(BuildContext context) {
+    // The star and the dots as large as Apple Music's: the glyphs of this font fill less of their box than Apple's
+    final bareIcon = MediaQuery.sizeOf(context).shortestSide < 600 ? 27.0 : 24.0;
     final theme = Theme.of(context).textTheme;
     final p = context.palette;
     final look = PlayerLookScope.of(context);
@@ -433,12 +434,13 @@ class _PlayerTitleRowState extends State<PlayerTitleRow> {
         ?widget.extra,
         // Full cover uses bare star and More icons beside the title, as Apple Music iOS 27 does
         if (look.star) ...[
-          LikeButton(track: current, size: dense ? 22 : 24, star: true),
+          LikeButton(track: current, size: dense ? 22 : bareIcon, star: true),
           if (widget.showMore)
             PlayerMoreButton(
               controller: widget.controller,
               current: current,
               compact: dense,
+              iconSize: dense ? null : bareIcon,
             ),
         ] else ...[
           LikeButton(track: current, size: dense ? 22 : 26, star: false),
@@ -617,6 +619,7 @@ class PlayerMoreButton extends StatelessWidget {
     required this.current,
     this.compact = false,
     this.bar = false,
+    this.iconSize,
   });
 
   final RoomController controller;
@@ -627,6 +630,9 @@ class PlayerMoreButton extends StatelessWidget {
 
   /// In the bar over the pages, where there is no panel yet: the comments open the player on them.
   final bool bar;
+
+  /// Of the dots; 24 when null.
+  final double? iconSize;
 
   @override
   Widget build(BuildContext context) {
@@ -652,6 +658,7 @@ class PlayerMoreButton extends StatelessWidget {
     ];
     final menu = TrackMenu(
       track: current,
+      iconSize: iconSize,
       addedBy: who.isEmpty ? null : who,
       leadOf: first ? () => _first(context) : null,
       extra: extra,
@@ -732,7 +739,7 @@ class PlayerToolbar extends StatelessWidget {
         final slot = min(52.0 * scale, box.maxWidth / count);
         final height = max(48.0, 44 * scale);
         final plain = kind == ToolbarKind.plain;
-        final glyphSize = (plain ? 22.0 : 26.0) * scale;
+        final glyphSize = 26.0 * scale;
         Widget button(IconData icon, String label, NowPlayingPanel target) {
           final on = panel == target;
           return IconButton(
@@ -752,8 +759,14 @@ class PlayerToolbar extends StatelessWidget {
         if (kind == ToolbarKind.face) {
           return Row(
             children: [
-              if (connectShown) ConnectButton(controller: controller, width: slot),
-              SleepButton(controller: controller, width: slot, pill: false),
+              if (connectShown)
+                ConnectButton(controller: controller, width: slot, height: height),
+              SleepButton(
+                controller: controller,
+                width: slot,
+                height: height,
+                pill: false,
+              ),
               button(
                 CupertinoIcons.chat_bubble,
                 S.youtubeComments,
@@ -767,7 +780,7 @@ class PlayerToolbar extends StatelessWidget {
                   icon: Icon(CupertinoIcons.text_badge_plus, size: 28 * scale),
                   style: IconButton.styleFrom(
                     foregroundColor: _toolTint(p),
-                    fixedSize: Size(slot, 44 * scale),
+                    fixedSize: Size(slot, height),
                   ),
                 ),
               button(
@@ -810,6 +823,26 @@ class PlayerToolbar extends StatelessWidget {
               NowPlayingPanel.upNext,
             ),
           ];
+          if (items.length < 4) {
+            // The outer two as far from the middle as Apple Music has them, wider than even gaps give: 125 on a screen
+            // of 440 (this place is the screen without the 22 at each side)
+            final out = min(
+              (box.maxWidth + 44) * 125 / 440,
+              (box.maxWidth - slot) / 2,
+            );
+            return Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                for (final (i, item) in items.indexed) ...[
+                  if (i > 0)
+                    SizedBox(
+                      width: max(0, out * 2 / (items.length - 1) - slot),
+                    ),
+                  item,
+                ],
+              ],
+            );
+          }
           return Row(
             mainAxisAlignment: MainAxisAlignment.spaceEvenly,
             children: items,
@@ -972,79 +1005,6 @@ class CompactCover extends StatelessWidget {
       );
     },
   );
-}
-
-/// The device the sound comes out of, under the row of buttons: the headphones or speaker it goes to when it is not the
-/// phone's own, else this phone's name. Set like the line of the sound's quality above the seek bar, with room of its
-/// own between it and the buttons. Not in a browser, which plays through whatever the computer is set to.
-class DeviceLine extends StatelessWidget {
-  const DeviceLine({super.key, required this.controller, this.top = 10});
-
-  final RoomController controller;
-
-  /// The room above it.
-  final double top;
-
-  @override
-  Widget build(BuildContext context) {
-    final output = controller.output;
-    final other = connectOf(context)?.activeDevice;
-    final elsewhere = controllingAnother(context) && other != null;
-    final name = elsewhere
-        ? S.playingOn(other.info?.name ?? '')
-        : output.kind != 'speaker' && output.name.isNotEmpty
-        ? output.name
-        : controller.profile.device;
-    if ((kIsWeb && !elsewhere) || name.isEmpty) return const SizedBox.shrink();
-    return Padding(
-      padding: EdgeInsets.only(top: top),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        // Under the buttons' middle also where the column stretches it (the player on its side)
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(
-            elsewhere
-                ? deviceIcon(other.info?.kind ?? DeviceKind.phone)
-                : Icons.speaker_phone_rounded,
-            size: 14,
-            color: elsewhere ? context.palette.primary : context.palette.textSecondary,
-          ),
-          const SizedBox(width: 4),
-          Flexible(
-            child: Text(
-              name,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.labelMedium
-                  ?.copyWith(color: elsewhere ? context.palette.primary : context.palette.textSecondary),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// The line at the foot of the player of the full cover: the device the sound comes out of, and beside it, while the
-/// sleep timer runs, how long is left of it ([SleepChip]).
-class PlayerFootLine extends StatelessWidget {
-  const PlayerFootLine({super.key, required this.controller});
-
-  final RoomController controller;
-
-  @override
-  Widget build(BuildContext context) {
-    if (!controller.sleep.on) return DeviceLine(controller: controller);
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        Flexible(child: DeviceLine(controller: controller, top: 0)),
-        const SizedBox(width: 10),
-        SleepChip(controller: controller),
-      ],
-    );
-  }
 }
 
 /// The sleep timer that runs, always on the face of the player of the full cover, whose row of icons has no button for
@@ -1517,8 +1477,10 @@ class SyncChip extends StatelessWidget {
             Flexible(
               child: AnimatedDefaultTextStyle(
                 duration: Motion.of(context, Motion.medium),
-                style: Theme.of(context).textTheme.labelMedium!
-                    .copyWith(color: color),
+                // Nearer to the text than the dot is: small words in the colour itself were 4:1 on their own tint
+                style: Theme.of(context).textTheme.labelMedium!.copyWith(
+                  color: Color.lerp(color, context.palette.text, 0.6),
+                ),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 child: Text(label),

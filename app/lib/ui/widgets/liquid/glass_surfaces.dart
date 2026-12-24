@@ -14,7 +14,8 @@ export 'glass_routes.dart';
 /// A bottom sheet whose ground is Liquid Glass, as the sheets of iOS 27 float over the page with a gap round them:
 /// in place of [showModalBottomSheet], with the parts of it that the app uses. A sheet that is given a
 /// [backgroundColor] of its own (one that draws its ground itself) is left as Material draws it. One with [detents], for
-/// what may be long, opens at half of the window and is pulled up from there ([SheetDetents]).
+/// what may be long, opens at half of the window and is pulled up from there ([SheetDetents]). In a wide window it is a
+/// card in the middle instead ([SheetCard]), closed by a touch beside it.
 Future<T?> showGlassSheet<T>({
   required BuildContext context,
   required WidgetBuilder builder,
@@ -27,6 +28,23 @@ Future<T?> showGlassSheet<T>({
   BoxConstraints? constraints,
   bool detents = false,
 }) {
+  if (SheetCard.fits(context)) {
+    final light = Theme.of(context).brightness == Brightness.light;
+    return showSheetCard<T>(
+      context: context,
+      useRootNavigator: useRootNavigator,
+      onGlass: backgroundColor == null,
+      shade: backgroundColor == null && light ? _lightShade : null,
+      builder: (context) => _Card(
+        maxWidth: constraints?.maxWidth ?? (backgroundColor == null ? 560 : 640),
+        // Of the window, as Material has it for a sheet that does not say it may be higher
+        share: isScrollControlled ? 0.86 : 9 / 16,
+        glass: backgroundColor == null,
+        head: showDragHandle ?? true,
+        child: Builder(builder: builder),
+      ),
+    );
+  }
   if (Motion.pace(context) == MotionPace.fade) {
     final navigator = Navigator.of(context, rootNavigator: useRootNavigator);
     final words = MaterialLocalizations.of(context);
@@ -89,6 +107,64 @@ Future<T?> showGlassSheet<T>({
 }
 
 const _lightShade = Color(0x3D000000);
+
+/// A sheet as a card in the middle of the window, clear of the keyboard. What is in it is told that nothing of the
+/// window's edges falls on it; one that draws its own ground (the chat) still sees the keyboard, whose place it fills.
+class _Card extends StatelessWidget {
+  const _Card({
+    required this.maxWidth,
+    required this.share,
+    required this.glass,
+    required this.head,
+    required this.child,
+  });
+
+  final double maxWidth;
+  final double share;
+  final bool glass;
+
+  /// Whether to leave the room over the content that a grip has in a sheet.
+  final bool head;
+  final Widget child;
+
+  static const _margin = 24.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final media = MediaQuery.of(context);
+    final keyboard = glass ? media.viewInsets.bottom : 0.0;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(_margin, _margin, _margin, _margin + keyboard),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            minWidth: maxWidth,
+            maxWidth: maxWidth,
+            maxHeight: media.size.height * share,
+          ),
+          child: SheetCard(
+            child: MediaQuery(
+              data: media.copyWith(
+                padding: EdgeInsets.zero,
+                viewPadding: EdgeInsets.zero,
+                viewInsets: glass ? EdgeInsets.zero : null,
+              ),
+              child: glass
+                  ? GlassSheet(
+                      handle: false,
+                      child: Padding(
+                        padding: EdgeInsets.only(top: head ? 20 : 0),
+                        child: child,
+                      ),
+                    )
+                  : Material(type: MaterialType.transparency, child: child),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
 
 Widget _onGlass(
   WidgetBuilder builder, {

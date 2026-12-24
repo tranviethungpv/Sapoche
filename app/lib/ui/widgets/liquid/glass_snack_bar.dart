@@ -32,8 +32,15 @@ class GlassSnackBar extends SnackBar {
          backgroundColor: GlassConfig.classic ? null : Colors.transparent,
          elevation: GlassConfig.classic ? null : 0,
          padding: GlassConfig.classic ? null : EdgeInsets.zero,
-         shape: GlassConfig.classic ? null : const StadiumBorder(),
+         // The snack bar cuts what it holds by its shape: a capsule cut the corners off a toast of three lines, and any
+         // shape cuts the shadow
+         shape: GlassConfig.classic ? null : _shape,
+         clipBehavior: GlassConfig.classic ? Clip.hardEdge : Clip.none,
        );
+
+  static final _shape = RoundedRectangleBorder(
+    borderRadius: BorderRadius.circular(_Toast.radius),
+  );
 
   /// What the messenger shows: this snack bar with the animation it runs.
   @override
@@ -46,6 +53,7 @@ class GlassSnackBar extends SnackBar {
       elevation: elevation,
       padding: padding,
       shape: shape,
+      clipBehavior: clipBehavior,
       behavior: behavior,
       duration: duration,
       persist: persist,
@@ -86,13 +94,15 @@ class _Toast extends StatelessWidget {
   final Widget content;
   final SnackBarAction? action;
 
+  static const radius = 22.0;
+
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
     final light = p.brightness == Brightness.light;
-    final radius = BorderRadius.circular(22);
+    final corners = BorderRadius.circular(radius);
     return GlassShadow(
-      borderRadius: radius,
+      borderRadius: corners,
       shadows: [
         if (light)
           const BoxShadow(
@@ -105,7 +115,7 @@ class _Toast extends StatelessWidget {
         alone: true,
         live: true,
         tint: light ? Colors.white.withValues(alpha: 0.50) : null,
-        borderRadius: radius,
+        borderRadius: corners,
         child: Padding(
           padding: EdgeInsets.fromLTRB(
             18,

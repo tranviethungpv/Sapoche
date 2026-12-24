@@ -17,7 +17,7 @@ import 'whole_pixel_clip.dart';
 ///
 /// Handles 16:9 YouTube thumbnails with black bars by cropping square in the middle (matching `_FullCover` of the
 /// player). When there is no image, or when loading/decoding fails, it falls back cleanly to [fallback] below the app
-/// bar and logs one warning (`[ui] cover header fell back: reason=<load|decode>`) without recording any URL or name.
+/// bar and logs one warning (`[ui] cover header fell back: reason=<load|decode|pixels>`) without recording any URL or name.
 class CoverHeader extends StatefulWidget {
   const CoverHeader({
     super.key,
@@ -76,6 +76,12 @@ class CoverHeader extends StatefulWidget {
   /// under it, and only the page's own colours are left there.
   static SystemUiOverlayStyle? statusBarStyleOf(BuildContext context) =>
       _darkIcons(context) || TitleOnScroll.pastOf(context) ? null : _overCover;
+
+  /// Whether the pages are a column in the middle of a low, wide window (a browser on a phone on its side): the left and
+  /// right edges of the cover, which stand in the open there, melt away as its foot does.
+  static bool _inColumn(BuildContext context) =>
+      HomeShell.layoutOf(context) == ShellLayout.bars &&
+      HomeShell.windowOf(context).width > HomeShell.columnWidth;
 
   @override
   State<CoverHeader> createState() => _CoverHeaderState();
@@ -175,6 +181,12 @@ class _CoverHeaderState extends State<CoverHeader> {
       (info, _) {
         if (!mounted) {
           info.dispose();
+          return;
+        }
+        // Only an `<img>` can show it, which this header cannot mask: [Image] in the other one can draw it
+        if (pixelsOf(info) == null) {
+          info.dispose();
+          _markFailed('pixels');
           return;
         }
         final old = _image;
@@ -304,6 +316,22 @@ class _CoverHeaderState extends State<CoverHeader> {
           // While the cover is decoding, keep the reserved full-bleed slot transparent so the mesh backdrop shows
           // without a flash of a grey placeholder box.
           artwork = const SizedBox.expand();
+        }
+
+        if (CoverHeader._inColumn(context)) {
+          artwork = ShaderMask(
+            blendMode: BlendMode.dstIn,
+            shaderCallback: (rect) => const LinearGradient(
+              stops: [0.0, 0.18, 0.82, 1.0],
+              colors: [
+                Color(0x00000000),
+                Color(0xFF000000),
+                Color(0xFF000000),
+                Color(0x00000000),
+              ],
+            ).createShader(rect),
+            child: ClipRect(child: artwork),
+          );
         }
 
         return Stack(

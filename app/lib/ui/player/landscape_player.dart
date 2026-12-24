@@ -795,6 +795,9 @@ class _Cards extends StatelessWidget {
             Expanded(
               child: PlayingFromLine(controller: c, current: current),
             ),
+            // No row of icons in a low window: while another device plays, the lit button at the top says so
+            if (short && controllingAnother(context))
+              ConnectButton(controller: c, outlined: true),
             ModeToggle(controller: c),
             PlayerMoreButton(controller: c, current: current, compact: short),
           ],
@@ -863,10 +866,8 @@ class _Cards extends StatelessWidget {
                   onPanel: player.onPanel,
                   kind: ToolbarKind.face,
                 ),
-              if (controllingAnother(context)) ...[
-                DeviceLine(controller: c),
-                if (!short) VolumeBar(controller: c),
-              ],
+              if (!short && controllingAnother(context))
+                VolumeBar(controller: c),
               if (c.snapshot.inRoom) ...[
                 SizedBox(height: short ? 2 : 6),
                 RoomStrip(controller: c, compact: short),
@@ -1044,8 +1045,6 @@ class _Full extends StatelessWidget {
                         panel: panel,
                         onPanel: player.onPanel,
                       ),
-                      if (!(small && c.snapshot.inRoom))
-                        DeviceLine(controller: c),
                       if (c.snapshot.inRoom) ...[
                         SizedBox(height: small ? 2 : 6),
                         RoomStrip(controller: c, compact: small),

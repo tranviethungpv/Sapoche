@@ -510,7 +510,7 @@ class _ShuffleButtonState extends State<ShuffleButton> {
     final color = on
         ? (widget.bare ? p.primary : p.onPrimary)
         : enabled
-        ? (widget.bare ? p.glassIcons : p.textSecondary)
+        ? (widget.bare ? _bareOff(context) : p.textSecondary)
         : p.textTertiary.withValues(alpha: 0.5);
     return _Pill(
       bare: widget.bare,
@@ -548,6 +548,12 @@ class _ShuffleButtonState extends State<ShuffleButton> {
   }
 }
 
+/// A bare icon that is off: dimmed on the full cover, as Apple Music has shuffle and repeat there.
+Color _bareOff(BuildContext context) =>
+    PlayerLookScope.of(context).style == PlayerStyle.appleMusic
+    ? context.palette.textSecondary
+    : context.palette.glassIcons;
+
 /// Smart shuffle has a list of this device's own to work from: outside a room, with a named list (playlist, album, liked) playing.
 bool _smartAvailable(RoomSnapshot snapshot) => snapshot.room == null && (snapshot.label?.isNotEmpty ?? false);
 
@@ -576,7 +582,7 @@ class RepeatButton extends StatelessWidget {
     final color = on
         ? (bare ? p.primary : p.onPrimary)
         : bare
-        ? p.glassIcons
+        ? _bareOff(context)
         : p.textSecondary;
     return _Pill(
       bare: bare,
@@ -679,7 +685,8 @@ class _Pill extends StatelessWidget {
       );
     }
     // The pill is drawn 40 high; a touch answers in the 48 round it
-    return TouchBox(
+    // One thing to a screen reader: the place that is touched, with the words of the tooltip
+    return MergeSemantics(child: TouchBox(
       onTap: onPressed,
       child: Tooltip(
       message: tooltip,
@@ -719,7 +726,7 @@ class _Pill extends StatelessWidget {
         ),
       ),
     ),
-    );
+    ));
   }
 }
 

@@ -69,7 +69,7 @@ void main() {
     expect(small, findsNothing);
     // The clock over the tabs still does not stand on what scrolls by
     expect(fade().leftAt(0), 0);
-    expect(fade().leftAt(60), 1);
+    expect(fade().leftAt(80), 1);
     // Turned, the same page beside the sidebar has it
     await resize(tester, 1180, 600);
     await drag(tester, -100);

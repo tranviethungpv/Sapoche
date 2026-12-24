@@ -150,13 +150,29 @@ class Glass extends StatelessWidget {
           borderRadius: borderRadius.topLeft.x,
         );
         if (mode != GlassMode.solid && layered) {
+          final bends = mode == GlassMode.full || clear;
+          final glass = LiquidGlass(
+            shape: shape,
+            clipBehavior: Clip.antiAlias,
+            child: bends ? tinted : _edged(context, p, tinted),
+          );
           return _raised(
             context,
-            LiquidGlass(
-              shape: shape,
-              clipBehavior: Clip.antiAlias,
-              child: tinted,
-            ),
+            bends || p.brightness != Brightness.light
+                ? glass
+                : GlassShadow(
+                    borderRadius: borderRadius,
+                    shadows: const [
+                      BoxShadow(
+                        color: Color(0x1F000000),
+                        blurRadius: 16,
+                        offset: Offset(0, 4),
+                        // Only round the glass: under it the blur would take it in and darken
+                        blurStyle: BlurStyle.outer,
+                      ),
+                    ],
+                    child: glass,
+                  ),
           );
         }
         if (alone && !live && !clear) return _raised(context, _surface(p, content: tinted));
@@ -206,6 +222,23 @@ class Glass extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+
+  /// What glass that bends light has from its rim: a thin line, and in the light theme a soft shadow outside of it. A
+  /// bar over a white page had no edge at all without them where the glass is only a blur (a browser).
+  Widget _edged(BuildContext context, Palette p, Widget content) {
+    final seen = LiquidGlassVisibility.of(context);
+    final light = p.brightness == Brightness.light;
+    return DecoratedBox(
+      position: DecorationPosition.foreground,
+      decoration: BoxDecoration(
+        borderRadius: borderRadius,
+        border: Border.all(
+          color: p.text.withValues(alpha: (light ? 0.12 : 0.10) * seen),
+        ),
+      ),
+      child: content,
     );
   }
 

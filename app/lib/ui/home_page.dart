@@ -644,20 +644,39 @@ class _MixRow extends StatelessWidget {
         SectionHeading(title),
         SizedBox(
           height: 168,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 20),
-            itemCount: mixes.length,
-            separatorBuilder: (_, _) => const SizedBox(width: 14),
-            itemBuilder: (_, i) => SizedBox(
-              width: width,
-              child: _Hero(mix: mixes[i], height: 168, label: false),
+          // Cut at the sides only: under the cards is their shadow
+          child: ClipRect(
+            clipper: const _SidesOnly(),
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              clipBehavior: Clip.none,
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              itemCount: mixes.length,
+              separatorBuilder: (_, _) => const SizedBox(width: 14),
+              itemBuilder: (_, i) => SizedBox(
+                width: width,
+                child: _Hero(mix: mixes[i], height: 168, label: false),
+              ),
             ),
           ),
         ),
       ],
     );
   }
+}
+
+class _SidesOnly extends CustomClipper<Rect> {
+  const _SidesOnly();
+
+  /// More than the shadow of a card reaches.
+  static const _room = 60.0;
+
+  @override
+  Rect getClip(Size size) =>
+      Rect.fromLTRB(0, -_room, size.width, size.height + _room);
+
+  @override
+  bool shouldReclip(_SidesOnly old) => false;
 }
 
 /// Goes back into the room this device was in last, with the name it used. Without a room to go back to, or a name to go
@@ -1198,8 +1217,10 @@ class _BlurredCoverState extends State<_BlurredCover> {
     final sigma = widget.sigma;
     final listener = ImageStreamListener(
       (info, _) async {
-        final blurred = await _blur(info.image, sigma * _side);
-        info.image.dispose();
+        final pixels = pixelsOf(info);
+        if (pixels == null) return;
+        final blurred = await _blur(pixels, sigma * _side);
+        pixels.dispose();
         if (!mounted || widget.url != url || widget.sigma != sigma) {
           blurred.dispose();
           return;

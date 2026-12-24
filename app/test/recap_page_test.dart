@@ -364,11 +364,15 @@ void main() {
     testWidgets('the periods are chips, the current one chosen', (tester) async {
       await _openRecap(tester);
       expect(tester.widget<GlassChip>(find.byKey(const ValueKey('recap-year'))).selected, isTrue);
+      await tester.drag(find.byKey(const ValueKey('recap-weeks4')), const Offset(-900, 0));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('recap-all')));
       await tester.pumpAndSettle();
       expect(tester.widget<GlassChip>(find.byKey(const ValueKey('recap-all'))).selected, isTrue);
       expect(tester.widget<GlassChip>(find.byKey(const ValueKey('recap-year'))).selected, isFalse);
       // 4 weeks and this month have nothing in them when the days are in January and today is later
+      await tester.drag(find.byKey(const ValueKey('recap-all')), const Offset(900, 0));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('recap-weeks4')));
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
@@ -386,6 +390,8 @@ void main() {
       );
       await _openRecap(tester, rows: rows);
       expect(find.text('2 min'), findsOneWidget);
+      await tester.drag(find.byKey(const ValueKey('recap-weeks4')), const Offset(-900, 0));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('recap-choose')));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('recap-year-2025')), findsOneWidget);

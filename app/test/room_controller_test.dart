@@ -674,7 +674,7 @@ void main() {
     expect(problems.map((p) => p.detail), [
       '“Blinding Lights” is taking longer than usual because your connection is slow. The app keeps trying.',
       'Press play to hear “Blinding Lights” once you’re back online.',
-      '“Blinding Lights” was removed, is private or is blocked where you are. Skipped to the next song. It is not a fault of your phone or the app.',
+      '“Blinding Lights” was removed, is private or is blocked where you are. Skipped to the next song. It is not a fault of your device or the app.',
       '“Blinding Lights” is not available, and neither were the songs before it, so the app stopped skipping. Pick another song.',
       '“Blinding Lights” would not play, even after trying again, so it was skipped. This usually means a weak or unstable connection.',
       '“Blinding Lights” did not load, usually because the connection is weak or unstable. Press play to try again.',

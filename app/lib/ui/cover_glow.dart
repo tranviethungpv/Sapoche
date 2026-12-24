@@ -303,7 +303,7 @@ class CoverGlow {
     listener = ImageStreamListener(
       (info, _) {
         // The stream owns this image and may drop it: keep a copy
-        if (!completer.isCompleted) completer.complete(info.image.clone());
+        if (!completer.isCompleted) completer.complete(pixelsOf(info)?.clone());
         stream.removeListener(listener);
       },
       onError: (_, _) {

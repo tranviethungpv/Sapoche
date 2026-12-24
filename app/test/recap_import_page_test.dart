@@ -67,6 +67,8 @@ Future<void> _openAllTime(WidgetTester tester, {RecapImporter? importer, String 
   await tester.pumpAndSettle();
   await tester.tap(find.byKey(const ValueKey('recap-row')));
   await tester.pumpAndSettle();
+  await tester.drag(find.byKey(const ValueKey('recap-weeks4')), const Offset(-300, 0));
+  await tester.pumpAndSettle();
   await tester.tap(find.byKey(const ValueKey('recap-all')));
   await tester.pumpAndSettle();
 }

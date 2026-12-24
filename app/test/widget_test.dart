@@ -244,7 +244,7 @@ void main() {
     await tester.pump(const Duration(seconds: 1)); // the first one leaves, then the new one comes
     await tester.pump(const Duration(seconds: 1));
     expect(find.text('YouTube doesn’t provide this song'), findsOneWidget);
-    expect(find.textContaining('not a fault of your phone'), findsOneWidget);
+    expect(find.textContaining('not a fault of your device'), findsOneWidget);
     expect(find.byIcon(Icons.music_off_rounded), findsOneWidget);
     expect(find.text('Still loading…'), findsNothing, reason: 'replaced');
     await tester.pump(PlayProblemNote.duration + const Duration(seconds: 1));
@@ -2793,7 +2793,7 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('stuck-header')));
       await tester.pumpAndSettle();
       expect(find.text('Will try again · Ben'), findsOneWidget);
-      expect(find.text('Takes 4.0 MB on this phone'), findsOneWidget);
+      expect(find.text('Takes 4.0 MB on this device'), findsOneWidget);
     });
 
     testWidgets('a song that is not downloaded can be tried again or let go', (

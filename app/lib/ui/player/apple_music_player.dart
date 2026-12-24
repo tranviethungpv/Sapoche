@@ -256,7 +256,8 @@ class AppleMusicPlayer extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: _margin),
               child: Column(
                 children: [
-                  const SizedBox(height: 4),
+                  // The song's name stands at the foot of the full cover, with no room of its own under it
+                  SizedBox(height: square ? 4 : 8),
                   // The lines of the lyrics, running, above the seek bar
                   // Faded while a panel is open, its room kept so that the panel is not laid out anew under the fade
                   if (!controller.snapshot.video &&
@@ -269,14 +270,29 @@ class AppleMusicPlayer extends StatelessWidget {
                         track: current,
                       ),
                     ),
-                  const SizedBox(height: 6),
+                  SizedBox(height: square ? 6 : 2),
                   PlaybackBar(
                     controller: controller,
                     middle: controller.snapshot.video || kIsWeb
                         ? null
                         : PlayerQuality(controller: controller),
                   ),
-                  TransportRow(controller: controller, shuffleRepeat: square),
+                  // The box of the bare play button is taller than its glyph: on a phone its top goes up under the
+                  // times, which leaves the seek bar as near the buttons as Apple Music has it
+                  Align(
+                    alignment: Alignment.bottomCenter,
+                    heightFactor: square ? 1 : 0.82,
+                    child: Padding(
+                      // The outer two a little nearer the middle than even gaps leave them, as on Apple's
+                      padding: EdgeInsets.symmetric(
+                        horizontal: square ? 0 : 14,
+                      ),
+                      child: TransportRow(
+                        controller: controller,
+                        shuffleRepeat: square,
+                      ),
+                    ),
+                  ),
                   const SizedBox(height: 6),
                   // Shown with a panel open too: faded in its kept room it gave nothing (owner 2026-12-22)
                   if (!least && (!kIsWeb || controllingAnother(context)))
@@ -287,10 +303,7 @@ class AppleMusicPlayer extends StatelessWidget {
                     panel: panel,
                     onPanel: onPanel,
                   ),
-                  if (!squeezed)
-                    PlayerFootLine(controller: controller)
-                  else if (!least)
-                    DeviceLine(controller: controller),
+                  if (!squeezed) SleepChip(controller: controller),
                   if (controller.snapshot.inRoom) ...[
                     if (!controller.sleep.on) const SizedBox(height: 6),
                     RoomStrip(controller: controller),
@@ -325,7 +338,8 @@ double _wholePixels(BuildContext context, double value) {
 }
 
 /// The cover across the whole width and as tall as the place gives it, its foot melting into what is behind; the song
-/// stands over that foot, so that nothing is left empty between the cover and the seek bar.
+/// stands over that foot at the very bottom of the place, close over the line of the lyrics or the seek bar, and the
+/// picture goes on behind it, as in Apple Music.
 class _FullCover extends StatelessWidget {
   const _FullCover({
     super.key,
@@ -352,27 +366,17 @@ class _FullCover extends StatelessWidget {
     Color(0x00000000),
   ];
 
-  /// How far the song stands over the foot of the cover.
-  static const _overlap = 56.0;
-
-  /// About the height of the title, the artist and the star, and the gap above them (more with larger text).
-  static double _titleHeight(BuildContext context) =>
-      MediaQuery.textScalerOf(context).scale(64.0) + 12;
-
   @override
   Widget build(BuildContext context) {
     final sheet = PlayerSheetScope.of(context);
     final top = MediaQuery.paddingOf(context).top;
     return LayoutBuilder(
       builder: (context, box) {
-        // The picture fills the width and what height there is, cropped to it; not taller than 1.4 of its width, where
-        // the screen is much taller than it is wide
+        // The picture fills the width and all the height there is, cropped to it; not taller than 1.5 of its width,
+        // where the screen is much taller than it is wide
         final height = _wholePixels(
           context,
-          min(
-            box.maxWidth * 1.4,
-            max(0.0, box.maxHeight - _titleHeight(context) + _overlap),
-          ),
+          min(box.maxWidth * 1.5, box.maxHeight),
         );
         return SizedBox(
           height: box.maxHeight,
@@ -383,16 +387,28 @@ class _FullCover extends StatelessWidget {
                 right: 0,
                 top: 0,
                 height: height,
-                child: FullCoverPicture.footMelt.wrap(
-                  CoverSlot(
-                    controller: sheet,
-                    child: FullCoverPicture(
-                      pageCover: sheet.pageCover,
-                      url: current.thumb,
-                      width: box.maxWidth,
-                      height: height,
-                      melt: FullCoverPicture.footMelt,
-                    ),
+                child: FullCoverPicture.footMelt(height).wrap(
+                  Stack(
+                    children: [
+                      CoverSlot(
+                        controller: sheet,
+                        child: FullCoverPicture(
+                          pageCover: sheet.pageCover,
+                          url: current.thumb,
+                          width: box.maxWidth,
+                          height: height,
+                          melt: FullCoverPicture.footMelt(height),
+                        ),
+                      ),
+                      // The picture blurs as it melts: what is written at the foot of a cover does not run into the
+                      // song's name
+                      if (!context.flat)
+                        _FootBlur(
+                          url: current.thumb,
+                          width: box.maxWidth,
+                          height: height,
+                        ),
+                    ],
                   ),
                 ),
               ),
@@ -492,13 +508,79 @@ class _FullCover extends StatelessWidget {
               Positioned(
                 left: _margin,
                 right: _margin,
-                top: max(0.0, height - _overlap),
+                bottom: 0,
                 child: PlayerTitleRow(controller: controller, current: current),
               ),
             ],
           ),
         );
       },
+    );
+  }
+}
+
+/// The foot of the full cover, [width] by [height], blurred: over the sharp picture and let through more and more towards
+/// the foot.
+class _FootBlur extends StatelessWidget {
+  const _FootBlur({
+    required this.url,
+    required this.width,
+    required this.height,
+  });
+
+  final String? url;
+  final double width;
+  final double height;
+
+  @override
+  Widget build(BuildContext context) {
+    // As the sharp one is cut
+    final side = max(height, width);
+    return Positioned(
+      left: 0,
+      right: 0,
+      bottom: 0,
+      height: min(height, FullCoverPicture.footMeltHeight),
+      child: IgnorePointer(
+        child: ExcludeSemantics(
+          child: ShaderMask(
+            blendMode: BlendMode.dstIn,
+            shaderCallback: (rect) => const LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [Color(0x00000000), Color(0x40000000), Color(0xFF000000)],
+              stops: [0, 0.2, 0.55],
+            ).createShader(rect),
+            child: ClipRect(
+              child: OverflowBox(
+                alignment: Alignment.bottomCenter,
+                minHeight: height,
+                maxHeight: height,
+                child: ImageFiltered(
+                  imageFilter: ui.ImageFilter.blur(
+                    sigmaX: 16,
+                    sigmaY: 16,
+                    tileMode: TileMode.clamp,
+                  ),
+                  child: ClipRect(
+                    child: OverflowBox(
+                      minHeight: side,
+                      maxHeight: side,
+                      child: Artwork(
+                        url: url,
+                        size: side,
+                        width: width,
+                        radius: 0,
+                        crossfade: true,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -517,8 +599,17 @@ class FullCoverPicture extends StatelessWidget {
     this.melt = CoverMelt.none,
   });
 
-  /// The mask over the full cover of a phone held upright: its foot melts into the colours behind it.
-  static const footMelt = CoverMelt(footSolid: 0.45, footClear: 0.9);
+  /// The mask over the full cover of a phone held upright, [height] tall: its foot melts into the colours behind it, late
+  /// and behind the song's name, so that the picture reaches as far down as Apple Music's. The melt is as long on every
+  /// phone, for as little of the picture to be left behind the name: white words over a white cover stay above 4.5:1.
+  static CoverMelt footMelt(double height) => CoverMelt(
+    footSolid: height <= 0 ? 0 : max(0.3, 1 - footMeltHeight / height),
+    footClear: 1,
+    footShade: 0.35,
+  );
+
+  /// How long the melt is.
+  static const footMeltHeight = 190.0;
 
   /// The mask over it on a screen on its side: its right edge melts.
   static const rightMelt = CoverMelt(rightSolid: 0.66, rightClear: 1);

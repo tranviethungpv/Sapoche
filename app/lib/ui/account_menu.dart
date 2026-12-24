@@ -255,7 +255,8 @@ class _AccountBody extends StatelessWidget {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: theme.bodySmall?.copyWith(
-                            color: p.textSecondary,
+                            // As dark as the name: the glass lets the page through, and a grey was 2.8:1 on it
+                            color: p.text,
                           ),
                         ),
                       ],

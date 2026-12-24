@@ -27,14 +27,10 @@ class LyricsView extends StatefulWidget {
     super.key,
     required this.controller,
     required this.track,
-    this.large = false,
   });
 
   final RoomController controller;
   final Track track;
-
-  /// The lines at the size Apple Music has them on an iPad on its side, for a panel wide enough for them.
-  final bool large;
 
   @override
   State<LyricsView> createState() => _LyricsViewState();
@@ -88,7 +84,6 @@ class _LyricsViewState extends State<LyricsView> {
               ? _SyncedLyrics(
                   controller: widget.controller,
                   lyrics: lyrics,
-                  large: widget.large,
                 )
               : _PlainLyrics(text: lyrics.plain ?? ''),
         );
@@ -174,12 +169,10 @@ class _SyncedLyrics extends StatefulWidget {
   const _SyncedLyrics({
     required this.controller,
     required this.lyrics,
-    required this.large,
   });
 
   final RoomController controller;
   final Lyrics lyrics;
-  final bool large;
 
   @override
   State<_SyncedLyrics> createState() => _SyncedLyricsState();
@@ -256,19 +249,38 @@ class _SyncedLyricsState extends State<_SyncedLyrics> {
     );
   }
 
+  /// The size of the lines of the full cover in a panel of [box]: Apple Music's, measured by the height of its capitals
+  /// (26 pt on an iPhone, 33.5 on an iPad, `docs/systems/ui-apple.md`). Less where the panel is narrow or low.
+  @visibleForTesting
+  static double bigSize(Size box) {
+    final wide = box.width < 370
+        ? 36 * box.width / 370
+        : math.min(46.0, 36 + (box.width - 370) * 10 / 210);
+    return math.max(28, math.min(wide, box.height * 0.11));
+  }
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => !PlayerLookScope.of(context).bigLyrics
+      ? _page(context, null)
+      : LayoutBuilder(
+          // Words this large need less of what the phone's own text size adds, or a long one breaks in the middle
+          builder: (context, box) => MediaQuery.withClampedTextScaling(
+            maxScaleFactor: 1.5,
+            child: Builder(
+              builder: (context) => _page(context, bigSize(box.biggest)),
+            ),
+          ),
+        );
+
+  /// The lines, [big] high or as the theme has them.
+  Widget _page(BuildContext context, double? big) {
     final p = context.palette;
-    final text = Theme.of(context).textTheme;
-    final style =
-        (PlayerLookScope.of(context).bigLyrics
-                ? text.headlineMedium
-                : text.headlineSmall)
-            ?.copyWith(
-              fontWeight: FontWeight.w800,
-              height: 1.25,
-              fontSize: widget.large ? 34 : null,
-            );
+    final style = Theme.of(context).textTheme.headlineSmall?.copyWith(
+      fontWeight: FontWeight.w800,
+      height: big == null ? 1.25 : 1.2,
+      fontSize: big,
+      letterSpacing: big == null ? null : big * -0.02,
+    );
     final lines = widget.lyrics.lines;
     // The full cover blurs the lines the more, the further they are from the one being sung, as Apple Music does; not
     // on a TV, nor where the effects are lightened: each line is a layer of its own
@@ -303,7 +315,9 @@ class _SyncedLyricsState extends State<_SyncedLyrics> {
                   _c.seek(lines[i].ms);
                 },
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 9),
+                  padding: EdgeInsets.symmetric(
+                    vertical: big == null ? 9 : big * 0.3,
+                  ),
                   child: _Distance(
                     from: _active == null ? null : (i - _active!).abs(),
                     deep: deep && !_byHand,

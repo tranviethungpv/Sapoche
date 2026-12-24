@@ -211,17 +211,22 @@ class _StartRoomState extends State<_StartRoom> {
             }
           },
           maxLength: 24,
-          // Says who will see the name, also once one is typed; under the field, since a floating label sits on the
-          // edge of a filled field with no border
           decoration: InputDecoration(
             hintText: S.yourName,
-            helperText: S.nameInRoom,
             counterText: '',
           ),
           onChanged: (_) {
             if (_error != null) setState(() => _error = null);
           },
         )),
+        const SizedBox(height: 6),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          child: Text(
+            S.nameInRoom,
+            style: theme.bodySmall?.copyWith(color: p.textSecondary),
+          ),
+        ),
         if (_error != null) ...[
           const SizedBox(height: 8),
           Text(_error!, style: theme.bodySmall?.copyWith(color: p.error)),

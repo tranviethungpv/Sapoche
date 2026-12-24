@@ -7,6 +7,29 @@ import '../../../strings.dart';
 import '../../tv/tv.dart';
 import '../motion.dart';
 
+/// Tells what is in a sheet that it stands as a card in the middle of a wide window, with one height and no grip.
+class SheetCard extends InheritedWidget {
+  const SheetCard({super.key, required super.child});
+
+  /// From this width on a sheet is a card: at the foot of a tablet or a computer's window it was a small thing far from
+  /// where it was asked for. A lower window (a phone on its side) and a TV, where a remote goes down to it, keep the sheet.
+  static const _width = 720.0;
+  static const _height = 480.0;
+
+  static bool fits(BuildContext context) {
+    final window = MediaQuery.sizeOf(context);
+    return window.width >= _width &&
+        window.height >= _height &&
+        !TvScope.of(context);
+  }
+
+  static bool of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<SheetCard>() != null;
+
+  @override
+  bool updateShouldNotify(SheetCard old) => false;
+}
+
 /// The two heights a long sheet stands at, as on iOS: about half of the window, and nearly all of it. A finger moves it
 /// between them, and past the lower one closes it.
 class SheetHeight extends ChangeNotifier {
@@ -23,7 +46,9 @@ class SheetHeight extends ChangeNotifier {
   static const least = 600.0;
 
   static bool fits(BuildContext context) =>
-      MediaQuery.sizeOf(context).height >= least && !TvScope.of(context);
+      MediaQuery.sizeOf(context).height >= least &&
+      !TvScope.of(context) &&
+      !SheetCard.of(context);
 
   /// How much of a throw's speed counts for where it ends, in seconds.
   static const _throw = 0.25;

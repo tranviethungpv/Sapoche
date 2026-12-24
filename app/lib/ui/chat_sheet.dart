@@ -685,7 +685,9 @@ class _ChatSheetState extends State<ChatSheet>
           look: look,
           child: RepaintBoundary(
             child: ClipRRect(
-              borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+              borderRadius: SheetCard.of(context)
+                  ? BorderRadius.circular(34)
+                  : const BorderRadius.vertical(top: Radius.circular(24)),
               child: look == null
                   ? DecoratedBox(
                       decoration: BoxDecoration(color: sheet),
@@ -774,7 +776,10 @@ class _ChatSheetState extends State<ChatSheet>
             Column(
               children: [
                 // The handle of the sheet, in place of the one the sheet would draw outside the theme
-                _grip(
+                if (SheetCard.of(context))
+                  const SizedBox(height: 16)
+                else
+                  _grip(
                   Container(
                     width: 32,
                     height: 4,
@@ -2108,7 +2113,10 @@ class _Bubble extends StatelessWidget {
       color: look != null
           ? (mine ? null : look.theirs.withValues(alpha: 0.35))
           : mine
-          ? p.primary.withValues(alpha: 0.75)
+          // Whole in the light theme: white words on it thinned were 3.3:1
+          ? p.primary.withValues(
+              alpha: p.brightness == Brightness.light ? 1 : 0.75,
+            )
           : p.text.withValues(alpha: 0.08),
       gradient: look != null && mine ? look.mine.scale(0.9) : null,
       borderRadius: BorderRadius.circular(18),

@@ -64,6 +64,17 @@ class CachedCover extends ImageProvider<CachedCover> {
   String toString() => 'CachedCover("$url")';
 }
 
+/// The pixels of a picture that has arrived, or null where there are none to be had: a browser that could not fetch the
+/// file shows it in an `<img>` instead (Google's picture host answers 429 to many at once), and asking that for its
+/// pixels throws. [Image] draws such a picture; whatever draws, blurs or reads one itself has to do without.
+ui.Image? pixelsOf(ImageInfo info) {
+  try {
+    return info.image;
+  } on UnsupportedError {
+    return null;
+  }
+}
+
 /// The files of [CachedCover], in the app's cache folder (which the system may empty when it needs the room), kept
 /// under [_limit] bytes by dropping the oldest when the app starts. Without a folder, or with one that cannot be used,
 /// the files are lost, never the pictures: they are then fetched as if there were none.

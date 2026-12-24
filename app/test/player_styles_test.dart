@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:sapoche/ui/widgets/glass.dart';
 import 'package:flutter/material.dart';
@@ -25,6 +27,7 @@ import 'package:sapoche/ui/scope.dart';
 import 'package:sapoche/ui/widgets/artwork.dart';
 import 'package:sapoche/ui/widgets/flat_backdrop.dart';
 import 'package:sapoche/ui/widgets/player_backdrop.dart';
+import 'package:sapoche/ui/widgets/transport.dart' show PlayPauseButton;
 import 'package:sapoche/ui/widgets/volume_bar.dart';
 
 import 'fake_backend.dart';
@@ -493,7 +496,9 @@ void main() {
           .widget<Icon>(find.byIcon(CupertinoIcons.pause_fill).first)
           .size!;
       expect(play, greaterThan(skip));
-      expect(play, greaterThanOrEqualTo(72));
+      // As large as Apple Music's on an iPhone, and no larger
+      expect(play, 60);
+      expect(skip, 44);
     });
 
     testWidgets('the picture is blurred under the status bar', (tester) async {
@@ -518,12 +523,18 @@ void main() {
         of: find.byType(AppleMusicPlayer),
         matching: find.byType(ImageFiltered),
       );
-      expect(blur, findsOneWidget);
-      final mask = find.ancestor(of: blur, matching: find.byType(ShaderMask));
-      expect(mask, findsWidgets);
-      final reach = tester.getSize(mask.first).height;
-      expect(reach, 24 + 40);
-      expect(tester.getTopLeft(mask.first).dy, 0);
+      // The other one is at the foot of the cover, under the song's name
+      expect(blur, findsNWidgets(2));
+      Rect maskOf(Finder of) => tester.getRect(
+        find.ancestor(of: of, matching: find.byType(ShaderMask)).first,
+      );
+      final top = maskOf(blur.last);
+      expect(top.top, 0);
+      expect(top.height, 24 + 40);
+      final foot = maskOf(blur.first);
+      final name = tester.getRect(find.text('Song 0').last);
+      expect(foot.top, lessThan(name.top));
+      expect(foot.bottom, greaterThan(name.bottom));
     });
 
     testWidgets('the comments open from the "…" of the song', (tester) async {
@@ -817,6 +828,47 @@ void main() {
         );
       },
     );
+
+    for (final size in [const Size(360, 780), const Size(393, 852), const Size(440, 956)]) {
+      testWidgets('the full cover of a phone of $size has its parts where Apple Music has them', (tester) async {
+        await openStyled(tester, PlayerStyle.appleMusic, lyrics: lyrics);
+        await resize(tester, size.width, size.height);
+        await tester.pump(const Duration(milliseconds: 600));
+        final bar = tester.getCenter(find.bySemanticsLabel(S.songPosition).first).dy;
+        final play = tester.getCenter(
+          find.descendant(of: find.byType(TransportRow), matching: find.byType(PlayPauseButton)),
+        );
+        // Apple: 99 from the seek bar to the pause glyph, and 125 of 440 from it to the outer icons of the foot
+        expect(play.dy - bar, closeTo(99, 5), reason: '$size');
+        final foot = tester.getCenter(
+          find.descendant(of: find.byType(PlayerToolbar), matching: find.byTooltip(S.upNext)),
+        );
+        expect((foot.dx - play.dx) / size.width, closeTo(125 / 440, 0.004), reason: '$size');
+        // The song, the line of the lyrics and the seek bar follow one another with no empty place between
+        final artist = tester.getRect(find.text('Artist 0').last);
+        final line = tester.getRect(find.byType(LyricsTicker));
+        expect(line.top - artist.bottom, inInclusiveRange(4, 26), reason: '$size');
+        expect(bar - line.bottom, lessThan(32), reason: '$size');
+        // The picture goes on behind the song's name
+        final cover = tester.getRect(find.byType(FullCoverPicture));
+        expect(cover.bottom, greaterThan(tester.getRect(find.text('Song 0').last).top), reason: '$size');
+      });
+    }
+
+    test('white words over the foot of a white cover are read', () {
+      // The lightest the colours behind may be (`CoverGlow`, vivid and dark), and the name 48 high at the foot
+      const behind = 0.120;
+      double channel(double luminance) => luminance <= 0.0031308
+          ? luminance * 12.92
+          : 1.055 * math.pow(luminance, 1 / 2.4) - 0.055;
+      double luminance(double c) =>
+          c <= 0.04045 ? c / 12.92 : math.pow((c + 0.055) / 1.055, 2.4).toDouble();
+      for (final height in [300.0, 420.0, 520.0, 660.0]) {
+        final foot = FullCoverPicture.footMelt(height).footAt((height - 48) / height);
+        final seen = foot.seen * foot.light + (1 - foot.seen) * channel(behind);
+        expect(1.05 / (luminance(seen) + 0.05), greaterThanOrEqualTo(4.5), reason: '$height');
+      }
+    });
 
     testWidgets('on the cards the song stands close to the seek bar', (
       tester,

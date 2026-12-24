@@ -289,7 +289,6 @@ class CentredPlayer extends StatelessWidget {
       child: LyricsView(
         controller: controller,
         track: current,
-        large: f.panel.width >= 480,
       ),
     ),
     NowPlayingPanel.upNext => UpNextView(controller: controller, column: true),
@@ -299,7 +298,7 @@ class CentredPlayer extends StatelessWidget {
     ),
   };
 
-  /// Where the sound goes at the left, the room in the middle, the lyrics and the queue at the right.
+  /// The button of where the sound goes at the left, the room in the middle, the lyrics and the queue at the right.
   Widget _foot(BuildContext context, CentredFrame f, double width) => Row(
     children: [
       Expanded(
@@ -313,7 +312,6 @@ class CentredPlayer extends StatelessWidget {
                 iconSize: 24,
                 outlined: true,
               ),
-            Flexible(child: DeviceLine(controller: controller, top: 0)),
             if (!f.ticker && !kIsWeb && !controller.snapshot.video)
               Flexible(
                 child: PlayerQuality(

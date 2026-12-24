@@ -196,6 +196,8 @@ Future<void> _openStory(WidgetTester t, FakeBackend b) async {
   await _tab(t, S.tabLibrary);
   await t.tap(find.byKey(const ValueKey('recap-row')));
   await _settle(t);
+  await t.drag(find.byKey(const ValueKey('recap-weeks4')), const Offset(-300, 0));
+  await t.pump(const Duration(milliseconds: 700));
   await t.tap(find.byKey(const ValueKey('recap-choose')));
   await _settle(t);
   await t.tap(find.byKey(const ValueKey('recap-year-2026')));
@@ -248,6 +250,8 @@ Future<void> _openShare(WidgetTester t, FakeBackend b, {String? kind, Future<voi
   await _tab(t, S.tabLibrary);
   await t.tap(find.byKey(const ValueKey('recap-row')));
   await _settle(t);
+  await t.drag(find.byKey(const ValueKey('recap-weeks4')), const Offset(-300, 0));
+  await t.pump(const Duration(milliseconds: 700));
   await t.tap(find.byKey(const ValueKey('recap-choose')));
   await _settle(t);
   await t.tap(find.byKey(const ValueKey('recap-year-2026')));
@@ -365,6 +369,8 @@ final shotScreens = <ShotScreen>[
     await _tab(t, S.tabLibrary);
     await t.tap(find.byKey(const ValueKey('recap-row')));
     await _settle(t);
+    await t.drag(find.byKey(const ValueKey('recap-weeks4')), const Offset(-300, 0));
+    await t.pump(const Duration(milliseconds: 700));
     await t.tap(find.byKey(const ValueKey('recap-all')));
     await _settle(t);
   }),
@@ -375,6 +381,8 @@ final shotScreens = <ShotScreen>[
       await _tab(t, S.tabLibrary);
       await t.tap(find.byKey(const ValueKey('recap-row')));
       await _settle(t);
+      await t.drag(find.byKey(const ValueKey('recap-weeks4')), const Offset(-300, 0));
+      await t.pump(const Duration(milliseconds: 700));
       await t.tap(find.byKey(const ValueKey('recap-all')));
       await _settle(t);
       if (pixels > 2000) {
@@ -399,6 +407,8 @@ final shotScreens = <ShotScreen>[
       await _tab(t, S.tabLibrary);
       await t.tap(find.byKey(const ValueKey('recap-row')));
       await _settle(t);
+      await t.drag(find.byKey(const ValueKey('recap-weeks4')), const Offset(-300, 0));
+      await t.pump(const Duration(milliseconds: 700));
       await t.tap(find.byKey(const ValueKey('recap-all')));
       await _settle(t);
       final list = find.descendant(of: find.byType(RecapScreen), matching: find.byType(Scrollable)).first;
@@ -433,6 +443,8 @@ final shotScreens = <ShotScreen>[
       await _tab(t, S.tabLibrary);
       await t.tap(find.byKey(const ValueKey('recap-row')));
       await _settle(t);
+      await t.drag(find.byKey(const ValueKey('recap-weeks4')), const Offset(-300, 0));
+      await t.pump(const Duration(milliseconds: 700));
       await t.tap(find.byKey(const ValueKey('recap-all')));
       await _settle(t);
     },
@@ -450,6 +462,8 @@ final shotScreens = <ShotScreen>[
       await _tab(t, S.tabLibrary);
       await t.tap(find.byKey(const ValueKey('recap-row')));
       await _settle(t);
+      await t.drag(find.byKey(const ValueKey('recap-weeks4')), const Offset(-300, 0));
+      await t.pump(const Duration(milliseconds: 700));
       await t.tap(find.byKey(const ValueKey('recap-all')));
       await _settle(t);
     },
@@ -472,6 +486,8 @@ final shotScreens = <ShotScreen>[
     await _tab(t, S.tabLibrary);
     await t.tap(find.byKey(const ValueKey('recap-row')));
     await _settle(t);
+    await t.drag(find.byKey(const ValueKey('recap-weeks4')), const Offset(-300, 0));
+    await t.pump(const Duration(milliseconds: 700));
     await t.tap(find.byKey(const ValueKey('recap-choose')));
     await _settle(t);
     await t.tap(find.byKey(const ValueKey('recap-year-2026')));
@@ -484,6 +500,8 @@ final shotScreens = <ShotScreen>[
     await _tab(t, S.tabLibrary);
     await t.tap(find.byKey(const ValueKey('recap-row')));
     await _settle(t);
+    await t.drag(find.byKey(const ValueKey('recap-weeks4')), const Offset(-300, 0));
+    await t.pump(const Duration(milliseconds: 700));
     await t.tap(find.byKey(const ValueKey('recap-choose')));
     await _settle(t);
     await t.tap(find.byKey(const ValueKey('recap-year-2026')));
@@ -499,6 +517,8 @@ final shotScreens = <ShotScreen>[
     await _tab(t, S.tabLibrary);
     await t.tap(find.byKey(const ValueKey('recap-row')));
     await _settle(t);
+    await t.drag(find.byKey(const ValueKey('recap-weeks4')), const Offset(-300, 0));
+    await t.pump(const Duration(milliseconds: 700));
     await t.tap(find.byKey(const ValueKey('recap-all')));
     await _settle(t);
     final list = find.descendant(of: find.byType(RecapScreen), matching: find.byType(Scrollable)).first;
@@ -515,6 +535,8 @@ final shotScreens = <ShotScreen>[
     await _tab(t, S.tabLibrary);
     await t.tap(find.byKey(const ValueKey('recap-row')));
     await _settle(t);
+    await t.drag(find.byKey(const ValueKey('recap-weeks4')), const Offset(-300, 0));
+    await t.pump(const Duration(milliseconds: 700));
     await t.tap(find.byKey(const ValueKey('recap-choose')));
     await _settle(t);
     await t.tap(find.byKey(const ValueKey('recap-year-2026')));
@@ -549,6 +571,8 @@ final shotScreens = <ShotScreen>[
     await _tab(t, S.tabLibrary);
     await t.tap(find.byKey(const ValueKey('recap-row')));
     await _settle(t);
+    await t.drag(find.byKey(const ValueKey('recap-weeks4')), const Offset(-300, 0));
+    await t.pump(const Duration(milliseconds: 700));
     await t.tap(find.byKey(const ValueKey('recap-all')));
     await _settle(t);
     for (var i = 0; i < 6; i++) {
@@ -563,6 +587,8 @@ final shotScreens = <ShotScreen>[
       await _tab(t, S.tabLibrary);
       await t.tap(find.byKey(const ValueKey('recap-row')));
       await _settle(t);
+      await t.drag(find.byKey(const ValueKey('recap-weeks4')), const Offset(-300, 0));
+      await t.pump(const Duration(milliseconds: 700));
       await t.tap(find.byKey(const ValueKey('recap-all')));
       await _settle(t);
       final list = find.descendant(of: find.byType(RecapScreen), matching: find.byType(Scrollable)).first;
@@ -582,6 +608,8 @@ final shotScreens = <ShotScreen>[
     await _tab(t, S.tabLibrary);
     await t.tap(find.byKey(const ValueKey('recap-row')));
     await _settle(t);
+    await t.drag(find.byKey(const ValueKey('recap-weeks4')), const Offset(-300, 0));
+    await t.pump(const Duration(milliseconds: 700));
     await t.tap(find.byKey(const ValueKey('recap-all')));
     await _settle(t);
     // To the end of the page, where the years brought in are
@@ -599,6 +627,8 @@ final shotScreens = <ShotScreen>[
     await _tab(t, S.tabLibrary);
     await t.tap(find.byKey(const ValueKey('recap-row')));
     await _settle(t);
+    await t.drag(find.byKey(const ValueKey('recap-weeks4')), const Offset(-300, 0));
+    await t.pump(const Duration(milliseconds: 700));
     await t.tap(find.byKey(const ValueKey('recap-all')));
     await _settle(t);
     final list = find.descendant(of: find.byType(RecapScreen), matching: find.byType(Scrollable)).first;
@@ -613,6 +643,8 @@ final shotScreens = <ShotScreen>[
     await _tab(t, S.tabLibrary);
     await t.tap(find.byKey(const ValueKey('recap-row')));
     await _settle(t);
+    await t.drag(find.byKey(const ValueKey('recap-weeks4')), const Offset(-300, 0));
+    await t.pump(const Duration(milliseconds: 700));
     await t.tap(find.byKey(const ValueKey('recap-all')));
     await _settle(t);
     final list = find.descendant(of: find.byType(RecapScreen), matching: find.byType(Scrollable)).first;

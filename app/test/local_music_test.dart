@@ -357,7 +357,7 @@ void main() {
 
     testWidgets('the library has a row for it with the number of files', (tester) async {
       await openLibrary(tester, songs: [_file('a'), _file('b')]);
-      expect(find.text('On this phone'), findsOneWidget);
+      expect(find.text('On this device'), findsOneWidget);
       expect(find.text('2 songs'), findsWidgets);
     });
 
@@ -367,7 +367,7 @@ void main() {
         status: const LocalStatus(enabled: false, access: LocalAccess.granted),
         songs: [_file('a')],
       );
-      expect(find.text('On this phone'), findsNothing);
+      expect(find.text('On this device'), findsNothing);
     });
 
     testWidgets('before the permission it offers to ask for it', (tester) async {
@@ -376,9 +376,9 @@ void main() {
         status: const LocalStatus(access: LocalAccess.ask),
         songs: [_file('a', title: 'Hidden until allowed')],
       );
-      await tester.tap(find.text('On this phone'));
+      await tester.tap(find.text('On this device'));
       await tester.pumpAndSettle();
-      expect(find.text('Play the music on your phone'), findsWidgets);
+      expect(find.text('Play the music on your device'), findsWidgets);
       expect(find.text('Hidden until allowed'), findsNothing);
       expect(backend.calls, isNot(contains('localScan')));
 
@@ -393,11 +393,11 @@ void main() {
         tester,
         status: const LocalStatus(access: LocalAccess.blocked),
       );
-      await tester.tap(find.text('On this phone'));
+      await tester.tap(find.text('On this device'));
       await tester.pumpAndSettle();
       expect(find.textContaining('refused'), findsOneWidget);
       backend.localAnswer = LocalAccess.blocked;
-      await tester.tap(find.text('Open phone settings'));
+      await tester.tap(find.text('Open device settings'));
       await tester.pumpAndSettle();
       expect(backend.calls, contains('localAccess'));
     });
@@ -410,7 +410,7 @@ void main() {
           _file('b', title: 'New', addedAt: 9),
         ],
       );
-      await tester.tap(find.text('On this phone'));
+      await tester.tap(find.text('On this device'));
       await tester.pumpAndSettle();
       final old = tester.getTopLeft(find.text('Old')).dy;
       final fresh = tester.getTopLeft(find.text('New')).dy;
@@ -421,7 +421,7 @@ void main() {
 
     testWidgets('scans when opened', (tester) async {
       final backend = await openLibrary(tester, songs: [_file('a')]);
-      await tester.tap(find.text('On this phone'));
+      await tester.tap(find.text('On this device'));
       await tester.pumpAndSettle();
       expect(backend.calls, contains('localScan'));
     });
@@ -434,7 +434,7 @@ void main() {
           _file('b', title: 'Red', artist: 'Ben', album: 'Sky'),
         ],
       );
-      await tester.tap(find.text('On this phone'));
+      await tester.tap(find.text('On this device'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField), 'sky');
       await tester.pumpAndSettle();
@@ -457,7 +457,7 @@ void main() {
           _file('b', title: 'Abe', addedAt: 1),
         ],
       );
-      await tester.tap(find.text('On this phone'));
+      await tester.tap(find.text('On this device'));
       await tester.pumpAndSettle();
       expect(
         tester.getTopLeft(find.text('Zed')).dy,
@@ -482,13 +482,13 @@ void main() {
           _file('c', title: 'Three', addedAt: 1),
         ],
       );
-      await tester.tap(find.text('On this phone'));
+      await tester.tap(find.text('On this device'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Two'));
       await tester.pumpAndSettle();
       expect(
         backend.calls,
-        containsAllInOrder(['playList local:a,local:b,local:c start=1 label=On this phone']),
+        containsAllInOrder(['playList local:a,local:b,local:c start=1 label=On this device']),
       );
     });
 
@@ -497,7 +497,7 @@ void main() {
         tester,
         songs: [_file('a', title: 'Here'), _file('b', title: 'Gone', missing: true)],
       );
-      await tester.tap(find.text('On this phone'));
+      await tester.tap(find.text('On this device'));
       await tester.pumpAndSettle();
       expect(find.text('Here'), findsOneWidget);
       expect(find.text('Gone'), findsNothing);
@@ -505,7 +505,7 @@ void main() {
 
     testWidgets('the menu of a song from a file has no download and no "not interested"', (tester) async {
       await openLibrary(tester, songs: [_file('a', title: 'Mine')]);
-      await tester.tap(find.text('On this phone'));
+      await tester.tap(find.text('On this device'));
       await tester.pumpAndSettle();
       await tester.tap(find.byIcon(CupertinoIcons.ellipsis).first);
       await tester.pumpAndSettle();
@@ -539,7 +539,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Library'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('On this phone'));
+      await tester.tap(find.text('On this device'));
       await tester.pumpAndSettle();
       return backend;
     }
@@ -576,7 +576,7 @@ void main() {
 
     testWidgets('an empty phone says what to do', (tester) async {
       await openLibrary(tester);
-      await tester.tap(find.text('On this phone'));
+      await tester.tap(find.text('On this device'));
       await tester.pumpAndSettle();
       expect(find.text('No music found'), findsOneWidget);
       expect(find.textContaining('shorter than 30 seconds'), findsOneWidget);
@@ -607,7 +607,7 @@ void main() {
       await tester.tap(find.text('Save your library to a file'));
       await tester.pumpAndSettle();
       expect(
-        find.textContaining('3 songs from this phone were not saved'),
+        find.textContaining('3 songs from this device were not saved'),
         findsOneWidget,
       );
     });

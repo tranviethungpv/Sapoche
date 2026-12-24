@@ -426,6 +426,7 @@ class SongMenuButton extends StatefulWidget {
     required this.lines,
     required this.onSelected,
     this.menuKey,
+    this.iconSize,
   });
 
   final Track track;
@@ -435,6 +436,9 @@ class SongMenuButton extends StatefulWidget {
   final List<MenuLine> Function() lines;
   final void Function(String value) onSelected;
   final SongMenuHandle? menuKey;
+
+  /// Of the dots; 24 when null.
+  final double? iconSize;
 
   @override
   State<SongMenuButton> createState() => _SongMenuButtonState();
@@ -489,7 +493,11 @@ class _SongMenuButtonState extends State<SongMenuButton> {
 
   @override
   Widget build(BuildContext context) => IconButton(
-    icon: Icon(CupertinoIcons.ellipsis, color: context.palette.textSecondary),
+    icon: Icon(
+      CupertinoIcons.ellipsis,
+      size: widget.iconSize,
+      color: context.palette.textSecondary,
+    ),
     tooltip: MaterialLocalizations.of(context).showMenuTooltip,
     onPressed: _open,
   );

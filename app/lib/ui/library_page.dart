@@ -238,8 +238,9 @@ class _LibraryScreen extends StatelessWidget {
           cover: (side) => _IconTile(
             CupertinoIcons.heart_fill,
             size: side,
-            radius: 16,
-            iconSize: side * 0.4,
+            radius: math.min(12, side / 7),
+            iconSize: side * 0.42,
+            strong: true,
           ),
           download: library.liked.isEmpty || kIsWeb
               ? null
@@ -266,8 +267,9 @@ class _LibraryScreen extends StatelessWidget {
           cover: (side) => _IconTile(
             CupertinoIcons.arrow_down_circle_fill,
             size: side,
-            radius: 16,
-            iconSize: side * 0.4,
+            radius: math.min(12, side / 7),
+            iconSize: side * 0.42,
+            strong: true,
           ),
           emptyTitle: S.noDownloadsTitle,
           emptyBody: S.noDownloadsBody,
@@ -292,8 +294,9 @@ class _LibraryScreen extends StatelessWidget {
           cover: (side) => _IconTile(
             CupertinoIcons.clock,
             size: side,
-            radius: 16,
-            iconSize: side * 0.4,
+            radius: math.min(12, side / 7),
+            iconSize: side * 0.42,
+            strong: true,
           ),
           menu: [
             if (library.recent.isNotEmpty)
@@ -1150,12 +1153,16 @@ class _IconTile extends StatelessWidget {
     this.size = 54,
     this.radius = SapocheTheme.artworkRadius,
     this.iconSize = 24,
+    this.strong = false,
   });
 
   final IconData icon;
   final double size;
   final double radius;
   final double iconSize;
+
+  /// Filled with the accent, as the picture of a page: the pale tile was lost on the pale page.
+  final bool strong;
 
   @override
   Widget build(BuildContext context) {
@@ -1165,10 +1172,52 @@ class _IconTile extends StatelessWidget {
       width: size,
       height: size,
       decoration: BoxDecoration(
-        color: p.primaryContainer,
+        color: strong ? null : p.primaryContainer,
+        gradient: strong
+            ? LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+                  p.primary,
+                  Color.lerp(p.primary, p.onPrimaryContainer, 0.35)!,
+                ],
+              )
+            : null,
         borderRadius: BorderRadius.circular(radius),
       ),
-      child: Icon(icon, size: iconSize, color: p.primary),
+      child: Icon(
+        icon,
+        size: iconSize,
+        color: strong ? p.onPrimary : p.primary,
+      ),
+    );
+  }
+}
+
+/// What is behind a list the app makes itself (the liked songs, the last played): the accent at the top of the page, and
+/// the plain page from its middle on.
+class _ListGround extends StatelessWidget {
+  const _ListGround();
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final light = p.brightness == Brightness.light;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          stops: const [0, 0.6],
+          colors: [
+            Color.alphaBlend(
+              p.primary.withValues(alpha: light ? 0.24 : 0.30),
+              p.base,
+            ),
+            p.base,
+          ],
+        ),
+      ),
     );
   }
 }
@@ -1781,8 +1830,9 @@ class _LocalPageState extends State<_LocalPage> with WidgetsBindingObserver {
           cover: (side) => _IconTile(
             CupertinoIcons.device_phone_portrait,
             size: side,
-            radius: 16,
-            iconSize: side * 0.4,
+            radius: math.min(12, side / 7),
+            iconSize: side * 0.42,
+            strong: true,
           ),
           menu: [
             if (granted) ...[
@@ -2069,10 +2119,15 @@ class _TrackList extends StatelessWidget {
         return Stack(
           fit: StackFit.expand,
           children: [
-            PlayerBackdrop(
-              coverUrl: tracks.firstOrNull?.thumb,
-              mesh: true,
-            ),
+            // A list the app makes itself has a ground of its own: the first song's cover, whatever it is, said nothing of
+            // it, and changed with every song that was played or liked
+            if (compactHead)
+              const _ListGround()
+            else
+              PlayerBackdrop(
+                coverUrl: tracks.firstOrNull?.thumb,
+                mesh: true,
+              ),
             Padding(
               padding: SideInset.flushOf(context),
               child: TitleOnScroll(title: title, builder: (context, small) => LayoutBuilder(

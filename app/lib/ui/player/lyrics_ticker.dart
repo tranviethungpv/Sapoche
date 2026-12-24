@@ -162,7 +162,7 @@ class _LyricsTickerState extends State<LyricsTicker> {
 }
 
 /// The line being sung; the dots where there is no line (before the first, in a rest, while waiting).
-class _Lines extends StatelessWidget {
+class _Lines extends StatefulWidget {
   const _Lines({
     required this.lines,
     required this.active,
@@ -176,18 +176,34 @@ class _Lines extends StatelessWidget {
   final bool playing;
 
   @override
+  State<_Lines> createState() => _LinesState();
+}
+
+class _LinesState extends State<_Lines> {
+  /// Counts the lines shown. The key of what is shown is this and not the number of the line: the time of the song may
+  /// waver at the edge of two lines (1, 2, 1, 2), and the switcher then holds the same line twice on its way out.
+  int _shown = 0;
+
+  @override
+  void didUpdateWidget(_Lines old) {
+    super.didUpdateWidget(old);
+    if (old.active != widget.active) _shown++;
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final _Lines(:lines, :active, :positionMs, :playing) = widget;
     final p = context.palette;
     final theme = Theme.of(context).textTheme;
-    final now = active == null || lines.isEmpty ? '' : lines[active!].text;
+    final now = active == null || lines.isEmpty ? '' : lines[active].text;
     // How long the line lasts: until the next one begins, or a while for the last
     var duration = 6000;
-    if (active != null && active! + 1 < lines.length) {
-      duration = lines[active! + 1].ms - lines[active!].ms;
+    if (active != null && active + 1 < lines.length) {
+      duration = lines[active + 1].ms - lines[active].ms;
     }
     final elapsed = active == null || lines.isEmpty
         ? 0
-        : positionMs - lines[active!].ms;
+        : positionMs - lines[active].ms;
     return AnimatedSwitcher(
       duration: Motion.of(context, Motion.medium),
       layoutBuilder: (current, previous) => Stack(
@@ -195,7 +211,7 @@ class _Lines extends StatelessWidget {
         children: [...previous, ?current],
       ),
       child: KeyedSubtree(
-        key: ValueKey(active),
+        key: ValueKey(_shown),
         child: now.isEmpty
             ? const _Dots()
             : _RunningLine(

@@ -30,6 +30,7 @@ import '../widgets/artwork.dart';
 import '../widgets/motion.dart';
 import '../widgets/page_width.dart';
 import '../widgets/play_actions.dart';
+import '../widgets/root_title.dart';
 import '../widgets/play_row.dart';
 import '../widgets/queue_actions.dart';
 import '../widgets/sheet_tile.dart';
@@ -159,7 +160,8 @@ class _RecapScreenState extends State<RecapScreen> {
         padding: SideInset.paddingOf(context),
         child: Scaffold(
           backgroundColor: Colors.transparent,
-          appBar: AppBar(clipBehavior: Clip.none, toolbarHeight: RoundBackButton.barHeight, leadingWidth: RoundBackButton.barWidth, leading: const RoundBackButton(), title: Text(S.recapTitle)),
+          appBar: AppBar(clipBehavior: Clip.none, toolbarHeight: RoundBackButton.barHeight, leadingWidth: RoundBackButton.barWidth, leading: const RoundBackButton()),
+          extendBodyBehindAppBar: true,
           body: SideInset(
             left: 0,
             child: PageWidth(
@@ -198,11 +200,17 @@ class _Body extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, box) {
         final wide = box.maxWidth >= 720;
-        return ListView(
-          padding: EdgeInsets.only(bottom: HomeShell.bottomInsetOf(context) + 12),
+        // The page goes up behind the bar of its Back, whose height is in the padding then
+        final bar = MediaQuery.paddingOf(context).top;
+        final list = ListView(
+          padding: EdgeInsets.only(top: bar, bottom: HomeShell.bottomInsetOf(context) + 12),
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
+              padding: const EdgeInsets.fromLTRB(20, 4, 20, 14),
+              child: Text(S.recapTitle, style: theme.headlineLarge),
+            ),
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
               child: _Periods(controller: controller, onChoose: onChoose),
             ),
             if (!controller.recording) _Notice(icon: Icons.pause_circle_outline_rounded, text: S.recapOff),
@@ -333,6 +341,15 @@ class _Body extends StatelessWidget {
                 RecapEarlierSection(importer: AppScope.of(context).library.recapImport!, heading: (title) => _Section(title: title)),
             ],
           ],
+        );
+        return SmallTitle(
+          title: S.recapTitle,
+          top: bar - RoundBackButton.barHeight + 8,
+          height: 48,
+          after: 52,
+          start: 48,
+          end: 64,
+          child: list,
         );
       },
     );
@@ -557,9 +574,12 @@ class _Periods extends StatelessWidget {
       selected: selected,
       onSelected: (_) => onTap(),
     );
-    return Wrap(
+    // One row that scrolls, as every row of chips of the app is
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+      child: Row(
       spacing: 8,
-      runSpacing: 4,
       children: [
         chip(S.recapWeeks4, period == RecapPeriod.weeks4, () => controller.select(RecapPeriod.weeks4), key: const ValueKey('recap-weeks4')),
         chip(S.recapMonth, period == RecapPeriod.month, () => controller.select(RecapPeriod.month), key: const ValueKey('recap-month')),
@@ -567,6 +587,7 @@ class _Periods extends StatelessWidget {
         chip(S.recapAllTime, period == RecapPeriod.all, () => controller.select(RecapPeriod.all), key: const ValueKey('recap-all')),
         chip(period == RecapPeriod.custom ? _rangeLabel(controller) : S.recapChoose, period == RecapPeriod.custom, onChoose, key: const ValueKey('recap-choose')),
       ],
+      ),
     );
   }
 }
@@ -806,27 +827,32 @@ class _Section extends StatelessWidget {
 
 /// A cover with its place in the list on the corner.
 class RankedCover extends StatelessWidget {
-  const RankedCover({super.key, required this.url, required this.rank});
+  const RankedCover({super.key, required this.url, required this.rank, this.round = false});
 
   final String? url;
   final int rank;
+
+  /// The picture of an artist: a disc, with its place on a mark that stands clear of the edge.
+  final bool round;
 
   @override
   Widget build(BuildContext context) {
     return Stack(
       clipBehavior: Clip.none,
       children: [
-        Artwork(url: url, size: 54),
+        Artwork(url: url, size: 54, radius: round ? 27 : SapocheTheme.artworkRadius),
         Positioned(
           left: 0,
           top: 0,
           child: DecoratedBox(
             decoration: BoxDecoration(
               color: Colors.black.withValues(alpha: 0.72),
-              borderRadius: const BorderRadius.only(
-                topLeft: Radius.circular(SapocheTheme.artworkRadius),
-                bottomRight: Radius.circular(8),
-              ),
+              borderRadius: round
+                  ? BorderRadius.circular(9)
+                  : const BorderRadius.only(
+                      topLeft: Radius.circular(SapocheTheme.artworkRadius),
+                      bottomRight: Radius.circular(8),
+                    ),
             ),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
@@ -860,7 +886,7 @@ class _ArtistRow extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
           child: Row(
             children: [
-              Artwork(url: artist.thumb, size: 54, radius: 27),
+              RankedCover(url: artist.thumb, rank: rank, round: true),
               const SizedBox(width: 14),
               Expanded(
                 child: Column(
@@ -872,7 +898,6 @@ class _ArtistRow extends StatelessWidget {
                   ],
                 ),
               ),
-              Text('$rank', style: theme.bodyLarge?.copyWith(color: p.textTertiary)),
             ],
           ),
         ),

@@ -60,6 +60,7 @@ class _AlertRoute<T> extends DialogRoute<T> with _Paced<T> {
     required super.builder,
     required super.themes,
     required super.barrierDismissible,
+    super.barrierColor,
     required this.pace,
   }) : super(traversalEdgeBehavior: TraversalEdgeBehavior.closedLoop);
 
@@ -80,20 +81,82 @@ class _AlertRoute<T> extends DialogRoute<T> with _Paced<T> {
     Widget child,
   ) => GlassFadeTransition(
     opacity: animation.drive(pace.opacity),
-    child: pace == MotionPace.full
-        ? AnimatedBuilder(
-            animation: animation,
-            // It comes from a little larger and goes where it stands
-            builder: (context, child) => Transform.scale(
-              scale: animation.status == AnimationStatus.reverse
-                  ? 1
-                  : 1.12 - 0.12 * Motion.smooth.transform(animation.value),
-              child: child,
-            ),
-            child: child,
-          )
-        : child,
+    child: _settling(animation, child),
   );
+
+  Widget _settling(Animation<double> animation, Widget child) =>
+      pace == MotionPace.full
+      ? AnimatedBuilder(
+          animation: animation,
+          // It comes from a little larger and goes where it stands
+          builder: (context, child) => Transform.scale(
+            scale: animation.status == AnimationStatus.reverse
+                ? 1
+                : 1.12 - 0.12 * Motion.smooth.transform(animation.value),
+            child: child,
+          ),
+          child: child,
+        )
+      : child;
+}
+
+/// A sheet in a wide window ([SheetCard]): it comes and goes as an alert does, in the middle. One opened from another
+/// takes its place, which comes back when it closes, and the page is made darker only once.
+Future<T?> showSheetCard<T>({
+  required BuildContext context,
+  required WidgetBuilder builder,
+  required bool useRootNavigator,
+  required bool onGlass,
+  Color? shade,
+}) {
+  final navigator = Navigator.of(context, rootNavigator: useRootNavigator);
+  return navigator.push(
+    _CardRoute<T>(
+      context: context,
+      builder: builder,
+      themes: InheritedTheme.capture(from: context, to: navigator.context),
+      barrierColor: ModalRoute.of(context) is _CardRoute
+          ? Colors.transparent
+          : shade ?? Colors.black54,
+      onGlass: onGlass,
+      pace: Motion.pace(context),
+    ),
+  );
+}
+
+class _CardRoute<T> extends _AlertRoute<T> {
+  _CardRoute({
+    required super.context,
+    required super.builder,
+    required super.themes,
+    required super.barrierColor,
+    required super.pace,
+    required this.onGlass,
+  }) : super(barrierDismissible: true);
+
+  /// Whether the card's ground is glass, and not one it draws itself.
+  final bool onGlass;
+
+  @override
+  bool canTransitionTo(TransitionRoute<dynamic> nextRoute) =>
+      nextRoute is _CardRoute;
+
+  @override
+  Widget buildTransitions(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) {
+    final opacity = AnimationMin(
+      animation.drive(pace.opacity),
+      ReverseAnimation(secondaryAnimation),
+    );
+    final moved = _settling(animation, child);
+    return onGlass
+        ? GlassFadeTransition(opacity: opacity, child: moved)
+        : FadeTransition(opacity: opacity, child: moved);
+  }
 }
 
 /// Where a menu of the size [menu] goes in a window of the size [window], told once it is laid out: at the top of the

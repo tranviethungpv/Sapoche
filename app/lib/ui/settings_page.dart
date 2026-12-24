@@ -57,6 +57,7 @@ import 'widgets/library_lost_notice.dart';
 import 'widgets/page_width.dart';
 import 'widgets/play_row.dart';
 import 'widgets/release_notes_text.dart';
+import 'widgets/root_title.dart';
 import 'widgets/scroll_edge.dart';
 import 'widgets/text_dialog.dart';
 import 'widgets/focus_nav.dart';
@@ -2564,7 +2565,15 @@ class _SettingsList extends StatelessWidget {
       child: Stack(
         clipBehavior: Clip.none,
         children: [
-          ListView(
+          SmallTitle(
+            title: title,
+            // Beside the button, which stands 8 under the status bar
+            top: top,
+            height: 48,
+            after: back ? 52 : 44,
+            start: back ? 48 : 0,
+            end: back ? 64 : 16,
+            child: ListView(
             physics: const AlwaysScrollableScrollPhysics(),
             // The mini player and the tab bar are drawn over the end of the page: it scrolls clear of them, so the
             // last button (Install, Download) can be reached however long the text above it is
@@ -2584,6 +2593,7 @@ class _SettingsList extends StatelessWidget {
               ),
               ...children,
             ],
+            ),
           ),
           // Stationary floating Liquid Glass back button so Settings content scrolls underneath it, as on iOS 26
           if (back)

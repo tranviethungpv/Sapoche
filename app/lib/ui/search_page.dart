@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'widgets/glass.dart';
 import 'widgets/liquid/glass_field.dart';
@@ -1167,7 +1168,8 @@ class _Message extends StatelessWidget {
     final p = context.palette;
     final theme = Theme.of(context).textTheme;
     return Center(
-      child: Padding(
+      // In a low window the words and the button are higher than what is left of it
+      child: SingleChildScrollView(
         padding: EdgeInsets.fromLTRB(
           40,
           0,
@@ -1238,8 +1240,8 @@ class _FilterChip extends StatelessWidget {
   }
 }
 
-/// The moods YouTube Music offers (Relax, Workout, Focus...), as the tiles Apple Music's Search browses by, in shades of
-/// the app's accent rather than in colours of their own; a touch opens what suits the mood.
+/// The moods YouTube Music offers (Relax, Workout, Focus...), as the tiles Apple Music's Search browses by, each in a
+/// colour of its own; a touch opens what suits the mood.
 class _MoodGrid extends StatelessWidget {
   const _MoodGrid({required this.moods});
 
@@ -1262,11 +1264,7 @@ class _MoodGrid extends StatelessWidget {
           child: LayoutBuilder(
             builder: (context, box) {
               const gap = 10.0;
-              final columns = box.maxWidth >= 900
-                  ? 4
-                  : box.maxWidth >= 600
-                  ? 3
-                  : 2;
+              final columns = moodColumns(moods.length, box.maxWidth);
               final width = (box.maxWidth - gap * (columns - 1)) / columns;
               return Wrap(
                 spacing: gap,
@@ -1344,11 +1342,29 @@ class _MoodTile extends StatelessWidget {
   }
 }
 
-/// The colour of the [index]th mood tile: the hue of the accent (pink, or the one picked) turned a little either way,
-/// as deep as white words need to keep 4.5:1 on it, in both themes.
+/// How many tiles of [count] stand side by side in [width]: the number nearest to the usual one that leaves no row
+/// short, if there is one with tiles wide enough for their words.
+@visibleForTesting
+int moodColumns(int count, double width) {
+  final usual = width >= 900
+      ? 4
+      : width >= 600
+      ? 3
+      : 2;
+  final most = math.min(6, width ~/ 170);
+  for (var off = 0; off < 5; off++) {
+    for (final columns in [usual + off, usual - off]) {
+      if (columns >= 2 && columns <= most && count % columns == 0) return columns;
+    }
+  }
+  return usual;
+}
+
+/// The colour of the [index]th mood tile: the first is the hue of the accent (pink, or the one picked), and the others
+/// go round from it far enough to be told apart. As deep as white words need to keep 4.5:1 on it, in both themes.
 Color moodTone(Palette p, int index) {
-  const turns = [0.0, -18.0, 14.0, -32.0, 26.0, -8.0];
-  const lights = [0.40, 0.34, 0.38, 0.32, 0.36, 0.42];
+  const turns = [0.0, -76.0, 32.0, -140.0, -36.0, -112.0, 56.0, -168.0, -56.0, -96.0];
+  const lights = [0.46, 0.48, 0.42, 0.36, 0.44, 0.44];
   final hue = HSLColor.fromColor(p.primary).hue;
   var tone = HSLColor.fromAHSL(
     1,

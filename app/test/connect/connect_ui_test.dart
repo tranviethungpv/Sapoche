@@ -117,7 +117,14 @@ void main() {
         // Lit up, and saying which device
         expect(tip(S.playOnDevice('Living room')), findsOneWidget);
         expect(tip(S.playOn), findsNothing);
-        expect(find.text(S.playingOn('Living room')), findsWidgets);
+        // The name of the device is the button's to say, not a line of the player's
+        expect(
+          find.descendant(
+            of: find.byType(NowPlayingPage),
+            matching: find.text(S.playingOn('Living room')),
+          ),
+          findsNothing,
+        );
         // The volume is the other device's, also in a browser
         expect(find.byType(VolumeBar), findsOneWidget);
         // The song and the queue are the playing device's
@@ -165,18 +172,11 @@ void main() {
         await resize(tester, 844, 390);
         expect(tester.takeException(), isNull);
         final page = find.byType(NowPlayingPage);
-        expect(find.descendant(of: page, matching: find.text(S.playingOn('Living room'))), findsOneWidget);
+        expect(find.descendant(of: page, matching: find.text(S.playingOn('Living room'))), findsNothing);
         final button = find.descendant(of: page, matching: find.byType(ConnectButton));
-        if (button.evaluate().isNotEmpty) {
-          await tester.tap(button);
-        } else {
-          // The face of the cards has no row of icons on a phone: the devices are in the menu of the song
-          await tester.tap(find.descendant(of: page, matching: find.byType(PlayerMoreButton)));
-          await tester.pumpAndSettle();
-          await tester.ensureVisible(find.text(S.playOnDevice('Living room')));
-          await tester.pumpAndSettle();
-          await tester.tap(find.text(S.playOnDevice('Living room')));
-        }
+        expect(button, findsOneWidget, reason: 'lit, and says which device');
+        expect(find.descendant(of: page, matching: tip(S.playOnDevice('Living room'))), findsOneWidget);
+        await tester.tap(button);
         await tester.pumpAndSettle();
         expect(find.byType(ConnectSheet), findsOneWidget);
       });

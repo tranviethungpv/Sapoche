@@ -621,6 +621,8 @@ class _NowCard extends StatelessWidget {
           // The play button and the sync chip are inside the card: with a focus of its own the card would be nearer to
           // every arrow than they are. The remote's place for opening the player is the song, below
           canRequestFocus: false,
+          // Nor for a screen reader, which has the song with its name
+          excludeFromSemantics: true,
           onTap: PlayerSheetScope.of(context).open,
           child: Container(
             padding: const EdgeInsets.all(12),

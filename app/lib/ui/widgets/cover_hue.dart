@@ -39,7 +39,7 @@ abstract final class CoverHue {
     late final ImageStreamListener listener;
     listener = ImageStreamListener(
       (info, _) {
-        if (!done.isCompleted) done.complete(info.image.clone());
+        if (!done.isCompleted) done.complete(pixelsOf(info)?.clone());
         info.dispose();
         stream.removeListener(listener);
       },

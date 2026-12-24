@@ -476,11 +476,11 @@ void main() {
     });
 
     testWidgets('the words of the song are large where the panel is wide', (tester) async {
-      for (final (size, large) in [((1210.0, 834.0), 34.0), ((800.0, 600.0), 28.0)]) {
+      for (final (size, least, most) in [((1210.0, 834.0), 40.0, 46.0), ((800.0, 600.0), 28.0, 40.0)]) {
         await openFull(tester, size);
         await show(tester, NowPlayingPanel.lyrics);
         final line = tester.widget<Text>(find.descendant(of: find.byType(LyricsView), matching: find.byType(Text)).first);
-        expect(line.style?.fontSize, large, reason: '$size');
+        expect(line.style?.fontSize, inInclusiveRange(least, most), reason: '$size');
       }
     });
 

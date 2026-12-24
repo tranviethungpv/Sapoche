@@ -306,7 +306,6 @@ class _TallState extends State<_Tall> {
                     kind: ToolbarKind.face,
                   ),
                   if (controllingAnother(context)) ...[
-                    DeviceLine(controller: _c),
                     const SizedBox(height: 4),
                     VolumeBar(controller: _c),
                   ],

@@ -108,7 +108,7 @@ void main() {
   );
 
   testWidgets(
-    'Full cover player uses 18 w600 title, 18 w400 artist and year, and 22 dp outlined toolbar icons',
+    'Full cover player uses 18 w600 title, 18 w400 artist and year, and 26 dp outlined toolbar icons',
     (tester) async {
       final (backend, _) = await pumpApp(
         tester,
@@ -181,7 +181,7 @@ void main() {
           matching: find.byIcon(CupertinoIcons.list_bullet),
         ),
       );
-      expect(queueIcon.size, 22);
+      expect(queueIcon.size, 26);
     },
   );
 

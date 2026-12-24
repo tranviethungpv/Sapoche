@@ -263,7 +263,14 @@ class _ContentState extends State<_Content> {
                 shape: BoxShape.circle,
                 color: p.primaryContainer,
               ),
-              child: Icon(CupertinoIcons.person_fill, size: 54, color: p.primary),
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  Icon(CupertinoIcons.person_fill, size: 54, color: p.primary),
+                  // A browser may have a picture it can show here and not melt into the page
+                  Artwork(url: _page.thumb, size: 124, radius: 62, blank: true),
+                ],
+              ),
             ),
           ),
           bottom: headerBottom,

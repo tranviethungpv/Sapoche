@@ -31,6 +31,7 @@ class TrackMenu extends StatelessWidget {
     this.leadOf,
     this.extra = const [],
     this.onExtra,
+    this.iconSize,
   });
 
   final Track track;
@@ -45,6 +46,9 @@ class TrackMenu extends StatelessWidget {
   /// Lines of the place the menu is in (the player), before the song's info, and what a touch on one does.
   final List<MenuLine> extra;
   final void Function(String value)? onExtra;
+
+  /// Of the dots; 24 when null.
+  final double? iconSize;
 
   @override
   Widget build(BuildContext context) {
@@ -154,6 +158,7 @@ class TrackMenu extends StatelessWidget {
       // The row this is in opens it from a right click
       menuKey: RowMenuKey.maybeOf(context),
       track: track,
+      iconSize: iconSize,
       lines: lines,
       onSelected: (value) => switch (value) {
         'next' => onPlayNext?.call(),
