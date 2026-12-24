@@ -184,21 +184,19 @@ class CoverSpring extends Curve {
 }
 
 /// Where a cover melts into the colours behind it: from [footSolid] of its height down to [footClear] it fades out, and
-/// from [rightSolid] of its width to [rightClear]. 1 and 1 is no melt on that edge. [footShade] is how much of its light
-/// the picture has lost by the time its foot is gone: words stand over the last of it, and a white cover would drown them.
+/// from [rightSolid] of its width to [rightClear]. 1 and 1 is no melt on that edge.
 @immutable
 class CoverMelt {
   const CoverMelt({
     this.footSolid = 1,
     this.footClear = 1,
-    this.footShade = 0,
     this.rightSolid = 1,
     this.rightClear = 1,
   });
 
   static const none = CoverMelt();
 
-  final double footSolid, footClear, footShade, rightSolid, rightClear;
+  final double footSolid, footClear, rightSolid, rightClear;
 
   bool get melts => footSolid < 0.999 || rightSolid < 0.999;
 
@@ -207,52 +205,32 @@ class CoverMelt {
     return CoverMelt(
       footSolid: l(a.footSolid, b.footSolid),
       footClear: l(a.footClear, b.footClear),
-      footShade: l(a.footShade, b.footShade),
       rightSolid: l(a.rightSolid, b.rightSolid),
       rightClear: l(a.rightClear, b.rightClear),
     );
   }
 
-  /// The mask of one edge, for a [ShaderMask] with [BlendMode.dstIn].
-  static Shader _edge(Rect rect, bool foot, double solid, double clear) =>
-      LinearGradient(
-        begin: foot ? Alignment.topCenter : Alignment.centerLeft,
-        end: foot ? Alignment.bottomCenter : Alignment.centerRight,
-        colors: const [Color(0xFF000000), Color(0xFF000000), Color(0x00000000)],
-        stops: [0, solid, math.max(solid, clear)],
-      ).createShader(rect);
+  /// The mask of the right edge.
+  Shader _right(Rect rect) => LinearGradient(
+    colors: const [Color(0xFF000000), Color(0xFF000000), Color(0x00000000)],
+    stops: [0, rightSolid, math.max(rightSolid, rightClear)],
+  ).createShader(rect);
 
-  /// How much of the picture is seen at [y] of its height, and how much of its own light it has there: both ease off.
-  ({double seen, double light}) footAt(double y) {
-    final span = footClear - footSolid;
-    final t = span <= 0
-        ? (y < footSolid ? 0.0 : 1.0)
-        : ((y - footSolid) / span).clamp(0.0, 1.0);
-    final eased = t * t * (3 - 2 * t);
-    return (seen: 1 - eased, light: 1 - footShade * eased);
-  }
-
-  /// The mask of the foot where the picture darkens as it goes, for a [ShaderMask] with [BlendMode.modulate]: the grey
-  /// of each stop takes the light and its alpha the picture.
-  Shader _shadedFoot(Rect rect) {
+  /// The mask of the foot, for a [ShaderMask] with [BlendMode.dstIn]: it eases off, with no line where it begins or ends.
+  Shader _foot(Rect rect) {
     const steps = 8;
-    final stops = [
-      for (var i = 0; i <= steps; i++)
-        footSolid + (footClear - footSolid) * i / steps,
-    ];
+    double seen(double t) => 1 - t * t * (3 - 2 * t);
     return LinearGradient(
       begin: Alignment.topCenter,
       end: Alignment.bottomCenter,
       colors: [
-        for (final y in stops)
-          Color.from(
-            alpha: footAt(y).seen,
-            red: footAt(y).light,
-            green: footAt(y).light,
-            blue: footAt(y).light,
-          ),
+        for (var i = 0; i <= steps; i++)
+          Color.from(alpha: seen(i / steps), red: 0, green: 0, blue: 0),
       ],
-      stops: stops,
+      stops: [
+        for (var i = 0; i <= steps; i++)
+          footSolid + (math.max(footSolid, footClear) - footSolid) * i / steps,
+      ],
     ).createShader(rect);
   }
 
@@ -261,17 +239,15 @@ class CoverMelt {
     var w = child;
     if (footSolid < 0.999) {
       w = ShaderMask(
-        blendMode: footShade > 0 ? BlendMode.modulate : BlendMode.dstIn,
-        shaderCallback: (r) => footShade > 0
-            ? _shadedFoot(r)
-            : _edge(r, true, footSolid, footClear),
+        blendMode: BlendMode.dstIn,
+        shaderCallback: _foot,
         child: w,
       );
     }
     if (rightSolid < 0.999) {
       w = ShaderMask(
         blendMode: BlendMode.dstIn,
-        shaderCallback: (r) => _edge(r, false, rightSolid, rightClear),
+        shaderCallback: _right,
         child: w,
       );
     }

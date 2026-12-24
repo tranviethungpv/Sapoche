@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:sapoche/ui/widgets/glass.dart';
 import 'package:flutter/material.dart';
@@ -523,18 +521,12 @@ void main() {
         of: find.byType(AppleMusicPlayer),
         matching: find.byType(ImageFiltered),
       );
-      // The other one is at the foot of the cover, under the song's name
-      expect(blur, findsNWidgets(2));
-      Rect maskOf(Finder of) => tester.getRect(
-        find.ancestor(of: of, matching: find.byType(ShaderMask)).first,
-      );
-      final top = maskOf(blur.last);
-      expect(top.top, 0);
-      expect(top.height, 24 + 40);
-      final foot = maskOf(blur.first);
-      final name = tester.getRect(find.text('Song 0').last);
-      expect(foot.top, lessThan(name.top));
-      expect(foot.bottom, greaterThan(name.bottom));
+      expect(blur, findsOneWidget);
+      final mask = find.ancestor(of: blur, matching: find.byType(ShaderMask));
+      expect(mask, findsWidgets);
+      final reach = tester.getSize(mask.first).height;
+      expect(reach, 24 + 40);
+      expect(tester.getTopLeft(mask.first).dy, 0);
     });
 
     testWidgets('the comments open from the "…" of the song', (tester) async {
@@ -854,21 +846,6 @@ void main() {
         expect(cover.bottom, greaterThan(tester.getRect(find.text('Song 0').last).top), reason: '$size');
       });
     }
-
-    test('white words over the foot of a white cover are read', () {
-      // The lightest the colours behind may be (`CoverGlow`, vivid and dark), and the name 48 high at the foot
-      const behind = 0.120;
-      double channel(double luminance) => luminance <= 0.0031308
-          ? luminance * 12.92
-          : 1.055 * math.pow(luminance, 1 / 2.4) - 0.055;
-      double luminance(double c) =>
-          c <= 0.04045 ? c / 12.92 : math.pow((c + 0.055) / 1.055, 2.4).toDouble();
-      for (final height in [300.0, 420.0, 520.0, 660.0]) {
-        final foot = FullCoverPicture.footMelt(height).footAt((height - 48) / height);
-        final seen = foot.seen * foot.light + (1 - foot.seen) * channel(behind);
-        expect(1.05 / (luminance(seen) + 0.05), greaterThanOrEqualTo(4.5), reason: '$height');
-      }
-    });
 
     testWidgets('on the cards the song stands close to the seek bar', (
       tester,

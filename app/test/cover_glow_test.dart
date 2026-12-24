@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -76,6 +77,49 @@ Future<List<int>> pixelAt(ui.Image image, int x, int y) async {
 }
 
 void main() {
+  group('what goes on under the full cover', () {
+    double linear(int c) {
+      final v = c / 255;
+      return v <= 0.04045 ? v / 12.92 : math.pow((v + 0.055) / 1.055, 2.4).toDouble();
+    }
+
+    double light(List<int> p) =>
+        0.2126 * linear(p[0]) + 0.7152 * linear(p[1]) + 0.0722 * linear(p[2]);
+
+    testWidgets('of a white cover, is read under white words from the name of the song down', (tester) async {
+      await tester.runAsync(() async {
+        final below = await CoverGlow.renderBelow(await solid(255, 255, 255));
+        expect(below.height, CoverGlow.belowHeight);
+        // The upper part is as light as the cover: the sharp picture over it melts into it with no step
+        expect(light(await pixelAt(below, 24, 14)), greaterThan(0.75));
+        // On the shortest phone the name begins at 0.84 of the cover
+        for (var y = (0.84 * CoverGlow.belowCover).ceil(); y < CoverGlow.belowHeight; y++) {
+          expect(1.05 / (light(await pixelAt(below, 24, y)) + 0.05), greaterThanOrEqualTo(4.5), reason: 'row $y');
+        }
+      });
+    });
+
+    testWidgets('keeps the colour of a dark cover, and eases from row to row', (tester) async {
+      await tester.runAsync(() async {
+        final dark = await CoverGlow.renderBelow(await solid(20, 60, 50));
+        expect(await pixelAt(dark, 24, 20), [20, 60, 50, 255]);
+        // Under the name its colours are brought up, and it is as light as it was: nothing is darkened
+        final foot = await pixelAt(dark, 24, 41);
+        expect(foot[3], 255);
+        expect(light(foot), closeTo(light([20, 60, 50]), 0.006));
+        expect(foot[1] - foot[0], greaterThanOrEqualTo(40), reason: 'not duller than the cover');
+        final white = await CoverGlow.renderBelow(await solid(255, 255, 255));
+        var last = await pixelAt(white, 24, 0);
+        for (var y = 1; y < CoverGlow.belowHeight; y++) {
+          final now = await pixelAt(white, 24, y);
+          expect((now[1] - last[1]).abs(), lessThan(18), reason: 'row $y');
+          last = now;
+        }
+        expect(last[3], lessThan(3), reason: 'gone at its foot, with no edge there');
+      });
+    });
+  });
+
   group('the numbers behind it', () {
     test('a pale cover is darkened a lot, a dark one hardly at all', () {
       expect(CoverGlow.darkening(0.95), lessThan(0.4));

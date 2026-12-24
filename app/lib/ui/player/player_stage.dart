@@ -249,6 +249,12 @@ class PlayerPanelStage extends StatelessWidget {
     final look = PlayerLookScope.of(context);
     const margin = playerMargin;
     final side = compact ? 16.0 : margin;
+    // On a phone the full cover has the small cover, the names and the star as large as Apple Music: 79 of a width of 440.
+    // Not in a low window, where the panel needs the room
+    final window = MediaQuery.sizeOf(context);
+    final large =
+        look.style == PlayerStyle.appleMusic && !compact && window.height >= 700;
+    final small = large ? (window.width * 79 / 440).clamp(56.0, 80.0) : 56.0;
     return Column(
       children: [
         StaysPut(
@@ -270,16 +276,22 @@ class PlayerPanelStage extends StatelessWidget {
                     child: MorphSlot(
                       url: current.thumb,
                       radius: compact ? 6 : 10,
-                      natural: compact ? 40 : 56,
+                      natural: compact ? 40 : small,
                       child: Artwork(
                         url: current.thumb,
-                        size: compact ? 40 : 56,
+                        size: compact ? 40 : small,
                         radius: compact ? 6 : 10,
                       ),
                     ),
                   ),
                 ),
-                SizedBox(width: compact ? 8 : 12),
+                SizedBox(
+                  width: compact
+                      ? 8
+                      : large
+                      ? 14
+                      : 12,
+                ),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -290,13 +302,18 @@ class PlayerPanelStage extends StatelessWidget {
                             ? theme.titleSmall?.copyWith(
                                 fontWeight: FontWeight.w700,
                               )
-                            : theme.titleMedium,
+                            : theme.titleMedium?.copyWith(
+                                fontSize: large ? 18 : null,
+                              ),
                         rounds: MarqueeText.playerRounds,
                       ),
                       MarqueeText(
                         current.artist,
                         style: (compact ? theme.bodySmall : theme.bodyMedium)
-                            ?.copyWith(color: p.textSecondary),
+                            ?.copyWith(
+                              color: p.textSecondary,
+                              fontSize: large ? 16 : null,
+                            ),
                         rounds: MarqueeText.playerRounds,
                       ),
                     ],
@@ -304,13 +321,18 @@ class PlayerPanelStage extends StatelessWidget {
                 ),
                 LikeButton(
                   track: current,
-                  size: compact ? 22 : 24,
+                  size: compact
+                      ? 22
+                      : large
+                      ? 27
+                      : 24,
                   star: look.star,
                 ),
                 PlayerMoreButton(
                   controller: controller,
                   current: current,
                   compact: compact,
+                  iconSize: large ? 27 : null,
                 ),
               ],
             ),

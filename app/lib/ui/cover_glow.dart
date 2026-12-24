@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/widgets.dart';
 
+import 'widgets/artwork.dart' show barlessThumbnail;
 import 'widgets/cached_cover.dart';
 
 /// The soft, blurred picture of a cover that lights the full player's background, the way Apple Music does: the
@@ -77,6 +78,11 @@ class CoverGlow {
 
   static int _linearToChannel(double v) =>
       _linearToSrgb[(v.clamp(0.0, 1.0) * (_linearLutSize - 1)).round()];
+
+  /// Size of the picture of what goes on under the full cover ([renderBelow]): the whole cover, a square of
+  /// [belowCover], and as much again as the foot of the player is long.
+  static const belowCover = 48;
+  static const belowHeight = 84;
 
   /// Size of the picture of a page. Its shape does not matter: it is made of a few soft patches of
   /// colour, which stay soft however far they are stretched.
@@ -231,15 +237,21 @@ class CoverGlow {
   static Future<ui.Image?> top(String url, {bool light = false}) =>
       _of(url, light, page: true, fades: true);
 
+  /// The cover at [url] going on under itself, for the player of the full cover: see [renderBelow].
+  static Future<ui.Image?> below(String url) => _of(url, false, below: true);
+
   static Future<ui.Image?> _of(
     String url,
     bool light, {
+    bool below = false,
     bool page = false,
     bool fades = false,
     bool vivid = false,
   }) {
     final key =
-        '${fades
+        '${below
+            ? 'below '
+            : fades
             ? 'top '
             : page
             ? 'page '
@@ -254,6 +266,7 @@ class CoverGlow {
       final image = await _make(
         url,
         light,
+        below: below,
         page: page,
         fades: fades,
         vivid: vivid,
@@ -276,14 +289,20 @@ class CoverGlow {
   static Future<ui.Image?> _make(
     String url,
     bool light, {
+    bool below = false,
     bool page = false,
     bool fades = false,
     bool vivid = false,
   }) async {
-    final small = await _load(url);
+    final small = await _load(
+      below ? barlessThumbnail(url) : url,
+      squeezed: !below,
+    );
     if (small == null) return null;
     try {
-      return page
+      return below
+          ? await renderBelow(small)
+          : page
           ? await renderPage(small, light: light, fades: fades)
           : await render(small, light: light, vivid: vivid);
     } finally {
@@ -291,12 +310,13 @@ class CoverGlow {
     }
   }
 
-  static Future<ui.Image?> _load(String url) async {
+  /// The cover at [url], small: [squeezed] into a square, or in its own shape.
+  static Future<ui.Image?> _load(String url, {bool squeezed = true}) async {
     final completer = Completer<ui.Image?>();
     final stream = ResizeImage(
       CachedCover(url),
       width: _side,
-      height: _side,
+      height: squeezed ? _side : null,
       allowUpscaling: false,
     ).resolve(ImageConfiguration.empty);
     late final ImageStreamListener listener;
@@ -367,6 +387,130 @@ class CoverGlow {
     final image = await picture.toImage(width, height);
     picture.dispose();
     return vivid ? _toneVivid(image, light: light) : image;
+  }
+
+  /// How light (in linear light, 0 to 1) the picture of [renderBelow] may be at [y], in heights of the cover: as it is
+  /// over the upper part, where the sharp cover hides it, then eased down to what white words need by the name of the
+  /// song, and a little further under the buttons.
+  static double belowCap(double y) {
+    double ease(double from, double to) {
+      final t = ((y - from) / (to - from)).clamp(0.0, 1.0);
+      return t * t * (3 - 2 * t);
+    }
+
+    // In steps the eye sees as even, over as much of the cover as there is: begun later, a white cover had a dark band
+    // over the name
+    final t = ((y - 0.2) / 0.64).clamp(0.0, 1.0);
+    final root = 1.3 + (0.39 - 1.3) * (0.6 * t + 0.4 * ease(0.2, 0.84));
+    return math.pow(root - 0.05 * ease(0.86, 1.15), 2.2).toDouble();
+  }
+
+  /// How much of it is seen at [y]: all of it down to the song's name, then less and less, into the colours behind.
+  static double belowSeen(double y) {
+    final t = ((y - 0.88) / (belowHeight / belowCover - 0.98)).clamp(0.0, 1.0);
+    return 1 - t * t * (3 - 2 * t);
+  }
+
+  /// [cover] blurred, and under its foot its mirror image blurred more: laid where the sharp cover is, it is what the
+  /// foot of that cover melts into, so that the colours run on down behind the buttons with no line where the picture
+  /// ends, as in Apple Music. Only what is too light for white words is darkened ([belowCap]): a dark cover keeps all of
+  /// its colour. Public so that it can be tested with a made-up cover.
+  static Future<ui.Image> renderBelow(ui.Image cover) async {
+    const side = belowCover;
+    const wide = Size(side + 0.0, belowHeight + 0.0);
+    Future<ui.Image> draw(void Function(Canvas canvas) paint) async {
+      final recorder = ui.PictureRecorder();
+      paint(Canvas(recorder));
+      final picture = recorder.endRecording();
+      final image = await picture.toImage(side, belowHeight);
+      picture.dispose();
+      return image;
+    }
+
+    // The square in the middle of the picture, as the player crops it
+    final least = math.min(cover.width, cover.height).toDouble();
+    final src = Rect.fromCenter(
+      center: Offset(cover.width / 2, cover.height / 2),
+      width: least,
+      height: least,
+    );
+    const place = Rect.fromLTWH(0, 0, side + 0.0, side + 0.0);
+    final sharp = await draw((canvas) {
+      final paint = Paint()..filterQuality = FilterQuality.medium;
+      canvas
+        ..drawImageRect(cover, src, place, paint)
+        ..translate(0, side * 2)
+        ..scale(1, -1)
+        ..drawImageRect(cover, src, place, paint);
+    });
+    final whole = Offset.zero & wide;
+    Paint blurred(double sigma) => Paint()
+      ..imageFilter = ui.ImageFilter.blur(
+        sigmaX: sigma,
+        sigmaY: sigma,
+        tileMode: TileMode.clamp,
+      );
+    final soft = await draw(
+      (canvas) => canvas
+        ..drawImage(sharp, Offset.zero, blurred(1.6))
+        ..saveLayer(whole, Paint())
+        ..drawImage(
+          sharp,
+          Offset.zero,
+          // Averaged this far, colours turn dull
+          blurred(7)..colorFilter = ColorFilter.matrix(
+            tint(1, saturation: _vividDarkSaturation),
+          ),
+        )
+        ..drawRect(
+          whole,
+          Paint()
+            ..blendMode = BlendMode.dstIn
+            ..shader = ui.Gradient.linear(
+              const Offset(0, side * 0.62),
+              const Offset(0, side * 0.95),
+              const [Color(0x00000000), Color(0xFF000000)],
+            ),
+        )
+        ..restore(),
+    );
+    sharp.dispose();
+    final data = await soft.toByteData(format: ui.ImageByteFormat.rawRgba);
+    if (data == null) return soft;
+    final bytes = Uint8List.fromList(data.buffer.asUint8List());
+    for (var y = 0; y < belowHeight; y++) {
+      final at = (y + 0.5) / side;
+      final cap = belowCap(at);
+      final knee = cap * 0.6;
+      final seen = belowSeen(at);
+      for (var x = 0; x < side; x++) {
+        final i = (y * side + x) * 4;
+        final r = _srgbToLinear[bytes[i]];
+        final g = _srgbToLinear[bytes[i + 1]];
+        final b = _srgbToLinear[bytes[i + 2]];
+        final lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        var keep = 1.0;
+        if (lum > knee) {
+          final over = lum - knee;
+          keep = (knee + (cap - knee) * over / (cap - knee + over)) / lum;
+        }
+        // Colours are kept multiplied by how much of them is seen
+        bytes[i] = (_linearToChannel(r * keep) * seen).round();
+        bytes[i + 1] = (_linearToChannel(g * keep) * seen).round();
+        bytes[i + 2] = (_linearToChannel(b * keep) * seen).round();
+        bytes[i + 3] = (255 * seen).round();
+      }
+    }
+    soft.dispose();
+    final done = Completer<ui.Image>();
+    ui.decodeImageFromPixels(
+      bytes,
+      side,
+      belowHeight,
+      ui.PixelFormat.rgba8888,
+      done.complete,
+    );
+    return done.future;
   }
 
   /// The colours of a page, in the manner of Apple Music's mesh of colours: the cover is not blurred but
