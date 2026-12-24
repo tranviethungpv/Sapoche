@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart' show debugDefaultTargetPlatformOverride;
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sapoche/data/app_log.dart';
@@ -6,6 +8,7 @@ import 'package:sapoche/data/backend.dart';
 import 'package:sapoche/data/models.dart';
 import 'package:sapoche/data/music_models.dart' show Lyrics;
 import 'package:sapoche/strings.dart';
+import 'package:sapoche/theme/theme.dart';
 import 'package:sapoche/ui/player/centred_player.dart';
 import 'package:sapoche/ui/player/landscape_player.dart';
 import 'package:sapoche/ui/player/lyrics_view.dart';
@@ -15,6 +18,8 @@ import 'package:sapoche/ui/player/up_next_view.dart';
 import 'package:sapoche/ui/player_sheet.dart';
 import 'package:sapoche/ui/widgets/playback_bar.dart';
 import 'package:sapoche/ui/widgets/meta_line.dart';
+import 'package:sapoche/ui/widgets/queue_handle.dart';
+import 'package:sapoche/ui/widgets/track_tile.dart';
 import 'package:sapoche/ui/widgets/whole_pixel_clip.dart';
 
 import 'fake_backend.dart';
@@ -491,7 +496,7 @@ void main() {
   group('the panels', () {
     for (final solo in [false, true]) {
       testWidgets(
-        'the queue beside the full cover says "Up next" once, marks the next song and has its buttons as icons (solo: $solo)',
+        'the queue beside the full cover says "Up next" once, says which song is next with no wash behind it, and has its buttons as icons (solo: $solo)',
         (tester) async {
           addTearDown(tester.view.reset);
           await openOnSide(tester, PlayerStyle.appleMusic, 1440, 900, solo: solo);
@@ -511,6 +516,19 @@ void main() {
             ),
             findsOneWidget,
           );
+          // The accent behind the first row read as a focus that would not go away (owner, 2026-12-24)
+          final accent = tester.element(column).palette.primary;
+          expect(
+            find.descendant(
+              of: find.descendant(of: column, matching: find.byType(CustomScrollView)),
+              matching: find.byWidgetPredicate((w) {
+                final look = w is DecoratedBox ? w.decoration : null;
+                final color = look is BoxDecoration ? look.color : null;
+                return color != null && color.a > 0 && color.withValues(alpha: 1) == accent.withValues(alpha: 1);
+              }),
+            ),
+            findsNothing,
+          );
           expect(
             find.descendant(of: column, matching: find.byTooltip(S.shuffle)),
             findsOneWidget,
@@ -524,6 +542,78 @@ void main() {
         },
       );
     }
+
+    /// A person alone, a queue of two songs and three that autoplay lined up after them.
+    RoomSnapshot aloneWithAutoplay() {
+      final base = sampleRoom(local: true, songs: 3);
+      return RoomSnapshot(
+        you: base.you,
+        phase: 'playing',
+        queue: [
+          ...base.queue,
+          for (var i = 0; i < 3; i++)
+            QueueEntry(id: 'auto$i', videoId: 'autovideo$i', title: 'Auto $i', artist: 'Radio', durMs: 180000, addedBy: base.you ?? '', auto: true),
+        ],
+      );
+    }
+
+    Finder grip(String title) => find.descendant(
+      of: find.ancestor(of: find.text(title), matching: find.byType(TrackTile)),
+      matching: find.byType(QueueHandle),
+    );
+
+    for (final style in PlayerStyle.values) {
+      for (final kind in [PointerDeviceKind.stylus, PointerDeviceKind.mouse]) {
+        testWidgets('on a tablet the grips stay with a ${kind.name} about, and a finger drags one (${style.name})', (tester) async {
+          addTearDown(tester.view.reset);
+          final backend = await openOnSide(tester, style, 1138, 900);
+          backend.emit(StateEvent(aloneWithAutoplay()));
+          await tester.pump(const Duration(milliseconds: 400));
+          await show(tester, NowPlayingPanel.upNext);
+          // The pen of the tablet, or the touchpad of its cover, was over the screen once and stays known to Flutter
+          final pen = await tester.createGesture(kind: kind, pointer: 9);
+          await pen.addPointer(location: const Offset(4, 4));
+          addTearDown(pen.removePointer);
+          backend.emit(StateEvent(aloneWithAutoplay()));
+          await tester.pump(const Duration(milliseconds: 400));
+          for (final title in ['Song 1', 'Song 2', 'Auto 0', 'Auto 1', 'Auto 2']) {
+            expect(grip(title), findsOneWidget, reason: title);
+          }
+          final step = tester.getSize(find.ancestor(of: find.text('Auto 0'), matching: find.byType(TrackTile))).height / 5;
+          final hand = await tester.startGesture(tester.getCenter(grip('Auto 0')));
+          await tester.pump(const Duration(milliseconds: 50));
+          for (var i = 0; i < 6; i++) {
+            await hand.moveBy(Offset(0, step));
+            await tester.pump(const Duration(milliseconds: 20));
+          }
+          await hand.up();
+          for (var i = 0; i < 4; i++) {
+            await tester.pump(const Duration(milliseconds: 150));
+          }
+          expect(backend.calls, contains('move auto0 4'));
+          await tester.pump(const Duration(seconds: 10));
+          expect(tester.takeException(), isNull);
+        });
+      }
+    }
+
+    testWidgets('on a computer the grip shows only under the mouse', (tester) async {
+      addTearDown(tester.view.reset);
+      final backend = await openOnSide(tester, PlayerStyle.appleMusic, 1440, 900);
+      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse, pointer: 9);
+      await mouse.addPointer(location: const Offset(4, 4));
+      backend.emit(StateEvent(aloneWithAutoplay()));
+      await tester.pump(const Duration(milliseconds: 400));
+      await show(tester, NowPlayingPanel.upNext);
+      expect(grip('Auto 0'), findsNothing);
+      await mouse.moveTo(tester.getCenter(find.text('Auto 0')));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(grip('Auto 0'), findsOneWidget);
+      expect(grip('Auto 1'), findsNothing);
+      await mouse.removePointer();
+      debugDefaultTargetPlatformOverride = null;
+    });
 
     testWidgets('the cards give way to the panel, which goes back to them', (
       tester,

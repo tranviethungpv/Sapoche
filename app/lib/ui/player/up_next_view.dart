@@ -4,6 +4,7 @@ import '../widgets/liquid/glass_snack_bar.dart';
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show RendererBinding;
 import 'package:flutter/services.dart';
@@ -38,7 +39,7 @@ class UpNextView extends StatelessWidget {
   final RoomController controller;
 
   /// In the column right of the full cover, on the colours of the player rather than in a card: at the top what it is
-  /// and where it plays from; the next song marked; on a computer the handles only under the pointer.
+  /// and where it plays from; the next song says so; on a computer the handles only under the pointer.
   final bool column;
 
   @override
@@ -320,7 +321,6 @@ class UpNextView extends StatelessWidget {
                     index: i,
                     child: _ColumnRow(
                       column: column,
-                      next: i == 0,
                       builder: (handles) => TrackTile(
                         track: entry,
                         // Put here by smart shuffle, not by the list: marked, and one touch from a playlist (G11)
@@ -372,17 +372,16 @@ class UpNextView extends StatelessWidget {
   }
 }
 
-/// A row of the queue. In the [column] of a wide screen the next song stands on a soft wash of the accent, and with a
-/// mouse the handle shows only while the pointer is over the row (a finger has no hover: the handle stays).
+/// A row of the queue. In the [column] of a wide screen, on a computer with a mouse, the handle shows only while the
+/// pointer is over the row. A finger has no hover, so on a phone or a tablet the handle stays, whatever else is
+/// connected: a pen or the touchpad of a keyboard cover counts as a mouse.
 class _ColumnRow extends StatefulWidget {
   const _ColumnRow({
     required this.column,
-    required this.next,
     required this.builder,
   });
 
   final bool column;
-  final bool next;
   final Widget Function(bool handles) builder;
 
   @override
@@ -395,28 +394,12 @@ class _ColumnRowState extends State<_ColumnRow> {
   @override
   Widget build(BuildContext context) {
     if (!widget.column) return widget.builder(true);
-    final mouse = RendererBinding.instance.mouseTracker.mouseIsConnected;
-    final row = MouseRegion(
+    final touch = defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS;
+    final mouse = !touch && RendererBinding.instance.mouseTracker.mouseIsConnected;
+    return MouseRegion(
       onEnter: (_) => setState(() => _over = true),
       onExit: (_) => setState(() => _over = false),
       child: widget.builder(!mouse || _over),
-    );
-    if (!widget.next) return row;
-    // The wash is behind the row, inset from the edges, so that its words stay in line with the rows under it
-    return Stack(
-      children: [
-        Positioned.fill(
-          left: 8,
-          right: 8,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: context.palette.primary.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(14),
-            ),
-          ),
-        ),
-        row,
-      ],
     );
   }
 }
@@ -820,7 +803,7 @@ class _SuggestionsState extends State<_Suggestions> {
   Widget _lined(RoomController c, List<QueueEntry> lined) => QueuedAutoplay(
     controller: c,
     entries: lined,
-    row: (build) => _ColumnRow(column: widget.column, next: false, builder: build),
+    row: (build) => _ColumnRow(column: widget.column, builder: build),
   );
 
   Widget _suggested(RoomSnapshot snapshot) {

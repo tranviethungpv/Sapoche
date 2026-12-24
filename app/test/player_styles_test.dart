@@ -1,6 +1,7 @@
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:sapoche/ui/widgets/glass.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -32,6 +33,7 @@ import 'package:sapoche/ui/widgets/volume_bar.dart';
 
 import 'fake_backend.dart';
 import 'landscape_test.dart' show resize;
+import 'palette_test.dart' show contrast;
 import 'pump_app.dart';
 
 /// Opens the full player in [style] on the first song of a room, as `openPlayer` does for the default one.
@@ -1160,6 +1162,39 @@ void main() {
         expect(sheet.palette.textSecondary, app.palette.textSecondary);
       },
     );
+
+    for (final style in PlayerStyle.values) {
+      testWidgets('a song held in the queue of ${style.name} is read on the ground it is lifted on', (tester) async {
+        final backend = await openStyled(tester, style);
+        final room = sampleRoom();
+        backend.emit(
+          StateEvent(
+            RoomSnapshot(
+              you: room.you,
+              members: room.members,
+              phase: 'playing',
+              queue: [
+                room.queue.first,
+                for (final (i, name) in ['Lined up', 'After it'].indexed)
+                  QueueEntry(id: 'auto$i', videoId: 'auto${i}xxxxxx', title: name, artist: 'Someone', durMs: 180000, addedBy: room.you ?? '', auto: true),
+              ],
+            ),
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 500));
+        await tester.tap(tip(S.upNext).last);
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
+        final song = find.descendant(of: find.byType(NowPlayingPage), matching: find.text('Lined up')).hitTestable();
+        final words = tester.renderObject<RenderParagraph>(song.last).text.style!.color!;
+        await tester.longPress(song.last);
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
+        final lifted = tester.widget<DecoratedBox>(find.byKey(const ValueKey('menu-preview')));
+        final ground = (lifted.decoration as BoxDecoration).color!;
+        expect(contrast(Color.alphaBlend(words, ground), ground), greaterThanOrEqualTo(4.5), reason: '$words on $ground');
+      });
+    }
 
     testWidgets('the cards still follow the light theme of the app', (
       tester,

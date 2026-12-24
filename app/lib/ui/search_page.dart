@@ -483,6 +483,9 @@ class _SearchPageState extends State<SearchPage> {
       playNow(context, track);
       return;
     }
+    // The field itself gives the cursor up, not its scope, which would remember it: the keyboard came back over the results
+    // on the way Back, and every step of it laid the page out again in the middle of the slide
+    widget.focusNode?.unfocus();
     switch (item.kind) {
       case 'artist' || 'profile':
         openArtist(context, item.id);

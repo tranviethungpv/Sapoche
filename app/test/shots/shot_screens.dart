@@ -905,6 +905,33 @@ final shotScreens = <ShotScreen>[
     await _openPlayer(t);
     await _openPanel(t, S.upNext);
   }),
+  // One of them held: the row lifted beside its menu, on the ground of the player and not of the app
+  ShotScreen('player-queue-held', listen: true, (t, b) async {
+    b.nextAutoplayContext = AutoplayContextInfo(
+      region: 'vi',
+      reasons: {tracks[2].videoId: 'new', tracks[3].videoId: 'fond|Adele'},
+    );
+    final base = sampleRoom(local: true, songs: 1);
+    await _state(
+      t,
+      b,
+      RoomSnapshot(
+        you: base.you,
+        phase: 'playing',
+        queue: [
+          ...base.queue,
+          for (final (i, s) in tracks.indexed)
+            QueueEntry(id: 'auto$i', videoId: s.videoId, title: s.title, artist: s.artist, thumb: s.thumb, durMs: s.durMs, addedBy: base.you ?? '', explicit: s.explicit, auto: true),
+        ],
+      ),
+    );
+    b.emit(const PositionEvent(PlayerPosition(playing: true, positionMs: 64000, durationMs: 200000)));
+    await _settle(t);
+    await _openPlayer(t);
+    await _openPanel(t, S.upNext);
+    await t.longPress(find.text(tracks[1].title).hitTestable().last);
+    await _settle(t);
+  }),
   ShotScreen('player-land-queue-groups', windows: shotLandscape, listen: true, (t, b) async {
     await _state(t, b, splitQueue());
     b.emit(const PositionEvent(PlayerPosition(playing: true, positionMs: 64000, durationMs: 305000)));

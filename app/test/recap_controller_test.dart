@@ -183,6 +183,19 @@ void main() {
       expect(controller.report!.enough, isTrue);
     });
 
+    test('a few hundred rows do not hold the page: the report is not worked on its thread', () async {
+      final tracks = [for (var i = 0; i < 300; i++) _t('s$i', 'Artist ${i % 20}')];
+      final controller = _controller(_rows(tracks, [for (final t in tracks) _d('2026-12-01', t.videoId)]));
+      // The rows come in microtasks, and so would the report if it were worked here; an isolate answers in a later event.
+      final loading = controller.load();
+      for (var i = 0; i < 50; i++) {
+        await Future<void>.microtask(() {});
+      }
+      expect(controller.report, isNull);
+      await loading;
+      expect(controller.report!.totalMs, 300 * 200 * 1000);
+    });
+
     test('a pick made while another is being worked leaves the last one', () async {
       final controller = _controller(_rows([a], [_d('2025-06-01', 'a'), _d('2026-12-01', 'a')]));
       await controller.load();

@@ -128,4 +128,28 @@ void main() {
     expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, isEmpty);
     expect(find.text(S.noResults), findsNothing);
   });
+
+  for (final submitted in [false, true]) {
+    testWidgets('opening a result lets the keyboard go, and it stays away on the way Back${submitted ? ', once Search was pressed too' : ''}', (tester) async {
+      final (backend, _) = await pumpApp(tester);
+      backend.emit(StateEvent(sampleRoom(songs: 0, phase: 'idle')));
+      await tester.pump(const Duration(milliseconds: 500));
+      await search(tester, backend);
+      expect(tester.testTextInput.isVisible, isTrue);
+      if (submitted) {
+        await tester.testTextInput.receiveAction(TextInputAction.search);
+        await tester.pumpAndSettle();
+      }
+
+      await tester.tap(find.text('An Album').hitTestable());
+      await tester.pumpAndSettle();
+      expect(tester.testTextInput.isVisible, isFalse);
+
+      // It came back in the middle of the slide, over the results, and each step of it laid the page out again
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('An Album').hitTestable(), findsOneWidget);
+      expect(tester.testTextInput.isVisible, isFalse);
+    });
+  }
 }

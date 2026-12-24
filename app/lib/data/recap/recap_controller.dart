@@ -38,8 +38,8 @@ RecapReport recapWork(RecapJob job) => RecapEngine.compute(
 );
 
 /// The Recap page's state: the rows the native side keeps, read once when the page opens, and the report of the period
-/// that is chosen. Works the report out in an isolate once the rows are many (a year of listening is some thousands), so
-/// that the page does not stop while it does.
+/// that is chosen. Works the report out in an isolate for all but the first days of listening (never in a browser, which has
+/// none), so that the page does not stop while it does.
 class RecapController extends ChangeNotifier {
   RecapController({
     required this._read,
@@ -53,8 +53,10 @@ class RecapController extends ChangeNotifier {
     _info?.addListener(_infoMoved);
   }
 
-  /// More rows than this are worked in an isolate: below it the work takes less than starting the isolate.
-  static const isolateRows = 3000;
+  /// More rows than this are worked in an isolate. The first report has every song and artist name to take apart: on a fast
+  /// phone 1000 rows held the page for 70 ms while it slid in, and 3000 for 143 ms, where the isolate holds it for under 3 ms
+  /// and is done as soon. 100 rows take 13 ms, less than a frame at 60 Hz.
+  static const isolateRows = 100;
 
   final Future<RecapRows> Function() _read;
   final List<BlockedItem> Function() _blocked;

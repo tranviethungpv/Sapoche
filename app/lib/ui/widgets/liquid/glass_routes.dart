@@ -288,7 +288,9 @@ class _MenuRoute<T> extends PopupRoute<T> with _Paced<T> {
                 id: _Part.row,
                 child: FadeTransition(
                   opacity: animation.drive(pace.opacity),
-                  child: _Lifted(preview: lifted),
+                  // In the theme of the menu beside it: the row was drawn for the player's dark ground, which the app's
+                  // light one is not
+                  child: themes.wrap(_Lifted(preview: lifted)),
                 ),
               ),
             LayoutId(
