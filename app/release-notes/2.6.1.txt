@@ -1,0 +1,4 @@
+Smoother pages, and the grips are back on tablets
+- Recap opens without a pause, and going back to Search no longer brings the keyboard up.
+- On a tablet held on its side, the grips that move songs in the queue always show.
+- Fixed: a white row when you held a song in the player, and a pink patch behind the next song.

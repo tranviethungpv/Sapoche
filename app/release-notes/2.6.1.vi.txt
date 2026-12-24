@@ -1,0 +1,4 @@
+Mở trang mượt hơn, máy tính bảng có lại nút kéo bài
+- Recap mở ra không còn khựng, và quay lại Tìm kiếm không còn bật bàn phím lên.
+- Khi xoay ngang máy tính bảng, nút kéo để sắp xếp bài trong hàng đợi luôn hiện.
+- Sửa lỗi: hàng bị trắng khi nhấn giữ một bài trong trình phát, và mảng hồng sau bài kế tiếp.
