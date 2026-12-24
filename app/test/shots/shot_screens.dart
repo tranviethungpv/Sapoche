@@ -880,6 +880,31 @@ final shotScreens = <ShotScreen>[
     await _openPlayer(t);
     await _openPanel(t, S.upNext);
   }),
+  // The songs autoplay lined up, each with its reason, its "…" and its grip
+  ShotScreen('player-queue-autoplay', listen: true, (t, b) async {
+    b.nextAutoplayContext = AutoplayContextInfo(
+      region: 'vi',
+      reasons: {tracks[2].videoId: 'new', tracks[3].videoId: 'fond|Adele'},
+    );
+    final base = sampleRoom(local: true, songs: 1);
+    await _state(
+      t,
+      b,
+      RoomSnapshot(
+        you: base.you,
+        phase: 'playing',
+        queue: [
+          ...base.queue,
+          for (final (i, s) in tracks.indexed)
+            QueueEntry(id: 'auto$i', videoId: s.videoId, title: s.title, artist: s.artist, thumb: s.thumb, durMs: s.durMs, addedBy: base.you ?? '', explicit: s.explicit, auto: true),
+        ],
+      ),
+    );
+    b.emit(const PositionEvent(PlayerPosition(playing: true, positionMs: 64000, durationMs: 200000)));
+    await _settle(t);
+    await _openPlayer(t);
+    await _openPanel(t, S.upNext);
+  }),
   ShotScreen('player-land-queue-groups', windows: shotLandscape, listen: true, (t, b) async {
     await _state(t, b, splitQueue());
     b.emit(const PositionEvent(PlayerPosition(playing: true, positionMs: 64000, durationMs: 305000)));

@@ -11,6 +11,17 @@ class QueueHandle extends StatelessWidget {
   /// The row's place in the reorderable list.
   final int index;
 
+  /// A row while it is dragged: barely larger, and no card under it.
+  static Widget lifted(Widget child, int index, Animation<double> animation) =>
+      Material(
+        color: Colors.transparent,
+        elevation: 0,
+        child: ScaleTransition(
+          scale: Tween(begin: 1.0, end: 1.02).animate(animation),
+          child: child,
+        ),
+      );
+
   @override
   Widget build(BuildContext context) => ReorderableDragStartListener(
     index: index,

@@ -12,6 +12,7 @@ import 'package:sapoche/ui/scope.dart';
 import 'package:sapoche/ui/settings_page.dart' show SettingsScreen;
 import 'package:sapoche/ui/player/lyrics_view.dart';
 import 'package:sapoche/ui/player/up_next_view.dart';
+import 'package:sapoche/ui/widgets/explicit_badge.dart';
 import 'package:sapoche/ui/widgets/glass.dart';
 import 'package:sapoche/ui/widgets/page_width.dart';
 import 'package:sapoche/ui/widgets/player_bar.dart';
@@ -203,6 +204,37 @@ void main() {
     });
   });
 
+  testWidgets('a playlist has the artist in a column of its own in a wide window, and under the title in a narrow one', (tester) async {
+    final backend = await pumpAt(tester, 1280, 800);
+    backend
+      ..playlistNames[1] = 'Trip'
+      ..playlistSongs[1] = const [
+        MusicTrack(videoId: 'one00000000', title: 'One', artist: 'Adele', durMs: 60000, album: '25', explicit: true),
+        Track(videoId: 'two00000000', title: 'Two', artist: 'Ben', durMs: 60000),
+      ];
+    backend.emit(const LibraryEvent());
+    await tester.pumpAndSettle();
+    await tester.tap(find.descendant(of: find.byType(Glass), matching: find.text('Trip')).first);
+    await tester.pumpAndSettle();
+    final header = find.byType(TrackColumnsHeader);
+    Rect head(String name) => tester.getRect(find.descendant(of: header, matching: find.text(name)));
+    // Title, artist, album, each over what it names
+    expect(tester.getRect(find.text('Adele')).left, closeTo(head(S.infoArtist).left, 1));
+    expect(tester.getRect(find.text('Ben')).left, closeTo(head(S.infoArtist).left, 1));
+    expect(tester.getRect(find.text('25')).left, closeTo(head(S.infoAlbum).left, 1));
+    expect(head(S.sortTitle).left, lessThan(head(S.infoArtist).left));
+    expect(head(S.infoArtist).left, lessThan(head(S.infoAlbum).left));
+    // The title is alone in its row, level with the artist, its "E" right after it
+    expect(tester.getCenter(find.text('One')).dy, closeTo(tester.getCenter(find.text('Adele')).dy, 1.5));
+    expect(tester.getRect(find.byType(ExplicitBadge)).left - tester.getRect(find.text('One')).right, inInclusiveRange(4, 10));
+    // Too narrow for columns: under the title again
+    await resize(tester, 420, 800);
+    await tester.pumpAndSettle();
+    expect(find.text(S.infoArtist), findsNothing);
+    expect(tester.getRect(find.text('Adele').last).top, greaterThan(tester.getRect(find.text('One').last).bottom - 4));
+    expect(tester.takeException(), isNull);
+  });
+
   group('the sidebar lights one row', () {
     Future<void> open(WidgetTester tester) async {
       final backend = await pumpAt(tester, 1280, 800);
@@ -310,6 +342,17 @@ void main() {
     await tester.pumpAndSettle();
     final bar = tester.getRect(find.byType(PlayerBar));
     expect(tester.getRect(find.text('Song 15')).bottom, lessThanOrEqualTo(bar.top));
+  });
+
+  testWidgets('the songs of autoplay run as wide as the song that plays, on the page of the queue', (tester) async {
+    final (backend, _) = await pumpApp(tester);
+    await resize(tester, 1280, 800);
+    const lined = QueueEntry(id: 'auto', videoId: 'autoxxxxxxx', title: 'Lined up', artist: 'A', durMs: 200000, addedBy: '', auto: true);
+    backend.emit(StateEvent(sampleRoom(local: true, queue: [...sampleRoom(local: true, songs: 1).queue, lined])));
+    await tester.pumpAndSettle();
+    Rect row(String title) =>
+        tester.getRect(find.ancestor(of: find.descendant(of: find.byType(RoomPage), matching: find.text(title)), matching: find.byType(TrackTile)).first);
+    expect(row('Lined up').right, row('Song 0').right);
   });
 
   testWidgets('a song already played is dimmed in its picture, and its words keep 4.5:1', (tester) async {

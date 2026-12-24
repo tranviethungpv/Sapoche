@@ -294,14 +294,7 @@ class UpNextView extends StatelessWidget {
         SliverReorderableList(
           itemCount: itemCount,
           onReorderItem: onReorder,
-          proxyDecorator: (child, _, animation) => Material(
-            color: Colors.transparent,
-            elevation: 0,
-            child: ScaleTransition(
-              scale: Tween(begin: 1.0, end: 1.02).animate(animation),
-              child: child,
-            ),
-          ),
+          proxyDecorator: QueueHandle.lifted,
           itemBuilder: (context, i) {
             if (twoGroups && i == queued.length) {
               return SectionHeading(
@@ -372,9 +365,7 @@ class UpNextView extends StatelessWidget {
             ),
           ),
         if (current != null)
-          SliverToBoxAdapter(
-            child: _Suggestions(controller: controller, current: current),
-          ),
+          _Suggestions(controller: controller, current: current, column: column),
         const SliverToBoxAdapter(child: SizedBox(height: 24)),
       ],
     );
@@ -459,6 +450,7 @@ class ShuffleButton extends StatefulWidget {
     required this.controller,
     this.words = true,
     this.bare = false,
+    this.size = 24,
   });
 
   final RoomController controller;
@@ -468,6 +460,9 @@ class ShuffleButton extends StatefulWidget {
 
   /// Only the icon, lit in the accent while on, with no pill: for the face of a player.
   final bool bare;
+
+  /// Of the [bare] icon.
+  final double size;
 
   @override
   State<ShuffleButton> createState() => _ShuffleButtonState();
@@ -514,6 +509,7 @@ class _ShuffleButtonState extends State<ShuffleButton> {
         : p.textTertiary.withValues(alpha: 0.5);
     return _Pill(
       bare: widget.bare,
+      iconSize: widget.size,
       onPressed: enabled ? () => _press(shuffle) : null,
       tooltip: shuffle == null
           ? S.shuffle
@@ -564,6 +560,7 @@ class RepeatButton extends StatelessWidget {
     required this.controller,
     this.words = true,
     this.bare = false,
+    this.size = 24,
   });
 
   final RoomController controller;
@@ -573,6 +570,9 @@ class RepeatButton extends StatelessWidget {
 
   /// Only the icon, lit in the accent while on, with no pill: for the face of a player.
   final bool bare;
+
+  /// Of the [bare] icon.
+  final double size;
 
   @override
   Widget build(BuildContext context) {
@@ -586,6 +586,7 @@ class RepeatButton extends StatelessWidget {
         : p.textSecondary;
     return _Pill(
       bare: bare,
+      iconSize: size,
       onPressed: controller.cycleRepeat,
       tooltip: switch (mode) {
         Repeat.off => S.repeatOff,
@@ -656,10 +657,12 @@ class _Pill extends StatelessWidget {
     required this.on,
     required this.icon,
     this.bare = false,
+    this.iconSize = 24,
   });
 
   /// Only the icon, in a square the size of a touch.
   final bool bare;
+  final double iconSize;
   final VoidCallback? onPressed;
   final String tooltip;
 
@@ -679,7 +682,7 @@ class _Pill extends StatelessWidget {
         onPressed: onPressed,
         tooltip: tooltip,
         icon: icon,
-        iconSize: 24,
+        iconSize: iconSize,
         color: color,
         disabledColor: color,
       );
@@ -732,12 +735,19 @@ class _Pill extends StatelessWidget {
 
 /// Songs like the one playing, from its radio. They are what plays when the queue ends, and a switch turns that off:
 /// this device's own choice outside a room, the room's in one (a server too old for that has nothing play by itself,
-/// so they are only there to pick from).
+/// so they are only there to pick from). A sliver.
 class _Suggestions extends StatefulWidget {
-  const _Suggestions({required this.controller, required this.current});
+  const _Suggestions({
+    required this.controller,
+    required this.current,
+    required this.column,
+  });
 
   final RoomController controller;
   final QueueEntry current;
+
+  /// See [UpNextView.column].
+  final bool column;
 
   @override
   State<_Suggestions> createState() => _SuggestionsState();
@@ -790,18 +800,30 @@ class _SuggestionsState extends State<_Suggestions> {
     final snapshot = c.snapshot;
     final alone = !snapshot.inRoom;
     final lined = snapshot.autoUpNext;
-    if (alone) return _alone(context, c, snapshot, lined);
+    if (alone && lined.isNotEmpty && c.autoplay && snapshot.repeat == Repeat.off) return _lined(c, lined);
+    if (alone) return SliverToBoxAdapter(child: _alone(context, c, snapshot));
     // Songs the room already lined up are what plays next once the queue ends: they stand where the suggestions would
     if (lined.isNotEmpty) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SectionHeading(S.autoplay, icon: CupertinoIcons.sparkles),
-          QueuedAutoplay(controller: c, entries: lined),
+      return SliverMainAxisGroup(
+        slivers: [
+          SliverToBoxAdapter(
+            child: SectionHeading(S.autoplay, icon: CupertinoIcons.sparkles),
+          ),
+          _lined(c, lined),
         ],
       );
     }
     // The room has not lined songs up yet (it does when the queue is nearly done): these are only suggestions
+    return SliverToBoxAdapter(child: _suggested(snapshot));
+  }
+
+  Widget _lined(RoomController c, List<QueueEntry> lined) => QueuedAutoplay(
+    controller: c,
+    entries: lined,
+    row: (build) => _ColumnRow(column: widget.column, next: false, builder: build),
+  );
+
+  Widget _suggested(RoomSnapshot snapshot) {
     return FutureBuilder<SongRadio>(
       key: ValueKey(_for),
       future: _radio,
@@ -842,8 +864,9 @@ class _SuggestionsState extends State<_Suggestions> {
     );
   }
 
-  /// The songs autoplay will play after this queue, under the heading of the context bar above. Nothing when it is off.
-  Widget _alone(BuildContext context, RoomController c, RoomSnapshot snapshot, List<QueueEntry> lined) {
+  /// What stands where the songs autoplay will play after this queue go, under the heading of the context bar above, while
+  /// there are none. Nothing when it is off.
+  Widget _alone(BuildContext context, RoomController c, RoomSnapshot snapshot) {
     if (!c.autoplay) return const SizedBox.shrink();
     if (snapshot.repeat != Repeat.off) {
       return Padding(
@@ -854,7 +877,6 @@ class _SuggestionsState extends State<_Suggestions> {
         ),
       );
     }
-    if (lined.isNotEmpty) return QueuedAutoplay(controller: c, entries: lined);
     return FutureBuilder<bool>(
       key: ValueKey(_liningFor),
       future: _lining,
@@ -1041,11 +1063,13 @@ class _MoodPill extends StatelessWidget {
         ? p.primary.withValues(alpha: 0.88)
         : onSurface.withValues(alpha: 0.09);
     final fg = selected ? p.onPrimary : p.textSecondary;
-    return TouchBox(
+    // One thing to a screen reader, with its word
+    return MergeSemantics(child: TouchBox(
       onTap: onTap,
       child: Material(
         type: MaterialType.transparency,
         child: InkWell(
+          excludeFromSemantics: true,
           onTap: onTap,
           borderRadius: radius,
           child: Ink(
@@ -1081,6 +1105,6 @@ class _MoodPill extends StatelessWidget {
           ),
         ),
       ),
-    );
+    ));
   }
 }

@@ -1332,8 +1332,9 @@ export class Room extends DurableObject<Env> {
     const to = clamp(toIndex, 0, this.s.queue.length - 1);
     const currentId = this.s.queue[this.s.index]?.id;
     const [item] = this.s.queue.splice(from, 1);
-    // A song a member puts in its place is theirs now, not autoplay's
-    delete item.auto;
+    // A song a member puts in its place is theirs now, not autoplay's; put among autoplay's still to come, it only
+    // changes its turn there
+    if (item.auto && !(from > this.s.index && to >= this.autoplayedFrom())) delete item.auto;
     this.s.queue.splice(to, 0, item);
     if (currentId) this.s.index = Math.max(0, this.s.queue.findIndex((q) => q.id === currentId));
     await this.save();

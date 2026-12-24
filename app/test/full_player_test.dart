@@ -437,7 +437,7 @@ void main() {
         ratio: 2,
       ).art.width;
       // Apple Music on the 11 inch iPad: 465 of 1210 (docs/systems/ui-apple.md)
-      expect(cover(const Size(1210, 834), EdgeInsets.zero), closeTo(465, 12));
+      expect(cover(const Size(1210, 834), const EdgeInsets.only(top: 24, bottom: 20)), closeTo(466, 3));
       // A 16:10 Android tablet, lower and with a taskbar
       expect(
         cover(const Size(1205, 753), const EdgeInsets.only(top: 24, bottom: 48)),
@@ -445,33 +445,55 @@ void main() {
       );
     });
 
-    testWidgets('the controls are as wide as the cover and close under it, drawn at their own size', (tester) async {
-      for (final size in [(1210.0, 834.0), (1205.0, 705.0), (1440.0, 900.0)]) {
+    testWidgets('every line under the cover is where Apple Music has it on an iPad, drawn at its own size', (tester) async {
+      for (final size in [(1210.0, 790.0), (1205.0, 681.0), (1440.0, 900.0)]) {
         await openFull(tester, size);
-        Rect of(Type type) => tester.getRect(find.descendant(of: find.byType(CentredPlayer), matching: find.byType(type)).first);
+        Finder all(Type type) => find.descendant(of: find.byType(CentredPlayer), matching: find.byType(type));
+        Rect of(Type type) => tester.getRect(all(type).first);
         final cover = of(CoverSlot);
         for (final type in [PlayerTitleRow, PlaybackBar, TransportRow, VolumeBar]) {
           expect(of(type).width, closeTo(cover.width, 1), reason: '$type at $size');
         }
         expect(of(TransportRow).height, closeTo(56, 1), reason: '$size: not shrunk to fit');
-        expect(of(PlayerTitleRow).top - cover.bottom, lessThan(12), reason: '$size');
-        // The quality of the sound, or the running line of the lyrics, is all that stands between
-        expect(of(VolumeBar).bottom - cover.bottom, lessThan(280), reason: '$size');
+        // From the foot of the cover to the middle of each (`docs/systems/ui-apple.md`). The room is Apple's from 790 high
+        // (an iPad less its bars) on; a lower window gives the cover a few dp of it
+        final less = size.$2 < 790 ? 8.0 : 0.0;
+        double below(Offset middle) => middle.dy - cover.bottom;
+        final times = tester.getCenter(find.descendant(of: all(PlaybackBar), matching: find.textContaining('\u2212')).first);
+        expect(below(of(PlayerTitleRow).center), closeTo(45 - less, 2), reason: '$size: the title and the artist, 33 and 57');
+        expect(below(times), closeTo(108 - less, 2), reason: '$size');
+        expect(below(of(TransportRow).center), closeTo(145 - less, 2), reason: '$size');
+        expect(below(of(VolumeBar).center), closeTo(203 - less * 1.5, 2), reason: '$size');
+        // The quality of the sound stands between the times, on their line, in every window
+        final quality = tester.getCenter(find.descendant(of: all(PlayerQuality), matching: find.byIcon(CupertinoIcons.waveform)));
+        expect(quality.dy, closeTo(times.dy, 1.5), reason: '$size');
+        expect(of(PlayerQuality).center.dx, closeTo(cover.center.dx, 10), reason: '$size');
+        // And the five buttons as far from one another, of the width of the row
+        final at = [
+          for (final tip in [S.shuffle, S.previousSong, S.nextSong])
+            (tester.getCenter(within(find.byTooltip(tip)).first).dx - cover.left) / cover.width,
+        ];
+        expect(at[0], closeTo(0.1115, 0.01), reason: '$size');
+        expect(at[1], closeTo(0.274, 0.01), reason: '$size');
+        expect(at[2], closeTo(0.726, 0.01), reason: '$size');
         // Small to look at, a finger's width to touch
         final buttons = find.descendant(of: find.byType(TransportRow), matching: find.byType(IconButton));
         expect(buttons, findsAtLeastNWidgets(4), reason: '$size');
         for (final button in buttons.evaluate()) {
           expect(button.size!.shortestSide, greaterThanOrEqualTo(48), reason: '${button.widget} at $size');
         }
-        // The quality of the sound is between the times where there is the height, else in the row of the output
-        final quality = of(PlayerQuality);
-        if (size.$2 > 780) {
-          expect(quality.center.dx, closeTo(cover.center.dx, 10), reason: '$size');
-        } else {
-          expect(quality.right, lessThan(cover.left), reason: '$size');
-          expect(quality.center.dy, closeTo(tester.getRect(within(find.byTooltip(S.lyrics)).last).center.dy, 2), reason: '$size');
-        }
         expect(tester.takeException(), isNull);
+      }
+    });
+
+    testWidgets('open, the words begin as far from the cover as the cover from the window', (tester) async {
+      for (final size in [(1210.0, 790.0), (1280.0, 756.0)]) {
+        await openFull(tester, size);
+        await show(tester, NowPlayingPanel.lyrics);
+        final cover = tester.getRect(find.byType(CoverSlot));
+        final words = tester.getRect(find.descendant(of: find.byType(LyricsView), matching: find.byType(Text)).first);
+        expect(cover.left, closeTo(54, 2), reason: '$size');
+        expect(words.left - cover.right, closeTo(54, 4), reason: '$size');
       }
     });
 

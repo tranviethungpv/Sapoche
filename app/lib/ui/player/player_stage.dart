@@ -340,9 +340,10 @@ class PlayerPanelStage extends StatelessWidget {
         ),
         Expanded(
           child: switch (panel) {
-            // The lines go up under the song above them: they fade out there, not cut off at its foot
+            // The lines go up under the song above them and down to the seek bar: they fade out there, not cut off
             NowPlayingPanel.lyrics => EdgeFade(
               top: 24,
+              bottom: 40,
               child: Padding(
                 padding: EdgeInsets.symmetric(horizontal: side),
                 child: LyricsView(controller: controller, track: current),

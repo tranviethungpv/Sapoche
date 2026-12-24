@@ -67,6 +67,29 @@ Widget _wrap(
 );
 
 void main() {
+  testWidgets('in a low, wide window the shade under the clock melts at the sides with the cover, with no hard edge', (
+    tester,
+  ) async {
+    Future<int> masksOver(Size size) async {
+      final header = CoverHeader(picture: (_, _) => const SizedBox(), fallback: const SizedBox(), bottom: const SizedBox(height: 40));
+      await tester.pumpWidget(_wrap(header, size: size));
+      await tester.pump();
+      final shade = find.descendant(
+        of: find.byType(CoverHeader),
+        matching: find.byWidgetPredicate(
+          (w) => w is DecoratedBox && switch (w.decoration) { BoxDecoration(:final gradient?) => gradient is LinearGradient, _ => false },
+        ),
+      );
+      return find
+          .ancestor(of: shade, matching: find.byWidgetPredicate((w) => w is ShaderMask && w.blendMode == BlendMode.dstIn))
+          .evaluate()
+          .length;
+    }
+
+    expect(await masksOver(const Size(852, 393)), 1);
+    expect(await masksOver(const Size(393, 852)), 0);
+  });
+
   testWidgets('renders full-bleed cover with alpha gradient when image loads', (
     tester,
   ) async {

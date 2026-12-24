@@ -16,7 +16,6 @@ import '../widgets/volume_bar.dart';
 import 'apple_music_player.dart' show PlayerQuality;
 import 'comments_view.dart';
 import 'landscape_player.dart' show snapRect, snapToPixels;
-import 'lyrics_ticker.dart';
 import 'lyrics_view.dart';
 import 'parts.dart';
 import 'player_motion.dart';
@@ -31,7 +30,9 @@ class CentredFrame {
     required this.column,
     required this.art,
     required this.panel,
-    required this.ticker,
+    required this.gap,
+    required this.volumeGap,
+    required this.foot,
   });
 
   /// Whether a window of [size] has the room for it; lower or narrower, the player on its side of a phone is drawn.
@@ -40,20 +41,14 @@ class CentredFrame {
       size.width - padding.horizontal >= 760 &&
       size.height - padding.vertical >= 540;
 
-  /// The row at the top (the way out, Audio or Video) and the one at the foot (the output, the lyrics, the queue).
+  /// The row at the top: the way out, Audio or Video.
   static const head = 40.0;
-  static const foot = 50.0;
 
-  /// The song, its bar, its buttons and the volume under the cover, and the gap between them and the cover.
-  /// As close together as Apple's: every dp here is one the cover does not have.
-  static const _controls = 160.0;
-  static const _volume = 52.0;
-
-  /// What the quality of the sound takes under the times, for a finger to find it. Only a high window has it there: in
-  /// a lower one it stands in the row at the foot, and the cover is that much larger.
-  static const _quality = 26.0;
-  static const _ticker = 30.0;
-  static const _gap = 8.0;
+  /// The song (48), its bar with the times (48) and its buttons (56) under the cover, and the volume. With the gaps below
+  /// they put every line where Apple Music has it on the 11 inch iPad, from the foot of the cover to the middle of each:
+  /// the title 33, the artist 57, the bar 86, the times 108, the buttons 145, the volume 203, the row at the foot 251.
+  static const _controls = 152.0;
+  static const _volume = 48.0;
 
   /// The cover with the controls under it.
   final Rect column;
@@ -64,8 +59,12 @@ class CentredFrame {
   /// Where a panel is; it stays the same while the panel is closed, for it to fade out there.
   final Rect panel;
 
-  /// Whether the running line of the lyrics has the height it needs, and with it the quality of the sound.
-  final bool ticker;
+  /// Between the cover and the title, and between the buttons and the volume. Apple's in a window as high as an iPad; a
+  /// lower one gives a little of them to the cover.
+  final double gap, volumeGap;
+
+  /// The row at the foot (the output, the lyrics, the queue), and the air under it.
+  final double foot;
 
   factory CentredFrame.of(
     Size size,
@@ -75,18 +74,18 @@ class CentredFrame {
     required bool volume,
     required double ratio,
   }) {
-    final margin = size.width < 1000 ? 40.0 : 56.0;
-    final between = size.width < 1000 ? 40.0 : 64.0;
+    // The words of the lyrics begin 4 inside the panel: they stand as far from the cover as the cover from the window
+    final margin = size.width < 1000 ? 40.0 : 54.0;
+    final between = size.width < 1000 ? 36.0 : 50.0;
     final left = padding.left + margin;
     final u = size.width - padding.horizontal - 2 * margin;
     final top = padding.top + head;
+    final roomy = ((size.height - padding.vertical - 680) / 110).clamp(0.0, 1.0);
+    final gap = 13 + 8 * roomy;
+    final volumeGap = 2 + 4 * roomy;
+    final foot = 50 + 8 * roomy;
     final v = size.height - padding.bottom - foot - top;
-    final ticker = !video && v >= 680;
-    final under =
-        _gap +
-        _controls +
-        (volume ? _volume : 0) +
-        (ticker ? _ticker + (kIsWeb ? 0 : _quality) : 0);
+    final under = gap + _controls + (volume ? volumeGap + _volume : 0);
     // The cover is as large open as closed, so that the column only slides; a picture gives way to the panel
     final double w, h;
     if (video) {
@@ -97,7 +96,7 @@ class CentredFrame {
       w = h = math.min(v - under, u * 0.45).clamp(120.0, 560.0).floorToDouble();
     }
     final cw = math.max(w, 340.0);
-    final panelW = math.min(u - cw - between, 640.0);
+    final panelW = math.min(u - cw - between, 700.0);
     final x = left + (u - (cw + between + panelW)) / 2;
     final block = math.min(v, h + under);
     return CentredFrame(
@@ -110,7 +109,9 @@ class CentredFrame {
           Size(cw, block),
       art: Size(w, h),
       panel: snapRect(Rect.fromLTWH(x + cw + between, top, panelW, v), ratio),
-      ticker: ticker,
+      gap: gap,
+      volumeGap: volumeGap,
+      foot: foot,
     );
   }
 }
@@ -213,9 +214,9 @@ class CentredPlayer extends StatelessWidget {
             Positioned(
               left: padding.left + 28,
               right: padding.right + 28,
-              bottom: padding.bottom + 2,
+              bottom: padding.bottom + f.foot - 48,
               height: 48,
-              child: _foot(context, f, box.maxWidth),
+              child: _foot(context, box.maxWidth),
             ),
           ],
         );
@@ -233,9 +234,10 @@ class CentredPlayer extends StatelessWidget {
             controller: controller,
             current: current,
             size: f.art.width,
+            pausedScale: 0.92,
           ),
         ),
-        const SizedBox(height: CentredFrame._gap),
+        SizedBox(height: f.gap),
         Expanded(
           child: LayoutBuilder(
             builder: (context, box) => FittedBox(
@@ -247,20 +249,16 @@ class CentredPlayer extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     PlayerTitleRow(controller: controller, current: current),
-                    if (f.ticker)
-                      PanelHides(
-                        hidden: panel != NowPlayingPanel.cover,
-                        child: LyricsTicker(
-                          controller: controller,
-                          track: current,
-                        ),
-                      ),
                     PlaybackBar(
                       controller: controller,
                       snug: true,
-                      middle: f.ticker && !kIsWeb
-                          ? PlayerQuality(controller: controller)
-                          : null,
+                      middle: kIsWeb
+                          ? null
+                          : PlayerQuality(
+                              controller: controller,
+                              alignment: Alignment.bottomCenter,
+                              place: PlaybackBar.snugMiddle,
+                            ),
                     ),
                     TransportRow(
                       controller: controller,
@@ -268,8 +266,8 @@ class CentredPlayer extends StatelessWidget {
                       snug: true,
                     ),
                     if (volume) ...[
-                      const SizedBox(height: 4),
-                      VolumeBar(controller: controller),
+                      SizedBox(height: f.volumeGap),
+                      VolumeBar(controller: controller, snug: true),
                     ],
                   ],
                 ),
@@ -299,7 +297,7 @@ class CentredPlayer extends StatelessWidget {
   };
 
   /// The button of where the sound goes at the left, the room in the middle, the lyrics and the queue at the right.
-  Widget _foot(BuildContext context, CentredFrame f, double width) => Row(
+  Widget _foot(BuildContext context, double width) => Row(
     children: [
       Expanded(
         child: Row(
@@ -311,13 +309,6 @@ class CentredPlayer extends StatelessWidget {
                 height: 48,
                 iconSize: 24,
                 outlined: true,
-              ),
-            if (!f.ticker && !kIsWeb && !controller.snapshot.video)
-              Flexible(
-                child: PlayerQuality(
-                  controller: controller,
-                  alignment: Alignment.center,
-                ),
               ),
             if (controller.sleep.on) ...[
               const SizedBox(width: 10),

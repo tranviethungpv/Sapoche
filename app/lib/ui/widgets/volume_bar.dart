@@ -11,9 +11,12 @@ import 'motion.dart';
 /// The volume of the device, between a quiet and a loud speaker, as in Apple Music. It follows the buttons of the phone
 /// and grows under the finger like the seek bar above it.
 class VolumeBar extends StatefulWidget {
-  const VolumeBar({super.key, required this.controller});
+  const VolumeBar({super.key, required this.controller, this.snug = false});
 
   final RoomController controller;
+
+  /// As on Apple's iPad: the line as thick as the seek bar over it, and the quiet speaker at the very edge.
+  final bool snug;
 
   @override
   State<VolumeBar> createState() => _VolumeBarState();
@@ -36,7 +39,13 @@ class _VolumeBarState extends State<VolumeBar> {
       slider: true,
       child: Row(
         children: [
-          speaker(Icons.volume_mute_rounded),
+          if (widget.snug)
+            SizedOverflowBox(
+              size: const Size(12, 20),
+              child: speaker(Icons.volume_mute_rounded),
+            )
+          else
+            speaker(Icons.volume_mute_rounded),
           const SizedBox(width: 12),
           Expanded(
             child: LayoutBuilder(
@@ -63,7 +72,7 @@ class _VolumeBarState extends State<VolumeBar> {
                         valueListenable: widget.controller.volume,
                         builder: (context, level, _) =>
                             TweenAnimationBuilder<double>(
-                              tween: Tween(end: _dragging ? 10 : 5),
+                              tween: Tween(end: _dragging ? 10 : (widget.snug ? 7 : 5)),
                               duration: Motion.of(context, Motion.quick),
                               curve: Curves.easeOut,
                               builder: (context, height, _) => ClipRRect(

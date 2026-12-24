@@ -654,6 +654,28 @@ void main() {
     });
   });
 
+  test("autoplay's songs put in another order stay autoplay's, after the list, and play in that order", () {
+    run(() {
+      session.playList([song('1'), song('2')], 0);
+      async.elapse(const Duration(milliseconds: 10));
+      session.add([song('10'), song('11'), song('12')], next: false, queued: false, auto: true);
+      String id(String title) => session.snapshot.queue.firstWhere((e) => e.title == title).id;
+      session.move(id('Song 12'), 2);
+      checkInvariant(session.snapshot);
+      expect(titles(), ['Song 1', 'Song 2', 'Song 12', 'Song 10', 'Song 11']);
+      session.move(id('Song 12'), 4);
+      expect(titles(), ['Song 1', 'Song 2', 'Song 10', 'Song 11', 'Song 12']);
+      // Too far up: they never go before the list
+      session.move(id('Song 11'), 1);
+      expect(titles(), ['Song 1', 'Song 2', 'Song 11', 'Song 10', 'Song 12']);
+      expect([for (final e in session.snapshot.queue) if (e.auto) e.title], ['Song 11', 'Song 10', 'Song 12']);
+      session.next();
+      session.next();
+      async.elapse(const Duration(milliseconds: 10));
+      expect(session.snapshot.current?.title, 'Song 11');
+    });
+  });
+
   test('clearing the queued group removes only those songs and leaves the list', () {
     run(() {
       session.playList([song('1'), song('2'), song('3')], 0, label: 'Album');

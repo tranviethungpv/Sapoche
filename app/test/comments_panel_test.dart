@@ -7,6 +7,7 @@ import 'package:sapoche/data/music_models.dart';
 import 'package:sapoche/strings.dart';
 import 'package:sapoche/ui/now_playing_page.dart';
 import 'package:sapoche/ui/player/comments_view.dart';
+import 'package:sapoche/ui/widgets/edge_fade.dart';
 
 import 'comments_test.dart' show FakeYoutube, fixture;
 import 'fake_backend.dart';
@@ -61,6 +62,13 @@ void main() {
     expect(find.text(S.commentsTop), findsOneWidget);
     expect(find.text(S.commentsNewest), findsOneWidget);
     expect(youtube.bodies, hasLength(2));
+  });
+
+  testWidgets('the comments fade out where they end, not cut off with a line', (tester) async {
+    await openPlayer(tester);
+    await openComments(tester);
+    final fade = tester.widget<EdgeFade>(find.descendant(of: find.byType(CommentsView), matching: find.byType(EdgeFade)));
+    expect(fade.bottom, 28);
   });
 
   testWidgets('a comment that is long is cut and opens by a touch', (tester) async {

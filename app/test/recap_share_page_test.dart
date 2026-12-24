@@ -1,5 +1,6 @@
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:sapoche/ui/widgets/liquid/glass_chip.dart';
+import 'package:sapoche/ui/widgets/liquid/glass_surfaces.dart' show GlassSheet;
 import 'package:sapoche/ui/widgets/liquid/glass_switch.dart';
 import 'dart:async';
 import 'dart:convert';
@@ -384,6 +385,17 @@ void main() {
         // The buttons can be reached by scrolling the sheet
         await tester.ensureVisible(_key('share-save'));
         expect(tester.getRect(_key('share-save')).bottom, lessThanOrEqualTo(h));
+      });
+    }
+
+    // The two sizes of a laptop's window: in the card in the middle the buttons were cut in half by its foot
+    for (final size in const [Size(1280, 800), Size(1440, 900)]) {
+      testWidgets('of ${size.width.toInt()}x${size.height.toInt()} shows the buttons whole with nothing scrolled', (tester) async {
+        for (final kind in [ShareKind.summary, ShareKind.artist, ShareKind.quiz]) {
+          await _open(tester, width: size.width, height: size.height, kind: kind);
+          final card = tester.getRect(find.byType(GlassSheet));
+          expect(tester.getRect(_key('share-do')).bottom, lessThanOrEqualTo(card.bottom - 16), reason: kind.name);
+        }
       });
     }
 

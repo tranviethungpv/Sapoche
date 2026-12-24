@@ -14,6 +14,7 @@ class TrackColumns extends InheritedWidget {
   const TrackColumns({
     super.key,
     required this.album,
+    this.artist = false,
     this.length = true,
     this.contentMax,
     required super.child,
@@ -22,6 +23,9 @@ class TrackColumns extends InheritedWidget {
   /// Whether the list has an album to say for some of its songs. With none, the column would be a gap, and is left out.
   final bool album;
 
+  /// Whether the artist has a column of its own, as in a playlist of Apple Music, and the title stands alone in its row.
+  final bool artist;
+
   /// The same for the length: a list whose songs have none (what a search finds) has no column for it, and the one row
   /// that has (the top result) does not stand out with it.
   final bool length;
@@ -29,6 +33,10 @@ class TrackColumns extends InheritedWidget {
 
   static bool albumOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<TrackColumns>()?.album ??
+      false;
+
+  static bool artistOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<TrackColumns>()?.artist ??
       false;
 
   /// A row outside any list that says otherwise has its length.
@@ -41,7 +49,7 @@ class TrackColumns extends InheritedWidget {
 
   static const minRow = 720.0;
 
-  /// How wide the content of a row is allowed to be: with the album column it is the width of a page; without it, one
+  /// How wide the content of a row is allowed to be: with the album or the artist column it is the width of a page; without it, one
   /// song's line reads best near, and a longer one only puts the name and the length far from each other.
   static double maxContent({required bool album}) => album ? 1180 : 760;
 
@@ -49,8 +57,9 @@ class TrackColumns extends InheritedWidget {
       context.dependOnInheritedWidgetOfExactType<TrackColumns>()?.contentMax ??
       maxContent(album: album);
 
-  /// Share of the room the title and the album have, once the length and the buttons are taken off.
+  /// Share of the room the title, the artist and the album have, once the length and the buttons are taken off.
   static const titleFlex = 5;
+  static const artistFlex = 3;
   static const albumFlex = 3;
 
   /// The width of the length, and of the buttons after it (the "…" menu is a 48 dp button).
@@ -59,7 +68,7 @@ class TrackColumns extends InheritedWidget {
   /// The same for a list of songs of which [album] says whether some have an album.
   @override
   bool updateShouldNotify(TrackColumns old) =>
-      album != old.album || length != old.length || contentMax != old.contentMax;
+      album != old.album || artist != old.artist || length != old.length || contentMax != old.contentMax;
 }
 
 /// Opens a list of songs: [tracks] says whether the album and the length columns are wanted, by whether any song has one.
@@ -69,10 +78,14 @@ class TrackColumnsScope extends StatelessWidget {
     required this.tracks,
     this.contentMax,
     this.album = true,
+    this.artist = false,
     required this.child,
   });
 
   final Iterable<Object> tracks;
+
+  /// A list by many artists whose rows say nothing else under the title (a playlist, the liked songs).
+  final bool artist;
 
   /// Not in the page of an album, where every row would say its name again.
   final bool album;
@@ -85,6 +98,7 @@ class TrackColumnsScope extends StatelessWidget {
   @override
   Widget build(BuildContext context) => TrackColumns(
     album: album && tracks.any((t) => t is MusicTrack && (t.album ?? '').isNotEmpty),
+    artist: artist && tracks.any((t) => t is Track && t.artist.isNotEmpty),
     length: tracks.any((t) => t is Track && t.durMs > 0),
     contentMax: contentMax,
     child: child,
@@ -114,9 +128,10 @@ class TrackColumnsHeader extends StatelessWidget {
           return const SizedBox.shrink();
         }
         final album = TrackColumns.albumOf(context);
+        final artist = TrackColumns.artistOf(context);
         final length = TrackColumns.lengthOf(context);
-        // With no album and no length to head, "Title" alone over the rows would say nothing
-        if (!album && !length) return const SizedBox.shrink();
+        // With no other column to head, "Title" alone over the rows would say nothing
+        if (!album && !artist && !length) return const SizedBox.shrink();
         final style = Theme.of(context).textTheme.labelMedium
             ?.copyWith(color: p.textSecondary, letterSpacing: 0.4);
         return Padding(
@@ -131,7 +146,7 @@ class TrackColumnsHeader extends StatelessWidget {
             child: ConstrainedBox(
               constraints: BoxConstraints(
                 maxWidth:
-                    TrackColumns.maxContentOf(context, album: album) -
+                    TrackColumns.maxContentOf(context, album: album || artist) -
                     _titleAt +
                     TrackTile.horizontalPadding,
               ),
@@ -141,6 +156,11 @@ class TrackColumnsHeader extends StatelessWidget {
                     flex: TrackColumns.titleFlex,
                     child: _label(S.sortTitle, style),
                   ),
+                  if (artist)
+                    Expanded(
+                      flex: TrackColumns.artistFlex,
+                      child: _label(S.infoArtist, style),
+                    ),
                   if (album)
                     Expanded(
                       flex: TrackColumns.albumFlex,

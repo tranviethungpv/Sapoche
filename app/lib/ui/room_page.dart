@@ -206,14 +206,7 @@ class _RoomPageState extends State<RoomPage> {
           itemCount: upNext.length,
           onReorderItem: (from, to) =>
               controller.move(upNext[from], snapshot.myIndex + 1 + to),
-          proxyDecorator: (child, _, animation) => Material(
-            color: Colors.transparent,
-            elevation: 0,
-            child: ScaleTransition(
-              scale: Tween(begin: 1.0, end: 1.02).animate(animation),
-              child: child,
-            ),
-          ),
+          proxyDecorator: QueueHandle.lifted,
           itemBuilder: (context, i) {
             final entry = upNext[i];
             return Dismissible(
@@ -246,11 +239,10 @@ class _RoomPageState extends State<RoomPage> {
       ],
       if (snapshot.autoUpNext.isNotEmpty) ...[
         _SectionTitle(S.autoplay, icon: CupertinoIcons.sparkles),
-        SliverToBoxAdapter(
-          child: QueuedAutoplay(
-            controller: controller,
-            entries: snapshot.autoUpNext,
-          ),
+        QueuedAutoplay(
+          controller: controller,
+          entries: snapshot.autoUpNext,
+          row: (build) => ListWidth(roomy: true, child: build(true)),
         ),
       ],
       if (played.isNotEmpty) ...[

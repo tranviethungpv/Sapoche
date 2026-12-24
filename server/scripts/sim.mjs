@@ -2549,6 +2549,17 @@ async function autoplayLaneSection() {
   const unmixed = await stateWith(a, (s) => s.shuffle === false);
   check("and turning shuffle off keeps them at the end too", unmixed.queue.slice(-2).every((q) => q.auto), titles(unmixed));
 
+  // Put in another order among themselves they stay autoplay's, the first place included; a member's song put there does not
+  // become autoplay's
+  const autos = unmixed.queue.filter((q) => q.auto && q.title !== "S2");
+  const lastAt = unmixed.queue.length - 1;
+  a.send({ t: "queue.move", id: autos[1].id, toIndex: lastAt - 1 });
+  const turned = await stateWith(a, (s) => s.queue.at(-1).id === autos[0].id);
+  check("autoplay's songs put in another order stay autoplay's", titles(turned).endsWith("S4* S3*"), titles(turned));
+  b.send({ t: "queue.move", id: autos[1].id, toIndex: lastAt });
+  const turnedBack = await stateWith(a, (s) => s.queue.at(-1).id === autos[1].id);
+  check("and the first of them can go last", titles(turnedBack) === titles(unmixed), titles(turnedBack));
+
   // Moving one into the list makes it a member's
   const moveId = unmixed.queue.find((q) => q.title === "S3").id;
   a.send({ t: "queue.move", id: moveId, toIndex: unmixed.index + 1 });

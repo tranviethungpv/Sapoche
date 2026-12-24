@@ -13,6 +13,7 @@ import '../scope.dart';
 import 'menu_lines.dart' show SongMenuHandle;
 import 'meta_line.dart';
 import 'liquid/glass_routes.dart' show MenuPreview;
+import 'track_links.dart';
 import 'track_menu.dart';
 import 'track_columns.dart';
 import '../collection_screen.dart' show openCollection;
@@ -150,21 +151,54 @@ class _TrackTileState extends State<TrackTile> {
     // A song that cannot be chosen (heard already, its file gone) is dimmed in its picture, never in its words: their
     // colour is the one that keeps 4.5:1, and a row faded as a whole put them at 2.3:1
     Widget cover() => Opacity(opacity: dimmed ? 0.5 : 1, child: leading ?? picture());
-    final names = Column(
+    final title = Text(
+      track.title,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: theme.bodyLarge?.copyWith(
+        color: highlight
+            ? p.primary
+            : dimmed
+            ? p.textSecondary
+            : p.text,
+      ),
+    );
+    // A song that is on the phone says so, and one on its way says where it stands
+    Widget download({bool after = false}) => ListenableBuilder(
+      listenable: AppScope.of(context).library.downloadNews,
+      builder: (context, _) => _DownloadMark(track.videoId, after: after),
+    );
+    // With the artist in a column of its own the title stands alone, its marks after it, as in Apple Music
+    Widget alone() => Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          track.title,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: theme.bodyLarge?.copyWith(
-            color: highlight
-                ? p.primary
-                : dimmed
-                ? p.textSecondary
-                : p.text,
-          ),
+        Row(
+          children: [
+            Flexible(child: title),
+            if (track.explicit)
+              Padding(
+                padding: const EdgeInsets.only(left: 6),
+                child: ExplicitBadge(size: 15, color: p.textSecondary),
+              ),
+            download(after: true),
+          ],
         ),
+        // Its file is gone, say: not the artist, who is in the column
+        if (subtitle != null && subtitle.isNotEmpty) ...[
+          const SizedBox(height: 2),
+          Text(
+            subtitle,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: theme.bodyMedium?.copyWith(color: p.textSecondary),
+          ),
+        ],
+      ],
+    );
+    Widget names() => Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        title,
         // A song with nothing to say about it (an album's, by the one artist) has the title alone
         if ((subtitle ?? track.artist).isNotEmpty ||
             meta != null ||
@@ -173,11 +207,7 @@ class _TrackTileState extends State<TrackTile> {
           const SizedBox(height: 2),
           Row(
             children: [
-              // A song that is on the phone says so, and one on its way says where it stands
-              ListenableBuilder(
-                listenable: AppScope.of(context).library.downloadNews,
-                builder: (context, _) => _DownloadMark(track.videoId),
-              ),
+              download(),
               if (mark != null)
                 Padding(padding: const EdgeInsets.only(right: 6), child: mark),
               if (track.explicit)
@@ -231,9 +261,11 @@ class _TrackTileState extends State<TrackTile> {
             key: _drawn,
             child: LayoutBuilder(
               builder: (context, box) {
-                // In a wide window the row stands in columns: the song, its album if the list has one, its length
+                // In a wide window the row stands in columns: the song, its artist and album if the list has them, its length
                 final columns = TrackColumns.fits(context, box.maxWidth);
                 final album = columns && TrackColumns.albumOf(context);
+                final artist = columns && TrackColumns.artistOf(context);
+                final words = artist ? alone() : names();
                 final row = Row(
                   children: [
                     cover(),
@@ -245,15 +277,20 @@ class _TrackTileState extends State<TrackTile> {
                       child: FocusTap(
                         onTap: onTap,
                         touch: false,
-                        // The album column starts a little way from where a long title ends
-                        child: album
+                        // The next column starts a little way from where a long title ends
+                        child: album || artist
                             ? Padding(
                                 padding: const EdgeInsets.only(right: 16),
-                                child: names,
+                                child: words,
                               )
-                            : names,
+                            : words,
                       ),
                     ),
+                    if (artist)
+                      Expanded(
+                        flex: TrackColumns.artistFlex,
+                        child: _ArtistCell(track: track, meta: meta),
+                      ),
                     if (album)
                       Expanded(
                         flex: TrackColumns.albumFlex,
@@ -292,7 +329,7 @@ class _TrackTileState extends State<TrackTile> {
                               minHeight: dense ? 52 : 0,
                               maxWidth: TrackColumns.maxContentOf(
                                 context,
-                                album: album,
+                                album: album || artist,
                               ),
                             ),
                             child: row,
@@ -309,6 +346,37 @@ class _TrackTileState extends State<TrackTile> {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// The artist of a song in the column of that name, with the count of its plays while both fit: a touch opens the artist.
+class _ArtistCell extends StatelessWidget {
+  const _ArtistCell({required this.track, this.meta});
+
+  final Track track;
+  final String? meta;
+
+  @override
+  Widget build(BuildContext context) {
+    if (track.artist.isEmpty) return const SizedBox.shrink();
+    final line = MetaLine(
+      text: track.artist,
+      meta: meta,
+      style: Theme.of(context).textTheme.bodyMedium
+          ?.copyWith(color: context.palette.textSecondary),
+    );
+    return Padding(
+      padding: const EdgeInsets.only(right: 12),
+      child: track.isLocal
+          ? line
+          : Align(
+              alignment: Alignment.centerLeft,
+              child: FocusTap(
+                onTap: () => openArtistOf(context, track),
+                child: line,
+              ),
+            ),
     );
   }
 }
@@ -352,9 +420,12 @@ class _AlbumCell extends StatelessWidget {
 
 /// Where a song stands on the way onto the phone, the size of a line of text: nothing when it was never asked for.
 class _DownloadMark extends StatelessWidget {
-  const _DownloadMark(this.videoId);
+  const _DownloadMark(this.videoId, {this.after = false});
 
   final String videoId;
+
+  /// After the words it goes with, not before them.
+  final bool after;
 
   @override
   Widget build(BuildContext context) {
@@ -388,7 +459,9 @@ class _DownloadMark extends StatelessWidget {
     }
     if (mark == null) return const SizedBox.shrink();
     return Padding(
-      padding: const EdgeInsets.only(right: 4),
+      padding: after
+          ? const EdgeInsets.only(left: 6)
+          : const EdgeInsets.only(right: 4),
       child: SizedBox.square(dimension: 15, child: Center(child: mark)),
     );
   }

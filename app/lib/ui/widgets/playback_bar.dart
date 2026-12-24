@@ -35,8 +35,13 @@ class PlaybackBar extends StatefulWidget {
   /// Between the two times, in the line under the bar (the quality of the sound).
   final Widget? middle;
 
-  /// The times take up only the room they are seen in: what follows stands close under them, as on Apple's iPad.
+  /// As on Apple's iPad: a thicker line, and the times in the lower part of the place that answers a touch, so that what
+  /// follows stands close under them.
   final bool snug;
+
+  /// Where the line of a [snug] bar is in its place of 48, and the height left for [middle] under it.
+  static const _snugLine = 17.0;
+  static const snugMiddle = 24.0;
 
   @override
   State<PlaybackBar> createState() => _PlaybackBarState();
@@ -127,12 +132,17 @@ class _PlaybackBarState extends State<PlaybackBar> {
               height: inline
                   ? 26
                   : (compact ? 20 : barTouchHeight(context, 28)),
-              child: Center(
+              child: Container(
+                alignment: Alignment.center,
+                // The middle of the line is at [PlaybackBar._snugLine]
+                padding: widget.snug
+                    ? const EdgeInsets.only(bottom: 48 - 2 * PlaybackBar._snugLine)
+                    : null,
                 child: TweenAnimationBuilder<double>(
                   tween: Tween(
                     end: (compact && !inline) || thin
                         ? (dragging ? 6 : 4)
-                        : (dragging ? 10 : 5),
+                        : (dragging ? 10 : (widget.snug ? 7 : 5)),
                   ),
                   duration: Motion.of(context, Motion.quick),
                   curve: Curves.easeOut,
@@ -188,7 +198,7 @@ class _PlaybackBarState extends State<PlaybackBar> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         elapsed,
-        if (widget.middle != null)
+        if (widget.middle != null && !widget.snug)
           Expanded(child: Center(heightFactor: 1, child: widget.middle)),
         left,
       ],
@@ -197,11 +207,18 @@ class _PlaybackBarState extends State<PlaybackBar> {
       return Stack(
         children: [
           Positioned(left: 0, right: 0, top: 0, child: bar),
-          // Over the place round the line, for what is between the times to be touched in all of its own
           Padding(
-            padding: EdgeInsets.only(top: barTouchHeight(context, 28) - up),
+            padding: const EdgeInsets.only(top: PlaybackBar._snugLine + 14, bottom: 1),
             child: times,
           ),
+          // Over the place round the line, for what is between the times to be touched in all of its own
+          if (widget.middle != null)
+            Positioned(
+              left: 48,
+              right: 48,
+              bottom: 1,
+              child: Center(heightFactor: 1, child: widget.middle),
+            ),
         ],
       );
     }

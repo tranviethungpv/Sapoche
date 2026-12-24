@@ -1110,10 +1110,12 @@ class _ChatSheetState extends State<ChatSheet>
                               isDense: true,
                               // Matches the 44 dp attach pill and send button so the composer row aligns evenly
                               constraints: const BoxConstraints(minHeight: 44),
+                              // One line and its padding are 44 dp together: with less, as a mouse makes it, the words sit high
+                              visualDensity: VisualDensity.standard,
                               filled: false,
                               contentPadding: const EdgeInsets.symmetric(
                                 horizontal: 16,
-                                vertical: 10,
+                                vertical: 11,
                               ),
                               border: OutlineInputBorder(
                                 borderRadius: BorderRadius.circular(22),

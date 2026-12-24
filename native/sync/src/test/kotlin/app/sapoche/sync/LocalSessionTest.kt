@@ -1285,6 +1285,28 @@ class LocalSessionTest {
     }
 
     @Test
+    fun `autoplay's songs put in another order stay autoplay's, after the list, and play in that order`() = runTest {
+        val h = harness()
+        h.session.playList((1..2).map(::track), start = 0)
+        step()
+        h.session.add(listOf(track(10), track(11), track(12)), next = false, queued = false, auto = true)
+        fun id(title: String) = h.session.snapshot.value.queue.first { it.title == title }.id
+        h.session.move(id("Song 12"), 2)
+        checkInvariant(h.session.snapshot.value)
+        assertEquals(listOf("Song 1", "Song 2", "Song 12", "Song 10", "Song 11"), h.titles())
+        h.session.move(id("Song 12"), 4)
+        assertEquals(listOf("Song 1", "Song 2", "Song 10", "Song 11", "Song 12"), h.titles())
+        // Too far up: they never go before the list
+        h.session.move(id("Song 11"), 1)
+        assertEquals(listOf("Song 1", "Song 2", "Song 11", "Song 10", "Song 12"), h.titles())
+        assertEquals(listOf("Song 11", "Song 10", "Song 12"), h.session.snapshot.value.queue.filter { it.auto }.map { it.title })
+        h.session.next()
+        h.session.next()
+        step()
+        assertEquals("Song 11", h.session.snapshot.value.current?.title)
+    }
+
+    @Test
     fun `clearing the queued group removes only those songs and leaves the list`() = runTest {
         val h = harness()
         h.session.playList((1..3).map(::track), start = 0, label = "Album")

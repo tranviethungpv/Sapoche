@@ -833,6 +833,7 @@ class PlayerQuality extends StatefulWidget {
     super.key,
     required this.controller,
     this.alignment = Alignment.topCenter,
+    this.place = height,
   });
 
   final RoomController controller;
@@ -842,6 +843,9 @@ class PlayerQuality extends StatefulWidget {
 
   /// The height it keeps under the seek bar, whether the format is known yet or not: a finger's.
   static const height = 44.0;
+
+  /// The height of its own place, where something else than [height] is left for it.
+  final double place;
 
   @override
   State<PlayerQuality> createState() => _PlayerQualityState();
@@ -867,7 +871,7 @@ class _PlayerQualityState extends State<PlayerQuality> {
 
   @override
   Widget build(BuildContext context) => SizedBox(
-    height: PlayerQuality.height,
+    height: widget.place,
     child: ValueListenableBuilder<PlayerPosition>(
       valueListenable: widget.controller.player,
       builder: (context, position, _) {

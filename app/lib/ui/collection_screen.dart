@@ -575,6 +575,7 @@ class _ContentState extends State<_Content> {
           body: UnderBarFade(child: TrackColumnsScope(
             tracks: _tracks,
             album: !_isAlbum,
+            artist: !_isAlbum,
             contentMax: wide ? double.infinity : null,
             child: CustomScrollView(
               controller: _scroll,

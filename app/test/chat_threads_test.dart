@@ -4,10 +4,14 @@ import 'package:sapoche/data/backend.dart';
 import 'package:sapoche/data/models.dart';
 import 'package:sapoche/data/room_controller.dart';
 import 'package:sapoche/strings.dart';
+import 'package:sapoche/ui/widgets/queue_handle.dart';
 import 'package:sapoche/ui/widgets/queued_autoplay.dart';
+import 'package:sapoche/ui/widgets/track_menu.dart';
+import 'package:sapoche/ui/widgets/track_tile.dart';
 
 import 'chat_test.dart' show arrived, history, message;
 import 'fake_backend.dart';
+import 'landscape_test.dart' show resize;
 import 'player_panels_test.dart' show openPanel, openPlayer;
 import 'pump_app.dart';
 
@@ -222,6 +226,19 @@ void main() {
       expect(focused(), isTrue);
       await tester.pump(RoomController.chatDeliveryTimeout * 2);
     });
+
+    testWidgets(
+      'the words sit in the middle of the field, on a phone and with a mouse',
+      (tester) async {
+        await roomWithChat(tester);
+        double off() => (tester.getCenter(find.byType(EditableText)).dy - tester.getCenter(field()).dy).abs();
+        expect(off(), lessThan(1));
+        await tester.enterText(field(), 'one');
+        await tester.pump();
+        expect(off(), lessThan(1));
+      },
+      variant: const TargetPlatformVariant({TargetPlatform.android, TargetPlatform.windows}),
+    );
 
     testWidgets('a touch elsewhere still puts the keyboard away', (tester) async {
       await roomWithChat(tester);
@@ -448,6 +465,77 @@ void main() {
       await tester.tap(find.text('Auto 1'));
       await tester.pump();
       expect(backend.calls.last, 'jump auto1');
+    });
+
+    /// Drags the grip of the row with [title] by [rows] rows.
+    Future<void> drag(WidgetTester tester, String title, int rows) async {
+      final row = find.ancestor(of: find.text(title), matching: find.byType(TrackTile));
+      final hand = await tester.startGesture(tester.getCenter(find.descendant(of: row, matching: find.byType(QueueHandle))));
+      await tester.pump(const Duration(milliseconds: 50));
+      final step = tester.getSize(row).height * rows / 10;
+      for (var i = 0; i < 11; i++) {
+        await hand.moveBy(Offset(0, step));
+        await tester.pump(const Duration(milliseconds: 20));
+      }
+      await hand.up();
+      // The row settles into its place, and only then is it moved
+      for (var i = 0; i < 4; i++) {
+        await tester.pump(const Duration(milliseconds: 150));
+      }
+    }
+
+    List<String> lined(WidgetTester tester) => [
+      for (final e in find.descendant(of: find.byType(QueuedAutoplay), matching: find.byType(TrackTile)).evaluate())
+        (e.widget as TrackTile).track.title,
+    ];
+
+    testWidgets('the grip puts one in another place among them, shown at once, and says nothing of a group', (tester) async {
+      final backend = await openPlayer(tester, snapshot: roomWithAutoplay(user: 2, auto: 4));
+      await openPanel(tester, 'Up next');
+      // High enough for every row to be there: the list builds only the ones in view
+      await resize(tester, 420, 1500);
+      await drag(tester, 'Auto 0', 2);
+      // Two of the members before them in the whole queue; no word of a group, so it stays autoplay's
+      expect(backend.calls, contains('move auto0 4'));
+      expect(lined(tester), ['Auto 1', 'Auto 2', 'Auto 0', 'Auto 3'], reason: 'before the room has answered');
+      // What the queue says is what stands
+      backend.emit(StateEvent(roomWithAutoplay(user: 2, auto: 3)));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(lined(tester), ['Auto 0', 'Auto 1', 'Auto 2']);
+      await tester.pump(const Duration(seconds: 10));
+    });
+
+    testWidgets('a room that never answers has its own order back', (tester) async {
+      await openPlayer(tester, snapshot: roomWithAutoplay(user: 2, auto: 3));
+      await openPanel(tester, 'Up next');
+      // High enough for every row to be there: the list builds only the ones in view
+      await resize(tester, 420, 1500);
+      await drag(tester, 'Auto 2', -2);
+      expect(lined(tester), ['Auto 2', 'Auto 0', 'Auto 1']);
+      await tester.pump(const Duration(seconds: 10));
+      expect(lined(tester), ['Auto 0', 'Auto 1', 'Auto 2']);
+    });
+
+    testWidgets('the menu of a row moves it too, for whoever cannot drag', (tester) async {
+      final backend = await openPlayer(tester, snapshot: roomWithAutoplay(user: 2, auto: 3));
+      await openPanel(tester, 'Up next');
+      // High enough for every row to be there: the list builds only the ones in view
+      await resize(tester, 420, 1500);
+      final row = find.ancestor(of: find.text('Auto 1'), matching: find.byType(TrackTile));
+      await tester.tap(find.descendant(of: row, matching: find.byType(TrackMenu)));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text(S.moveUp));
+      await tester.tap(find.text(S.moveUp));
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(backend.calls, contains('move auto1 2'));
+      await tester.pump(const Duration(seconds: 10));
+    });
+
+    testWidgets('a single one, or a guest who may only add, has no grip', (tester) async {
+      await openPlayer(tester, snapshot: roomWithAutoplay(user: 2, auto: 1));
+      await openPanel(tester, 'Up next');
+      expect(find.descendant(of: find.byType(QueuedAutoplay), matching: find.byType(QueueHandle)), findsNothing);
+      expect(find.descendant(of: find.byType(QueuedAutoplay), matching: find.byType(TrackMenu)), findsOneWidget);
     });
 
     testWidgets('without any, Up Next suggests as before', (tester) async {

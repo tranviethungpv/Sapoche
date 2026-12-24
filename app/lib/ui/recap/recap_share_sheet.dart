@@ -3,6 +3,7 @@ import '../widgets/liquid/glass_chip.dart';
 import '../widgets/liquid/glass_surfaces.dart';
 import '../widgets/liquid/glass_segmented.dart';
 import '../widgets/liquid/glass_switch.dart';
+import '../widgets/liquid/sheet_detents.dart' show SheetCard;
 
 import 'dart:async';
 import 'dart:ui' as ui;
@@ -534,7 +535,9 @@ class _RecapShareSheetState extends State<RecapShareSheet> {
   }
 
   Widget _preview(BuildContext context) {
-    final height = (MediaQuery.sizeOf(context).height * 0.42).clamp(
+    // Smaller in the card of a wide window, which is not as high as a sheet may be: the buttons under it are to be seen
+    final share = SheetCard.fits(context) ? 0.3 : 0.42;
+    final height = (MediaQuery.sizeOf(context).height * share).clamp(
       200.0,
       460.0,
     );

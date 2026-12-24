@@ -13,6 +13,7 @@ import '../../theme/theme.dart';
 import '../scope.dart';
 import '../widgets/avatars.dart';
 import '../widgets/cached_cover.dart';
+import '../widgets/edge_fade.dart';
 import 'look.dart';
 import 'parts.dart' show NowPlayingPanel;
 import 'player_message.dart';
@@ -256,21 +257,25 @@ class _CommentList extends StatelessWidget {
         if (n.metrics.axis == Axis.vertical && n.metrics.extentAfter < _ahead) feed.more();
         return false;
       },
-      child: ListView.builder(
-        padding: const EdgeInsets.only(bottom: 24),
-        itemCount: rows.length,
-        itemBuilder: (context, i) => switch (rows[i]) {
-          _Header() => _HeaderRow(feed: feed, likes: likes, named: named),
-          _Item(:final comment, :final reply) => _CommentRow(key: ValueKey(comment.id), comment: comment, reply: reply),
-          _RepliesButton row => _RepliesRow(feed: feed, row: row),
-          _MoreReplies(:final comment, :final loading) => _TextAction(
-            indent: 44,
-            label: S.commentsMoreReplies,
-            loading: loading,
-            onTap: () => feed.moreReplies(comment),
-          ),
-          _Foot() => _FootRow(feed: feed, videoId: videoId),
-        },
+      // As the queue: what goes on under the seek bar fades out there, and the last row can be brought clear of it
+      child: EdgeFade(
+        bottom: 28,
+        child: ListView.builder(
+          padding: const EdgeInsets.only(bottom: 28),
+          itemCount: rows.length,
+          itemBuilder: (context, i) => switch (rows[i]) {
+            _Header() => _HeaderRow(feed: feed, likes: likes, named: named),
+            _Item(:final comment, :final reply) => _CommentRow(key: ValueKey(comment.id), comment: comment, reply: reply),
+            _RepliesButton row => _RepliesRow(feed: feed, row: row),
+            _MoreReplies(:final comment, :final loading) => _TextAction(
+              indent: 44,
+              label: S.commentsMoreReplies,
+              loading: loading,
+              onTap: () => feed.moreReplies(comment),
+            ),
+            _Foot() => _FootRow(feed: feed, videoId: videoId),
+          },
+        ),
       ),
     );
   }

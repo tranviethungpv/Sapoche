@@ -19,10 +19,12 @@ import 'package:sapoche/ui/player/comments_view.dart';
 import 'package:sapoche/ui/player/parts.dart';
 import 'package:sapoche/ui/player/spotify_player.dart';
 import 'package:sapoche/ui/player/lyrics_ticker.dart';
+import 'package:sapoche/ui/player/look.dart' show PlayerLookScope;
 import 'package:sapoche/ui/player/lyrics_view.dart';
 import 'package:sapoche/ui/player_sheet.dart';
 import 'package:sapoche/ui/scope.dart';
 import 'package:sapoche/ui/widgets/artwork.dart';
+import 'package:sapoche/ui/widgets/edge_fade.dart';
 import 'package:sapoche/ui/widgets/flat_backdrop.dart';
 import 'package:sapoche/ui/widgets/player_backdrop.dart';
 import 'package:sapoche/ui/widgets/transport.dart' show PlayPauseButton;
@@ -540,6 +542,23 @@ void main() {
       expect(await tester.binding.handlePopRoute(), isTrue);
     });
   });
+
+  for (final style in PlayerStyle.values) {
+    testWidgets('the lyrics of $style fade out over the seek bar, not cut off with a line', (tester) async {
+      await openStyled(
+        tester,
+        style,
+        lyrics: Lyrics(
+          lines: [for (var i = 0; i < 30; i++) LyricLine(i * 4000, 'line $i')],
+        ),
+      );
+      await resize(tester, 411, 914);
+      PlayerLookScope.panelOf(tester.element(find.byType(PlayerMoreButton)))!(NowPlayingPanel.lyrics);
+      await tester.pumpAndSettle();
+      final fade = tester.widget<EdgeFade>(find.ancestor(of: find.byType(LyricsView), matching: find.byType(EdgeFade)));
+      expect((fade.top, fade.bottom), (24, 40));
+    });
+  }
 
   group('audio and video', () {
     for (final style in [PlayerStyle.spotify, PlayerStyle.appleMusic]) {

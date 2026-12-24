@@ -1153,6 +1153,27 @@ final class LocalSessionTests: XCTestCase {
         XCTAssertEqual(h.session.snapshot.value.queue.filter { h.session.snapshot.value.queued.contains($0.id) }.map(\.title), ["Song 3", "Song 9"])
     }
 
+    func testAutoplaysSongsPutInAnotherOrderStayAutoplaysAfterTheListAndPlayInThatOrder() async {
+        let h = harness()
+        h.session.playList((1...2).map(track), start: 0)
+        await h.step()
+        h.session.add([track(10), track(11), track(12)], next: false, queued: false, auto: true)
+        func id(_ title: String) -> String { h.session.snapshot.value.queue.first { $0.title == title }!.id }
+        h.session.move(id("Song 12"), toIndex: 2)
+        checkInvariant(h.session.snapshot.value)
+        XCTAssertEqual(h.titles(), ["Song 1", "Song 2", "Song 12", "Song 10", "Song 11"])
+        h.session.move(id("Song 12"), toIndex: 4)
+        XCTAssertEqual(h.titles(), ["Song 1", "Song 2", "Song 10", "Song 11", "Song 12"])
+        // Too far up: they never go before the list
+        h.session.move(id("Song 11"), toIndex: 1)
+        XCTAssertEqual(h.titles(), ["Song 1", "Song 2", "Song 11", "Song 10", "Song 12"])
+        XCTAssertEqual(h.session.snapshot.value.queue.filter(\.auto).map(\.title), ["Song 11", "Song 10", "Song 12"])
+        h.session.next()
+        h.session.next()
+        await h.step()
+        XCTAssertEqual(h.session.snapshot.value.current?.title, "Song 11")
+    }
+
     func testClearingTheQueuedGroupRemovesOnlyThoseSongsAndLeavesTheList() async {
         let h = harness()
         h.session.playList((1...3).map(track), start: 0, label: "Album")

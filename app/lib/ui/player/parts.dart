@@ -129,40 +129,52 @@ class TransportRow extends StatelessWidget {
     );
   }
 
-  Widget _snug(PlayerLook look) => ListenableBuilder(
-    listenable: controller.playState,
-    builder: (context, _) => Row(
-      children: [
-        const Spacer(flex: 3),
-        ShuffleButton(controller: controller, bare: true),
-        const Spacer(flex: 2),
-        SkipButton(
-          forward: false,
-          onPressed: controller.prev,
-          size: 40,
-          fast: look.rewindGlyphs,
+  /// Where the middle of shuffle and of previous are, of the width of the row; repeat and next are their mirror.
+  static const _endAt = 0.1115, _skipAt = 0.274;
+
+  Widget _snug(PlayerLook look) => LayoutBuilder(
+    builder: (context, box) {
+      const end = 48.0, skip = 56.0, play = 56.0;
+      double gap(double from, double to, double taken) =>
+          max(0, (to - from) * box.maxWidth - taken);
+      final edge = SizedBox(width: gap(0, _endAt, end / 2));
+      final near = SizedBox(width: gap(_endAt, _skipAt, (end + skip) / 2));
+      final far = SizedBox(width: gap(_skipAt, 0.5, (skip + play) / 2));
+      return ListenableBuilder(
+        listenable: controller.playState,
+        builder: (context, _) => Row(
+          children: [
+            edge,
+            ShuffleButton(controller: controller, bare: true, size: 20),
+            near,
+            SkipButton(
+              forward: false,
+              onPressed: controller.prev,
+              size: 40,
+              fast: look.rewindGlyphs,
+            ),
+            far,
+            PlayPauseButton(
+              playing: controller.isPlaying,
+              starting: controller.isStarting,
+              onPressed: controller.togglePlay,
+              size: play,
+              glyphSize: 60,
+              filled: false,
+            ),
+            far,
+            SkipButton(
+              forward: true,
+              onPressed: controller.next,
+              size: 40,
+              fast: look.rewindGlyphs,
+            ),
+            near,
+            RepeatButton(controller: controller, bare: true, size: 20),
+          ],
         ),
-        const Spacer(flex: 8),
-        PlayPauseButton(
-          playing: controller.isPlaying,
-          starting: controller.isStarting,
-          onPressed: controller.togglePlay,
-          size: 56,
-          glyphSize: 60,
-          filled: false,
-        ),
-        const Spacer(flex: 8),
-        SkipButton(
-          forward: true,
-          onPressed: controller.next,
-          size: 40,
-          fast: look.rewindGlyphs,
-        ),
-        const Spacer(flex: 2),
-        RepeatButton(controller: controller, bare: true),
-        const Spacer(flex: 3),
-      ],
-    ),
+      );
+    },
   );
 }
 
@@ -186,11 +198,16 @@ class PlayerCoverArt extends StatelessWidget {
     required this.controller,
     required this.current,
     required this.size,
+    this.pausedScale = 0.86,
   });
 
   final RoomController controller;
   final QueueEntry current;
   final double size;
+
+  /// How large a paused cover is of its [size]. Less small where the controls under it are as wide as it is and stand
+  /// close: a cover much smaller leaves them far off.
+  final double pausedScale;
 
   @override
   Widget build(BuildContext context) {
@@ -246,7 +263,7 @@ class PlayerCoverArt extends StatelessWidget {
               ),
           ]);
           return Transform.scale(
-            scale: 0.86 + 0.14 * t,
+            scale: pausedScale + (1 - pausedScale) * t,
             // The place the cover flies to and from when the player changes, inside the scale so that a paused cover
             // leaves from the size it is seen at, and with its shadow
             child: MorphSlot(

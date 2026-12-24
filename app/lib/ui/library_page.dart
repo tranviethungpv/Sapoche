@@ -2268,6 +2268,7 @@ class _TrackList extends StatelessWidget {
                     ),
                     body: UnderBarFade(child: TrackColumnsScope(
                       tracks: tracks,
+                      artist: subtitles == null,
                       contentMax: wide ? double.infinity : null,
                       child: CustomScrollView(
                         physics: const AlwaysScrollableScrollPhysics(),

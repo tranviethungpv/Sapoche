@@ -318,21 +318,8 @@ class _CoverHeaderState extends State<CoverHeader> {
           artwork = const SizedBox.expand();
         }
 
-        if (CoverHeader._inColumn(context)) {
-          artwork = ShaderMask(
-            blendMode: BlendMode.dstIn,
-            shaderCallback: (rect) => const LinearGradient(
-              stops: [0.0, 0.18, 0.82, 1.0],
-              colors: [
-                Color(0x00000000),
-                Color(0xFF000000),
-                Color(0xFF000000),
-                Color(0x00000000),
-              ],
-            ).createShader(rect),
-            child: ClipRect(child: artwork),
-          );
-        }
+        final inColumn = CoverHeader._inColumn(context);
+        if (inColumn) artwork = _meltSides(ClipRect(child: artwork));
 
         return Stack(
           children: [
@@ -367,19 +354,7 @@ class _CoverHeaderState extends State<CoverHeader> {
                 right: 0,
                 top: 0,
                 height: top + 36,
-                child: IgnorePointer(
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: CoverHeader._darkIcons(context)
-                            ? const [Color(0x99FFFFFF), Color(0x00FFFFFF)]
-                            : const [Color(0x52000000), Color(0x00000000)],
-                      ),
-                    ),
-                  ),
-                ),
+                child: IgnorePointer(child: inColumn ? _meltSides(_clockShade(context)) : _clockShade(context)),
               ),
             Column(
               mainAxisSize: MainAxisSize.min,
@@ -394,4 +369,31 @@ class _CoverHeaderState extends State<CoverHeader> {
       },
     );
   }
+
+  /// [child] with its left and right edges melting away, for [CoverHeader._inColumn].
+  static Widget _meltSides(Widget child) => ShaderMask(
+    blendMode: BlendMode.dstIn,
+    shaderCallback: (rect) => const LinearGradient(
+      stops: [0.0, 0.18, 0.82, 1.0],
+      colors: [
+        Color(0x00000000),
+        Color(0xFF000000),
+        Color(0xFF000000),
+        Color(0x00000000),
+      ],
+    ).createShader(rect),
+    child: child,
+  );
+
+  static Widget _clockShade(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(
+      gradient: LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: CoverHeader._darkIcons(context)
+            ? const [Color(0x99FFFFFF), Color(0x00FFFFFF)]
+            : const [Color(0x52000000), Color(0x00000000)],
+      ),
+    ),
+  );
 }
