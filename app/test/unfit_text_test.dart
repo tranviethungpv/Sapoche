@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sapoche/ui/player_sheet.dart';
+import 'package:sapoche/ui/player/parts.dart' show NowPlayingPanel;
+import 'package:sapoche/ui/now_playing_page.dart';
 import 'package:sapoche/data/backend.dart';
 import 'package:sapoche/data/models.dart';
 import 'package:sapoche/strings.dart';
@@ -99,7 +102,8 @@ void main() {
       );
       tester.view
         ..devicePixelRatio = 2
-        ..physicalSize = Size(width * 2, 1800);
+        // A low window: the tall player has squares at the foot of its queue instead
+        ..physicalSize = Size(width * 2, 800);
       tester.platformDispatcher.textScaleFactorTestValue = text;
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
       S.current = language;
@@ -110,7 +114,7 @@ void main() {
       await tapMiniPlayer(tester);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 700));
-      await tester.tap(find.byTooltip(S.upNext));
+      PlayerSheetScope.of(tester.element(find.byType(NowPlayingPage))).panel.value = NowPlayingPanel.upNext;
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
     }
@@ -133,6 +137,16 @@ void main() {
       // The icons and the tooltips stay
       expect(find.byTooltip(S.autoplay), findsOneWidget);
     });
+  });
+
+  test('the squares at the foot of the queue have words that fit a quarter of a narrow phone', () {
+    for (final language in ['en', 'vi']) {
+      S.current = language;
+      for (final word in [S.shuffle, S.shuffleSmartShort, S.repeat, S.autoplayTile, S.sleepTimerShort]) {
+        expect(word.length, lessThanOrEqualTo(10), reason: word);
+      }
+    }
+    S.current = 'en';
   });
 
   test('the headings are in sentence case', () {

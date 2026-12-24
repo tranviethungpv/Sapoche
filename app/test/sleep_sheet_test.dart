@@ -94,7 +94,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 50));
     await tester.tap(find.descendant(of: find.byType(NowPlayingPage), matching: find.byType(PlayerMoreButton)));
     await tester.pumpAndSettle();
-    expect(find.text(S.sleepTimerAt('11:00 PM')), findsOneWidget);
+    expect(find.text(S.sleepLeftLine(const Duration(minutes: 30))), findsOneWidget);
     expect(find.byIcon(CupertinoIcons.moon_fill), findsOneWidget);
   });
 }

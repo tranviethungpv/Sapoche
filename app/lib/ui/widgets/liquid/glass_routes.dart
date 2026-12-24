@@ -22,6 +22,42 @@ import 'glass_surfaces.dart';
 mixin _Paced<T> on ModalRoute<T> {
   MotionPace get pace;
 
+  /// How far it had come when it began to go; null until then.
+  double? _left;
+
+  @override
+  void install() {
+    super.install();
+    controller!.addStatusListener((status) {
+      if (status == AnimationStatus.reverse) _left ??= controller!.value;
+    });
+  }
+
+  /// A measure of it at [t] of its way: as [came] has it while it comes, and from there, whatever that was, by [goes]
+  /// (told what is left of its going, 1 to 0) once it goes. So one closed before it was all there does not jump.
+  double _along(
+    double t,
+    double Function(double t) came,
+    double Function(double from, double left) goes,
+  ) {
+    final left = _left;
+    return left == null
+        ? came(t)
+        : goes(came(left), left == 0 ? 0 : (t / left).clamp(0.0, 1.0));
+  }
+
+  /// How much of it is seen. It goes evenly over its whole time: when it stood until the last third and went then, most
+  /// of it was gone in the last frame (owner 2026-12-24).
+  late final Animation<double> opacity = animation!.drive(
+    Animatable.fromCallback(
+      (t) => _along(
+        t,
+        pace.opacity.transform,
+        (from, left) => from * Curves.easeInOut.transform(left),
+      ),
+    ),
+  );
+
   @override
   AnimationController createAnimationController() => pace != MotionPace.fade
       ? super.createAnimationController()
@@ -80,7 +116,7 @@ class _AlertRoute<T> extends DialogRoute<T> with _Paced<T> {
     Animation<double> secondaryAnimation,
     Widget child,
   ) => GlassFadeTransition(
-    opacity: animation.drive(pace.opacity),
+    opacity: opacity,
     child: _settling(animation, child),
   );
 
@@ -90,9 +126,11 @@ class _AlertRoute<T> extends DialogRoute<T> with _Paced<T> {
           animation: animation,
           // It comes from a little larger and goes where it stands
           builder: (context, child) => Transform.scale(
-            scale: animation.status == AnimationStatus.reverse
-                ? 1
-                : 1.12 - 0.12 * Motion.smooth.transform(animation.value),
+            scale: _along(
+              animation.value,
+              (t) => 1.12 - 0.12 * Motion.smooth.transform(t),
+              (from, _) => from,
+            ),
             child: child,
           ),
           child: child,
@@ -148,14 +186,14 @@ class _CardRoute<T> extends _AlertRoute<T> {
     Animation<double> secondaryAnimation,
     Widget child,
   ) {
-    final opacity = AnimationMin(
-      animation.drive(pace.opacity),
+    final shown = AnimationMin(
+      opacity,
       ReverseAnimation(secondaryAnimation),
     );
     final moved = _settling(animation, child);
     return onGlass
-        ? GlassFadeTransition(opacity: opacity, child: moved)
-        : FadeTransition(opacity: opacity, child: moved);
+        ? GlassFadeTransition(opacity: shown, child: moved)
+        : FadeTransition(opacity: shown, child: moved);
   }
 }
 
@@ -287,7 +325,7 @@ class _MenuRoute<T> extends PopupRoute<T> with _Paced<T> {
               LayoutId(
                 id: _Part.row,
                 child: FadeTransition(
-                  opacity: animation.drive(pace.opacity),
+                  opacity: opacity,
                   // In the theme of the menu beside it: the row was drawn for the player's dark ground, which the app's
                   // light one is not
                   child: themes.wrap(_Lifted(preview: lifted)),
@@ -327,15 +365,17 @@ class _MenuRoute<T> extends PopupRoute<T> with _Paced<T> {
   );
 
   Widget _grown(Animation<double> animation, Widget menu) => GlassFadeTransition(
-    opacity: animation.drive(pace.opacity),
+    opacity: opacity,
     child: pace == MotionPace.full
         ? AnimatedBuilder(
             animation: animation,
             builder: (context, child) {
-              final t = animation.value;
-              final scale = animation.status == AnimationStatus.reverse
-                  ? 0.6 + 0.4 * Curves.easeOut.transform(t)
-                  : 0.25 + 0.75 * Motion.snappy.transform(t);
+              final scale = _along(
+                animation.value,
+                (t) => 0.25 + 0.75 * Motion.snappy.transform(t),
+                (from, left) =>
+                    from * (0.6 + 0.4 * Curves.easeOut.transform(left)),
+              );
               return Transform.scale(
                 scale: scale,
                 alignment: _from,

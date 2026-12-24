@@ -20,8 +20,8 @@ enum ToolbarKind {
   /// Lyrics, the queue, the comments, the sleep timer and the output.
   all,
 
-  /// Where the sound goes, the sleep timer and the comments on the left; adding to a playlist and the queue on the
-  /// right. Lyrics are a card below the cover, not a button.
+  /// Where the sound goes on the left, sharing and the queue on the right, as Spotify has them. Lyrics and comments are
+  /// cards below the cover; the sleep timer and the comments are in the "…" too.
   face,
 
   /// Lyrics, then a pill of where the sound goes, the sleep timer and the comments, then the queue.
@@ -44,6 +44,7 @@ class PlayerLook {
     required this.bigLyrics,
     this.coverFlies = true,
     this.star = false,
+    this.plus = false,
     this.rewindGlyphs = false,
   });
 
@@ -77,6 +78,9 @@ class PlayerLook {
   /// A star in place of the heart for keeping the song.
   final bool star;
 
+  /// A plus in a ring for keeping the song, a tick once it is kept, which then opens the playlists to add it to.
+  final bool plus;
+
   /// Previous and next drawn as a double triangle, the glyphs of rewinding and forwarding.
   final bool rewindGlyphs;
 
@@ -84,12 +88,13 @@ class PlayerLook {
     style: PlayerStyle.spotify,
     coverRadius: 6,
     coverShrinks: false,
-    disc: PlayDisc.accent,
+    disc: PlayDisc.white,
     shuffleRepeat: true,
     thinBar: true,
     toolbar: ToolbarKind.all,
     flatBackdrop: true,
     bigLyrics: false,
+    plus: true,
   );
 
   static const appleMusic = PlayerLook(
@@ -124,6 +129,7 @@ class PlayerLook {
     bigLyrics: bigLyrics,
     coverFlies: coverFlies ?? this.coverFlies,
     star: star,
+    plus: plus,
     rewindGlyphs: rewindGlyphs,
   );
 

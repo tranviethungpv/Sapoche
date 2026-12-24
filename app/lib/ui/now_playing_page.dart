@@ -28,7 +28,7 @@ import 'widgets/reactions.dart';
 class NowPlayingPage extends StatelessWidget {
   const NowPlayingPage({super.key});
 
-  /// Dark theme kept for the full-cover player while the app is in the light theme, built again only when the accent
+  /// Dark theme kept for the player while the app is in the light theme, built again only when the accent
   /// or effects level changes so `_BodyState._onCoverTheme` keeps its cached copy.
   static Color? _darkAccent;
   static EffectsLevel? _darkEffects;
@@ -61,25 +61,20 @@ class NowPlayingPage extends StatelessWidget {
       builder: (context, _) {
         final style = settings.playerStyle;
         final appTheme = Theme.of(context);
-        // Full cover always uses white text and controls on the deep colours of the cover, as Apple Music does: dark
-        // covers stay deep and the title over the cover's foot always reads clearly even in the light theme
-        final forceDark = style == PlayerStyle.appleMusic;
-        final appDark = appTheme.brightness == Brightness.dark;
-        final dark = appDark || forceDark;
-        // Icons in the status bar and the navigation bar: light on a dark player, dark on a light one
-        final icons = dark ? Brightness.light : Brightness.dark;
+        // Both styles always have white words and buttons on the deep colours of the cover, as Apple Music and Spotify
+        // do: they read clearly over any cover even in the light theme
         Widget page = _PlayerPage(style: style, appTheme: appTheme);
-        if (forceDark && !appDark) {
+        if (appTheme.brightness == Brightness.light) {
           page = Theme(
             data: _darkFor(settings.accent, Calm.level.value),
             child: page,
           );
         }
         return AnnotatedRegion<SystemUiOverlayStyle>(
-          value: SystemUiOverlayStyle(
-            statusBarBrightness: dark ? Brightness.dark : Brightness.light,
-            statusBarIconBrightness: icons,
-            systemNavigationBarIconBrightness: icons,
+          value: const SystemUiOverlayStyle(
+            statusBarBrightness: Brightness.dark,
+            statusBarIconBrightness: Brightness.light,
+            systemNavigationBarIconBrightness: Brightness.light,
           ),
           child: page,
         );
@@ -190,6 +185,15 @@ class _BodyState extends State<_Body> with TickerProviderStateMixin {
     _shape = (panel, layout);
     _size = size;
     if (before == null || before == _shape) return;
+    // The lyrics and the queue of the cards come up over the face, which stays: nothing in it moves
+    if (before.$2 == layout &&
+        layout == _Layout.upright &&
+        !tv &&
+        widget.style == PlayerStyle.spotify &&
+        SpotifyPlayer.rises(context) &&
+        (SpotifyPlayer.isOver(panel) || SpotifyPlayer.isOver(before.$1))) {
+      return;
+    }
     _epoch++;
     _turned = before.$2 != layout;
     if (tv) return;
@@ -383,6 +387,9 @@ class _BodyState extends State<_Body> with TickerProviderStateMixin {
                           animate: _turned && !tv,
                           child: tv || layout != _Layout.upright
                               ? player(panel)
+                              // The cards keep clear of the bars themselves: their pages run under them
+                              : widget.style == PlayerStyle.spotify
+                              ? player(panel)
                               : SafeArea(top: !bleed, child: player(panel)),
                         ),
                       ),
@@ -390,7 +397,12 @@ class _BodyState extends State<_Body> with TickerProviderStateMixin {
                   ),
                 ),
                 ?_leaving,
-                if (!tv) CoverFlightLayer(morph: _morph),
+                // In the colours of what is under it: what stands on the cover flies with it
+                if (!tv)
+                  Theme(
+                    data: _onCoverTheme(context),
+                    child: CoverFlightLayer(morph: _morph),
+                  ),
               ],
             ),
           ),

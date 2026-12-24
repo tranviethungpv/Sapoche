@@ -42,6 +42,13 @@ class PlayerBackdrop extends StatefulWidget {
   /// a phone on its side included. For the pages of an album, an artist, a playlist.
   final bool mesh;
 
+  /// Makes what the full player stands on for the cover at [url], for it to be there when the player opens. Without it
+  /// the player came up on black and its colours after it (owner 2026-12-24).
+  static Future<void> prepare(String url, {required bool light}) async {
+    final glow = await CoverGlow.of(url, light: light, vivid: true);
+    if (glow != null) await _PlayerBackdropState._softOfGlow(glow);
+  }
+
   @override
   State<PlayerBackdrop> createState() => _PlayerBackdropState();
 }
@@ -80,6 +87,12 @@ class _PlayerBackdropState extends State<PlayerBackdrop> {
   ui.Image? _soft;
   ui.Image? _softOf;
 
+  /// The faded pictures by the ones they were made from, kept as long as those are ([CoverGlow]).
+  static final _softs = Expando<ui.Image>();
+
+  static Future<ui.Image> _softOfGlow(ui.Image glow) async =>
+      _softs[glow] ??= await _feather(glow);
+
   /// The drift put together in one small picture, see [_DriftFrames].
   final _frames = _DriftFrames();
 
@@ -96,7 +109,6 @@ class _PlayerBackdropState extends State<PlayerBackdrop> {
     Calm.on.removeListener(_calmChanged);
     _drift.dispose();
     _phase.dispose();
-    _soft?.dispose();
     _frames.dispose();
     super.dispose();
   }
@@ -107,11 +119,8 @@ class _PlayerBackdropState extends State<PlayerBackdrop> {
     final glow = _glow;
     if (widget.moving == null || glow == null || _softOf == glow) return;
     _softOf = glow;
-    final soft = await _feather(glow);
-    if (!mounted || _glow != glow) {
-      soft.dispose();
-      return;
-    }
+    final soft = await _softOfGlow(glow);
+    if (!mounted || _glow != glow) return;
     // The one it replaces may still be drawn by the picture that fades out: it is left to be collected
     setState(() => _soft = soft);
   }
@@ -174,6 +183,25 @@ class _PlayerBackdropState extends State<PlayerBackdrop> {
       return;
     }
     final light = _light!;
+    // The first picture, when it is made already, is there from the first frame; the next ones fade in over it
+    if (_glow == null) {
+      final ready = CoverGlow.ready(
+        url,
+        light: light,
+        page: widget.mesh || widget.glowHeight != null,
+        fades: !widget.mesh && widget.glowHeight != null,
+        vivid: !widget.mesh && widget.glowHeight == null,
+      );
+      final soft = ready == null ? null : _softs[ready];
+      if (ready != null && (widget.moving == null || soft != null)) {
+        _glow = ready;
+        _shownFor = url;
+        _glowLight = light;
+        _soft = soft;
+        _softOf = soft == null ? null : ready;
+        return;
+      }
+    }
     final made = widget.mesh
         ? CoverGlow.page(url, light: light)
         : widget.glowHeight != null
@@ -186,11 +214,8 @@ class _PlayerBackdropState extends State<PlayerBackdrop> {
       if (image == null && widget.mesh && _glowLight == light) return;
       _glowLight = image == null ? null : light;
       if (widget.moving != null && image != null && _softOf != image) {
-        final soft = await _feather(image);
-        if (!mounted || widget.coverUrl != url || _light != light) {
-          soft.dispose();
-          return;
-        }
+        final soft = await _softOfGlow(image);
+        if (!mounted || widget.coverUrl != url || _light != light) return;
         setState(() {
           _glow = image;
           _shownFor = url;

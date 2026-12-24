@@ -74,6 +74,12 @@ class AppSettings extends ChangeNotifier {
     playerStyleListenable.value = style;
   }
 
+  /// Whether the line of the lyrics being sung runs under the cover, in the player of the style of Spotify. Like
+  /// [playerStyle] it has a notifier of its own and is not in the backup.
+  late final ValueNotifier<bool> lyricsLine = ValueNotifier(
+    _prefs.getBool(_lyricsLineKey) ?? true,
+  )..addListener(() => _prefs.setBool(_lyricsLineKey, lyricsLine.value));
+
   /// The colour the person picked for the app; null keeps the pink it was designed in.
   Color? get accent {
     final value = _prefs.getInt(_accentKey);
@@ -308,6 +314,7 @@ class AppSettings extends ChangeNotifier {
   static const _liquidKey = 'liquid_glass';
   static const _accentKey = 'accent';
   static const _playerStyleKey = 'player_style';
+  static const _lyricsLineKey = 'lyrics_line';
   static const _tvModeKey = 'tv_mode';
   static const _libraryRowsKey = 'library_rows';
   static const _updateSheetKey = 'update_sheet_';

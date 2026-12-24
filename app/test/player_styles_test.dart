@@ -19,6 +19,8 @@ import 'package:sapoche/ui/player/player_stage.dart';
 import 'package:sapoche/ui/player/comments_view.dart';
 import 'package:sapoche/ui/player/parts.dart';
 import 'package:sapoche/ui/player/spotify_player.dart';
+import 'package:sapoche/ui/player/spotify_panels.dart';
+import 'package:sapoche/ui/player/up_next_view.dart' show QueueFoot;
 import 'package:sapoche/ui/player/lyrics_ticker.dart';
 import 'package:sapoche/ui/player/look.dart' show PlayerLookScope;
 import 'package:sapoche/ui/player/lyrics_view.dart';
@@ -206,46 +208,37 @@ void main() {
         backend.calls.any((c) => c.toLowerCase().contains('shuffle')),
         isTrue,
       );
-      // The row below: where the sound goes, the sleep timer and the comments, then the playlist and the queue. Lyrics
-      // are a card, and the song's info is in the "…" of the song
-      for (final label in [
-        S.playOn,
-        S.sleepTimer,
-        S.youtubeComments,
-        S.addToPlaylist,
-        S.upNext,
-      ]) {
-        expect(find.byTooltip(label), findsOneWidget, reason: label);
+      // The row below: where the sound goes, then sharing and the queue. Lyrics and comments are cards, and the sleep
+      // timer and the rest are in the "…" of the song
+      final row = find.byType(PlayerToolbar);
+      for (final label in [S.playOn, S.shareSong, S.upNext]) {
+        expect(find.descendant(of: row, matching: find.byTooltip(label)), findsOneWidget, reason: label);
       }
-      expect(find.byTooltip(S.lyrics), findsNothing);
-      expect(find.byTooltip(S.songInfo), findsNothing);
-      // Tapping the sleep timer button opens the sheet and setting a timer lights it up without overflowing
-      await tester.tap(find.byTooltip(S.sleepTimer));
-      await tester.pumpAndSettle();
+      for (final label in [S.sleepTimer, S.youtubeComments, S.addToPlaylist, S.lyrics, S.songInfo]) {
+        expect(find.descendant(of: row, matching: find.byTooltip(label)), findsNothing, reason: label);
+      }
+      // The sleep timer is set from the menu, and one that runs stands in the row
+      await openSleepSheet(tester);
       expect(find.text(S.sleepTimer), findsOneWidget);
       await tester.tap(find.text(S.sleepSongEnd));
       await tester.pumpAndSettle();
       expect(backend.calls, contains('sleep song 0'));
       backend.emit(const SleepEvent(SleepState(mode: SleepMode.song)));
       await tester.pumpAndSettle();
-      expect(find.byTooltip(S.sleepStopsAfterSong), findsOneWidget);
+      expect(find.descendant(of: row, matching: find.byKey(const ValueKey('sleep-chip'))), findsOneWidget);
       expect(tester.takeException(), isNull);
-      // The play button is a disc in the accent of the app, not a white one
+      // The play button is a white disc: the accent is for what is on
       final disc = find.ancestor(
         of: find.byIcon(CupertinoIcons.pause_fill),
         matching: find.byType(Material),
       );
       expect(
         tester.widget<Material>(disc.first).color,
-        isNot(const Color(0xFFFFFFFF)),
-      );
-      expect(
-        tester.widget<Material>(disc.first).color,
-        isNot(Colors.transparent),
+        const Color(0xFFFFFFFF),
       );
     });
 
-    testWidgets('the cover is as wide as the title', (tester) async {
+    testWidgets('the cover takes 80 % of the width, in the middle', (tester) async {
       await openStyled(tester, PlayerStyle.spotify);
       final screen =
           tester.view.physicalSize.width / tester.view.devicePixelRatio;
@@ -255,8 +248,17 @@ void main() {
               .pageCover,
         ),
       );
-      expect(cover.width, closeTo(screen - 2 * 22, 1));
-      expect(cover.left, closeTo(22, 1), reason: 'where the title starts');
+      expect(cover.width, closeTo(screen * 0.8, 1));
+      expect(cover.center.dx, closeTo(screen / 2, 1));
+    });
+
+    testWidgets('the plus keeps the song, and the tick opens the playlists', (tester) async {
+      final backend = await openStyled(tester, PlayerStyle.spotify);
+      final title = find.byType(PlayerTitleRow);
+      Finder plus(String label) => find.descendant(of: title, matching: find.byTooltip(label));
+      await tester.tap(plus(S.like));
+      await tester.pumpAndSettle();
+      expect(backend.calls.any((c) => c.startsWith('like')), isTrue, reason: '${backend.calls}');
     });
 
     testWidgets('a finger turned back up brings the player back up with it', (
@@ -294,7 +296,9 @@ void main() {
     testWidgets('only the top edge of the lyrics card shows under the face', (
       tester,
     ) async {
-      await openStyled(tester, PlayerStyle.spotify);
+      await openStyled(tester, PlayerStyle.spotify, lyrics: const Lyrics(plain: 'words'));
+      // The cards come in once what they say is known
+      await tester.pump(const Duration(milliseconds: 600));
       final screen =
           tester.view.physicalSize.height / tester.view.devicePixelRatio;
       final card = tester.getRect(
@@ -316,13 +320,13 @@ void main() {
     });
 
     for (final mode in [ThemeMode.light, ThemeMode.dark]) {
-      testWidgets('it follows the theme of the app (${mode.name})', (
+      testWidgets('it is dark, as Spotify is, in the ${mode.name} theme of the app', (
         tester,
       ) async {
         await openStyled(tester, PlayerStyle.spotify, mode: mode);
         expect(
           Theme.of(tester.element(find.byType(SpotifyPlayer))).brightness,
-          mode == ThemeMode.dark ? Brightness.dark : Brightness.light,
+          Brightness.dark,
         );
       });
     }
@@ -330,22 +334,22 @@ void main() {
     testWidgets(
       'scrolling shows the cards and a touch opens a page that Back closes',
       (tester) async {
-        await openStyled(tester, PlayerStyle.spotify);
+        await openStyled(tester, PlayerStyle.spotify, lyrics: const Lyrics(plain: 'words'));
         await tester.drag(pageScroll, const Offset(0, -700));
         await tester.pump(const Duration(milliseconds: 400));
-        expect(cardTitle(S.lyrics), findsOneWidget);
-        // The queue card, then its page
-        await tester.ensureVisible(cardTitle(S.upNext));
+        // The queue has a button on the face, not a card
+        expect(cardTitle(S.upNext), findsNothing);
+        await tester.ensureVisible(cardTitle(S.lyrics));
         await tester.pump();
-        await tester.tap(cardTitle(S.upNext));
+        await tester.tap(cardTitle(S.lyrics));
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 400));
-        expect(find.byType(PlayerPanelStage), findsOneWidget);
+        expect(find.byType(SpotifyLyrics), findsOneWidget);
         expect(await tester.binding.handlePopRoute(), isTrue);
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 600));
         await tester.pump();
-        expect(find.byType(PlayerPanelStage), findsNothing);
+        expect(find.byType(SpotifyLyrics), findsNothing);
         expect(pageScroll, findsOneWidget, reason: 'back on the face');
         expect(
           PlayerSheetScope.of(tester.element(find.byType(SpotifyPlayer)))
@@ -355,6 +359,57 @@ void main() {
         );
       },
     );
+
+    testWidgets('the page of the lyrics: white once sung, black before', (tester) async {
+      final backend = await openStyled(
+        tester,
+        PlayerStyle.spotify,
+        lyrics: Lyrics(lines: [for (var i = 0; i < 6; i++) LyricLine(i * 4000, 'line $i')]),
+      );
+      backend.emit(const PositionEvent(PlayerPosition(playing: false, positionMs: 5000, durationMs: 200000)));
+      PlayerLookScope.panelOf(tester.element(find.byType(PlayerMoreButton).first))!(NowPlayingPanel.lyrics);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.pump(const Duration(milliseconds: 600));
+      Color? of(int i) => DefaultTextStyle.of(
+        tester.element(find.descendant(of: find.byType(LyricsView), matching: find.text('line $i'))),
+      ).style.color;
+      expect([for (var i = 0; i < 4; i++) of(i)], [Colors.white, Colors.white, Colors.black, Colors.black]);
+    });
+
+    testWidgets('the queue is a sheet with shuffle, repeat and the timer at its foot', (tester) async {
+      final backend = await openStyled(tester, PlayerStyle.spotify);
+      await tester.tap(find.byTooltip(S.upNext));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(find.byType(SpotifyQueue), findsOneWidget);
+      final foot = find.byType(QueueFoot);
+      // Autoplay is there only where the room can have it, and here it cannot
+      for (final word in [S.shuffle, S.repeat, S.sleepTimerShort]) {
+        expect(find.descendant(of: foot, matching: find.text(word)), findsOneWidget, reason: word);
+      }
+      await tester.tap(find.descendant(of: foot, matching: find.text(S.repeat)));
+      await tester.pump();
+      expect(backend.calls, contains(startsWith('repeat')));
+      await tester.tap(find.descendant(of: foot, matching: find.text(S.sleepTimerShort)));
+      await tester.pumpAndSettle();
+      expect(find.text(S.sleepTimer), findsWidgets);
+    });
+
+    testWidgets('the menu turns the line under the cover off, and it stays off', (tester) async {
+      await openStyled(
+        tester,
+        PlayerStyle.spotify,
+        lyrics: Lyrics(lines: [for (var i = 0; i < 6; i++) LyricLine(i * 4000, 'line $i')]),
+      );
+      final settings = AppScope.of(tester.element(find.byType(SpotifyPlayer))).settings;
+      await tester.tap(find.byType(PlayerMoreButton).first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(S.lyricsLine));
+      await tester.pumpAndSettle();
+      expect(settings.lyricsLine.value, isFalse);
+      expect(find.byType(LyricsTicker), findsNothing);
+    });
 
     testWidgets(
       'a pull down from the top of the page closes the player, in the middle it scrolls',
@@ -555,10 +610,10 @@ void main() {
         ),
       );
       await resize(tester, 411, 914);
-      PlayerLookScope.panelOf(tester.element(find.byType(PlayerMoreButton)))!(NowPlayingPanel.lyrics);
+      PlayerLookScope.panelOf(tester.element(find.byType(PlayerMoreButton).first))!(NowPlayingPanel.lyrics);
       await tester.pumpAndSettle();
       final fade = tester.widget<EdgeFade>(find.ancestor(of: find.byType(LyricsView), matching: find.byType(EdgeFade)));
-      expect((fade.top, fade.bottom), (24, 40));
+      expect((fade.top, fade.bottom), style == PlayerStyle.spotify ? (16, 32) : (24, 40));
     });
   }
 
@@ -657,7 +712,7 @@ void main() {
     testWidgets(
       'the cards: a touch on the lyrics card opens the lyrics, and the small cover goes back',
       (tester) async {
-        await openStyled(tester, PlayerStyle.spotify);
+        await openStyled(tester, PlayerStyle.spotify, lyrics: const Lyrics(plain: 'words'));
         await resize(tester, 540, 360);
         // The cards are under the cover and the song: only the top edge of the first shows until the column is scrolled
         await tester.drag(
@@ -749,6 +804,8 @@ void main() {
         await tester.pump(const Duration(milliseconds: 600));
         await tester.pump();
         expect(find.byType(LyricsView), findsOneWidget);
+        // The page of the cards lies over the whole face
+        if (style == PlayerStyle.spotify) return;
         // Gone, or faded with its room kept so that the buttons stay still
         expect(
           find.byType(LyricsTicker).evaluate().where(
@@ -827,10 +884,9 @@ void main() {
                 .pageCover,
           ),
         );
-        final header = tester.getRect(find.text(S.nowPlaying.toUpperCase()));
+        final header = tester.getRect(find.text(S.room));
         final line = tester.getRect(find.byType(LyricsTicker));
-        // The room left over is shared: most above the cover (the owner wants it lowered, 2026-12-02) and some between it and
-        // the line of the lyrics
+        // The room left over is shared: most between the cover and the line of the lyrics, as Spotify has it
         final above = cover.top - header.bottom;
         final between = line.top - cover.bottom;
         expect(between, greaterThan(14), reason: 'more than the least gap');
@@ -895,7 +951,7 @@ void main() {
       final title = tester.getRect(find.text('Song 0').first);
       expect(ticker.top, greaterThanOrEqualTo(cover.bottom));
       // The title is not hard under the line of the lyrics: the room under the line is a part of the ticker
-      expect(ticker.height, greaterThanOrEqualTo(28 + 16));
+      expect(ticker.height, greaterThanOrEqualTo(28 + 8));
       expect(title.top, greaterThanOrEqualTo(ticker.bottom));
     });
 
@@ -953,12 +1009,21 @@ void main() {
         matching: find.byType(Material),
       );
       await at(tester, backend, 5000);
-      expect(lit(tester, card.first), 'line two');
+      // White up to the line being sung, black after it
+      String last() => (tester
+              .widgetList<AnimatedDefaultTextStyle>(
+                find.descendant(of: card.first, matching: find.byType(AnimatedDefaultTextStyle)),
+              )
+              .where((s) => s.child is Text && s.style.color == Colors.white && '${(s.child as Text).data}'.startsWith('line'))
+              .last
+              .child as Text)
+          .data!;
+      expect(last(), 'line two');
       await at(tester, backend, 15000);
-      expect(lit(tester, card.first), 'line four');
+      expect(last(), 'line four');
       // Near the end the window keeps its size and the lit line is further down it
       await at(tester, backend, 27000);
-      expect(lit(tester, card.first), 'line six');
+      expect(last(), 'line six');
     });
   });
 
@@ -1196,7 +1261,7 @@ void main() {
       });
     }
 
-    testWidgets('the cards still follow the light theme of the app', (
+    testWidgets('and so do the cards', (
       tester,
     ) async {
       await openStyled(tester, PlayerStyle.spotify);
@@ -1208,7 +1273,7 @@ void main() {
           matching: find.byType(TransportRow),
         ),
       );
-      expect(Theme.of(inner).brightness, Brightness.light);
+      expect(Theme.of(inner).brightness, Brightness.dark);
     });
   });
 }

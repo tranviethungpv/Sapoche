@@ -469,7 +469,7 @@ void main() {
       'cards: shuffle on the face, and a touch on the lyrics card opens the lyrics',
       (tester) async {
         addTearDown(tester.view.reset);
-        await openOnSide(tester, PlayerStyle.spotify, 844, 390);
+        await openOnSide(tester, PlayerStyle.spotify, 844, 390, lyrics: const Lyrics(plain: 'words'));
         expect(
           find.descendant(
             of: find.byType(LandscapePlayer),

@@ -168,7 +168,7 @@ class _RoomPageState extends State<RoomPage> {
                       child: TrackTile(
                         track: current,
                         subtitle: _byline(current),
-                        badge: _badge(snapshot, current),
+                        badge: adderBadge(snapshot, current),
                         highlight: true,
                         leadingOverlay: Equalizer(
                           active: controller.isPlaying,
@@ -226,7 +226,7 @@ class _RoomPageState extends State<RoomPage> {
                     child: TrackTile(
                       track: entry,
                       subtitle: _byline(entry),
-                      badge: _badge(snapshot, entry),
+                      badge: adderBadge(snapshot, entry),
                       onTap: () => controller.jump(entry),
                       trailing: QueueHandle(index: i),
                     ),
@@ -259,7 +259,7 @@ class _RoomPageState extends State<RoomPage> {
                 child: TrackTile(
                   track: entry,
                   subtitle: _byline(entry),
-                  badge: _badge(snapshot, entry),
+                  badge: adderBadge(snapshot, entry),
                   dimmed: true,
                   // Tap to hear it again
                   onTap: () => controller.jump(entry),
@@ -300,23 +300,6 @@ class _RoomPageState extends State<RoomPage> {
         .firstOrNull;
     if (member == null) return null;
     return member.id == snapshot.you ? S.you : member.name;
-  }
-
-  /// Who added the song, small enough to see at a glance down the list, whatever the length of the artist's name: the
-  /// person's picture, or a spark for a song that autoplay lined up (no member picked it). Nothing for a song added by
-  /// somebody who has left.
-  Widget? _badge(RoomSnapshot snapshot, QueueEntry entry) {
-    if (entry.auto) return const AutoplayBadge();
-    final member = snapshot.members
-        .where((m) => m.id == entry.addedBy)
-        .firstOrNull;
-    if (member == null) return null;
-    final who = member.id == snapshot.you ? S.you : member.name;
-    return Semantics(
-      label: S.addedBy(who),
-      excludeSemantics: true,
-      child: MemberAvatar(member: member, size: 22, ring: true),
-    );
   }
 }
 

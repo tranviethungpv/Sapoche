@@ -27,10 +27,14 @@ class LyricsView extends StatefulWidget {
     super.key,
     required this.controller,
     required this.track,
+    this.onCard = false,
   });
 
   final RoomController controller;
   final Track track;
+
+  /// On the colour of a card (`CoverGlow.forCard`): the lines are white once sung and black before, none of them dimmed.
+  final bool onCard;
 
   @override
   State<LyricsView> createState() => _LyricsViewState();
@@ -84,6 +88,7 @@ class _LyricsViewState extends State<LyricsView> {
               ? _SyncedLyrics(
                   controller: widget.controller,
                   lyrics: lyrics,
+                  onCard: widget.onCard,
                 )
               : _PlainLyrics(text: lyrics.plain ?? ''),
         );
@@ -169,10 +174,12 @@ class _SyncedLyrics extends StatefulWidget {
   const _SyncedLyrics({
     required this.controller,
     required this.lyrics,
+    required this.onCard,
   });
 
   final RoomController controller;
   final Lyrics lyrics;
+  final bool onCard;
 
   @override
   State<_SyncedLyrics> createState() => _SyncedLyricsState();
@@ -272,6 +279,18 @@ class _SyncedLyricsState extends State<_SyncedLyrics> {
           ),
         );
 
+  Widget _onCard(int i, TextStyle? style) {
+    final color = _active != null && i <= _active! ? Colors.white : Colors.black;
+    final text = widget.lyrics.lines[i].text;
+    return text.isEmpty
+        ? Icon(CupertinoIcons.ellipsis, color: color)
+        : AnimatedDefaultTextStyle(
+            style: (style ?? const TextStyle()).copyWith(color: color),
+            duration: Motion.of(context, Motion.medium),
+            child: Text(text),
+          );
+  }
+
   /// The lines, [big] high or as the theme has them.
   Widget _page(BuildContext context, double? big) {
     final p = context.palette;
@@ -318,7 +337,7 @@ class _SyncedLyricsState extends State<_SyncedLyrics> {
                   padding: EdgeInsets.symmetric(
                     vertical: big == null ? 9 : big * 0.3,
                   ),
-                  child: _Distance(
+                  child: widget.onCard ? _onCard(i, style) : _Distance(
                     from: _active == null ? null : (i - _active!).abs(),
                     deep: deep && !_byHand,
                     child: lines[i].text.isEmpty

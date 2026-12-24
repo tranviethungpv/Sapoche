@@ -690,14 +690,28 @@ class _Cards extends StatelessWidget {
     if (cover != null) {
       return Stack(
         children: [
-          _at(
-            cover,
-            role: 'cover',
-            Center(
-              child: PlayerCoverArt(
-                controller: c,
-                current: current,
-                size: cover.width,
+          // In place of the face, which goes as the cards do: it was gone in one frame (owner 2026-12-24)
+          Positioned.fill(
+            key: const ValueKey('left'),
+            child: _switch(
+              'cover',
+              depth: 1,
+              Stack(
+                children: [
+                  _at(
+                    cover,
+                    Center(
+                      child: OnlyInCurrent(
+                        size: cover.size,
+                        child: PlayerCoverArt(
+                          controller: c,
+                          current: current,
+                          size: cover.width,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
@@ -733,19 +747,28 @@ class _Cards extends StatelessWidget {
     }
     return Stack(
       children: [
-        SlidingPlace(
-          key: const ValueKey('face'),
-          rect: z.face,
-          at: open,
-          on: level == PlayerMotionLevel.full,
-          child: FadesAnew(
-            at: open,
-            on: level == PlayerMotionLevel.fade && !c.snapshot.video,
-            child: _face(
-              context,
-              z.face.width,
-              small || frame.size.width < 900,
-              tight: frame.tier == LandscapeTier.m,
+        Positioned.fill(
+          key: const ValueKey('left'),
+          child: _switch(
+            'face',
+            Stack(
+              children: [
+                SlidingPlace(
+                  rect: z.face,
+                  at: open,
+                  on: level == PlayerMotionLevel.full,
+                  child: FadesAnew(
+                    at: open,
+                    on: level == PlayerMotionLevel.fade && !c.snapshot.video,
+                    child: _face(
+                      context,
+                      z.face.width,
+                      small || frame.size.width < 900,
+                      tight: frame.tier == LandscapeTier.m,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
         ),
@@ -814,10 +837,13 @@ class _Cards extends StatelessWidget {
                     child: SizedBox(
                       width: snapToPixels(w, ratio),
                       height: snapToPixels(w * 9 / 16, ratio),
-                      child: PlayerCoverArt(
-                        controller: c,
-                        current: current,
-                        size: w,
+                      child: OnlyInCurrent(
+                        size: Size.infinite,
+                        child: PlayerCoverArt(
+                          controller: c,
+                          current: current,
+                          size: w,
+                        ),
                       ),
                     ),
                   );
@@ -827,10 +853,13 @@ class _Cards extends StatelessWidget {
                     ratio;
                 if (side < 48) return const SizedBox.shrink();
                 return Center(
-                  child: PlayerCoverArt(
-                    controller: c,
-                    current: current,
-                    size: side,
+                  child: OnlyInCurrent(
+                    size: Size.square(side),
+                    child: PlayerCoverArt(
+                      controller: c,
+                      current: current,
+                      size: side,
+                    ),
                   ),
                 );
               },

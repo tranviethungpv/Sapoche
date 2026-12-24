@@ -17,6 +17,8 @@ import '../../strings.dart';
 import '../../theme/theme.dart';
 import '../scope.dart';
 import 'look.dart';
+import '../sleep_sheet.dart';
+import '../widgets/avatars.dart' show adderBadge;
 import '../widgets/touch_box.dart';
 import '../widgets/focus_nav.dart';
 import '../widgets/menu_lines.dart';
@@ -34,13 +36,22 @@ import '../widgets/playlist_picker.dart';
 /// What plays after this song: the queue, which can be put in another order or thinned out, then what would
 /// play once it runs out, as Apple Music's Up Next does with its Autoplay.
 class UpNextView extends StatelessWidget {
-  const UpNextView({super.key, required this.controller, this.column = false});
+  const UpNextView({
+    super.key,
+    required this.controller,
+    this.column = false,
+    this.sheet = false,
+  });
 
   final RoomController controller;
 
   /// In the column right of the full cover, on the colours of the player rather than in a card: at the top what it is
   /// and where it plays from; the next song says so; on a computer the handles only under the pointer.
   final bool column;
+
+  /// In a sheet that has shuffle, repeat and autoplay at its foot ([QueueFoot]): no pills here. In a room each song has
+  /// the picture of who added it.
+  final bool sheet;
 
   @override
   Widget build(BuildContext context) {
@@ -57,7 +68,7 @@ class UpNextView extends StatelessWidget {
             // The full cover has one head at every size: the pills with their icons, under the name where the song is not
             // above it already
             if (column) _columnHead(context, snapshot),
-            if (!column || full) _pills(snapshot, words: !full),
+            if (!sheet && (!column || full)) _pills(snapshot, words: !full),
             // The last row is not cut off where the list ends: it fades out (the page behind is tinted by the cover, so
             // this is a mask, not a veil of the plain background)
             Expanded(
@@ -323,6 +334,7 @@ class UpNextView extends StatelessWidget {
                       column: column,
                       builder: (handles) => TrackTile(
                         track: entry,
+                        badge: sheet && inRoom ? adderBadge(snapshot, entry) : null,
                         // Put here by smart shuffle, not by the list: marked, and one touch from a playlist (G11)
                         subtitle: entry.smart ? S.smartRow(entry.artist) : null,
                         // The song that plays when this one ends, said in the column of a wide screen
@@ -433,6 +445,7 @@ class ShuffleButton extends StatefulWidget {
     required this.controller,
     this.words = true,
     this.bare = false,
+    this.tile = false,
     this.size = 24,
   });
 
@@ -446,6 +459,9 @@ class ShuffleButton extends StatefulWidget {
 
   /// Of the [bare] icon.
   final double size;
+
+  /// A square with the icon over the word, for the foot of the queue ([QueueFoot]).
+  final bool tile;
 
   @override
   State<ShuffleButton> createState() => _ShuffleButtonState();
@@ -486,12 +502,13 @@ class _ShuffleButtonState extends State<ShuffleButton> {
     final enabled =
         snapshot.canControl && (shuffle != null || snapshot.upNext.length > 1);
     final color = on
-        ? (widget.bare ? p.primary : p.onPrimary)
+        ? (widget.bare || widget.tile ? p.primary : p.onPrimary)
         : enabled
-        ? (widget.bare ? _bareOff(context) : p.textSecondary)
+        ? (widget.bare || widget.tile ? _bareOff(context) : p.textSecondary)
         : p.textTertiary.withValues(alpha: 0.5);
     return _Pill(
       bare: widget.bare,
+      tile: widget.tile,
       iconSize: widget.size,
       onPressed: enabled ? () => _press(shuffle) : null,
       tooltip: shuffle == null
@@ -501,7 +518,11 @@ class _ShuffleButtonState extends State<ShuffleButton> {
           : on
           ? S.shuffleOn
           : S.shuffleOff,
-      label: smart ? S.shuffleSmart : S.shuffle,
+      label: !smart
+          ? S.shuffle
+          : widget.tile
+          ? S.shuffleSmartShort
+          : S.shuffleSmart,
       words: widget.words,
       color: color,
       on: on,
@@ -543,6 +564,7 @@ class RepeatButton extends StatelessWidget {
     required this.controller,
     this.words = true,
     this.bare = false,
+    this.tile = false,
     this.size = 24,
   });
 
@@ -557,18 +579,22 @@ class RepeatButton extends StatelessWidget {
   /// Of the [bare] icon.
   final double size;
 
+  /// A square with the icon over the word, for the foot of the queue ([QueueFoot]).
+  final bool tile;
+
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
     final mode = controller.snapshot.repeat;
     final on = mode != Repeat.off;
     final color = on
-        ? (bare ? p.primary : p.onPrimary)
-        : bare
+        ? (bare || tile ? p.primary : p.onPrimary)
+        : bare || tile
         ? _bareOff(context)
         : p.textSecondary;
     return _Pill(
       bare: bare,
+      tile: tile,
       iconSize: size,
       onPressed: controller.cycleRepeat,
       tooltip: switch (mode) {
@@ -593,8 +619,12 @@ class RepeatButton extends StatelessWidget {
 class _AutoplayButton extends StatelessWidget {
   const _AutoplayButton({
     required this.controller,
-    required this.words,
+    this.words = true,
+    this.tile = false,
   });
+
+  /// See [ShuffleButton.tile].
+  final bool tile;
 
   final RoomController controller;
 
@@ -609,18 +639,19 @@ class _AutoplayButton extends StatelessWidget {
     final on = alone ? controller.autoplay : snapshot.roomAutoplay == true;
     final canChange = alone || snapshot.canControl;
     final color = on
-        ? p.onPrimary
+        ? (tile ? p.primary : p.onPrimary)
         : canChange
-        ? p.textSecondary
+        ? (tile ? _bareOff(context) : p.textSecondary)
         : p.textTertiary.withValues(alpha: 0.5);
     return _Pill(
+      tile: tile,
       onPressed: canChange
           ? () => alone
                 ? controller.setAutoplay(!on)
                 : controller.setRoomAutoplay(!on)
           : null,
       tooltip: S.autoplay,
-      label: S.autoplay,
+      label: tile ? S.autoplayTile : S.autoplay,
       words: words,
       color: color,
       on: on,
@@ -640,8 +671,12 @@ class _Pill extends StatelessWidget {
     required this.on,
     required this.icon,
     this.bare = false,
+    this.tile = false,
     this.iconSize = 24,
   });
+
+  /// The icon over the word on a square of the foot of the queue ([QueueFoot]), both in the accent while on.
+  final bool tile;
 
   /// Only the icon, in a square the size of a touch.
   final bool bare;
@@ -661,13 +696,73 @@ class _Pill extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     if (bare) {
-      return IconButton(
+      final button = IconButton(
         onPressed: onPressed,
         tooltip: tooltip,
         icon: icon,
         iconSize: iconSize,
         color: color,
         disabledColor: color,
+      );
+      if (PlayerLookScope.of(context).style != PlayerStyle.spotify) return button;
+      // A dot under it while it is on: the colour alone is not enough of a sign
+      return Stack(
+        alignment: Alignment.bottomCenter,
+        children: [
+          button,
+          Positioned(
+            bottom: 5,
+            child: AnimatedOpacity(
+              opacity: on ? 1 : 0,
+              duration: Motion.of(context, Motion.quick),
+              child: SizedBox.square(
+                dimension: 4,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(color: p.primary, shape: BoxShape.circle),
+                ),
+              ),
+            ),
+          ),
+        ],
+      );
+    }
+    if (tile) {
+      return MergeSemantics(
+        child: Tooltip(
+          message: tooltip,
+          child: Material(
+            color: Colors.white.withValues(alpha: 0.08),
+            borderRadius: BorderRadius.circular(10),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: onPressed,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(2, 12, 2, 10),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    icon,
+                    const SizedBox(height: 6),
+                    // Four words side by side: larger ones than this would lose their ends
+                    MediaQuery.withClampedTextScaling(
+                      maxScaleFactor: 1.15,
+                      child: Text(
+                        label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.labelMedium
+                            ?.copyWith(
+                              color: color,
+                              fontWeight: FontWeight.w600,
+                            ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
       );
     }
     // The pill is drawn 40 high; a touch answers in the 48 round it
@@ -714,6 +809,56 @@ class _Pill extends StatelessWidget {
     ),
     ));
   }
+}
+
+/// Shuffle, repeat, autoplay and the sleep timer as four squares of one width, at the foot of the sheet of the queue.
+class QueueFoot extends StatelessWidget {
+  const QueueFoot({super.key, required this.controller});
+
+  final RoomController controller;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: controller,
+    builder: (context, _) {
+      final snapshot = controller.snapshot;
+      final sleep = controller.sleep;
+      final color = sleep.on ? context.palette.primary : _bareOff(context);
+      final tiles = [
+        ShuffleButton(controller: controller, tile: true),
+        RepeatButton(controller: controller, tile: true),
+        if (!snapshot.inRoom || snapshot.roomAutoplay != null)
+          _AutoplayButton(controller: controller, tile: true),
+        _Pill(
+          tile: true,
+          onPressed: () => showSleepSheet(context, controller),
+          tooltip: sleep.on ? sleepLabel(context, sleep) : S.sleepTimer,
+          // The hour it stops at, once it is set to one
+          label: sleep.mode == SleepMode.time && sleep.endsAt != null
+              ? sleepClock(context, sleep.endsAt!)
+              : S.sleepTimerShort,
+          words: true,
+          color: color,
+          on: sleep.on,
+          icon: Icon(
+            sleep.on ? CupertinoIcons.moon_fill : CupertinoIcons.moon,
+            color: color,
+          ),
+        ),
+      ];
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+        child: Row(
+          children: [
+            for (final (i, tile) in tiles.indexed) ...[
+              if (i > 0) const SizedBox(width: 8),
+              Expanded(child: tile),
+            ],
+          ],
+        ),
+      );
+    },
+  );
 }
 
 /// Songs like the one playing, from its radio. They are what plays when the queue ends, and a switch turns that off:

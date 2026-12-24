@@ -1,0 +1,4 @@
+The Spotify player looks more like Spotify
+- The Spotify style has a new player, a lyrics page in the colour of the cover, and a queue that slides up.
+- The sleep timer is under the queue; comments, adding to a playlist and the line of lyrics are in the "…" menu.
+- Smoother: the cover, the glass and the colours no longer pause as lyrics, the queue or a menu opens and closes.

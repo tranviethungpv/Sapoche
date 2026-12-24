@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../data/calm.dart';
+import 'glass.dart' show GlassFadeTransition;
 
 /// How long things take to move, and when they do not move at all. Every motion of the interface that is not the
 /// person's finger asks here (`test/motion_coverage_test.dart` finds a time written by hand), and none runs while the
@@ -143,6 +144,83 @@ class MotionSize extends StatelessWidget {
           alignment: alignment,
           child: child,
         );
+}
+
+/// Comes in and goes with room being made for it along [axis], and a fade: in place of an `if` in a row or a column, which
+/// moves what is beside it, and has it there, in one frame. What was shown last is drawn until it is gone.
+class Reveal extends StatefulWidget {
+  const Reveal({
+    super.key,
+    required this.shown,
+    required this.axis,
+    required this.child,
+    this.onGlass = false,
+  });
+
+  final bool shown;
+  final Axis axis;
+
+  /// Whether [child] is glass that reads the page ([GlassFadeTransition]).
+  final bool onGlass;
+  final Widget child;
+
+  @override
+  State<Reveal> createState() => _RevealState();
+}
+
+class _RevealState extends State<Reveal> with SingleTickerProviderStateMixin {
+  late final _anim = AnimationController(
+    vsync: this,
+    value: widget.shown ? 1 : 0,
+    duration: const Duration(milliseconds: Motion.spring),
+  )..addStatusListener((_) => setState(() {}));
+  late final _room = CurvedAnimation(
+    parent: _anim,
+    curve: Motion.smooth,
+    reverseCurve: Motion.smooth.flipped,
+  );
+
+  @override
+  void didUpdateWidget(Reveal old) {
+    super.didUpdateWidget(old);
+    if (old.shown == widget.shown) return;
+    if (Motion.reduced(context)) {
+      _anim.value = widget.shown ? 1 : 0;
+    } else {
+      widget.shown ? _anim.forward() : _anim.reverse();
+    }
+  }
+
+  @override
+  void dispose() {
+    _room.dispose();
+    _anim.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_anim.isDismissed) return const SizedBox.shrink();
+    final across = widget.axis == Axis.horizontal;
+    return IgnorePointer(
+      ignoring: !widget.shown,
+      child: AnimatedBuilder(
+        animation: _room,
+        builder: (context, child) => ClipRect(
+          clipBehavior: _anim.isAnimating ? Clip.hardEdge : Clip.none,
+          child: Align(
+            alignment: AlignmentDirectional.topStart,
+            widthFactor: across ? _room.value.clamp(0.0, 1.0) : null,
+            heightFactor: across ? 1 : _room.value.clamp(0.0, 1.0),
+            child: child,
+          ),
+        ),
+        child: widget.onGlass
+            ? GlassFadeTransition(opacity: _anim, child: widget.child)
+            : FadeTransition(opacity: _anim, child: widget.child),
+      ),
+    );
+  }
 }
 
 /// Pops its child in, small to full size with a fade, when it is first built after the page was: someone who just came

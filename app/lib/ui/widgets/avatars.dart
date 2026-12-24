@@ -231,3 +231,20 @@ class _PopIn extends StatelessWidget {
     child: child,
   );
 }
+
+/// Who added the song, small enough to see at a glance down the list, whatever the length of the artist's name: the
+/// person's picture, or a spark for a song that autoplay lined up (no member picked it). Nothing for a song added by
+/// somebody who has left.
+Widget? adderBadge(RoomSnapshot snapshot, QueueEntry entry) {
+  if (entry.auto) return const AutoplayBadge();
+  final member = snapshot.members
+      .where((m) => m.id == entry.addedBy)
+      .firstOrNull;
+  if (member == null) return null;
+  final who = member.id == snapshot.you ? S.you : member.name;
+  return Semantics(
+    label: S.addedBy(who),
+    excludeSemantics: true,
+    child: MemberAvatar(member: member, size: 22, ring: true),
+  );
+}

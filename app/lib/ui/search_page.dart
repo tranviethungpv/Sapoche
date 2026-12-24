@@ -618,8 +618,19 @@ class _SearchPageState extends State<SearchPage> {
           // While searching the Large Title steps aside and the field goes up to the top (Apple Music iOS 27)
           MotionSize(
             alignment: Alignment.topLeft,
-            child: active
-                ? const SizedBox(width: double.infinity, height: 10)
+            child: AnimatedSwitcher(
+              duration: Motion.of(context, Motion.quick),
+              // As large as the one that comes: the one that goes is only drawn there
+              layoutBuilder: (current, leaving) => Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  for (final w in leaving)
+                    Positioned(key: w.key, top: 0, left: 0, right: 0, child: w),
+                  ?current,
+                ],
+              ),
+              child: active
+                ? const SizedBox(key: ValueKey('no-title'), width: double.infinity, height: 10)
                 // Scrolled, its name is small in the middle of the top, as on the first page of the other tabs
                 : _scrolledPast && _smallTitle(context)
                 ? SizedBox(
@@ -631,9 +642,14 @@ class _SearchPageState extends State<SearchPage> {
                     ),
                   )
                 : Padding(
+                    key: const ValueKey('large-title'),
                     padding: const EdgeInsets.fromLTRB(20, 18, 20, 12),
-                    child: Text(S.tabSearch, style: theme.headlineLarge),
+                    child: SizedBox(
+                      width: double.infinity,
+                      child: Text(S.tabSearch, style: theme.headlineLarge),
+                    ),
                   ),
+            ),
           ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -714,21 +730,28 @@ class _SearchPageState extends State<SearchPage> {
                 ),
                 // Leaves the search: the words, the keyboard and the library scope go (the cross in the field only
                 // clears the words)
-                if (active) ...[
-                  const SizedBox(width: 8),
-                  IconButton(
-                    key: const ValueKey('search-cancel'),
-                    onPressed: _clear,
-                    tooltip: S.cancelSearch,
-                    style: roundButtonStyle(context, size: 48, live: true, pinned: true),
-                    icon: const Icon(CupertinoIcons.xmark, size: 18),
+                Reveal(
+                  shown: active,
+                  axis: Axis.horizontal,
+                  onGlass: true,
+                  child: Padding(
+                    padding: const EdgeInsets.only(left: 8),
+                    child: IconButton(
+                      key: const ValueKey('search-cancel'),
+                      onPressed: _clear,
+                      tooltip: S.cancelSearch,
+                      style: roundButtonStyle(context, size: 48, live: true, pinned: true),
+                      icon: const Icon(CupertinoIcons.xmark, size: 18),
+                    ),
                   ),
-                ],
+                ),
               ],
             ),
           ),
-          if (active)
-            Padding(
+          Reveal(
+            shown: active,
+            axis: Axis.vertical,
+            child: Padding(
               padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
               child: GlassSegmented<bool>(
                 key: const ValueKey('search-scope'),
@@ -740,6 +763,7 @@ class _SearchPageState extends State<SearchPage> {
                 onSelectionChanged: (chosen) => _scope(chosen.first),
               ),
             ),
+          ),
           // The filters are only offered once search was pressed
           if (!_library && _submitted && _phase != _Phase.idle)
             _filters(context),

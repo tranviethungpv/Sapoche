@@ -1,0 +1,4 @@
+Trình phát kiểu Spotify giống Spotify hơn
+- Kiểu Spotify có trang phát mới, màn lời theo màu ảnh bìa và hàng đợi trượt lên từ dưới.
+- Hẹn giờ nằm dưới hàng đợi; bình luận, thêm vào playlist và bật tắt dòng lời nằm trong menu "…".
+- Mượt hơn: bìa, lớp kính và màu nền không còn khựng khi mở hay đóng lời, hàng đợi và menu.

@@ -1,77 +1,76 @@
 import 'package:flutter/material.dart';
 
-import '../../theme/palette.dart';
-import '../../theme/theme.dart';
 import '../cover_glow.dart';
 import 'motion.dart';
 
 /// The ground of the player in the style of cards: one colour, that of the top of the blurred cover
-/// ([CoverGlow.ground]), fading down to near black (to a pale tint of itself in the light
-/// theme), standing still. It changes from song to song by fading.
-class FlatBackdrop extends StatefulWidget {
+/// ([CoverGlow.ground]), going slowly down to near black at the foot, standing still. It changes from song to song by
+/// fading. The player is dark in both themes.
+class FlatBackdrop extends StatelessWidget {
   const FlatBackdrop({super.key, required this.coverUrl});
 
   final String? coverUrl;
 
-  /// What the colour fades to in the dark theme.
+  /// What the colour fades to.
   static const floor = Color(0xFF121212);
 
   @override
-  State<FlatBackdrop> createState() => _FlatBackdropState();
+  Widget build(BuildContext context) => CoverTone(
+    url: coverUrl,
+    builder: (context, tone) => DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [tone ?? floor, floor],
+          stops: const [0, 0.95],
+        ),
+      ),
+      child: const SizedBox.expand(),
+    ),
+  );
 }
 
-class _FlatBackdropState extends State<FlatBackdrop> {
-  Color? _tone;
-  bool? _light;
+/// The dark ground of the cover at [url] for [builder], fading to it from that of the cover before. Null until the first
+/// is known.
+class CoverTone extends StatefulWidget {
+  const CoverTone({super.key, required this.url, required this.builder});
+
+  final String? url;
+  final Widget Function(BuildContext context, Color? tone) builder;
 
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final light = context.palette.brightness == Brightness.light;
-    if (light == _light) return;
-    _light = light;
+  State<CoverTone> createState() => _CoverToneState();
+}
+
+class _CoverToneState extends State<CoverTone> {
+  late Color? _tone = widget.url == null
+      ? null
+      : CoverGlow.groundReady(widget.url!);
+
+  @override
+  void initState() {
+    super.initState();
     _load();
   }
 
   @override
-  void didUpdateWidget(FlatBackdrop old) {
+  void didUpdateWidget(CoverTone old) {
     super.didUpdateWidget(old);
-    if (widget.coverUrl != old.coverUrl) _load();
+    if (widget.url != old.url) _load();
   }
 
   Future<void> _load() async {
-    final url = widget.coverUrl;
-    final light = _light!;
-    final tone = url == null
-        ? null
-        : await CoverGlow.ground(url, light: light, vivid: light);
-    if (!mounted || widget.coverUrl != url || _light != light) return;
+    final url = widget.url;
+    final tone = url == null ? null : await CoverGlow.ground(url);
+    if (!mounted || widget.url != url || tone == _tone) return;
     setState(() => _tone = tone);
   }
 
   @override
-  Widget build(BuildContext context) {
-    final light = context.palette.brightness == Brightness.light;
-    final floor = light ? Palette.light.base : FlatBackdrop.floor;
-    return TweenAnimationBuilder<Color?>(
-      tween: ColorTween(end: _tone ?? floor),
-      duration: Motion.of(context, Motion.tint),
-      builder: (context, tone, _) {
-        final top = tone ?? floor;
-        // In the light theme it does not fade to plain white: the lower part keeps a good deal of the colour
-        final bottom = light ? Color.lerp(top, floor, 0.55)! : floor;
-        return DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [top, bottom],
-              stops: [0, light ? 0.9 : 0.7],
-            ),
-          ),
-          child: const SizedBox.expand(),
-        );
-      },
-    );
-  }
+  Widget build(BuildContext context) => TweenAnimationBuilder<Color?>(
+    tween: ColorTween(end: _tone ?? FlatBackdrop.floor),
+    duration: Motion.of(context, Motion.tint),
+    builder: (context, tone, _) => widget.builder(context, tone),
+  );
 }

@@ -7,6 +7,7 @@ import 'dart:math';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 
+import '../../data/app_log.dart';
 import '../../data/app_settings.dart' show PlayerStyle;
 import '../../data/models.dart';
 import '../../data/music_models.dart';
@@ -41,7 +42,6 @@ import '../widgets/motion.dart';
 import '../widgets/transport.dart';
 import '../widgets/video_frame.dart';
 import '../widgets/video_view.dart';
-import '../widgets/playlist_picker.dart';
 import '../widgets/reactions.dart';
 
 /// What the middle of the full player shows: the cover, or one of the panels that take its place.
@@ -61,10 +61,14 @@ class TransportRow extends StatelessWidget {
     this.playSize = 72,
     this.shuffleRepeat,
     this.snug = false,
+    this.wide = false,
   });
 
   final RoomController controller;
   final double playSize;
+
+  /// Shuffle and repeat at the two edges of the place, and the rest at even distances between them, as Spotify has them.
+  final bool wide;
 
   /// The five bare glyphs at the sizes and distances Apple Music has them on an iPad (`docs/systems/ui-apple.md`): they
   /// stand under a cover that is to be the largest thing there, whatever [playSize] says.
@@ -85,13 +89,17 @@ class TransportRow extends StatelessWidget {
     // The bare glyphs are as large as Apple Music's on an iPhone, measured on its pictures (`docs/systems/ui-apple.md`)
     final skip = bare
         ? 44.0
+        : look.plus
+        ? 48.0
         : ends
         ? 40.0
         : 52.0;
     return ListenableBuilder(
       listenable: controller.playState,
       builder: (context, _) => Row(
-        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+        mainAxisAlignment: wide
+            ? MainAxisAlignment.spaceBetween
+            : MainAxisAlignment.spaceEvenly,
         children: [
           if (ends)
             ShuffleButton(controller: controller, bare: true),
@@ -100,6 +108,7 @@ class TransportRow extends StatelessWidget {
             onPressed: controller.prev,
             size: skip * scale,
             fast: look.rewindGlyphs,
+            tall: look.plus,
           ),
           PlayPauseButton(
             playing: controller.isPlaying,
@@ -121,6 +130,7 @@ class TransportRow extends StatelessWidget {
             onPressed: controller.next,
             size: skip * scale,
             fast: look.rewindGlyphs,
+            tall: look.plus,
           ),
           if (ends)
             RepeatButton(controller: controller, bare: true),
@@ -209,12 +219,24 @@ class PlayerCoverArt extends StatelessWidget {
   /// close: a cover much smaller leaves them far off.
   final double pausedScale;
 
+  /// The shadow under the cover, [t] being how far it is from paused to playing. A cover that does not shrink lies flat
+  /// on the ground, with none.
+  static List<BoxShadow> shadowsOf(BuildContext context, PlayerLook look, double t) =>
+      context.shadowsOf([
+        if (look.coverShrinks)
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.14 + 0.14 * t),
+            blurRadius: 18 + 18 * t,
+            offset: Offset(0, 8 + 10 * t),
+          ),
+      ]);
+
   @override
   Widget build(BuildContext context) {
     final sheet = PlayerSheetScope.of(context);
     final look = PlayerLookScope.of(context);
     // In a browser the picture is the frame of YouTube, which floats over this place
-    if (kIsWeb && controller.snapshot.video) {
+    if (kIsWeb && controller.snapshot.video && !sheet.covered) {
       return Center(
         child: AspectRatio(
           aspectRatio: 16 / 9,
@@ -233,7 +255,7 @@ class PlayerCoverArt extends StatelessWidget {
         ),
       );
     }
-    if (controller.snapshot.video) {
+    if (controller.snapshot.video && !kIsWeb) {
       return VideoView(
         key: const ValueKey('video'),
         controller: controller,
@@ -253,15 +275,7 @@ class PlayerCoverArt extends StatelessWidget {
         duration: Motion.of(context, Motion.spring),
         curve: Motion.bouncy,
         builder: (context, t, child) {
-          // A cover that does not shrink lies flat on the ground, with no shadow under it
-          final shadows = context.shadowsOf([
-            if (look.coverShrinks)
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.14 + 0.14 * t),
-                blurRadius: 18 + 18 * t,
-                offset: Offset(0, 8 + 10 * t),
-              ),
-          ]);
+          final shadows = shadowsOf(context, look, t);
           return Transform.scale(
             scale: pausedScale + (1 - pausedScale) * t,
             // The place the cover flies to and from when the player changes, inside the scale so that a paused cover
@@ -269,28 +283,28 @@ class PlayerCoverArt extends StatelessWidget {
             child: MorphSlot(
               url: current.thumb,
               radius: radius,
-              natural: size,
               shadows: shadows,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(radius),
-                  boxShadow: shadows,
+              // The shadow goes with the cover that flies to the mini player: left here, it was a dark square in its place
+              child: CoverSlot(
+                controller: sheet,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(radius),
+                    boxShadow: shadows,
+                  ),
+                  child: child,
                 ),
-                child: child,
               ),
             ),
           );
         },
-        child: CoverSlot(
-          controller: sheet,
-          child: Artwork(
-            key: sheet.pageCover,
-            url: current.thumb,
-            size: size,
-            radius: radius,
-            sharp: true,
-            crossfade: true,
-          ),
+        child: Artwork(
+          key: sheet.pageCover,
+          url: current.thumb,
+          size: size,
+          radius: radius,
+          sharp: true,
+          crossfade: true,
         ),
       ),
     );
@@ -421,6 +435,11 @@ class _PlayerTitleRowState extends State<PlayerTitleRow> {
     );
     return Row(
       children: [
+        // The picture stands where the cover was: the cover is by the name then
+        if (look.plus && !dense && widget.controller.snapshot.video) ...[
+          Artwork(url: current.thumb, size: 48, radius: 4),
+          const SizedBox(width: 12),
+        ],
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -460,7 +479,11 @@ class _PlayerTitleRowState extends State<PlayerTitleRow> {
               iconSize: dense ? null : bareIcon,
             ),
         ] else ...[
-          LikeButton(track: current, size: dense ? 22 : 26, star: false),
+          LikeButton(
+            track: current,
+            size: dense ? 24 : 31,
+            plus: look.plus,
+          ),
           if (widget.showMore)
             PlayerMoreButton(
               controller: widget.controller,
@@ -497,9 +520,9 @@ class _ArtistLineState extends State<_ArtistLine> {
   ({int count, bool plays})? _views;
 
   @override
-  void initState() {
-    super.initState();
-    _ask();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_views == null) _ask();
   }
 
   @override
@@ -510,6 +533,10 @@ class _ArtistLineState extends State<_ArtistLine> {
       _ask();
     }
   }
+
+  /// The style of cards has the artist alone there, as Spotify does.
+  bool get _counts =>
+      PlayerLookScope.of(context).style != PlayerStyle.spotify;
 
   /// Whether it is waiting for the song to have sound (it listens to the controller until it does).
   bool _waiting = false;
@@ -522,7 +549,7 @@ class _ArtistLineState extends State<_ArtistLine> {
 
   Future<void> _ask() async {
     final track = widget.current;
-    if (track.isLocal) return;
+    if (track.isLocal || !_counts) return;
     // The start of a song has the network to itself: the count is asked for once it has sound
     final starting = widget.controller.isStarting;
     if (starting != _waiting) {
@@ -560,7 +587,9 @@ class _ArtistLineState extends State<_ArtistLine> {
             fontWeight: FontWeight.w500,
             fontSize: widget.dense ? 13 : null,
           );
-    final seen = AppScope.of(context).music.seenViews(track.videoId);
+    final seen = _counts
+        ? AppScope.of(context).music.seenViews(track.videoId)
+        : null;
     final views = _views;
     final count =
         seen ??
@@ -626,9 +655,8 @@ class _ArtistLineState extends State<_ArtistLine> {
   }
 }
 
-/// The "…" of the song: the menu every song row has, without putting the song that is playing on the queue. In the
-/// player of the full cover, and in the player bar of a wide window ([bar]), the sleep timer and the comments come first
-/// in it, each with a line that says how it stands.
+/// The "…" of the song: the menu every song row has, without putting the song that is playing on the queue. The sleep
+/// timer and the comments come first in it, each with a line that says how it stands.
 class PlayerMoreButton extends StatelessWidget {
   const PlayerMoreButton({
     super.key,
@@ -636,17 +664,21 @@ class PlayerMoreButton extends StatelessWidget {
     required this.current,
     this.compact = false,
     this.bar = false,
+    this.linesUnderCover = false,
     this.iconSize,
   });
 
   final RoomController controller;
   final QueueEntry current;
 
-  /// The small player has no row of icons: the comments, where the sound goes and the sleep timer are in the menu.
+  /// The small player has no row of icons: where the sound goes is in the menu.
   final bool compact;
 
   /// In the bar over the pages, where there is no panel yet: the comments open the player on them.
   final bool bar;
+
+  /// Where the running line of the lyrics is: the menu can turn it off.
+  final bool linesUnderCover;
 
   /// Of the dots; 24 when null.
   final double? iconSize;
@@ -657,30 +689,21 @@ class PlayerMoreButton extends StatelessWidget {
     final who = current.addedBy == snapshot.you
         ? S.you
         : snapshot.nameOf(current.addedBy);
-    final full =
-        PlayerLookScope.of(context).style == PlayerStyle.appleMusic &&
-        !TvScope.of(context);
-    final first = bar || full;
+    // The TV's player keeps a button for each of them
+    final tv = TvScope.of(context);
     final extra = [
-      if (compact && !first)
-        MenuLine('comments', CupertinoIcons.chat_bubble, S.youtubeComments),
       if (compact && showsConnectButton(context))
         MenuLine('output', connectLook(context, controller).icon, connectLook(context, controller).tooltip),
-      if (compact && !first)
-        MenuLine(
-          'sleep',
-          controller.sleep.on ? CupertinoIcons.moon_fill : CupertinoIcons.moon,
-          sleepMenuLabel(context, controller),
-        ),
     ];
     final menu = TrackMenu(
       track: current,
       iconSize: iconSize,
       addedBy: who.isEmpty ? null : who,
-      leadOf: first ? () => _first(context) : null,
+      leadOf: tv ? null : () => _first(context),
       extra: extra,
       onExtra: (value) => switch (value) {
         'sleep' => showSleepSheet(context, controller),
+        'lyrics-line' => _switchLyricsLine(context),
         'output' => openConnect(context, controller),
         'comments' =>
           bar
@@ -691,7 +714,13 @@ class PlayerMoreButton extends StatelessWidget {
         _ => null,
       },
     );
-    return full && !bar ? PlayerMenuHint(child: menu) : menu;
+    return bar || tv ? menu : PlayerMenuHint(child: menu);
+  }
+
+  void _switchLyricsLine(BuildContext context) {
+    final line = AppScope.of(context).settings.lyricsLine;
+    line.value = !line.value;
+    AppLog.k('ui', 'lyrics under the cover: ${line.value ? 'on' : 'off'}');
   }
 
   /// The sleep timer and the comments, with what is known of each as the menu opens.
@@ -710,6 +739,15 @@ class PlayerMoreButton extends StatelessWidget {
           CupertinoIcons.chat_bubble,
           S.comments,
           subtitle: AppScope.of(context).comments.feed(current.videoId).total,
+        ),
+      if (linesUnderCover)
+        MenuLine(
+          'lyrics-line',
+          CupertinoIcons.quote_bubble,
+          S.lyricsLine,
+          subtitle: AppScope.of(context).settings.lyricsLine.value
+              ? S.noticesOn
+              : S.noticesOff,
         ),
     ];
   }
@@ -764,11 +802,7 @@ class PlayerToolbar extends StatelessWidget {
             tooltip: label,
             isSelected: on,
             icon: Icon(icon, size: glyphSize),
-            style: IconButton.styleFrom(
-              foregroundColor: on ? p.onPrimary : _toolTint(p),
-              backgroundColor: on ? p.primary : Colors.transparent,
-              fixedSize: Size(slot, height),
-            ),
+            style: _litStyle(context, lit: on, size: Size(slot, height)),
           );
         }
 
@@ -778,23 +812,20 @@ class PlayerToolbar extends StatelessWidget {
             children: [
               if (connectShown)
                 ConnectButton(controller: controller, width: slot, height: height),
-              SleepButton(
-                controller: controller,
-                width: slot,
-                height: height,
-                pill: false,
+              Expanded(
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Padding(
+                    padding: const EdgeInsets.only(left: 4),
+                    child: SleepChip(controller: controller),
+                  ),
+                ),
               ),
-              button(
-                CupertinoIcons.chat_bubble,
-                S.youtubeComments,
-                NowPlayingPanel.comments,
-              ),
-              const Spacer(),
-              if (current != null)
+              if (current != null && !current.isLocal)
                 IconButton(
-                  onPressed: () => showAddToPlaylist(context, [current]),
-                  tooltip: S.addToPlaylist,
-                  icon: Icon(CupertinoIcons.text_badge_plus, size: 28 * scale),
+                  onPressed: () => controller.shareSong(current),
+                  tooltip: S.shareSong,
+                  icon: Icon(CupertinoIcons.share, size: 24 * scale),
                   style: IconButton.styleFrom(
                     foregroundColor: _toolTint(p),
                     fixedSize: Size(slot, height),
@@ -889,6 +920,32 @@ class PlayerToolbar extends StatelessWidget {
   }
 }
 
+/// The style of a tool that is filled with the accent while it is [lit]. The fill comes and goes with the colour of the
+/// icon: a button's own background changes in one frame while its icon takes [_litFade], which left a dark icon on nothing.
+ButtonStyle _litStyle(BuildContext context, {required bool lit, required Size size}) {
+  final p = context.palette;
+  final fade = Motion.of(context, _litFade);
+  return IconButton.styleFrom(
+    foregroundColor: lit ? p.onPrimary : _toolTint(p),
+    fixedSize: size,
+    animationDuration: fade,
+    // In the pill the button is laid out as high as it is drawn: the pill has the 48
+    tapTargetSize: size.height < kMinInteractiveDimension ? MaterialTapTargetSize.shrinkWrap : null,
+  ).copyWith(
+    backgroundBuilder: (_, _, child) => TweenAnimationBuilder<Color?>(
+      tween: ColorTween(end: lit ? p.primary : p.primary.withValues(alpha: 0)),
+      duration: fade,
+      builder: (_, color, child) => Ink(
+        decoration: ShapeDecoration(color: color, shape: const StadiumBorder()),
+        child: child,
+      ),
+      child: child,
+    ),
+  );
+}
+
+const _litFade = 200;
+
 /// Lyrics or the queue as a button at the end of the row of buttons of the small player: lit while its panel is open, and
 /// a second touch on it goes back to the cover.
 class PanelButton extends StatelessWidget {
@@ -909,18 +966,13 @@ class PanelButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final p = context.palette;
     final on = panel == target;
     return IconButton(
       onPressed: () => onPanel(target),
       tooltip: label,
       isSelected: on,
       icon: Icon(icon, size: 24),
-      style: IconButton.styleFrom(
-        foregroundColor: on ? p.onPrimary : _toolTint(p),
-        backgroundColor: on ? p.primary : Colors.transparent,
-        fixedSize: const Size(44, 44),
-      ),
+      style: _litStyle(context, lit: on, size: const Size(44, 44)),
     );
   }
 }
@@ -1148,21 +1200,12 @@ class ConnectButton extends StatelessWidget {
     return ListenableBuilder(
       listenable: Listenable.merge([controller, ?connect]),
       builder: (context, _) {
-        final p = context.palette;
         final look = connectLook(context, controller, outlined: outlined);
         return IconButton(
           onPressed: () => openConnect(context, controller),
           tooltip: look.tooltip,
           icon: Icon(look.icon, size: iconSize),
-          style: IconButton.styleFrom(
-            foregroundColor: look.lit ? p.onPrimary : _toolTint(p),
-            backgroundColor: look.lit ? p.primary : Colors.transparent,
-            fixedSize: Size(width, height),
-            // In the pill the button is laid out as high as it is drawn: the pill has the 48
-            tapTargetSize: height < kMinInteractiveDimension
-                ? MaterialTapTargetSize.shrinkWrap
-                : null,
-          ),
+          style: _litStyle(context, lit: look.lit, size: Size(width, height)),
         );
       },
     );
@@ -1214,15 +1257,7 @@ class SleepButton extends StatelessWidget {
       onPressed: () => showSleepSheet(context, controller),
       tooltip: sleep.on ? sleepLabel(context, sleep) : S.sleepTimer,
       icon: Icon(CupertinoIcons.moon, size: iconSize),
-      style: IconButton.styleFrom(
-        foregroundColor: sleep.on ? p.onPrimary : _toolTint(p),
-        backgroundColor: sleep.on ? p.primary : Colors.transparent,
-        fixedSize: Size(width, height),
-        // In the pill the button is laid out as high as it is drawn: the pill has the 48
-        tapTargetSize: height < kMinInteractiveDimension
-            ? MaterialTapTargetSize.shrinkWrap
-            : null,
-      ),
+      style: _litStyle(context, lit: sleep.on, size: Size(width, height)),
     );
   }
 }
@@ -1316,6 +1351,78 @@ class ModeToggle extends StatelessWidget {
         foregroundColor: onPicture ? Colors.white : p.textSecondary,
         backgroundColor: Colors.transparent,
         fixedSize: const Size(44, 44),
+      ),
+    );
+  }
+}
+
+/// Audio or Video in words, over the title of the song, as Spotify has it: the mode a touch goes to.
+class ModePill extends StatelessWidget {
+  const ModePill({super.key, required this.controller});
+
+  final RoomController controller;
+
+  /// Of the place it takes; the pill is drawn [_drawn] high in it.
+  static const height = 48.0;
+  static const _drawn = 32.0;
+
+  @override
+  Widget build(BuildContext context) {
+    if (controller.snapshot.current?.isLocal ?? false) {
+      return const SizedBox.shrink();
+    }
+    final video = videoShown(context, controller);
+    final p = context.palette;
+    void press() => _chooseMode(context, !video);
+    return Align(
+      alignment: AlignmentDirectional.centerStart,
+      child: SizedBox(
+        height: height,
+        child: MergeSemantics(
+          child: TouchBox(
+            onTap: press,
+            child: Tooltip(
+              message: video ? S.modeAudio : S.modeVideo,
+              child: Material(
+                color: const Color(0x73000000),
+                shape: const StadiumBorder(),
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  excludeFromSemantics: true,
+                  onTap: press,
+                  child: SizedBox(
+                    height: _drawn,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 0, 14, 0),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            video
+                                ? CupertinoIcons.music_note
+                                : Icons.ondemand_video_rounded,
+                            size: 17,
+                            color: p.text,
+                          ),
+                          const SizedBox(width: 7),
+                          Text(
+                            video ? S.switchToAudio : S.switchToVideo,
+                            maxLines: 1,
+                            style: Theme.of(context).textTheme.labelMedium
+                                ?.copyWith(
+                                  color: p.text,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }

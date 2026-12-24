@@ -47,16 +47,6 @@ DateTime? sleepSongEndsAt(RoomController controller) {
   );
 }
 
-/// The line of the sleep timer in the "..." menu: the hour it stops at while one is set.
-String sleepMenuLabel(BuildContext context, RoomController controller) {
-  final sleep = controller.sleep;
-  return switch (sleep.mode) {
-    SleepMode.time => S.sleepTimerAt(sleepClock(context, sleep.endsAt!)),
-    SleepMode.song => S.sleepTimerAt(S.sleepSongEndShort),
-    SleepMode.off => S.sleepTimer,
-  };
-}
-
 /// How long the music still plays with a timer that ends at [end]; never less than nothing.
 Duration timeToSleep(DateTime end) {
   final left = end.difference(sleepNow());

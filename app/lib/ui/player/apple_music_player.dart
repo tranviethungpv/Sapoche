@@ -191,8 +191,12 @@ class AppleMusicPlayer extends StatelessWidget {
                     clipBehavior: Clip.none,
                     alignment: Alignment.center,
                     children: [
-                      PlayerGrabber(
-                        color: p.textTertiary.withValues(alpha: 0.5),
+                      // Where they are on the full cover: one fades into the other, which showed two bars and two buttons
+                      Positioned(
+                        top: _grabberTop,
+                        child: PlayerGrabber(
+                          color: p.textTertiary.withValues(alpha: 0.5),
+                        ),
                       ),
                       if (squeezed)
                         Positioned(
@@ -337,6 +341,9 @@ class AppleMusicPlayer extends StatelessWidget {
 /// The space at each side of the bars, the buttons and the song.
 const _margin = 22.0;
 
+/// How far under the status bar the grabber stands, on the cover and over a panel alike.
+const _grabberTop = 6.0;
+
 /// [value] cut down to a whole number of device pixels. A mask that ends part-way through a pixel row leaves that row
 /// partly unmasked, and the picture's last row then shows as a thin line across the screen (on a tablet whose pixel
 /// ratio is not a whole number, the Tab S7); the same is done for the glow of `PlayerBackdrop`.
@@ -401,19 +408,6 @@ class _FullCover extends StatelessWidget {
   /// How far below the status bar the blur fades out.
   static const _blurFade = 40.0;
 
-  /// The mask of the blur: full at the top, then easing off to nothing (a smooth step, in nine stops).
-  static const _ease = [
-    Color(0xFF000000),
-    Color(0xF7000000),
-    Color(0xE0000000),
-    Color(0xB8000000),
-    Color(0x80000000),
-    Color(0x48000000),
-    Color(0x1F000000),
-    Color(0x07000000),
-    Color(0x00000000),
-  ];
-
   @override
   Widget build(BuildContext context) {
     final sheet = PlayerSheetScope.of(context);
@@ -421,6 +415,29 @@ class _FullCover extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, box) {
         final height = _height(context, box.biggest);
+        final on = CoverOn(
+          veil: top > 0 ? top + _blurFade : 0,
+          controls: Stack(
+            children: [
+              // Audio or Video, on the picture, under the status bar
+              Positioned(
+                // Where it is over a panel: its 48 dp in the middle of a row of 44
+                top: top - 2,
+                right: 12,
+                child: ModeToggle(controller: controller, onPicture: true),
+              ),
+              // The way out, on the picture
+              Positioned(
+                top: top + _grabberTop,
+                left: 0,
+                right: 0,
+                child: const Center(
+                  child: PlayerGrabber(color: Color(0xB3FFFFFF)),
+                ),
+              ),
+            ],
+          ),
+        );
         return SizedBox(
           height: box.maxHeight,
           child: Stack(
@@ -439,102 +456,28 @@ class _FullCover extends StatelessWidget {
                       width: box.maxWidth,
                       height: height,
                       melt: FullCoverPicture.footMelt(height),
+                      on: on,
                     ),
                   ),
                 ),
               ),
-              // Under the status bar the picture is blurred and a little darkened, so that the time and the notices on it
-              // are not lost in the picture. The blur is a blurred copy of the cover laid over the sharp one, and it is
-              // let through by a mask that thins out by an easing curve, so that the sharp picture comes up out of the
-              // blur with no line where it begins
-              if (top > 0) ...[
-                // Not at the minimum of effects: the blur and its mask are two layers drawn over the picture
-                if (!context.flat)
-                  Positioned(
-                    left: 0,
-                    right: 0,
-                    top: 0,
-                    height: _wholePixels(context, top + _blurFade),
-                    child: ShaderMask(
-                      blendMode: BlendMode.dstIn,
-                      shaderCallback: (rect) => const LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: _ease,
-                      ).createShader(rect),
-                      child: ClipRect(
-                        child: OverflowBox(
-                          alignment: Alignment.topCenter,
-                          minHeight: height,
-                          maxHeight: height,
-                          child: ImageFiltered(
-                            imageFilter: ui.ImageFilter.blur(
-                              sigmaX: 12,
-                              sigmaY: 12,
-                              tileMode: TileMode.clamp,
-                            ),
-                            child: Artwork(
-                              url: current.thumb,
-                              size: height,
-                              width: box.maxWidth,
-                              radius: 0,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                // A little dark that thins out the same way
-                Positioned(
-                  left: 0,
-                  right: 0,
-                  top: 0,
-                  height: top + _blurFade,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        // Without the blur the dark carries the time and the notices alone, so it is stronger
-                        colors: context.flat
-                            ? const [
-                                Color(0xA6000000),
-                                Color(0x85000000),
-                                Color(0x57000000),
-                                Color(0x2E000000),
-                                Color(0x0F000000),
-                                Color(0x00000000),
-                              ]
-                            : const [
-                                Color(0x73000000),
-                                Color(0x5C000000),
-                                Color(0x3A000000),
-                                Color(0x1C000000),
-                                Color(0x08000000),
-                                Color(0x00000000),
-                              ],
-                        stops: const [0, 0.2, 0.45, 0.7, 0.88, 1],
-                      ),
+              if (on.veil > 0)
+                Positioned.fill(
+                  child: StandsOnCover(
+                    child: CoverVeil(
+                      url: current.thumb,
+                      width: box.maxWidth,
+                      height: height,
+                      depth: on.veil,
                     ),
                   ),
                 ),
-              ],
-              // Audio or Video, on the picture, under the status bar
               Positioned(
-                top: top + 4,
-                right: 12,
-                child: StaysPut(
-                  child: ModeToggle(controller: controller, onPicture: true),
-                ),
-              ),
-              // The way out, on the picture
-              Positioned(
-                top: top + 6,
                 left: 0,
                 right: 0,
-                child: const StaysPut(
-                  child: Center(child: PlayerGrabber(color: Color(0xB3FFFFFF))),
-                ),
+                top: 0,
+                height: height,
+                child: StandsOnCover(child: StaysPut(child: on.controls!)),
               ),
               Positioned(
                 left: _margin,
@@ -575,7 +518,11 @@ class _CoverBelowState extends State<_CoverBelow> {
   @override
   void initState() {
     super.initState();
-    _load();
+    // Made while the song was in the mini player: there from the first frame, not faded in on a player that is open
+    final url = widget.url;
+    _picture = url == null ? null : CoverGlow.ready(url, below: true);
+    _shownFor = url;
+    if (_picture == null) _load();
   }
 
   @override
@@ -658,6 +605,7 @@ class FullCoverPicture extends StatelessWidget {
     required this.height,
     this.axis = Axis.vertical,
     this.melt = CoverMelt.none,
+    this.on,
   });
 
   /// The mask over the full cover of a phone held upright, [height] tall: its foot melts into its own blurred colours
@@ -674,6 +622,9 @@ class FullCoverPicture extends StatelessWidget {
 
   /// The mask the picture is drawn under, which the cover flying from or to it takes on (`player_motion.dart`).
   final CoverMelt melt;
+
+  /// What stands on the picture, for the flying cover to have it too.
+  final CoverOn? on;
 
   final GlobalKey pageCover;
   final String? url;
@@ -692,8 +643,8 @@ class FullCoverPicture extends StatelessWidget {
     return MorphSlot(
       url: url,
       radius: 0,
-      natural: side,
       melt: melt,
+      on: on,
       child: WholePixelClip(
         key: pageCover,
         axis: axis,
@@ -786,6 +737,25 @@ class _CompactCover extends StatelessWidget {
           context,
           max(0.0, box.maxHeight - _titleHeight + _overlap),
         );
+        final on = CoverOn(
+          controls: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              // Audio or Video, on the picture
+              Positioned(
+                top: 8,
+                right: 10,
+                child: ModeToggle(controller: controller, onPicture: true),
+              ),
+              Positioned(
+                left: 0,
+                right: 0,
+                top: max(0.0, height - _overlap),
+                child: title,
+              ),
+            ],
+          ),
+        );
         return Stack(
           children: [
             Positioned(
@@ -802,22 +772,12 @@ class _CompactCover extends StatelessWidget {
                     width: box.maxWidth,
                     height: height,
                     melt: _CompactCover.melt,
+                    on: on,
                   ),
                 ),
               ),
             ),
-            // Audio or Video, on the picture
-            Positioned(
-              top: 8,
-              right: 10,
-              child: ModeToggle(controller: controller, onPicture: true),
-            ),
-            Positioned(
-              left: 0,
-              right: 0,
-              top: max(0.0, height - _overlap),
-              child: title,
-            ),
+            Positioned.fill(child: StandsOnCover(child: on.controls!)),
           ],
         );
       },

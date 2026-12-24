@@ -319,7 +319,7 @@ void main() {
       expect(hint, findsNothing);
     });
 
-    testWidgets('is not for the players that keep their buttons', (tester) async {
+    testWidgets('is for the style of cards too, whose buttons went there as well', (tester) async {
       final backend = await openFull(
         tester,
         windows.first,
@@ -327,8 +327,8 @@ void main() {
       );
       await tester.pump(Waits.beat);
       await tester.pump(const Duration(milliseconds: 500));
-      expect(hint, findsNothing);
-      expect(backend.notes, isNot(contains('player menu hint: shown')));
+      expect(hint, findsOneWidget);
+      expect(backend.notes, contains('player menu hint: shown'));
     });
   });
 

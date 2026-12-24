@@ -6,7 +6,9 @@ import 'package:flutter/widgets.dart';
 
 import '../../data/app_log.dart';
 import '../../data/calm.dart';
+import '../../theme/theme.dart';
 import '../widgets/artwork.dart';
+import '../widgets/whole_pixel_clip.dart';
 
 /// How the full player moves between what it shows (a panel opened, the phone turned): the cover flying to its new
 /// place on a spring and the parts fading out where they stand and in rising ([full]), a cross-fade alone ([fade]), or
@@ -176,11 +178,16 @@ class CoverSpring extends Curve {
 
   static const _w = 20.0;
 
-  @override
-  double transformInternal(double t) {
+  static double _way(double t) {
     final x = _w * t * PlayerMotion.coverMs / 1000;
     return 1 - (1 + x) * math.exp(-x);
   }
+
+  /// All of the way at the end: the bit the spring still lacks there was a step of a pixel as the cover landed.
+  static final _all = _way(1);
+
+  @override
+  double transformInternal(double t) => _way(t) / _all;
 }
 
 /// Where a cover melts into the colours behind it: from [footSolid] of its height down to [footClear] it fades out, and
@@ -320,6 +327,9 @@ class CoverMorph extends ChangeNotifier {
     return best;
   }
 
+  /// Whether what stands over a cover's place shows: not while the cover flies, which carries it ([CoverOn]).
+  bool get stands => _flight == null;
+
   /// How [slot] shows: hidden while a cover flies. The flying one lands exactly on its place, in its shape, and the
   /// place shows in the same frame as it goes, so that two covers are never seen at once (a cross-fade between a flat
   /// card and the melting full cover flashed, owner 2026-12-22).
@@ -343,6 +353,8 @@ class CoverMorph extends ChangeNotifier {
     var radius = flying?.radiusAt(t);
     var melt = flying?.meltAt(t);
     var shadows = flying?.shadowsAt(t);
+    var on = flying?.on;
+    var onPlace = flying?.onPlace;
     final current = flying?.target ?? _newest();
     if (start == null) {
       final box = current?.box;
@@ -357,6 +369,8 @@ class CoverMorph extends ChangeNotifier {
       radius = current!.widget.radius;
       melt = current.widget.melt;
       shadows = current.widget.shadows;
+      on = current.widget.on;
+      onPlace = start;
     }
     if (from != null && to != null && from != to) {
       // The window turned: the place in proportion to the window, its shape kept
@@ -380,8 +394,11 @@ class CoverMorph extends ChangeNotifier {
       toMelt: melt ?? CoverMelt.none,
       fromShadows: shadows ?? const [],
       toShadows: shadows ?? const [],
+      on: on,
+      onPlace: onPlace ?? start,
+      fromOn: flying?.onAt(t) ?? 1,
+      toOn: flying?.onAt(t) ?? 1,
       url: current?.widget.url,
-      natural: current?.widget.natural ?? start.longestSide,
       target: null,
     );
     // Standing where it was until the new layout is laid out, so that the frame between the two is not without it
@@ -433,8 +450,12 @@ class CoverMorph extends ChangeNotifier {
       toMelt: target.widget.melt,
       fromShadows: p.fromShadows,
       toShadows: target.widget.shadows,
+      // What stands on the cover where it lands comes with it, else what stood on it where it left goes on the way
+      on: target.widget.on ?? p.on,
+      onPlace: target.widget.on == null ? p.onPlace : end,
+      fromOn: p.on == null ? 0 : p.fromOn,
+      toOn: target.widget.on == null ? 0 : 1,
       url: target.widget.url,
-      natural: target.widget.natural,
       target: target,
     );
     _root = root;
@@ -461,8 +482,11 @@ class CoverFlight {
     required this.toMelt,
     required this.fromShadows,
     required this.toShadows,
+    required this.on,
+    required this.onPlace,
+    required this.fromOn,
+    required this.toOn,
     required this.url,
-    required this.natural,
     required this.target,
   });
 
@@ -474,10 +498,15 @@ class CoverFlight {
   final CoverMelt toMelt;
   final List<BoxShadow> fromShadows;
   final List<BoxShadow> toShadows;
+
+  /// What stands on the cover at one end of the flight, the place it was laid out over there, and how much of it shows
+  /// where the cover leaves and where it lands.
+  final CoverOn? on;
+  final Rect onPlace;
+  final double fromOn, toOn;
   final String? url;
 
   /// The size the picture is decoded at where it lands, so that the flying one is that very picture.
-  final double natural;
   final MorphSlotState? target;
 
   /// The same flight to where its place has gone.
@@ -490,31 +519,191 @@ class CoverFlight {
     toMelt: toMelt,
     fromShadows: fromShadows,
     toShadows: toShadows,
+    on: on,
+    onPlace: target?.widget.on == null ? onPlace : place,
+    fromOn: fromOn,
+    toOn: toOn,
     url: url,
-    natural: natural,
     target: target,
   );
 
-  /// The place at [t], on whole pixels of a screen of [ratio]: a box between two pixels leaves a line under a mask.
-  Rect rectAt(double t, double ratio) {
-    final r = Rect.lerp(from, to, t)!;
-    double s(double v) => (v * ratio).roundToDouble() / ratio;
-    return Rect.fromLTRB(s(r.left), s(r.top), s(r.right), s(r.bottom));
-  }
+  /// The place at [t]. Not on whole pixels: the end of the spring goes a few pixels in 200 ms, and a cover that waits
+  /// for the next whole one stands still and jumps on its way in (owner 2026-12-24).
+  Rect rectAt(double t) => Rect.lerp(from, to, t)!;
+
+  double onAt(double t) => (fromOn + (toOn - fromOn) * t).clamp(0.0, 1.0);
 
   double radiusAt(double t) =>
       math.max(0, fromRadius + (toRadius - fromRadius) * t);
 
-  /// The melting edges at [t], held between the two ends while the spring is past its place.
-  CoverMelt meltAt(double t) =>
-      CoverMelt.lerp(fromMelt, toMelt, t.clamp(0.0, 1.0));
+  /// The melting edges at [t], held between the two ends while the spring is past its place. A cover that lands without
+  /// any has lost them a little before, while it is still quick: the rows left undrawn under a mask come back then.
+  CoverMelt meltAt(double t) => CoverMelt.lerp(
+    fromMelt,
+    toMelt,
+    (toMelt.melts ? t : t / 0.9).clamp(0.0, 1.0),
+  );
 
   List<BoxShadow> shadowsAt(double t) =>
       BoxShadow.lerpList(fromShadows, toShadows, t.clamp(0.0, 1.0)) ?? const [];
 }
 
+/// What stands on the cover in its place, over the picture: the blur and the dark under the status bar, and the buttons.
+/// The flying cover is drawn over the whole player, so over them too, and carries its own copy of them: without it they
+/// were gone in one frame as the cover left and back in one as it landed (owner 2026-12-24). Whatever is put on a cover
+/// that flies goes in here, and its own in the place goes under [StandsOnCover].
+@immutable
+class CoverOn {
+  const CoverOn({this.veil = 0, this.controls});
+
+  /// How far down the cover the blur and the dark go ([CoverVeil]), 0 for none.
+  final double veil;
+
+  /// The buttons, laid out over the whole place.
+  final Widget? controls;
+}
+
+/// [child], which stands on a cover in its place ([CoverOn]): the cover has it with it while it flies.
+class StandsOnCover extends StatelessWidget {
+  const StandsOnCover({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final morph = PlayerMotionScope.maybeOf(context)?.morph;
+    if (morph == null) return child;
+    return ListenableBuilder(
+      listenable: morph,
+      child: child,
+      builder: (context, child) =>
+          Opacity(opacity: morph.stands ? 1 : 0, child: child),
+    );
+  }
+}
+
+/// Under the status bar the picture is blurred and a little darkened, so that the time and the notices on it are not
+/// lost in the picture. The blur is a blurred copy of the cover, [width] by [height], laid over the sharp one, and it is
+/// let through by a mask that thins out by an easing curve over [depth], so that the sharp picture comes up out of the
+/// blur with no line where it begins.
+class CoverVeil extends StatelessWidget {
+  const CoverVeil({
+    super.key,
+    required this.url,
+    required this.width,
+    required this.height,
+    required this.depth,
+    this.scale = 1,
+  });
+
+  final String? url;
+  final double width;
+  final double height;
+  final double depth;
+
+  /// How large the cover is drawn to what it is in its place, for the blur to be as soft as the cover is large.
+  final double scale;
+
+  /// The mask of the blur: full at the top, then easing off to nothing (a smooth step, in nine stops).
+  static const _ease = [
+    Color(0xFF000000),
+    Color(0xF7000000),
+    Color(0xE0000000),
+    Color(0xB8000000),
+    Color(0x80000000),
+    Color(0x48000000),
+    Color(0x1F000000),
+    Color(0x07000000),
+    Color(0x00000000),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final flat = context.flat;
+    final ratio = MediaQuery.devicePixelRatioOf(context);
+    final sigma = math.max(0.01, 12 * scale);
+    return Stack(
+      children: [
+        // Not at the minimum of effects: the blur and its mask are two layers drawn over the picture
+        if (!flat)
+          Positioned(
+            left: 0,
+            right: 0,
+            top: 0,
+            height: (depth * ratio).floor() / ratio,
+            child: ShaderMask(
+              blendMode: BlendMode.dstIn,
+              shaderCallback: (rect) => const LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: _ease,
+              ).createShader(rect),
+              child: ClipRect(
+                child: OverflowBox(
+                  alignment: Alignment.topCenter,
+                  minHeight: height,
+                  maxHeight: height,
+                  child: ImageFiltered(
+                    imageFilter: ui.ImageFilter.blur(
+                      sigmaX: sigma,
+                      sigmaY: sigma,
+                      tileMode: TileMode.clamp,
+                    ),
+                    child: Artwork(
+                      url: url,
+                      size: height,
+                      width: width,
+                      radius: 0,
+                      sharp: true,
+                      // As the cover under it when the song changes
+                      crossfade: true,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        // A little dark that thins out the same way
+        Positioned(
+          left: 0,
+          right: 0,
+          top: 0,
+          height: depth,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                // Without the blur the dark carries the time and the notices alone, so it is stronger
+                colors: flat
+                    ? const [
+                        Color(0xA6000000),
+                        Color(0x85000000),
+                        Color(0x57000000),
+                        Color(0x2E000000),
+                        Color(0x0F000000),
+                        Color(0x00000000),
+                      ]
+                    : const [
+                        Color(0x73000000),
+                        Color(0x5C000000),
+                        Color(0x3A000000),
+                        Color(0x1C000000),
+                        Color(0x08000000),
+                        Color(0x00000000),
+                      ],
+                stops: const [0, 0.2, 0.45, 0.7, 0.88, 1],
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 /// A place a cover stands in: hidden while a cover flies to it or from it, so that the two are never seen at once.
-/// [url], [radius], [natural], [melt] and [shadows] are what the flying cover is drawn with, so that it looks as the
+/// [url], [radius], [melt], [shadows] and [on] are what the flying cover is drawn with, so that it looks as the
 /// place does where it leaves it and where it lands. The box measured is this widget's own: put it inside any scale the
 /// cover is drawn at.
 class MorphSlot extends StatefulWidget {
@@ -522,19 +711,21 @@ class MorphSlot extends StatefulWidget {
     super.key,
     required this.url,
     required this.radius,
-    required this.natural,
     this.melt = CoverMelt.none,
     this.shadows = const [],
+    this.on,
     required this.child,
   });
 
   final String? url;
   final double radius;
-  final double natural;
 
   /// The mask the place is drawn under, over the same box as this widget.
   final CoverMelt melt;
   final List<BoxShadow> shadows;
+
+  /// What stands on it here.
+  final CoverOn? on;
   final Widget child;
 
   @override
@@ -602,36 +793,67 @@ class CoverFlightLayer extends StatelessWidget {
 
   final CoverMorph morph;
 
+  /// The picture in flight, apart from what stands on it.
+  static const coverKey = ValueKey('flying-cover');
+
   @override
   Widget build(BuildContext context) {
-    final ratio = MediaQuery.devicePixelRatioOf(context);
     return ListenableBuilder(
       listenable: morph,
       builder: (context, _) {
         final f = morph.flight;
         if (f == null) return const SizedBox.shrink();
         final t = morph.t;
-        final rect = f.rectAt(t, ratio);
+        final rect = f.rectAt(t);
         final radius = BorderRadius.circular(f.radiusAt(t));
         final shadows = f.shadowsAt(t);
-        // The picture decoded at the size it lands at, cut to the place as the full cover cuts it, under the melting
-        // edges going from the ones of where it left to the ones of where it lands
+        final melt = f.meltAt(t);
+        final on = f.on;
+        final seen = on == null ? 0.0 : f.onAt(t);
+        // The picture stands in a square that fills the place, as in the places themselves. Laid out at the size it has
+        // now and not scaled to it, which would make the hairline of the light theme thicker or thinner on the way
+        final side = math.max(rect.width, rect.height);
+        Widget picture = ClipRect(
+          child: OverflowBox(
+            minWidth: side,
+            maxWidth: side,
+            minHeight: side,
+            maxHeight: side,
+            child: Artwork(
+              url: f.url,
+              size: side,
+              radius: f.radiusAt(t),
+              sharp: true,
+            ),
+          ),
+        );
+        // Nothing in the last rows under a mask: a part row there shows as a line, and a cover on its way is seldom on
+        // whole pixels
+        if (melt.footSolid < 0.999) picture = WholePixelClip(child: picture);
+        if (melt.rightSolid < 0.999) {
+          picture = WholePixelClip(axis: Axis.horizontal, child: picture);
+        }
+        // Cut to the place as the full cover cuts it, under the melting edges going from the ones of where it left to
+        // the ones of where it lands
         Widget cover = ClipRRect(
           borderRadius: radius,
-          child: f
-              .meltAt(t)
-              .wrap(
-                FittedBox(
-                  fit: BoxFit.cover,
-                  clipBehavior: Clip.hardEdge,
-                  child: Artwork(
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              melt.wrap(picture),
+              if (on != null && on.veil > 0 && seen > 0)
+                Opacity(
+                  opacity: seen,
+                  child: CoverVeil(
                     url: f.url,
-                    size: f.natural,
-                    radius: 0,
-                    sharp: true,
+                    width: rect.width,
+                    height: rect.height,
+                    depth: on.veil * rect.width / f.onPlace.width,
+                    scale: rect.width / f.onPlace.width,
                   ),
                 ),
-              ),
+            ],
+          ),
         );
         if (shadows.isNotEmpty) {
           cover = DecoratedBox(
@@ -642,9 +864,19 @@ class CoverFlightLayer extends StatelessWidget {
         return Stack(
           children: [
             Positioned.fromRect(
+              key: coverKey,
               rect: rect,
               child: IgnorePointer(child: cover),
             ),
+            if (on?.controls case final controls? when seen > 0)
+              Positioned.fromRect(
+                rect: f.onPlace,
+                child: IgnorePointer(
+                  child: ExcludeSemantics(
+                    child: Opacity(opacity: seen, child: controls),
+                  ),
+                ),
+              ),
           ],
         );
       },
@@ -687,6 +919,9 @@ class _Shown {
   /// How far it has faded in.
   final AnimationController anim;
 
+  /// Whether it is on its way out, told in the very frame it begins to go ([OnlyInCurrent]).
+  final leaves = ValueNotifier(false);
+
   /// Runs while it goes to or from a side, from [_from] to [_to].
   final AnimationController move;
   double _from = 0, _to = 0;
@@ -711,6 +946,7 @@ class _Shown {
   void dispose() {
     anim.dispose();
     move.dispose();
+    leaves.dispose();
   }
 }
 
@@ -796,6 +1032,8 @@ class _PlayerSwitcherState extends State<PlayerSwitcher>
     for (final s in [before, _current]) {
       s.anim.duration = duration;
     }
+    before.leaves.value = true;
+    _current.leaves.value = false;
     before.anim.reverse();
     _current.anim.forward();
     final way = _level == PlayerMotionLevel.full
@@ -826,7 +1064,6 @@ class _PlayerSwitcherState extends State<PlayerSwitcher>
 
   @override
   Widget build(BuildContext context) {
-    final ratio = MediaQuery.devicePixelRatioOf(context);
     final stack = Stack(
       fit: StackFit.expand,
       children: [
@@ -837,12 +1074,11 @@ class _PlayerSwitcherState extends State<PlayerSwitcher>
               PlayerMotionLevel.full => _FadeThrough(
                 shown: s,
                 axis: widget.axis,
-                ratio: ratio,
                 child: s.child,
               ),
               PlayerMotionLevel.fade => FadeTransition(
                 opacity: s.anim,
-                child: s.child,
+                child: _Carried(shown: s, child: s.child),
               ),
               PlayerMotionLevel.none => s.child,
             },
@@ -889,6 +1125,26 @@ class StaysPut extends StatelessWidget {
   }
 }
 
+/// In a [PlayerSwitcher] where both what goes and what comes have the cover: [child], which only one of them can hold (it
+/// has a [GlobalKey]), left out of the one that goes, with its place kept. The cover that flies is over it by then.
+class OnlyInCurrent extends StatelessWidget {
+  const OnlyInCurrent({super.key, required this.size, required this.child});
+
+  final Size size;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final shown = context.dependOnInheritedWidgetOfExactType<_Carried>()?.shown;
+    if (shown == null) return child;
+    return ValueListenableBuilder(
+      valueListenable: shown.leaves,
+      builder: (context, leaves, _) =>
+          leaves ? SizedBox.fromSize(size: size) : child,
+    );
+  }
+}
+
 /// Tells a cover's place ([MorphSlot]) what carries it, null for nothing ([StaysPut]).
 class _Carried extends InheritedWidget {
   const _Carried({required this.shown, required super.child});
@@ -903,13 +1159,11 @@ class _FadeThrough extends AnimatedWidget {
   _FadeThrough({
     required this.shown,
     required this.axis,
-    required this.ratio,
     required this.child,
   }) : super(listenable: Listenable.merge([shown.anim, shown.move]));
 
   final _Shown shown;
   final Axis axis;
-  final double ratio;
   final Widget child;
 
   @override
@@ -933,10 +1187,10 @@ class _FadeThrough extends AnimatedWidget {
       opacity = k;
       if (shown.rises) rise = PlayerMotion.rise * (1 - k);
     }
-    double whole(double v) => (v * ratio).roundToDouble() / ratio;
+    // Not on whole pixels, as the cover ([CoverFlight.rectAt])
     shown.offset = axis == Axis.horizontal
-        ? Offset(whole(shown.aside), whole(rise))
-        : Offset(0, whole(shown.aside + rise));
+        ? Offset(shown.aside, rise)
+        : Offset(0, shown.aside + rise);
     return Opacity(
       opacity: opacity,
       child: Transform.translate(
@@ -998,15 +1252,14 @@ class _SlidingPlaceState extends State<SlidingPlace>
 
   @override
   Widget build(BuildContext context) {
-    final ratio = MediaQuery.devicePixelRatioOf(context);
     return AnimatedBuilder(
       animation: _move,
       child: widget.child,
       builder: (context, child) {
         final place = _now(widget.rect.topLeft);
         return Positioned(
-          left: (place.dx * ratio).roundToDouble() / ratio,
-          top: (place.dy * ratio).roundToDouble() / ratio,
+          left: place.dx,
+          top: place.dy,
           width: widget.rect.width,
           height: widget.rect.height,
           child: child!,

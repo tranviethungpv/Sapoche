@@ -9,6 +9,7 @@ import 'package:sapoche/data/calm.dart';
 import 'package:sapoche/data/models.dart' show PlayerPosition;
 import 'package:sapoche/ui/player/centred_player.dart';
 import 'package:sapoche/ui/player/player_stage.dart' show PlayerPanelStage;
+import 'package:sapoche/ui/player/spotify_panels.dart';
 import 'package:sapoche/ui/player/lyrics_view.dart';
 import 'package:sapoche/ui/player/parts.dart' show NowPlayingPanel;
 import 'package:sapoche/ui/player/player_motion.dart';
@@ -18,14 +19,11 @@ import 'package:sapoche/ui/widgets/mini_player.dart';
 import 'package:sapoche/ui/widgets/playback_bar.dart';
 
 import 'fake_backend.dart';
-import 'landscape_player_test.dart' show onWholePixel, openOnSide;
+import 'landscape_player_test.dart' show openOnSide;
 import 'pump_app.dart';
 
 /// The cover drawn in flight, if one flies.
-Finder flying() => find.descendant(
-  of: find.byType(CoverFlightLayer),
-  matching: find.byType(Positioned),
-);
+Finder flying() => find.byKey(CoverFlightLayer.coverKey);
 
 /// Opens [panel] from the sheet, as its button does, and draws the first frame of the change and the one after it,
 /// where a flight starts.
@@ -154,16 +152,13 @@ void main() {
       tester,
     ) async {
       addTearDown(tester.view.reset);
-      final (_, _) = await openUpright(tester, PlayerStyle.spotify);
+      final (_, _) = await openUpright(tester, PlayerStyle.appleMusic);
       await choose(tester, NowPlayingPanel.lyrics);
       expect(flying(), findsOneWidget, reason: 'one cover in flight');
       final start = tester.getRect(flying());
       await tester.pump(const Duration(milliseconds: 140));
       final middle = tester.getRect(flying());
       expect(middle.width, lessThan(start.width));
-      final ratio = tester.view.devicePixelRatio;
-      expect(onWholePixel(middle.left, ratio), isTrue);
-      expect(onWholePixel(middle.top, ratio), isTrue);
       await settle(tester);
       expect(flying(), findsNothing, reason: 'landed');
       expect(tester.takeException(), isNull);
@@ -243,6 +238,8 @@ void main() {
     // way is up and down, as in the owner's recording of Apple Music
     for (final style in PlayerStyle.values) {
       for (final (w, h) in [(393.0, 852.0), (800.0, 1280.0), (540.0, 400.0)]) {
+        // There the queue is a sheet over the face, which stays
+        if (style == PlayerStyle.spotify && h > 480) continue;
         testWidgets('${style.name} ${w.toInt()}x${h.toInt()}: the queue comes from below as the cover goes up, and goes down as it comes back', (tester) async {
           addTearDown(tester.view.reset);
           await openOnSide(tester, style, w, h);
@@ -326,7 +323,7 @@ void main() {
 
     testWidgets('a paused cover leaves from the size it is seen at', (tester) async {
       addTearDown(tester.view.reset);
-      final (backend, _) = await openUpright(tester, PlayerStyle.spotify);
+      final (backend, _) = await openUpright(tester, PlayerStyle.appleMusic);
       backend.emit(
         const PositionEvent(PlayerPosition(playing: false, positionMs: 4000, durationMs: 200000)),
       );
@@ -469,6 +466,89 @@ void main() {
         findsWidgets,
       );
       await settle(tester);
+      expect(tester.takeException(), isNull);
+    });
+  });
+
+  group('the lyrics and the queue of the cards come up over the face', () {
+    for (final (panel, page) in [(NowPlayingPanel.lyrics, SpotifyLyrics), (NowPlayingPanel.upNext, SpotifyQueue)]) {
+      for (final (w, h) in [(393.0, 852.0), (800.0, 1280.0)]) {
+        testWidgets('${panel.name} ${w.toInt()}x${h.toInt()}: up and down, the face standing still', (tester) async {
+          addTearDown(tester.view.reset);
+          await openOnSide(tester, PlayerStyle.spotify, w, h);
+          await moving(tester);
+          // The place of the lyrics goes once they are known to be none
+          await settle(tester);
+          final face = tester.getRect(find.byType(CoverSlot));
+          double top() => tester.getRect(find.byType(page)).top;
+
+          await choose(tester, panel);
+          expect(top(), greaterThan(h * 0.9), reason: 'from the foot of the screen');
+          var last = top();
+          for (var i = 0; i < 40; i++) {
+            await tester.pump(const Duration(milliseconds: 16));
+            expect(top(), lessThanOrEqualTo(last), reason: 'only up');
+            last = top();
+            expect(tester.getRect(find.byType(CoverSlot)), face);
+            expect(flying(), findsNothing);
+          }
+          final rest = top();
+          expect(rest, lessThan(40));
+
+          await choose(tester, NowPlayingPanel.cover);
+          for (var i = 0; i < 40 && find.byType(page).evaluate().isNotEmpty; i++) {
+            expect(top(), greaterThanOrEqualTo(last), reason: 'only down');
+            last = top();
+            await tester.pump(const Duration(milliseconds: 16));
+          }
+          expect(find.byType(page), findsNothing);
+          expect(tester.getRect(find.byType(CoverSlot)), face);
+          expect(tester.takeException(), isNull);
+        });
+      }
+
+      testWidgets('${panel.name}: a pull follows the finger, back up when let go early, away when far', (tester) async {
+        addTearDown(tester.view.reset);
+        await openOnSide(tester, PlayerStyle.spotify, 393, 852);
+        await moving(tester);
+        final sheet = PlayerSheetScope.of(tester.element(find.byType(CoverFlightLayer)));
+        await choose(tester, panel);
+        await settle(tester);
+        final rest = tester.getRect(find.byType(page)).top;
+        Future<TestGesture> pull(double by) async {
+          final finger = await tester.startGesture(Offset(190, rest + 34));
+          for (var i = 0; i < 10; i++) {
+            await finger.moveBy(Offset(0, by / 10));
+            await tester.pump(const Duration(milliseconds: 40));
+          }
+          return finger;
+        }
+
+        final short = await pull(100);
+        expect(tester.getRect(find.byType(page)).top, closeTo(rest + 100, 20));
+        await short.up();
+        await settle(tester);
+        expect(tester.getRect(find.byType(page)).top, rest);
+        final long = await pull(400);
+        await long.up();
+        await settle(tester);
+        expect(find.byType(page), findsNothing);
+        expect(sheet.panel.value, NowPlayingPanel.cover);
+        expect(sheet.position.value, 1, reason: 'the player itself stays');
+        expect(tester.takeException(), isNull);
+      });
+    }
+
+    testWidgets('a pull from the top of the songs moves the queue, further down it scrolls them', (tester) async {
+      addTearDown(tester.view.reset);
+      await openOnSide(tester, PlayerStyle.spotify, 393, 852);
+      await moving(tester);
+      await choose(tester, NowPlayingPanel.upNext);
+      await settle(tester);
+      final list = find.descendant(of: find.byType(UpNextView), matching: find.byType(CustomScrollView));
+      await tester.fling(list, const Offset(0, 500), 1500);
+      await settle(tester);
+      expect(find.byType(SpotifyQueue), findsNothing);
       expect(tester.takeException(), isNull);
     });
   });

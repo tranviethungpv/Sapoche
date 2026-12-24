@@ -1660,6 +1660,10 @@ abstract final class S {
   static String get connectRename => _t('Rename this device', 'Đổi tên máy này');
 
   // Sleep timer
+  // The four squares at the foot of the queue, a quarter of a phone wide each
+  static String get autoplayTile => _t('Autoplay', 'Tự phát');
+  static String get shuffleSmartShort => _t('Smart', 'Thông minh');
+  static String get sleepTimerShort => _t('Timer', 'Hẹn giờ');
   static String get sleepTimer => _t('Sleep timer', 'Hẹn giờ tắt');
   static String sleepMinutes(int minutes) => _t(
     minutes == 60
@@ -1689,7 +1693,6 @@ abstract final class S {
       _t('Music stops at $time', 'Nhạc tắt lúc $time');
   static String get sleepStatusSong =>
       _t('Music stops after this song', 'Nhạc tắt khi hết bài này');
-  static String get sleepSongEndShort => _t('end of song', 'hết bài');
   static String sleepAround(String time) => '≈ $time';
 
   /// How long is left of a timer: "12 min left", "40 s left"; [clock] (2:31) for the end of a song.
@@ -1719,8 +1722,6 @@ abstract final class S {
     );
   }
 
-  /// The line of the sleep timer in a menu while one is set: "Sleep timer · 23:45".
-  static String sleepTimerAt(String what) => '$sleepTimer · $what';
 
   /// What is left of the timer under its line in the menu of the player: "12 min left", said as a line of its own.
   static String sleepLeftLine(Duration left) {
@@ -2259,6 +2260,8 @@ abstract final class S {
   // Picture
   static String get modeAudio => _t('Audio', 'Âm thanh');
   static String get modeVideo => _t('Video', 'Video');
+  static String get switchToAudio => _t('Switch to audio', 'Chỉ nghe nhạc');
+  static String get switchToVideo => _t('Switch to video', 'Xem video');
   static String get videoSection => _t('Video', 'Video');
   static String get videoQuality => _t('Picture quality', 'Chất lượng hình');
   static String get videoQualityHelp => _t(
@@ -2435,8 +2438,8 @@ abstract final class S {
   static String get playerStyleSpotify => 'Spotify';
   static String get playerStyleAppleMusic => 'Apple Music';
   static String get playerStyleSpotifyAbout => _t(
-    'Shuffle and repeat by the play button; lyrics, the artist, the queue and comments in cards below',
-    'Xáo trộn và lặp cạnh nút phát; lời, nghệ sĩ, hàng đợi và bình luận thành thẻ bên dưới',
+    'A white play button with shuffle and repeat beside it; lyrics, the artist and comments in cards below',
+    'Nút phát trắng, xáo trộn và lặp ở hai bên; lời, nghệ sĩ và bình luận thành thẻ bên dưới',
   );
   static String get playerStyleAppleMusicAbout => _t(
     'A large cover, plain buttons, big lyrics',
@@ -2634,6 +2637,8 @@ abstract final class S {
 
   // Full player: lyrics, queue, song and artist pages
   static String get lyrics => _t('Lyrics', 'Lời bài hát');
+  static String get queueTitle => _t('Queue', 'Hàng đợi');
+  static String get lyricsLine => _t('Lyrics under the cover', 'Lời dưới ảnh bìa');
   static String get showCover => _t('Back to the cover', 'Về ảnh bìa');
   static String get volume => _t('Volume', 'Âm lượng');
   static String get noLyrics =>

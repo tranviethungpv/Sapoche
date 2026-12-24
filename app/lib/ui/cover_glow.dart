@@ -109,8 +109,35 @@ class CoverGlow {
     bool vivid = false,
   }) async {
     final glow = await of(url, light: light, vivid: vivid);
-    return glow == null ? null : groundOf(glow, light: light);
+    if (glow == null) return null;
+    return _grounds[glow] ??= await groundOf(glow, light: light);
   }
+
+  static final _grounds = Expando<Color>();
+
+  /// [ground] when it is made already, for a page to stand on it from its first frame.
+  static Color? groundReady(String url, {bool light = false, bool vivid = false}) {
+    final glow = _cache[_keyOf(url, light, vivid: vivid)];
+    return glow == null ? null : _grounds[glow];
+  }
+
+  /// The ground [tone] at the brightness where white words and black ones both keep 4.5:1 on it: the lyrics card, whose
+  /// lines are white once sung and black before.
+  static Color forCard(Color tone) {
+    int of(double c) => (c * 255).round();
+    final out = _liftToLuminance(of(tone.r), of(tone.g), of(tone.b), _cardLuma);
+    final linear = [for (final c in [out.$1, out.$2, out.$3]) _srgbToLinear[c]];
+    final lum = 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2];
+    final by = math.min(1.0, _cardLuma / math.max(lum, 1e-6));
+    return Color.fromARGB(
+      255,
+      _linearToChannel(linear[0] * by),
+      _linearToChannel(linear[1] * by),
+      _linearToChannel(linear[2] * by),
+    );
+  }
+
+  static const _cardLuma = 0.179;
 
   /// The mean colour of the top of [glow] (a picture of [render]), under a veil in the dark theme that keeps white words
   /// readable on it. Public so that it can be tested with made-up covers.
@@ -240,6 +267,32 @@ class CoverGlow {
   /// The cover at [url] going on under itself, for the player of the full cover: see [renderBelow].
   static Future<ui.Image?> below(String url) => _of(url, false, below: true);
 
+  /// The pictures of [of], [page], [top] and [below] when they are made already; null while they are not.
+  static ui.Image? ready(
+    String url, {
+    bool light = false,
+    bool below = false,
+    bool page = false,
+    bool fades = false,
+    bool vivid = false,
+  }) => _cache[_keyOf(url, light, below: below, page: page, fades: fades, vivid: vivid)];
+
+  static String _keyOf(
+    String url,
+    bool light, {
+    bool below = false,
+    bool page = false,
+    bool fades = false,
+    bool vivid = false,
+  }) =>
+      '${below
+          ? 'below '
+          : fades
+          ? 'top '
+          : page
+          ? 'page '
+          : ''}${vivid ? 'vivid-' : ''}${light ? 'light' : 'dark'} $url';
+
   static Future<ui.Image?> _of(
     String url,
     bool light, {
@@ -248,14 +301,7 @@ class CoverGlow {
     bool fades = false,
     bool vivid = false,
   }) {
-    final key =
-        '${below
-            ? 'below '
-            : fades
-            ? 'top '
-            : page
-            ? 'page '
-            : ''}${vivid ? 'vivid-' : ''}${light ? 'light' : 'dark'} $url';
+    final key = _keyOf(url, light, below: below, page: page, fades: fades, vivid: vivid);
     final image = _cache.remove(key);
     if (image != null) {
       // Most recently used goes last

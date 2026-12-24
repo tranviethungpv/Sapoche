@@ -104,6 +104,7 @@ class SkipButton extends StatelessWidget {
     this.size = 44,
     this.box,
     this.fast = false,
+    this.tall = false,
   });
 
   final bool forward;
@@ -116,6 +117,9 @@ class SkipButton extends StatelessWidget {
 
   /// A double triangle (rewind, forward) in place of the single one with its bar.
   final bool fast;
+
+  /// As high as it is wide, with a thin bar, as Spotify draws it.
+  final bool tall;
 
   @override
   Widget build(BuildContext context) {
@@ -136,6 +140,10 @@ class SkipButton extends StatelessWidget {
             ? (forward
                   ? CupertinoIcons.forward_fill
                   : CupertinoIcons.backward_fill)
+            : tall
+            ? (forward
+                  ? Icons.skip_next_rounded
+                  : Icons.skip_previous_rounded)
             : (forward
                   ? CupertinoIcons.forward_end_fill
                   : CupertinoIcons.backward_end_fill),

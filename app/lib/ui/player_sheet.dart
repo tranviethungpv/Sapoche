@@ -9,13 +9,15 @@ import 'package:flutter/services.dart' show DeviceOrientation, SystemChrome;
 
 import '../data/app_log.dart';
 import '../data/posture.dart';
+import 'cover_glow.dart';
 import 'now_playing_page.dart';
 import 'player/apple_music_player.dart' show fullCoverIsSquare;
 import 'player/look.dart';
-import 'player/parts.dart' show NowPlayingPanel;
+import 'player/parts.dart' show NowPlayingPanel, PlayerCoverArt;
 import 'scope.dart';
 import 'widgets/artwork.dart';
 import 'widgets/motion.dart';
+import 'widgets/player_backdrop.dart';
 
 /// The full player as a sheet inside the home screen rather than a route: a pushed route would
 /// cancel the finger that is dragging it open. One animation value, 0 closed to 1 open, is the
@@ -71,6 +73,10 @@ class PlayerSheetController extends ChangeNotifier {
   }
 
   final pageCover = GlobalKey();
+
+  /// Whether a page of the player lies over the cover (`RisingPanel`): it does not fly to the mini player then, and the
+  /// picture of a browser, which floats over everything, is not there.
+  bool covered = false;
   final pageRoot = GlobalKey();
 
   /// True while a finger, or the animation that settles after it, moves the sheet. The value is
@@ -390,7 +396,7 @@ class PlayerSheetLayer extends StatelessWidget {
       ]),
       child: const NowPlayingPage(),
       builder: (context, page) {
-        if (controller.position.value == 0) return const SizedBox.shrink();
+        if (controller.position.value == 0) return const _Prepares();
         final screen = MediaQuery.sizeOf(context);
         final open = controller.eased;
         final mini = controller.miniRect(screen);
@@ -440,6 +446,47 @@ class PlayerSheetLayer extends StatelessWidget {
   }
 }
 
+/// While the player is closed: makes the colours it opens on, dark in either theme, for the song in the mini player ([PlayerBackdrop.prepare]).
+class _Prepares extends StatefulWidget {
+  const _Prepares();
+
+  @override
+  State<_Prepares> createState() => _PreparesState();
+}
+
+class _PreparesState extends State<_Prepares> {
+  String? _made;
+
+  void _prepare(String? url, bool cards) {
+    if (url == null) return;
+    final what = '$cards $url';
+    if (what == _made) return;
+    _made = what;
+    if (cards) {
+      unawaited(CoverGlow.ground(url));
+    } else {
+      unawaited(PlayerBackdrop.prepare(url, light: false));
+      unawaited(CoverGlow.below(url));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final settings = AppScope.of(context).settings;
+    final room = AppScope.roomOf(context);
+    return ListenableBuilder(
+      listenable: Listenable.merge([room, settings.playerStyleListenable]),
+      builder: (context, _) {
+        _prepare(
+          room.snapshot.current?.thumb,
+          PlayerLook.of(settings.playerStyle).flatBackdrop,
+        );
+        return const SizedBox.shrink();
+      },
+    );
+  }
+}
+
 class _ShapeClipper extends CustomClipper<RRect> {
   _ShapeClipper(this.shape);
 
@@ -471,20 +518,24 @@ class _CoverFlight extends StatelessWidget {
   Widget build(BuildContext context) {
     final room = AppScope.roomOf(context);
     final small = PlayerSheetController.placeOf(controller.miniCover, within: controller.miniFace);
-    final pageBox = _box(controller.pageCover);
+    final pageBox = controller.covered ? null : _box(controller.pageCover);
     final root = _box(controller.pageRoot);
     if (small == null) return const SizedBox.shrink();
     // In the sheet's own space, where the capsule is at the top
     final start = small.shift(Offset(controller.miniRect(MediaQuery.sizeOf(context)).left, 0));
-    // The page is not laid out yet in the first frame of all: the cover is still where the capsule has it
+    // The page is not laid out yet in the first frame of all: the cover is still where the capsule has it. With no cover
+    // in the page to go to or come from it fades there
     if (pageBox == null || root == null) {
       return Positioned.fromRect(
         key: flying,
         rect: start,
-        child: Artwork(
-          url: room.snapshot.current?.thumb,
-          size: start.width,
-          radius: PlayerSheetController.miniCoverRadius,
+        child: Opacity(
+          opacity: 1 - controller.eased,
+          child: Artwork(
+            url: room.snapshot.current?.thumb,
+            size: start.width,
+            radius: PlayerSheetController.miniCoverRadius,
+          ),
         ),
       );
     }
@@ -495,24 +546,31 @@ class _CoverFlight extends StatelessWidget {
     );
     final t = Curves.easeInOut.transform(controller.eased);
     final rect = Rect.lerp(start, page, t)!;
-    // Drawn at the full player's size and scaled down, so it is the very picture already
-    // decoded there; a size that changed every frame would decode a new one each time
-    final natural = pageBox.size.width;
-    // From the mini player's small square to the full player's
+    // From the mini player's small square to the full player's, which a paused cover is a little smaller than
     const round = PlayerSheetController.miniCoverRadius;
-    final end = PlayerLook.of(
-      AppScope.of(context).settings.playerStyle,
-    ).coverRadius;
-    final radius = round + (end - round) * t;
+    final look = PlayerLook.of(AppScope.of(context).settings.playerStyle);
+    final scale = page.width / pageBox.size.width;
+    final radius = round + (look.coverRadius * scale - round) * t;
+    final shadows = PlayerCoverArt.shadowsOf(
+      context,
+      look,
+      room.isPlaying ? 1 : 0,
+    );
     return Positioned.fromRect(
       key: flying,
       rect: rect,
       child: IgnorePointer(
-        child: FittedBox(
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(radius),
+            // Fainter and smaller on its way down: there is none under the mini player's
+            boxShadow: [for (final s in shadows) s.scale(scale * t).copyWith(color: s.color.withValues(alpha: s.color.a * t))],
+          ),
+          // Decoded whole, whatever the size: the very picture of the full player's
           child: Artwork(
             url: room.snapshot.current?.thumb,
-            size: natural,
-            radius: radius * natural / rect.width,
+            size: rect.width,
+            radius: radius,
             sharp: true,
           ),
         ),

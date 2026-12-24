@@ -122,6 +122,8 @@ Rect _globalBox(RenderBox o, [Rect? local]) => MatrixUtils.transformRect(
       TextSelection(baseOffset: 0, extentOffset: text.length),
     );
     if (boxes.isEmpty) continue;
+    // The face of the player under a page that has come up over it (`RisingPanel`)
+    if (element.findAncestorWidgetOfExactType<ExcludeFocus>()?.excluding ?? false) continue;
     var rect = boxes.first.toRect();
     for (final b in boxes.skip(1)) {
       rect = rect.expandToInclude(b.toRect());

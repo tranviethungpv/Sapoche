@@ -20,8 +20,17 @@ import 'player_motion.dart';
 
 /// Side of the full player's cover. It depends only on the screen, so the cover can be decoded
 /// at this size before the player is ever opened.
-double coverSize(MediaQueryData media, {double margin = playerMargin}) {
-  final across = min(media.size.width, playerColumnMax) - 2 * margin;
+/// [share] is how much of the width of a phone the cover takes at most.
+double coverSize(
+  MediaQueryData media, {
+  double margin = playerMargin,
+  double share = 1,
+}) {
+  final wide = media.size.shortestSide >= 600;
+  final across = min(
+    min(media.size.width, playerColumnMax) - 2 * margin,
+    wide ? double.infinity : media.size.width * share,
+  );
   // Everything except the cover needs about this much height (the seek bar, the buttons, the volume, the icons); the
   // cover takes what is left. Its side margins are the ones of Apple Music, 32 on each side
   final otherContent = 460.0 * playerScale(media);
@@ -59,12 +68,14 @@ class PlayerCoverStage extends StatelessWidget {
     required this.controller,
     required this.current,
     this.margin = playerMargin,
+    this.coverShare = 1,
     this.showMore = true,
     this.gap = _coverGap,
     this.bottom = 16,
     this.between,
     this.betweenGap = 0,
     this.lowered = false,
+    this.videoBleeds = false,
   });
 
   final RoomController controller;
@@ -72,6 +83,9 @@ class PlayerCoverStage extends StatelessWidget {
 
   /// The space at each side of the cover and of the song under it.
   final double margin;
+
+  /// How much of the width of a phone the cover takes at most.
+  final double coverShare;
 
   /// Whether the "…" of the song stands in the title's row.
   final bool showMore;
@@ -90,35 +104,52 @@ class PlayerCoverStage extends StatelessWidget {
   /// over is above the cover, not round it.
   final bool lowered;
 
+  /// Whether the picture of a video goes to the two edges of a phone, past [margin].
+  final bool videoBleeds;
+
   @override
   Widget build(BuildContext context) {
-    final artSize = coverSize(MediaQuery.of(context), margin: margin);
+    final artSize = coverSize(
+      MediaQuery.of(context),
+      margin: margin,
+      share: coverShare,
+    );
     if (controller.snapshot.video) {
       // The picture takes all the height there is and keeps its own shape in it: a wide one is as wide as the
       // column, an upright one as tall as the place, never over the title and the controls
-      return Padding(
-        padding: EdgeInsets.symmetric(horizontal: margin),
-        child: Column(
+      final sides = EdgeInsets.symmetric(horizontal: margin);
+      final bleeds =
+          videoBleeds && MediaQuery.sizeOf(context).shortestSide < 600;
+      return Column(
           children: [
             Expanded(
               child: Padding(
-                key: const ValueKey('video-place'),
-                padding: const EdgeInsets.only(top: 12, bottom: 16),
-                child: PlayerCoverArt(
-                  controller: controller,
-                  current: current,
-                  size: artSize,
+                padding: bleeds ? EdgeInsets.zero : sides,
+                child: Padding(
+                  key: const ValueKey('video-place'),
+                  padding: EdgeInsets.only(top: 12, bottom: bleeds ? 4 : 16),
+                  child: PlayerCoverArt(
+                    controller: controller,
+                    current: current,
+                    size: artSize,
+                  ),
                 ),
               ),
             ),
-            if (between != null) ...[between!, SizedBox(height: betweenGap)],
-            PlayerTitleRow(
-              controller: controller,
-              current: current,
-              showMore: showMore,
+            if (between != null) ...[
+              Padding(padding: sides, child: between!),
+              SizedBox(height: betweenGap),
+            ],
+            Padding(
+              padding: sides,
+              child: PlayerTitleRow(
+                controller: controller,
+                current: current,
+                showMore: showMore,
+              ),
             ),
+            if (bleeds) const SizedBox(height: 8),
           ],
-        ),
       );
     }
     return LayoutBuilder(
@@ -129,8 +160,9 @@ class PlayerCoverStage extends StatelessWidget {
           artSize,
           max(0.0, box.maxHeight - _titleHeight - gap - bottom),
         );
-        // The lines the title can take are counted
+        // The lines the title can take are counted; Spotify's runs on one
         final twoLines =
+            coverShare == 1 &&
             side >= artSize &&
             box.maxHeight - side - gap - _titleHeight - bottom >= 32;
         // A lowered block fills the place, and what room is left is shared by three gaps so that no one looks too wide (all of
@@ -212,9 +244,9 @@ class PlayerCoverStage extends StatelessWidget {
 }
 
 /// How a lowered block shares the room that is left: above the cover, between the cover and what is under it, under the title.
-const _roomAbove = 11;
+const _roomAbove = 2;
 const _roomBetween = 5;
-const _roomBelow = 4;
+const _roomBelow = 1;
 
 /// About the height of the title, the artist and the heart under the cover.
 const _titleHeight = 64.0;
@@ -249,11 +281,10 @@ class PlayerPanelStage extends StatelessWidget {
     final look = PlayerLookScope.of(context);
     const margin = playerMargin;
     final side = compact ? 16.0 : margin;
-    // On a phone the full cover has the small cover, the names and the star as large as Apple Music: 79 of a width of 440.
+    // On a phone the small cover, the names and the star are as large as Apple Music's: 79 of a width of 440.
     // Not in a low window, where the panel needs the room
     final window = MediaQuery.sizeOf(context);
-    final large =
-        look.style == PlayerStyle.appleMusic && !compact && window.height >= 700;
+    final large = !compact && window.height >= 700;
     final small = large ? (window.width * 79 / 440).clamp(56.0, 80.0) : 56.0;
     return Column(
       children: [
@@ -276,11 +307,12 @@ class PlayerPanelStage extends StatelessWidget {
                     child: MorphSlot(
                       url: current.thumb,
                       radius: compact ? 6 : 10,
-                      natural: compact ? 40 : small,
                       child: Artwork(
                         url: current.thumb,
                         size: compact ? 40 : small,
                         radius: compact ? 6 : 10,
+                        // The very picture that flies in: another copy, cut and sharpened otherwise, showed as a jump
+                        sharp: true,
                       ),
                     ),
                   ),
@@ -327,6 +359,7 @@ class PlayerPanelStage extends StatelessWidget {
                       ? 27
                       : 24,
                   star: look.star,
+                  plus: look.plus,
                 ),
                 PlayerMoreButton(
                   controller: controller,
