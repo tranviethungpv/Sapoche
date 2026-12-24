@@ -1,0 +1,12 @@
+Diện mạo mới ở mọi màn hình, trình phát mới
+- Mọi trang được thiết kế lại: bốn thẻ trong một thanh tự thu gọn khi cuộn, tiêu đề lớn, danh sách rộng hết màn hình, thẻ cao hơn ở Trang chủ và màu dịu hơn.
+- Máy tính bảng và cửa sổ rộng chọn được thẻ ở trên hoặc thanh bên, và playlist ở đó có thêm cột Nghệ sĩ.
+- Trình phát có hai kiểu, Spotify và Apple Music. Kiểu Cổ điển đã bỏ; nếu đang dùng, bạn sẽ được chuyển sang Apple Music.
+- Xoay ngang điện thoại khi đang mở trình phát để có giao diện riêng cho màn ngang, thay cho trình phát ghim trước đây.
+- Bìa bay giữa trình phát, lời bài hát và hàng đợi, và trình phát thu về thanh nhỏ mượt hơn.
+- Trộn bài và lặp lại nằm cạnh nút phát, chất lượng âm thanh nằm dưới thanh tua, còn hẹn giờ và bình luận nằm trong menu "…".
+- Lời bài hát lớn hơn, màn hình luôn sáng khi bạn đọc lời, và ở kiểu Apple Music các dòng xa câu đang hát mờ dần.
+- Kéo các bài Tự động phát chọn vào thứ tự bạn thích, khi nghe một mình lẫn trong phòng.
+- Menu mở ra từ chỗ bạn chạm, bảng trượt có hai độ cao, và lớp kính luôn trong suốt khi chuyển động.
+- Thêm màu chủ đạo Xanh Apple, chữ dễ đọc hơn trên mọi bìa, và hỗ trợ tốt hơn cho trình đọc màn hình và Giảm chuyển động.
+- Sửa lỗi: trang có bìa bị xám trên web, lời và bình luận bị cắt ở mép, cùng nhiều lỗi nhỏ khác.

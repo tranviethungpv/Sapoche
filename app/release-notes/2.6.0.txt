@@ -1,0 +1,12 @@
+A new look on every screen, and a new player
+- Every page is redesigned: four tabs in one bar that folds away as you scroll, large titles, full-width lists, taller cards on Home and calmer colours.
+- Tablets and wide windows choose between tabs at the top and a sidebar, and playlists there have an Artist column.
+- The player comes in two styles, Spotify and Apple Music. Classic is gone; if you used it, you now have Apple Music.
+- Turn your phone while the player is open for a player made for its side. It takes the place of the docked player.
+- The cover flies between the player, the lyrics and the queue, and the player slides softly into the small one.
+- Shuffle and repeat sit beside play, the sound quality is under the seek bar, and the sleep timer and comments are in the "…" menu.
+- Lyrics are larger, the screen stays on while you read them, and in the Apple Music style they blur away from the line being sung.
+- Drag the songs Autoplay picked into the order you like, alone or in a room.
+- Menus grow from where you touch, sheets open at two heights, and glass stays clear while it moves.
+- Apple Blue joins the accent colours, words are easier to read on every cover, and screen readers and Reduce Motion are better supported.
+- Fixed: pages with a cover that stayed grey on the web, lines and comments cut off at the edge, and many small things.
