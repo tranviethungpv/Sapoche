@@ -196,7 +196,7 @@ class _DownloadsHeaderState extends State<DownloadsHeader> {
                                 // What happened comes first: it is what the row is for, and a long artist is cut at the end
                                 Text(
                                   '${switch (d.state) {
-                                    DownloadState.failed => S.downloadFailed,
+                                    DownloadState.failed => batch.full ? S.downloadNoRoom : S.downloadFailed,
                                     DownloadState.unavailable => S.downloadUnavailable,
                                     DownloadState.waiting => S.waitingToDownload,
                                     _ => S.willTryAgain,

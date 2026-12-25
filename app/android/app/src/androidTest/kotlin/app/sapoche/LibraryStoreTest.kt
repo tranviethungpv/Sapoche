@@ -40,6 +40,23 @@ class LibraryStoreTest {
     }
 
     @Test
+    fun aFullPhoneIsToldAsThatAndTheLibraryGoesOn() = runTest {
+        store.setLiked(song("a"), true, at = 1)
+        val db = store.writableDatabase
+        val room = db.maximumSize
+        db.setMaximumSize(db.pageSize * android.database.DatabaseUtils.longForQuery(db, "PRAGMA page_count", null))
+        val many = List(2000) { song("s$it").copy(title = "A title that takes some room $it") }
+        val error = runCatching { store.requestDownloads(many) }.exceptionOrNull()
+        assertTrue("the reason, not what came after it: $error", error is android.database.sqlite.SQLiteFullException)
+        assertTrue(Downloader.noSpace(error!!))
+
+        db.setMaximumSize(room)
+        store.requestDownloads(listOf(song("b")))
+        assertEquals(listOf("b"), store.downloads().map { it.track.videoId })
+        assertEquals(listOf("a"), store.liked().map { it.track.videoId })
+    }
+
+    @Test
     fun likingTwiceKeepsTheFirstTime() = runTest {
         store.setLiked(song("a"), true, at = 100)
         store.setLiked(song("a"), true, at = 500)

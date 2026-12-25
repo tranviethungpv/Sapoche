@@ -2836,6 +2836,9 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('stuck-header')));
       await tester.pumpAndSettle();
       expect(find.text('Download failed · Cy'), findsOneWidget);
+      backend.emit(const DownloadsEvent(DownloadBatch(done: 1, total: 3, failed: 1, full: true)));
+      await tester.pumpAndSettle();
+      expect(find.text('No room on this device · Cy'), findsOneWidget, reason: 'why, when the phone is full');
 
       await tester.tap(
         find.descendant(

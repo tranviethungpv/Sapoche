@@ -4,6 +4,7 @@ import android.content.ContentValues
 import android.content.Context
 import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteException
 import android.database.sqlite.SQLiteOpenHelper
 import app.sapoche.sync.KnownLocal
 import app.sapoche.sync.LocalFile
@@ -990,6 +991,7 @@ class LibraryStore(context: Context, name: String? = "library.db") : SQLiteOpenH
                     playlists++
                 }
             }
+            val newest = rawQuery("SELECT COALESCE(MAX(id), 0) FROM history", null).use { it.moveToFirst(); it.getLong(0) }
             for (entry in backup.listens.sortedBy { it.at }) {
                 val seen = rawQuery(
                     "SELECT 1 FROM history WHERE video_id = ? AND played_at = ?",
@@ -1012,7 +1014,6 @@ class LibraryStore(context: Context, name: String? = "library.db") : SQLiteOpenH
                     if (entry.source != null) put("source", entry.source)
                     if (entry.playedPct != null) put("played_pct", entry.playedPct)
                 })
-                listens++
             }
             for (entry in backup.skips.sortedBy { it.at }) {
                 val seen = rawQuery(
@@ -1060,6 +1061,8 @@ class LibraryStore(context: Context, name: String? = "library.db") : SQLiteOpenH
             execSQL(
                 "DELETE FROM history WHERE id IN (SELECT id FROM history ORDER BY played_at DESC, id DESC LIMIT -1 OFFSET $HISTORY_KEEP)",
             )
+            // Told are the ones that stayed: a file of many years holds more than are kept
+            listens = rawQuery("SELECT COUNT(*) FROM history WHERE id > ?", arrayOf(newest.toString())).use { it.moveToFirst(); it.getInt(0) }
             execSQL(
                 "DELETE FROM skips WHERE id IN (SELECT id FROM skips ORDER BY skipped_at DESC, id DESC LIMIT -1 OFFSET $SKIPS_KEEP)",
             )
@@ -1573,11 +1576,21 @@ class LibraryStore(context: Context, name: String? = "library.db") : SQLiteOpenH
 
     private inline fun SQLiteDatabase.transaction(body: SQLiteDatabase.() -> Unit) {
         beginTransaction()
+        var failed: Throwable? = null
         try {
             body()
             setTransactionSuccessful()
+        } catch (e: Throwable) {
+            failed = e
+            throw e
         } finally {
-            endTransaction()
+            try {
+                endTransaction()
+            } catch (e: SQLiteException) {
+                // SQLite takes everything back by itself when the phone is full, and there is nothing left to roll back: the
+                // reason is what went wrong before, not this
+                failed?.addSuppressed(e) ?: throw e
+            }
         }
     }
 

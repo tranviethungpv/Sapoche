@@ -56,6 +56,7 @@ class DownloadNotifier(private val context: Context) {
         if (!manager.areNotificationsEnabled()) return
         val vi = SapocheApp.language.value == "vi"
         val text = when {
+            batch.full -> if (vi) "Máy đã đầy: ${batch.failed} bài chưa tải được" else "This device is full: ${batch.failed} not downloaded"
             batch.failed == 0 -> if (vi) "Đã tải xong ${batch.done} bài" else if (batch.done == 1) "Downloaded 1 song" else "Downloaded ${batch.done} songs"
             else -> if (vi) "Đã tải ${batch.done} bài, ${batch.failed} bài không tải được" else "Downloaded ${batch.done}, ${batch.failed} could not be downloaded"
         }

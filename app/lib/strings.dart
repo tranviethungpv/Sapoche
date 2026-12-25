@@ -357,6 +357,12 @@ abstract final class S {
     'Downloaded $n, $failed could not be downloaded',
     'Đã tải $n bài, $failed bài không tải được',
   );
+  static String get deviceFull => _t('This device is full. Free up some space and try again.', 'Máy đã đầy. Hãy giải phóng bớt chỗ rồi thử lại.');
+  static String downloadsFull(int failed) => _t(
+    'This device is full: $failed could not be downloaded',
+    'Máy đã đầy: $failed bài chưa tải được',
+  );
+  static String get downloadNoRoom => _t('No room on this device', 'Máy đã hết chỗ trống');
   static String get useMobileData =>
       _t('Use mobile data?', 'Dùng dữ liệu di động?');
   static String get useMobileDataBody => _t(

@@ -1016,7 +1016,7 @@ final class LibraryBackupTests: XCTestCase {
         for i in 1...LibraryStore.historyKeep { try await to.recordListen(song("new"), at: 1_000_000 + Int64(i)) }
         let backup = LibraryStore.Backup(liked: [], playlists: [], listens: [LibraryStore.Entry(track: song("old"), at: 5)])
         let restored = try await to.restore(backup)
-        XCTAssertEqual(restored.listens, 1)
+        XCTAssertEqual(restored.listens, 0, "what did not stay is not told as added")
         // The old listen arrived last but is the oldest, so it is the one to go, and with it its song
         let recent = try await to.recent()
         XCTAssertEqual(recent.map(\.track.videoId), ["new"])

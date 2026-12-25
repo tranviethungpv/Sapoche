@@ -108,6 +108,16 @@ class AppSettings extends ChangeNotifier {
   /// Whether the card of the Recap on the home page was put away for the moment [key] (see `RecapMoment.key`).
   bool recapCardHidden(String key) => _prefs.getBool('$_recapCardKey$key') ?? false;
 
+  /// Whether there is known to be enough heard for the card of the moment [key] to have a story behind it: kept, so that the
+  /// card is there from the first frame of the home page and is not worked out again.
+  bool recapCardReady(String key) => _prefs.getBool('$_recapReadyKey$key') ?? false;
+
+  void setRecapCardReady(String key, bool ready) {
+    if (recapCardReady(key) == ready) return;
+    ready ? _prefs.setBool('$_recapReadyKey$key', true) : _prefs.remove('$_recapReadyKey$key');
+    notifyListeners();
+  }
+
   /// Whether the line that asks the person to sign in to keep their Recap was put away less than 30 days before [now].
   bool recapKeepHidden(DateTime now) {
     final at = _prefs.getInt(_recapKeepKey);
@@ -319,6 +329,7 @@ class AppSettings extends ChangeNotifier {
   static const _libraryRowsKey = 'library_rows';
   static const _updateSheetKey = 'update_sheet_';
   static const _recapCardKey = 'recap_card_';
+  static const _recapReadyKey = 'recap_ready_';
   static const _recapKeepKey = 'recap_keep_hidden_at';
 
   static ThemeMode _read(SharedPreferences prefs) =>

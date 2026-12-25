@@ -90,6 +90,16 @@ void main() {
     expect(messages, ['Not a Sapoche backup']);
   });
 
+  test('a device with no room is told in plain words, whatever was being written', () async {
+    final messages = <String>[];
+    library.messages.listen(messages.add);
+    backend.failWith = BackendException('failed', 'database or disk is full (code 13 SQLITE_FULL)');
+    await library.download([_a]);
+    await library.importBackup();
+    await settle();
+    expect(messages, [S.deviceFull, S.deviceFull]);
+  });
+
   test('a backup leaves a line of counts in the log, and one for a person who backed out', () async {
     final lines = <String>[];
     AppLog.attach((line, {tag = 'ui', level}) async => lines.add('${level?.letter} [$tag] $line'));
@@ -438,6 +448,16 @@ void main() {
       );
       await settle();
       expect(messages.last, S.downloadedSome(2, 1));
+
+      backend.emit(
+        DownloadsEvent(DownloadBatch(active: _a.videoId, total: 3)),
+      );
+      await settle();
+      backend.emit(
+        const DownloadsEvent(DownloadBatch(done: 1, total: 3, failed: 2, full: true)),
+      );
+      await settle();
+      expect(messages.last, S.downloadsFull(2), reason: 'the person can do something about a full phone');
     });
 
     test('a run cut short or one met after it was over says nothing', () async {

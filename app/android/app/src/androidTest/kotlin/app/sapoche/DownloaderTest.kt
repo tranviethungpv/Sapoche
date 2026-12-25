@@ -148,6 +148,7 @@ class DownloaderTest {
         val batch = full.progress.value
         assertEquals(1, batch.done)
         assertEquals(3, batch.failed)
+        assertTrue("the person is told why", batch.full)
 
         // Once there is room, the person tries them again, and they go
         val roomy = Downloader(store, fetch = { id -> 100L })
@@ -159,6 +160,7 @@ class DownloaderTest {
     fun noRoomIsToldFromTheWayTheCacheWrapsIt() {
         assertTrue(Downloader.noSpace(IOException("write failed: ENOSPC (No space left on device)")))
         assertTrue(Downloader.noSpace(RuntimeException("x", IOException("y", IOException("No space left on device")))))
+        assertTrue(Downloader.noSpace(IOException(android.database.sqlite.SQLiteFullException("database or disk is full (code 13 SQLITE_FULL)"))))
         assertFalse(Downloader.noSpace(IOException("Unable to resolve host")))
         assertFalse(Downloader.noSpace(IOException()))
     }

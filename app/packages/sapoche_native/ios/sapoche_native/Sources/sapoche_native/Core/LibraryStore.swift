@@ -862,6 +862,7 @@ actor LibraryStore {
                     playlists += 1
                 }
             }
+            let newest = try db.rows("SELECT COALESCE(MAX(id), 0) FROM history").first?[0].int ?? 0
             for entry in backup.listens.sorted(by: { $0.at < $1.at }) {
                 let seen = try !db.rows("SELECT 1 FROM history WHERE video_id = ? AND played_at = ?", [.text(entry.track.videoId), .int(entry.at)]).isEmpty
                 if seen {
@@ -878,7 +879,6 @@ actor LibraryStore {
                     "INSERT INTO history(video_id, played_at, source, played_pct) VALUES(?, ?, ?, ?)",
                     [.text(entry.track.videoId), .int(entry.at), SQLValue(entry.source), entry.playedPct.map { .int(Int64($0)) } ?? .null]
                 )
-                listens += 1
             }
             for entry in backup.skips.sorted(by: { $0.at < $1.at }) {
                 let seen = try !db.rows("SELECT 1 FROM skips WHERE video_id = ? AND skipped_at = ?", [.text(entry.track.videoId), .int(entry.at)]).isEmpty
@@ -908,6 +908,8 @@ actor LibraryStore {
             }
             // Listens from a backup are older than the ones here, so what is over the limit goes by time, not by row
             try db.run("DELETE FROM history WHERE id IN (SELECT id FROM history ORDER BY played_at DESC, id DESC LIMIT -1 OFFSET \(Self.historyKeep))")
+            // Told are the ones that stayed: a file of many years holds more than are kept
+            listens = Int(try db.rows("SELECT COUNT(*) FROM history WHERE id > ?", [.int(newest)]).first?[0].int ?? 0)
             try db.run("DELETE FROM skips WHERE id IN (SELECT id FROM skips ORDER BY skipped_at DESC, id DESC LIMIT -1 OFFSET \(Self.skipsKeep))")
             try dropUnusedTracks()
         }

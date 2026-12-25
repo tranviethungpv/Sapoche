@@ -148,7 +148,7 @@ enum UiJson {
 
     /// How the downloads stand; see `Downloader.Batch`. The list itself is read with the `downloads` call.
     static func downloads(_ batch: Downloader.Batch) -> String {
-        JSONText.encode(["type": "downloads", "active": batch.active ?? NSNull(), "done": batch.done, "total": batch.total, "failed": batch.failed] as [String: Any])
+        JSONText.encode(["type": "downloads", "active": batch.active ?? NSNull(), "done": batch.done, "total": batch.total, "failed": batch.failed, "full": batch.full] as [String: Any])
     }
 
     /// An invitation link was opened: the UI offers to join that room.

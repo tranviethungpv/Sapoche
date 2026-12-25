@@ -287,19 +287,9 @@ class RecapReminder extends ChangeNotifier {
   Future<bool> _isEnough(DateTime now, {required bool force}) async {
     final checked = _checked;
     if (!force && checked != null && now.difference(checked) < checkGap) return _enough;
-    final rows = await _rows();
-    final blocked = _blocked();
-    final job = RecapJob(
-      rows,
-      RecapRange.year(now.year),
-      {for (final b in blocked) if (!b.isArtist) b.key},
-      {for (final b in blocked) if (b.isArtist) b.key},
-      now.year,
-    );
-    final size = rows.days.length + rows.backfill.length;
-    final report = size > RecapController.isolateRows && !kIsWeb ? await compute(recapWork, job) : recapWork(job);
+    final enough = await recapEnough(await _rows(), RecapRange.year(now.year), blocked: _blocked(), thisYear: now.year);
     _checked = now;
-    _enough = report.enough;
+    _enough = enough;
     return _enough;
   }
 }

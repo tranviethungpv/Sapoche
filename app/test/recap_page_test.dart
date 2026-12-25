@@ -10,6 +10,8 @@ import 'package:sapoche/data/recap/musicbrainz.dart';
 import 'package:sapoche/data/recap/recap_info.dart';
 import 'package:sapoche/data/recap/recap_rows.dart';
 import 'package:sapoche/strings.dart';
+import 'package:sapoche/ui/scope.dart';
+import 'package:sapoche/ui/widgets/motion.dart';
 import 'package:sapoche/ui/recap/recap_bars.dart';
 import 'package:sapoche/ui/recap/recap_card.dart';
 import 'package:sapoche/ui/recap/recap_page.dart' show RecapScreen;
@@ -22,9 +24,9 @@ import 'package:sapoche/ui/widgets/spinner.dart';
 /// The year the page opens on, as the page reads it.
 final _year = DateTime.now().year;
 
-String _day(int n) => '$_year-01-${(n % 28 + 1).toString().padLeft(2, '0')}';
+String _day(int n, {int? year, int month = 1}) => '${year ?? _year}-${month.toString().padLeft(2, '0')}-${(n % 28 + 1).toString().padLeft(2, '0')}';
 
-/// 40 songs by 8 artists over some days of this year: past the bar, with years on the songs.
+/// 40 songs by 8 artists over some days of a month ([month] of [year], January of this year if not told): past the bar, with years on the songs.
 RecapRows _rows({
   bool recording = true,
   int exactSince = 1,
@@ -33,14 +35,16 @@ RecapRows _rows({
   bool hours = true,
   bool Function(int song)? hasYear,
   int firstYear = 1995,
+  int? year,
+  int month = 1,
 }) {
   final tracks = [
     for (var i = 0; i < 40; i++)
       Track(videoId: 'v${i.toString().padLeft(10, '0')}', title: 'Tune $i', artist: 'Artist ${i % 8}', durMs: 200000, year: hasYear == null || hasYear(i) ? '${firstYear + i}' : null),
   ];
   return RecapRows(
-    days: [for (var i = 0; i < 40; i++) RecapDay(day: _day(i), videoId: tracks[i].videoId, plays: 1 + i % 5, ms: (200 + i * 10) * 1000, roomMs: i % 3 == 0 ? 60000 : 0, firstAt: 1000 + i)],
-    hours: hours ? [for (var h = 0; h < 24; h++) RecapHour(day: _day(h), hour: h, ms: (h == 21 ? 40 : 5) * 60000)] : const [],
+    days: [for (var i = 0; i < 40; i++) RecapDay(day: _day(i, year: year, month: month), videoId: tracks[i].videoId, plays: 1 + i % 5, ms: (200 + i * 10) * 1000, roomMs: i % 3 == 0 ? 60000 : 0, firstAt: 1000 + i)],
+    hours: hours ? [for (var h = 0; h < 24; h++) RecapHour(day: _day(h, year: year, month: month), hour: h, ms: (h == 21 ? 40 : 5) * 60000)] : const [],
     backfill: backfill,
     rooms: rooms,
     tracks: {for (final t in tracks) t.videoId: t},
@@ -623,10 +627,10 @@ void main() {
   group('the card on the home page', () {
     tearDown(() => recapCardNow = DateTime.now);
 
-    Future<FakeBackend> home(WidgetTester tester, DateTime today, {bool recording = true, bool listened = true}) async {
+    Future<FakeBackend> home(WidgetTester tester, DateTime today, {bool recording = true, bool listened = true, int month = 1}) async {
       recapCardNow = () => today;
       return _home(tester, prepare: (b) {
-        b.recap = _rows(recording: recording);
+        b.recap = _rows(recording: recording, year: 2026, month: month);
         if (listened) b.recentSongs = [HistoryEntry(track: _rows().tracks.values.first, at: today, plays: 1)];
       });
     }
@@ -646,7 +650,7 @@ void main() {
     });
 
     testWidgets('is the month before on the first days of a month', (tester) async {
-      await home(tester, DateTime(2026, 11, 2));
+      await home(tester, DateTime(2026, 11, 2), month: 10);
       expect(find.text('October 2026 of yours'), findsNothing);
       expect(find.text('Your October 2026'), findsOneWidget);
     });
@@ -658,6 +662,46 @@ void main() {
       expect(find.byKey(const ValueKey('recap-card')), findsNothing);
       await home(tester, DateTime(2026, 12, 5), recording: false);
       expect(find.byKey(const ValueKey('recap-card')), findsNothing);
+    });
+
+    testWidgets('waits until there is enough heard for a story, then comes in without a jump', (tester) async {
+      final today = DateTime(2026, 12, 5);
+      recapCardNow = () => today;
+      final all = _rows(year: 2026);
+      final few = RecapRows(days: all.days.take(20).toList(), hours: all.hours, backfill: const [], rooms: const [], tracks: all.tracks, exactSince: 1, recording: true);
+      final track = all.tracks.values.first;
+      final backend = await _home(tester, prepare: (b) {
+        b.recap = few;
+        b.recentSongs = [HistoryEntry(track: track, at: today, plays: 1)];
+      });
+      expect(find.byKey(const ValueKey('recap-card')), findsNothing, reason: '20 songs are not a year in music');
+
+      tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures();
+      // Another song is heard, and now there is enough
+      backend
+        ..recap = all
+        ..recentSongs = [HistoryEntry(track: track, at: today.add(const Duration(minutes: 5)), plays: 2)]
+        ..emit(const LibraryEvent());
+      final card = find.byKey(const ValueKey('recap-card'));
+      for (var i = 0; i < 20 && card.evaluate().isEmpty; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      double room() => tester.getSize(find.ancestor(of: card, matching: find.byType(Reveal))).height;
+      final first = room();
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump();
+      expect(card, findsOneWidget);
+      expect(first, lessThan(room() / 2), reason: 'it opens from nothing');
+    });
+
+    testWidgets('goes when the statistics are cleared', (tester) async {
+      final backend = await home(tester, DateTime(2026, 12, 5));
+      final card = find.byKey(const ValueKey('recap-card'));
+      expect(card, findsOneWidget);
+      backend.recap = const RecapRows(days: [], hours: [], backfill: [], rooms: [], tracks: {}, exactSince: 1, recording: true);
+      await AppScope.of(tester.element(card)).library.clearRecap();
+      await tester.pumpAndSettle();
+      expect(card, findsNothing);
     });
 
     testWidgets('can be put away for that moment, and stays away', (tester) async {

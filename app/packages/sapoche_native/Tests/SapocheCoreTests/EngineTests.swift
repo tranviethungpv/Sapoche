@@ -1781,7 +1781,7 @@ final class FeedsTests: XCTestCase {
         XCTAssertEqual(result, Downloader.Result(done: 1, retryLater: false), "trying again is no use until there is room")
         let states = try await store.downloads().map { "\($0.track.videoId) \($0.state)" }
         XCTAssertEqual(Set(states), ["a done", "bb failed", "c failed", "d failed"])
-        XCTAssertEqual(seen.items.last, Downloader.Batch(active: nil, done: 1, total: 4, failed: 3))
+        XCTAssertEqual(seen.items.last, Downloader.Batch(active: nil, done: 1, total: 4, failed: 3, full: true))
 
         // Once there is room, the person tries them again, and they go
         let roomy = Downloader(store: store, fetch: { _ in 100 }, pause: { _ in })
@@ -1795,6 +1795,7 @@ final class FeedsTests: XCTestCase {
         XCTAssertTrue(Downloader.noSpace(NSError(domain: NSPOSIXErrorDomain, code: 28)))
         XCTAssertTrue(Downloader.noSpace(NSError(domain: "x", code: 1, userInfo: [NSUnderlyingErrorKey: NSError(domain: NSPOSIXErrorDomain, code: 28)])))
         XCTAssertTrue(Downloader.noSpace(NSError(domain: "x", code: 1, userInfo: [NSLocalizedDescriptionKey: "No space left on device"])))
+        XCTAssertTrue(Downloader.noSpace(NSError(domain: "x", code: 13, userInfo: [NSLocalizedDescriptionKey: "database or disk is full"])))
         XCTAssertFalse(Downloader.noSpace(URLError(.cannotFindHost)))
         XCTAssertFalse(Downloader.noSpace(NSError(domain: NSCocoaErrorDomain, code: 4)))
     }

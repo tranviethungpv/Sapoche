@@ -29,9 +29,10 @@ class Downloader(
     /**
      * How the run in hand stands: [active] is the song being fetched, null when none is. [total] is what the run has
      * taken so far and what is still to take, so it grows when songs are added meanwhile. A run that is over keeps its
-     * numbers (null [active], [total] above zero) until the next run starts; [IDLE] is no run at all.
+     * numbers (null [active], [total] above zero) until the next run starts; [IDLE] is no run at all. [full]: the run ended
+     * because the phone has no room.
      */
-    data class Batch(val active: String?, val done: Int, val total: Int, val failed: Int) {
+    data class Batch(val active: String?, val done: Int, val total: Int, val failed: Int, val full: Boolean = false) {
         companion object {
             val IDLE = Batch(null, 0, 0, 0)
         }
@@ -97,6 +98,7 @@ class Downloader(
         var retryLater = false
         // Songs that were put to failed at once without being tried (no room on the phone): they count as failed in the run
         var setAside = 0
+        var full = false
         _progress.value = Batch.IDLE
         log("run starts: ${store.pendingDownloads(state, failedNow, keptOnly)} songs ${if (waiting) "waiting" else "asked for"}${if (keptOnly) ", kept playlists only" else ""}")
         try {
@@ -140,6 +142,7 @@ class Downloader(
                             failedNow += videoId
                             store.failNow(videoId)
                             setAside += store.failAllWaiting(state)
+                            full = true
                             break
                         }
                         Why.TRANSIENT -> {
@@ -155,7 +158,7 @@ class Downloader(
         }
         val failed = failedNow.size + setAside
         val taken = done + failed
-        _progress.value = if (taken == 0) Batch.IDLE else Batch(null, done, taken, failed)
+        _progress.value = if (taken == 0) Batch.IDLE else Batch(null, done, taken, failed, full)
         return Result(done, retryLater)
     }
 
@@ -164,7 +167,9 @@ class Downloader(
         val QUICK_RETRY_MS = longArrayOf(2_000, 6_000)
 
         /** The phone has no room: what the file system says, however deep the cache wrapped it. */
-        fun noSpace(error: Throwable): Boolean = generateSequence(error) { it.cause }.take(8)
-            .any { it.message?.contains("No space left on device", ignoreCase = true) == true || it.message?.contains("ENOSPC") == true }
+        fun noSpace(error: Throwable): Boolean = generateSequence(error) { it.cause }.take(8).any { e ->
+            // The last is SQLite's: the index of what is kept could not be written
+            listOf("No space left on device", "ENOSPC", "database or disk is full").any { e.message?.contains(it, ignoreCase = true) == true }
+        }
     }
 }

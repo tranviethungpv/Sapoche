@@ -197,7 +197,8 @@ class LibraryController extends ChangeNotifier {
   /// Something the person asked for failed: they are told, and the log keeps it.
   void _failed(String what, Object error, [String? message]) {
     AppLog.w('library', '$what failed: ${AppLog.describe(error)}');
-    _messages.add(message ?? '$error');
+    // What SQLite says when the device has no room
+    _messages.add('$error'.contains('disk is full') ? S.deviceFull : message ?? '$error');
   }
 
   String? _refreshFailure;
@@ -376,7 +377,9 @@ class LibraryController extends ChangeNotifier {
     // The run is over: tell how it went. Not for a run that was cut short (it ends with no numbers)
     if (before.running && !batch.running && batch.total > 0) {
       _messages.add(
-        batch.failed == 0
+        batch.full
+            ? S.downloadsFull(batch.failed)
+            : batch.failed == 0
             ? S.downloadedAll(batch.done)
             : S.downloadedSome(batch.done, batch.failed),
       );
@@ -651,10 +654,16 @@ class LibraryController extends ChangeNotifier {
     }
   }
 
+  /// How often the listening statistics were cleared since the app opened.
+  int get recapClears => _recapClears;
+  int _recapClears = 0;
+
   /// Forgets the listening statistics and counts again from now; the history stays.
   Future<void> clearRecap() async {
     try {
       await _backend.recapClear();
+      _recapClears++;
+      notifyListeners();
       // After the native side: the others are told only of what was really cleared
       await recapSync?.cleared();
       // What was found out of the songs goes with them

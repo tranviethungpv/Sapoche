@@ -271,6 +271,20 @@ class RecapController extends ChangeNotifier {
   }
 }
 
+/// Whether [rows] hold enough over [range] to tell a story ([RecapReport.enough]), as the Recap page counts it.
+Future<bool> recapEnough(RecapRows rows, RecapRange range, {required List<BlockedItem> blocked, required int thisYear}) async {
+  final job = RecapJob(
+    rows,
+    range,
+    {for (final b in blocked) if (!b.isArtist) b.key},
+    {for (final b in blocked) if (b.isArtist) b.key},
+    thisYear,
+  );
+  final size = rows.days.length + rows.backfill.length;
+  final report = size > RecapController.isolateRows && !kIsWeb ? await compute(recapWork, job) : recapWork(job);
+  return report.enough;
+}
+
 /// When the Home page offers the Recap, and what it offers.
 class RecapMoment {
   const RecapMoment({required this.year, this.month});

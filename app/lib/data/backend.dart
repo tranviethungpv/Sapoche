@@ -795,6 +795,7 @@ class NativeBackend implements Backend {
           done: (json['done'] as num).toInt(),
           total: (json['total'] as num).toInt(),
           failed: (json['failed'] as num).toInt(),
+          full: json['full'] == true,
         ),
       ),
       'update' => UpdateEvent(UpdateInfo.fromJson(json)),

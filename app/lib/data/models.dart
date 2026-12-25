@@ -90,6 +90,7 @@ class DownloadBatch {
     this.done = 0,
     this.total = 0,
     this.failed = 0,
+    this.full = false,
   });
 
   static const idle = DownloadBatch();
@@ -98,6 +99,9 @@ class DownloadBatch {
   final int done;
   final int total;
   final int failed;
+
+  /// The run ended because the device has no room.
+  final bool full;
 
   bool get running => active != null;
 
@@ -110,10 +114,11 @@ class DownloadBatch {
       other.active == active &&
       other.done == done &&
       other.total == total &&
-      other.failed == failed;
+      other.failed == failed &&
+      other.full == full;
 
   @override
-  int get hashCode => Object.hash(active, done, total, failed);
+  int get hashCode => Object.hash(active, done, total, failed, full);
 }
 
 /// A song on the list of downloads.

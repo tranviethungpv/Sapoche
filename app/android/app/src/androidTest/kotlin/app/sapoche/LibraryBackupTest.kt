@@ -173,7 +173,7 @@ class LibraryBackupTest {
     fun listensOverTheLimitLoseTheOldestByTime() = runTest {
         for (i in 1..LibraryStore.HISTORY_KEEP) to.recordListen(song("new"), at = 1_000_000L + i)
         val backup = LibraryStore.Backup(emptyList(), emptyList(), listOf(LibraryStore.Entry(song("old"), 5)))
-        assertEquals(1, to.restore(backup).listens)
+        assertEquals("what did not stay is not told as added", 0, to.restore(backup).listens)
         // The old listen arrived last but is the oldest, so it is the one to go, and with it its song
         assertEquals(listOf("new"), to.recent().map { it.track.videoId })
     }

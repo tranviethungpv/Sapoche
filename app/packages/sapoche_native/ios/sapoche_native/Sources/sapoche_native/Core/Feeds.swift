@@ -966,6 +966,8 @@ actor Downloader {
         let done: Int
         let total: Int
         let failed: Int
+        /// The run ended because the phone has no room.
+        var full = false
         static let idle = Batch(active: nil, done: 0, total: 0, failed: 0)
     }
 
@@ -1031,6 +1033,7 @@ actor Downloader {
             if e.domain == NSCocoaErrorDomain && e.code == 640 { return true } // NSFileWriteOutOfSpaceError
             if e.domain == NSPOSIXErrorDomain && e.code == 28 { return true } // ENOSPC
             if e.localizedDescription.range(of: "No space left on device", options: .caseInsensitive) != nil { return true }
+            if e.localizedDescription.range(of: "database or disk is full", options: .caseInsensitive) != nil { return true } // SQLite
             current = e.userInfo[NSUnderlyingErrorKey] as? NSError
         }
         return false
@@ -1064,6 +1067,7 @@ actor Downloader {
         var retryLater = false
         // Songs that were put to failed at once without being tried (no room on the phone): they count as failed in the run
         var setAside = 0
+        var full = false
         progress = .idle
         log("run starts: \(try await store.pendingDownloads(state, skip: failedNow, keptOnly: keptOnly)) songs \(waiting ? "waiting" : "asked for")\(keptOnly ? ", kept playlists only" : "")")
         do {
@@ -1106,6 +1110,7 @@ actor Downloader {
                         failedNow.insert(videoId)
                         try await store.failNow(videoId)
                         setAside += try await store.failAllWaiting(state)
+                        full = true
                         break songs
                     case .transient:
                         failedNow.insert(videoId)
@@ -1119,7 +1124,7 @@ actor Downloader {
         }
         let failed = failedNow.count + setAside
         let taken = done + failed
-        progress = taken == 0 ? .idle : Batch(active: nil, done: done, total: taken, failed: failed)
+        progress = taken == 0 ? .idle : Batch(active: nil, done: done, total: taken, failed: failed, full: full)
         return Result(done: done, retryLater: retryLater)
     }
 }

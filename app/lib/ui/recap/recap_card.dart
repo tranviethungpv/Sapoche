@@ -1,11 +1,15 @@
+import 'dart:async';
+
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
-import '../widgets/glass.dart';
 import 'package:flutter/material.dart';
 
+import '../../data/app_log.dart';
 import '../../data/recap/recap_controller.dart';
 import '../../strings.dart';
 import '../../theme/theme.dart';
 import '../scope.dart';
+import '../widgets/glass.dart';
+import '../widgets/motion.dart';
 import 'recap_page.dart';
 
 /// The clock the card reads; a test sets it to a day.
@@ -14,9 +18,34 @@ DateTime Function() recapCardNow = DateTime.now;
 
 /// The card on the home page that offers the Recap: from 1 December to 15 January the year, and on the first three days of
 /// every month the month before. Not there when the person has put it away for that moment, when nothing is being
-/// recorded, or when there is not yet a song heard.
-class RecapHomeCard extends StatelessWidget {
+/// recorded, or when there is not yet enough heard for a story: it would say that the year is ready after one song.
+class RecapHomeCard extends StatefulWidget {
   const RecapHomeCard({super.key});
+
+  @override
+  State<RecapHomeCard> createState() => _RecapHomeCardState();
+}
+
+class _RecapHomeCardState extends State<RecapHomeCard> {
+  /// The moment, the last listen and the clearings of the statistics that were looked at: only another one can change the answer.
+  (String, DateTime?, int)? _looked;
+
+  Future<void> _look(RecapMoment moment, DateTime today) async {
+    final scope = AppScope.of(context);
+    final (library, settings) = (scope.library, scope.settings);
+    // Days that are over have all their listens
+    final last = moment.year == today.year && moment.isYear ? library.recent.first.at : null;
+    final look = (moment.key, last, library.recapClears);
+    if (_looked == look) return;
+    _looked = look;
+    try {
+      final enough = await recapEnough(await library.recapRows(), moment.range, blocked: library.blocked, thisYear: today.year);
+      AppLog.d('recap', 'home card ${moment.key}: ${enough ? 'enough to offer it' : 'not enough heard yet'}');
+      settings.setRecapCardReady(moment.key, enough);
+    } on Object catch (e) {
+      AppLog.w('recap', 'home card: could not tell whether there is enough: ${AppLog.describe(e)}');
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -26,9 +55,10 @@ class RecapHomeCard extends StatelessWidget {
       builder: (context, _) {
         final today = recapCardNow();
         final moment = RecapMoment.at(today);
-        if (moment == null || scope.settings.recapCardHidden(moment.key) || !scope.library.recapRecording || scope.library.recent.isEmpty) {
-          return const SizedBox.shrink();
-        }
+        if (moment == null) return const SizedBox.shrink();
+        final offered = !scope.settings.recapCardHidden(moment.key) && scope.library.recapRecording && scope.library.recent.isNotEmpty;
+        final ready = scope.settings.recapCardReady(moment.key);
+        if (offered && (!ready || scope.library.recapClears > 0)) unawaited(_look(moment, today));
         final p = context.palette;
         final theme = Theme.of(context).textTheme;
         // From 1 January the numbers of the year are all there are: the card says it is the whole year
@@ -37,7 +67,7 @@ class RecapHomeCard extends StatelessWidget {
             : today.year > moment.year
             ? S.recapCardTitleFull(moment.year)
             : S.recapCardTitleYear;
-        return Padding(
+        final card = Padding(
           padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
           child: Glass(
             alone: true,
@@ -104,6 +134,7 @@ class RecapHomeCard extends StatelessWidget {
             ),
           ),
         );
+        return Reveal(shown: offered && ready, axis: Axis.vertical, onGlass: true, child: card);
       },
     );
   }

@@ -248,7 +248,7 @@ class _HomePageState extends State<HomePage> {
                     sliver: SliverList.list(
                       children: [
                         const _Header(),
-                        const RecapHomeCard(),
+                        const KeptAlive(child: RecapHomeCard()),
                         // Rows that are empty until the network answers are kept, see [KeptAlive]
                         const KeptAlive(child: _FriendsListening()),
                         if (home.isEmpty) ...[
