@@ -123,7 +123,7 @@ class StreamCache(
                     )
                     if (!probed.ok) {
                         lastProblem = "probe ${probed.headStatus}/${probed.midStatus}/${probed.tailStatus}"
-                        entries.remove(videoId) // the next round resolves again
+                        refused(videoId) // the next round resolves again
                         continue
                     }
                     videoEntries[key] = VideoEntry(pick.url, System.currentTimeMillis())
@@ -186,10 +186,23 @@ class StreamCache(
         }
     }
 
+    /**
+     * How many addresses of a video were refused when they were read, since one was whole. About one in four is, now and then,
+     * and the next one is good; three in a row are more likely YouTube closing the way of asking that found them, though it
+     * still answers.
+     */
+    private val refusals = ConcurrentHashMap<String, Int>()
+
     /** Drops the cached URLs so the next [get] resolves again. */
     fun invalidate(videoId: String) {
         entries.remove(videoId)
         videoEntries.keys.removeIf { it.startsWith("$videoId#") }
+    }
+
+    /** As [invalidate], for an address that YouTube turned away when it was read. */
+    fun refused(videoId: String) {
+        if (entries.remove(videoId) != null) refusals.merge(videoId, 1, Int::plus)
+        invalidate(videoId)
     }
 
     /**
@@ -223,7 +236,10 @@ class StreamCache(
         for (attempt in 1..MAX_ATTEMPTS) {
             var waited = false
             try {
-                val resolved = resolver.resolve(videoId)
+                val refused = (refusals[videoId] ?: 0) >= MAX_REFUSALS
+                // Should the other way's address be refused too, the usual one is tried again
+                if (refused) refusals.remove(videoId)
+                val resolved = resolver.resolve(videoId, refused)
                 if (turnedAwayAtMs != 0L) {
                     turnedAwayAtMs = 0
                     EventLog.k("resolve", "YouTube answers this network again")
@@ -240,6 +256,7 @@ class StreamCache(
                 val probed = probe.check(resolved.best)
                 logResolve(videoId, attempt, resolved, probed)
                 if (probed.ok) return entry.also { entries[videoId] = it }
+                refusals.merge(videoId, 1, Int::plus)
                 lastProblem = "probe ${probed.headStatus}/${probed.midStatus}/${probed.tailStatus}"
                 lastError = null
             } catch (e: CancellationException) {
@@ -284,7 +301,11 @@ class StreamCache(
             return
         }
         logResolve(videoId, attempt, resolved, probed)
-        if (!probed.ok) entries.remove(videoId, entry)
+        when {
+            !probed.ok -> if (entries.remove(videoId, entry)) refusals.merge(videoId, 1, Int::plus)
+            // Whole, and nobody has found otherwise meanwhile
+            entries[videoId] === entry -> refusals.remove(videoId)
+        }
     }
 
     private fun logResolve(videoId: String, attempt: Int, resolved: Resolved, probed: ProbeResult) = EventLog.d(
@@ -307,6 +328,7 @@ class StreamCache(
 
     private companion object {
         const val MAX_ATTEMPTS = 3
+        const val MAX_REFUSALS = 3
         const val MAX_AGE_MS = 4 * 60 * 60 * 1000L
         const val OFFLINE_RETRY_MS = 500L
         const val QUIET_MS = 10 * 60 * 1000L

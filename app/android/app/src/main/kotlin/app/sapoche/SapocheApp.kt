@@ -17,10 +17,12 @@ import app.sapoche.core.Probe
 import app.sapoche.core.QuickFirstResolver
 import app.sapoche.core.SongNames
 import app.sapoche.core.StreamHosts
+import app.sapoche.core.TvStreams
 import app.sapoche.core.UpdateClient
 import app.sapoche.core.VideoPicker
 import app.sapoche.sync.ListenBrainzHttp
 import app.sapoche.sync.LastFmService
+import app.sapoche.sync.LogLevel
 import app.sapoche.sync.ListenBrainzService
 import app.sapoche.sync.RoomLastFmHttp
 import app.sapoche.sync.Scrobbler
@@ -55,7 +57,16 @@ class SapocheApp : Application() {
             region = ::phoneRegion,
             visitors = PrefetchedVisitors(FreshVisitors(region = ::phoneRegion), CoroutineScope(SupervisorJob() + Dispatchers.IO)),
         )
-        streams = StreamCache(QuickFirstResolver(innertube::resolve, resolver) { EventLog.d("resolve", it) }, Probe())
+        val log = { level: Char, line: String -> EventLog.add(LogLevel.entries.firstOrNull { it.letter == level }, "resolve", line) }
+        val wayOut = if (SystemScripts.supported()) {
+            TvStreams(
+                SystemScripts(this), { assets.open("flutter_assets/assets/solver.js").bufferedReader().use { it.readText() } },
+                File(cacheDir, "tv-player.txt"), ::phoneRegion, log = log,
+            )::resolve
+        } else {
+            null
+        }
+        streams = StreamCache(QuickFirstResolver(innertube::resolve, resolver, wayOut, log), Probe())
         library = LibraryStore(this)
         deviceMusic = DeviceMusic(this, library)
         val limitMb = getSharedPreferences("sapoche", MODE_PRIVATE).getInt("cache_limit_mb", DEFAULT_CACHE_MB)

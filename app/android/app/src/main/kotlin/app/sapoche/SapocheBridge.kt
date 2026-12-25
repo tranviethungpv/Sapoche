@@ -1418,7 +1418,20 @@ class SapocheBridge(
             return mapOf("title" to playlist.title, "tracks" to playlist.tracks.map { it.toMap() })
         }
         val id = YoutubeLinks.videoId(trimmed) ?: return null
-        return mapOf("title" to null, "tracks" to listOf(SapocheApp.resolver.resolve(id).track.toMap()))
+        return mapOf("title" to null, "tracks" to listOf(named(id).toMap()))
+    }
+
+    /** What the video [id] is called. NewPipeExtractor names it with its streams, and not when YouTube gives it none. */
+    private suspend fun named(id: String): TrackInfo = try {
+        SapocheApp.resolver.resolve(id).track
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        // It may still play another way (this throws when it does not), and YouTube Music knows its name
+        withContext(Dispatchers.IO) { SapocheApp.streams.get(id) }
+        val song = SapocheApp.musicFeed.watchNext(id).tracks.firstOrNull { it.videoId == id } ?: throw e
+        EventLog.w("resolve", "$id was named by YouTube Music, as NewPipeExtractor failed: ${e.javaClass.simpleName}")
+        TrackInfo(id, song.title, song.artist, song.thumbUrl, song.durationSec)
     }
 
     private fun share(text: String) {

@@ -19,6 +19,9 @@
     <!-- Lets an update of this app by itself go in without the system asking again (Android 12 and later) -->
     <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
 
+    <!-- Made for Android 8 and later: SystemScripts asks before it touches it -->
+    <uses-sdk tools:overrideLibrary="androidx.javascriptengine" />
+
     <!-- A television has no touch screen and a remote instead; the app can be started from its launcher -->
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
     <uses-feature android:name="android.software.leanback" android:required="false" />

@@ -23,7 +23,7 @@ import java.io.IOException
 /**
  * How this device introduces itself to YouTube. The visionOS app of YouTube is what gives audio streams that need no
  * sign-in and no proof-of-origin token (the iPhone does the same, see `InnertubeClient` in `YouTube.swift`). If YouTube
- * retires it, this is the one place to change.
+ * retires it, this is the one place to change; [TV] is what is asked until then.
  */
 data class InnertubeClient(
     val name: String,
@@ -33,6 +33,7 @@ data class InnertubeClient(
     val osName: String,
     val osVersion: String,
     val userAgent: String,
+    val make: String = "Apple",
 ) {
     fun context(region: String, visitorData: String?) = buildJsonObject {
         put(
@@ -40,7 +41,7 @@ data class InnertubeClient(
             buildJsonObject {
                 put("clientName", name)
                 put("clientVersion", version)
-                put("deviceMake", "Apple")
+                put("deviceMake", make)
                 put("deviceModel", model)
                 put("osName", osName)
                 put("osVersion", osVersion)
@@ -73,6 +74,16 @@ data class InnertubeClient(
             name = "IOS_PRODUCER", id = 92, version = "0.147.945", model = "iPhone16,2", osName = "iPhone", osVersion = "18.3.2.22D82",
             userAgent = "com.google.ios.youtubeproducer/0.147.945 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)",
         )
+
+        /**
+         * YouTube's page for televisions, on one of Samsung's. Its streams were whole for 65 of 66 songs in five days (measured
+         * 2026-12-25), but their addresses are locked: only [TvStreams] can ask as it.
+         */
+        val TV = InnertubeClient(
+            name = "TVHTML5", id = 7, version = "5.20260707", model = "UKS9800", osName = "Tizen", osVersion = "2.4.0",
+            userAgent = "Mozilla/5.0 (SMART-TV; Linux; Tizen 2.4.0) AppleWebKit/538.1 (KHTML, like Gecko) Version/2.4.0 TV Safari/538.1",
+            make = "Samsung",
+        )
     }
 }
 
@@ -96,7 +107,10 @@ class OkHttpInnertube(private val client: OkHttpClient = OkHttpDownloader.defaul
 }
 
 /** YouTube answered, but not with streams to play. Which video it is about is not decided here: see [InnertubePlayer]. */
-class InnertubeRefused(message: String, val status: String? = null) : IOException(message)
+class InnertubeRefused(message: String, val status: String? = null) : IOException(message) {
+    /** YouTube says that the video does not play; it does not only take us for a robot. */
+    val unplayable = status != null && !(status == "LOGIN_REQUIRED" && message.contains("a bot"))
+}
 
 /**
  * Gets the streams of a video from the app API of YouTube in two small requests (an identity, then `player`), where
@@ -160,15 +174,23 @@ class InnertubePlayer(
         const val KIDS_VIA = "iosproducer"
         private val KIDS = InnertubeClient.IOS_PRODUCER
 
-        /** The song and its streams from a `player` answer. */
-        fun parse(root: JsonElement, videoId: String, via: String = VIA): Resolved {
+        /** Throws what a `player` answer says when the video does not play, or when it is live. */
+        fun checkPlayable(root: JsonElement) {
             val status = root.at("playabilityStatus", "status").string()
             if (status != "OK") {
                 throw InnertubeRefused(root.at("playabilityStatus", "reason").string() ?: "The video is not available ($status)", status)
             }
             val details = root.at("videoDetails")
+            if (details.at("isLive").bool() == true || (details.at("lengthSeconds").string()?.toLongOrNull() ?: 0) <= 0) {
+                throw InnertubeRefused("Live streams cannot be played", status)
+            }
+        }
+
+        /** The song and its streams from a `player` answer. */
+        fun parse(root: JsonElement, videoId: String, via: String = VIA): Resolved {
+            checkPlayable(root)
+            val details = root.at("videoDetails")
             val length = details.at("lengthSeconds").string()?.toLongOrNull() ?: 0
-            if (details.at("isLive").bool() == true || length <= 0) throw InnertubeRefused("Live streams cannot be played")
 
             val formats = root.at("streamingData", "adaptiveFormats").elements()
             val trackLoudness = trackLoudness(root)
@@ -340,7 +362,7 @@ class PrefetchedVisitors(
     }
 }
 
-private fun JsonElement?.at(vararg path: String): JsonElement? {
+internal fun JsonElement?.at(vararg path: String): JsonElement? {
     var node = this
     for (step in path) {
         node = when (node) {
@@ -352,6 +374,6 @@ private fun JsonElement?.at(vararg path: String): JsonElement? {
     return node
 }
 
-private fun JsonElement?.string(): String? = (this as? JsonPrimitive)?.contentOrNull
+internal fun JsonElement?.string(): String? = (this as? JsonPrimitive)?.contentOrNull
 private fun JsonElement?.bool(): Boolean? = (this as? JsonPrimitive)?.booleanOrNull
-private fun JsonElement?.elements(): List<JsonElement> = (this as? JsonArray)?.toList() ?: emptyList()
+internal fun JsonElement?.elements(): List<JsonElement> = (this as? JsonArray)?.toList() ?: emptyList()

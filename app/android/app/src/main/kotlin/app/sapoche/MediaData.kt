@@ -134,7 +134,7 @@ class MediaData(
                 val rejected = generateSequence<Throwable>(e) { it.cause }.take(8).any(PatientLoadErrorPolicy::isAddressRejected)
                 if (!rejected || attempt == ADDRESS_TRIES) throw e
                 log("$videoId: the address was turned away, trying a fresh one (${attempt + 1} of $ADDRESS_TRIES)")
-                streams.invalidate(videoId)
+                streams.refused(videoId)
             }
         }
         val length = ContentMetadata.getContentLength(caches.downloads.getContentMetadata(videoId))

@@ -113,6 +113,12 @@ interface StreamResolver {
     suspend fun search(query: String, limit: Int = 10, songsOnly: Boolean = false): List<TrackInfo>
     suspend fun resolve(videoId: String): Resolved
 
+    /**
+     * As [resolve], for a video whose addresses were [refused] one after the other when they were read: another way than the
+     * one that found them is asked first.
+     */
+    suspend fun resolve(videoId: String, refused: Boolean): Resolved = resolve(videoId)
+
     /** Playlists matching [query]. */
     suspend fun searchPlaylists(query: String, limit: Int = 10): List<PlaylistRef>
 

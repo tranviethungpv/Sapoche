@@ -16,6 +16,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.schabi.newpipe.extractor.exceptions.SignInConfirmNotBotException
+import java.util.Collections
 import java.util.concurrent.atomic.AtomicInteger
 
 class StreamCacheTest {
@@ -23,6 +24,14 @@ class StreamCacheTest {
     private class Resolver(private val via: String) : StreamResolver {
         val asked = AtomicInteger()
         @Volatile var turnedAway = false
+
+        /** Which way each resolve asked first. */
+        val ways: MutableList<String> = Collections.synchronizedList(ArrayList())
+
+        override suspend fun resolve(videoId: String, refused: Boolean): Resolved {
+            ways += if (refused) "way out" else "usual"
+            return resolve(videoId)
+        }
 
         override suspend fun resolve(videoId: String): Resolved {
             val n = asked.incrementAndGet()
@@ -125,5 +134,63 @@ class StreamCacheTest {
         cache.warm(listOf("b"))
         repeat(100) { if (resolver.asked.get() < 3) Thread.sleep(20) }
         assertEquals(3, resolver.asked.get())
+    }
+
+    @Test
+    fun aVideoWhoseAddressesAreRefusedThreeTimesInARowIsAskedForAnotherWay() {
+        val resolver = Resolver(InnertubePlayer.VIA)
+        val cache = StreamCache(resolver, Gate())
+        repeat(3) {
+            cache.get("a")
+            cache.refused("a")
+            // The player and the probe may each find the same address broken
+            cache.refused("a")
+        }
+        cache.get("b")
+        assertEquals("another video is not to blame", List(4) { "usual" }, resolver.ways)
+        cache.get("a")
+        assertEquals("way out", resolver.ways.last())
+        cache.get("a")
+        assertEquals("and that address is kept", 5, resolver.ways.size)
+        // Refused as well: the usual way has its turn again
+        cache.refused("a")
+        cache.get("a")
+        assertEquals("usual", resolver.ways.last())
+    }
+
+    @Test
+    fun anAddressThatIsOnlyDroppedSaysNothingAgainstTheWay() {
+        val resolver = Resolver(InnertubePlayer.VIA)
+        val cache = StreamCache(resolver, Gate())
+        repeat(5) {
+            cache.get("a")
+            cache.invalidate("a")
+        }
+        assertEquals(List(5) { "usual" }, resolver.ways)
+    }
+
+    @Test
+    fun whatTheProbeFindsCountsAndAWholeAddressStartsTheCountAgain() {
+        val resolver = Resolver("newpipe")
+        val gate = Gate(status = 403)
+        gate.release.complete(Unit)
+        val cache = StreamCache(resolver, gate)
+        assertTrue(runCatching { cache.get("a") }.isFailure)
+        assertTrue(runCatching { cache.get("a") }.isFailure)
+        assertEquals(listOf("usual", "usual", "usual", "way out", "usual", "usual"), resolver.ways)
+
+        val quick = Resolver(InnertubePlayer.VIA)
+        val whole = Gate()
+        whole.release.complete(Unit)
+        val other = StreamCache(quick, whole)
+        repeat(5) {
+            other.get("a")
+            other.refused("a")
+            other.get("a")
+            // The probe runs beside the caller: it gets the time to find this one whole
+            Thread.sleep(100)
+            other.invalidate("a")
+        }
+        assertEquals(List(10) { "usual" }, quick.ways)
     }
 }
