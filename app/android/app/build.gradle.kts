@@ -15,6 +15,9 @@ val localProperties = Properties().apply {
 
 val serverUrl = localProperties.getProperty("sapoche.serverUrl", "https://your-worker.example.workers.dev")
 
+// SAPOCHE_NO_KEY=1 builds the app for the public (a GitHub release): no key inside, it is given one by a setup link
+val noKey = System.getenv("SAPOCHE_NO_KEY") == "1"
+
 android {
     namespace = "app.sapoche"
     compileSdk = 37
@@ -60,8 +63,6 @@ android {
         buildConfigField("String", "SERVER_URL", "\"$serverUrl\"")
         // Invitation links (https://<server>/join/CODE) open the app directly once Android has verified the server
         manifestPlaceholders["serverHost"] = URI(serverUrl).host
-        // SAPOCHE_NO_KEY=1 builds the app for the public (a GitHub release): no key inside, it is given one by a setup link
-        val noKey = System.getenv("SAPOCHE_NO_KEY") == "1"
         buildConfigField("String", "ROOM_KEY", "\"${if (noKey) "" else localProperties.getProperty("sapoche.roomKey", "")}\"")
         buildConfigField("boolean", "NEEDS_SETUP", noKey.toString())
         // One APK per kind of phone (release.sh builds the 64-bit and the 32-bit one): a library that ships the code of every
@@ -73,6 +74,20 @@ android {
                 ndk { abiFilters.clear(); abiFilters += it }
             }
         }
+    }
+
+    packaging {
+        // An APK that people fetch by hand (the public one, or one built with SAPOCHE_COMPACT=1) has its native code packed:
+        // half the size, for some 10 MB more on the phone once it is unpacked there. The next update inside the app, which
+        // travels as a .gz and gains nothing from this, brings the usual kind back.
+        jniLibs.useLegacyPackaging = noKey || System.getenv("SAPOCHE_COMPACT") == "1"
+        // What the libraries carry along for a computer or for whoever builds with them, and nothing in the app reads
+        resources.excludes += listOf(
+            "google/protobuf/**", "kotlin/**", "org/apache/commons/imaging/**", "META-INF/*.version", "META-INF/**/LICENSE*",
+            "META-INF/LICENSE*", "META-INF/NOTICE*", "META-INF/*.kotlin_module", "META-INF/maven/**",
+            "META-INF/com.android.tools/**", "DebugProbesKt.bin", "kotlin-tooling-metadata.json",
+            "org/mozilla/javascript/resources/Messages_*.properties",
+        )
     }
 
     // The release key lives next to sapoche.properties and is not committed. Without it the release
@@ -92,9 +107,9 @@ android {
     buildTypes {
         release {
             signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
-            // NewPipeExtractor and Rhino reach parts of themselves by name: proguard-rules.pro keeps them whole, and shrinks the rest
+            // Some libraries reach parts of themselves by name: proguard-rules.pro keeps those, and the rest is shrunk
             isMinifyEnabled = true
-            isShrinkResources = false
+            isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
@@ -103,6 +118,16 @@ android {
 kotlin {
     compilerOptions {
         jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
+    }
+}
+
+// Libraries the plugins ask for and the app never reaches: the settings screens of Android and the fingerprint prompt (each
+// with the whole of AppCompat behind it), and two kinds of streams YouTube does not have. A plugin that begins to need one
+// is found by tool/dex_missing.py, which tool/release.sh asks about every APK.
+configurations.configureEach {
+    if (name.endsWith("untimeClasspath")) {
+        for (group in listOf("appcompat", "biometric", "preference", "recyclerview", "slidingpanelayout")) exclude(group = "androidx.$group")
+        for (module in listOf("rtsp", "smoothstreaming")) exclude(group = "androidx.media3", module = "media3-exoplayer-$module")
     }
 }
 

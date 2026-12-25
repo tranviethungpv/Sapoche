@@ -23,64 +23,44 @@ void main() {
   // The bundle keeps what it began to read, and what a widget test left half read never comes for the test after it
   setUp(rootBundle.clear);
 
-  test('versions are ordered as numbers, not as words', () {
-    final versions = ['1.9.0', '1.10.0', '1.2.0', '1.10.1', '1.9.10']
-      ..sort(ReleaseHistory.compare);
-    expect(versions, ['1.2.0', '1.9.0', '1.9.10', '1.10.0', '1.10.1']);
-  });
+  /// The versions with notes in `release-notes/`, newest first: part by part, as numbers (1.10.0 is newer than 1.9.0).
+  List<String> written() {
+    final names = [
+      for (final file in Directory('release-notes').listSync())
+        if (RegExp(r'^(\d+(?:\.\d+)*)\.txt$').firstMatch(file.uri.pathSegments.last) case final match?) match[1]!,
+    ];
+    int part(String version, int i) => int.parse(version.split('.').elementAtOrNull(i) ?? '0');
+    return names..sort((a, b) {
+      for (var i = 0; i < 3; i++) {
+        if (part(a, i) != part(b, i)) return part(b, i) - part(a, i);
+      }
+      return 0;
+    });
+  }
 
-  test('every version that was released is in the app, newest first, with its notes', () async {
-    final entries = await ReleaseHistory.load(rootBundle);
-    final files = Directory('release-notes')
-        .listSync()
-        .map((f) => f.uri.pathSegments.last)
-        .where((n) => RegExp(r'^\d+(\.\d+)*\.txt$').hasMatch(n))
-        .map((n) => n.substring(0, n.length - 4))
-        .toList();
-    expect(entries.length, files.length);
-    expect(entries.length, greaterThan(20));
-    // The newest is the version the app says it is
+  for (final language in S.languages) {
+    test('$language: the notes of every version are in the app as they were written, newest first', () async {
+      final entries = await ReleaseHistory.load(rootBundle, language: language);
+      const forgotten = 'run app/tool/release_notes.py and commit what it writes';
+      expect([for (final entry in entries) entry.version], written(), reason: forgotten);
+      expect(entries.length, greaterThan(20));
+      for (final entry in entries) {
+        final own = File('release-notes/${entry.version}.$language.txt');
+        // The first versions were written in English only
+        final file = own.existsSync() ? own : File('release-notes/${entry.version}.txt');
+        expect(entry.notes, file.readAsStringSync(), reason: forgotten);
+        expect(entry.notes.trim(), isNotEmpty);
+      }
+    });
+  }
+
+  test('the newest notes are those of the version the app says it is', () async {
     final pubspec = File('pubspec.yaml').readAsStringSync();
-    final version = RegExp(
-      r'^version: (\S+)\+',
-      multiLine: true,
-    ).firstMatch(pubspec)![1];
-    expect(entries.first.version, version);
-    for (var i = 1; i < entries.length; i++) {
-      expect(
-        ReleaseHistory.compare(entries[i - 1].version, entries[i].version),
-        greaterThan(0),
-      );
-    }
-    expect(entries.every((e) => e.notes.trim().isNotEmpty), isTrue);
-    expect(
-      entries.first.notes,
-      File('release-notes/$version.txt').readAsStringSync(),
-    );
+    final version = RegExp(r'^version: (\S+)\+', multiLine: true).firstMatch(pubspec)![1];
+    expect((await ReleaseHistory.versions(rootBundle)).first, version);
   });
 
-  test('the notes come in Vietnamese when asked, and in English where there are none', () async {
-    final vi = await ReleaseHistory.load(rootBundle, language: 'vi');
-    final newest = vi.first;
-    expect(
-      newest.notes,
-      File('release-notes/${newest.version}.vi.txt').readAsStringSync(),
-    );
-    final onlyEnglish = Directory('release-notes')
-        .listSync()
-        .map((f) => f.uri.pathSegments.last)
-        .where((n) => RegExp(r'^\d+(\.\d+)*\.txt$').hasMatch(n))
-        .map((n) => n.substring(0, n.length - 4))
-        .where((v) => !File('release-notes/$v.vi.txt').existsSync());
-    for (final version in onlyEnglish) {
-      expect(
-        vi.firstWhere((e) => e.version == version).notes,
-        File('release-notes/$version.txt').readAsStringSync(),
-      );
-    }
-  });
-
-  test('the versions can be listed without reading their notes, and read a few at a time', () async {
+  test('the notes can be read a few versions at a time', () async {
     final versions = await ReleaseHistory.versions(rootBundle);
     final all = await ReleaseHistory.load(rootBundle);
     expect(versions, [for (final e in all) e.version]);

@@ -6,10 +6,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sapoche/data/backend.dart';
 import 'package:sapoche/data/models.dart';
 import 'package:sapoche/data/room_controller.dart';
+import 'package:sapoche/flutter_texts.dart';
 import 'package:sapoche/strings.dart';
 import 'package:sapoche/theme/palette.dart';
+import 'package:sapoche/theme/theme.dart';
 import 'package:sapoche/ui/chat_sheet.dart';
 import 'package:sapoche/ui/widgets/reactions.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'fake_backend.dart';
 import 'player_panels_test.dart' show openPlayer;
@@ -1118,6 +1121,36 @@ void main() {
         expect(find.byType(EmojiPicker), findsNothing);
       },
     );
+
+    for (final language in S.languages) {
+      testWidgets('$language: every kind of emoji is there, and one is found by its English name', (tester) async {
+        SharedPreferences.setMockInitialValues({});
+        await tester.pumpWidget(
+          MaterialApp(
+            locale: Locale(language),
+            supportedLocales: [Locale(language)],
+            localizationsDelegates: flutterTexts,
+            theme: buildTheme(Palette.light),
+            home: Builder(
+              builder: (context) => TextButton(onPressed: () => pickReaction(context), child: const Text('open')),
+            ),
+          ),
+        );
+        await tester.tap(find.text('open'));
+        await tester.pumpAndSettle();
+        final picker = tester.widget<EmojiPicker>(find.byType(EmojiPicker));
+        expect(
+          [for (final kind in picker.config.emojiSet!(Locale(language))) kind.category],
+          unorderedEquals([...Category.values]..remove(Category.RECENT)),
+        );
+
+        await tester.tap(find.byType(SearchButton));
+        await tester.pumpAndSettle();
+        await tester.enterText(find.byType(TextField), 'pizza');
+        await tester.pumpAndSettle();
+        expect(find.text('🍕'), findsOneWidget);
+      });
+    }
 
     test(
       'a name or an emoji from the room is a reaction, and nothing else is',

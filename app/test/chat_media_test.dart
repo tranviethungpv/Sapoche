@@ -152,6 +152,30 @@ void main() {
       );
     });
 
+    test('the four kinds a phone gives are read here, and the others are left to the engine', () {
+      final picture = gradient(40, 30);
+      final read = {
+        'jpg': img.encodeJpg(picture),
+        'png': img.encodePng(picture),
+        'gif': img.encodeGif(picture),
+        'webp': img.WebPEncoder().encode(picture),
+      };
+      for (final MapEntry(:key, :value) in read.entries) {
+        final decoded = decodePhoto(value);
+        expect((decoded?.width, decoded?.height), (40, 30), reason: key);
+      }
+      expect(decodePhoto(img.encodeBmp(picture)), isNull);
+      expect(decodePhoto(img.encodeTiff(picture)), isNull);
+    });
+
+    testWidgets('a kind that is not read here goes through the engine', (tester) async {
+      final bmp = img.encodeBmp(gradient(40, 30));
+      final result = await tester.runAsync(() => ChatMedia.prepare([PickedPhoto(bmp, 'x.bmp')]));
+      expect(result!.refused, isEmpty);
+      final sent = img.decodeJpg(result.photos.single.bytes)!;
+      expect((sent.width, sent.height), (40, 30));
+    });
+
     testWidgets('the engine reads a picture, scaled and upright, and no more than a picture', (tester) async {
       final big = await tester.runAsync(() => ChatMedia.viaEngine(solidPng(10, 20, 30, side: 2000)));
       final decoded = img.decodePng(big!)!;

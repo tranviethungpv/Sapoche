@@ -2,10 +2,10 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'data/calm.dart';
 import 'data/tv_mode.dart';
+import 'flutter_texts.dart';
 import 'frame_watch.dart';
 import 'strings.dart';
 import 'theme/palette.dart';
@@ -131,7 +131,7 @@ class _SapocheAppState extends State<SapocheApp> with WidgetsBindingObserver {
             // Null: the phone decides (and a change in the phone's settings arrives here too)
             locale: chosen == null ? null : ui.Locale(chosen),
             supportedLocales: [for (final code in S.languages) ui.Locale(code)],
-            localizationsDelegates: GlobalMaterialLocalizations.delegates,
+            localizationsDelegates: flutterTexts,
             localeResolutionCallback: (locale, supported) {
               final code = _languageFor(chosen, locale);
               _languageChanged(code);

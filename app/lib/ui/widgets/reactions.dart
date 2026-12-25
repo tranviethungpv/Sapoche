@@ -160,6 +160,10 @@ Future<Reaction?> pickReaction(BuildContext context) =>
       ),
     );
 
+/// The names of the emoji, which the search looks through, are English in both languages of the app. Said here, as the
+/// package would otherwise bring them in eleven languages: 1.2 MB.
+List<CategoryEmoji> _englishNames(Locale _) => emojiSetEnglish;
+
 class _EmojiGrid extends StatelessWidget {
   const _EmojiGrid({required this.onPick});
 
@@ -171,6 +175,7 @@ class _EmojiGrid extends StatelessWidget {
     return EmojiPicker(
       onEmojiSelected: (_, emoji) => onPick(Reaction.of(emoji.emoji)),
       config: Config(
+        emojiSet: _englishNames,
         height: MediaQuery.sizeOf(context).height * 0.42,
         emojiViewConfig: EmojiViewConfig(
           backgroundColor: Colors.transparent,

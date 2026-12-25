@@ -34,7 +34,7 @@ Future<Uint8List?> pickPhoto() async {
 Uint8List? squareAvatar(Uint8List source) {
   final img.Image? decoded;
   try {
-    decoded = img.decodeImage(source);
+    decoded = decodePhoto(source);
   } catch (_) {
     // The decoders throw all sorts of errors on bytes that are not a picture
     return null;
@@ -90,7 +90,7 @@ Future<Uint8List?> pickWallpaper() async {
 Uint8List? uprightPhoto(Uint8List source) {
   final img.Image? decoded;
   try {
-    decoded = img.decodeImage(source);
+    decoded = decodePhoto(source);
   } catch (_) {
     return null;
   }
@@ -121,7 +121,7 @@ Uint8List? cutWallpaper(
 }) {
   final img.Image? decoded;
   try {
-    decoded = img.decodeImage(photo);
+    decoded = decodePhoto(photo);
   } catch (_) {
     return null;
   }

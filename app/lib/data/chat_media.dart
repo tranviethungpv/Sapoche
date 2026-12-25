@@ -573,10 +573,19 @@ class ChatMedia {
 /// What [ChatMedia.open] does away from the screen: the file opened with its key, or null when it does not check out.
 Future<Uint8List?> _openAway((Uint8List, String, String) job) => MediaCrypto.open(job.$1, job.$2, sha: job.$3);
 
+/// [bytes] as a picture, or null when they are none. Only the kinds a phone, a browser or a chat gives:
+/// `img.decodeImage` asks every decoder of the package (TIFF, PSD, EXR...), and so puts all of them in the app.
+img.Image? decodePhoto(Uint8List bytes) {
+  for (final decoder in [img.JpegDecoder(), img.PngDecoder(), img.GifDecoder(), img.WebPDecoder()]) {
+    if (decoder.isValidFile(bytes)) return decoder.decode(bytes);
+  }
+  return null;
+}
+
 /// [bytes] (a picture) turned left to right as a good JPEG, away from the screen; null when it is not a picture.
 Uint8List? _flipAway(Uint8List bytes) {
   try {
-    final decoded = img.decodeImage(bytes);
+    final decoded = decodePhoto(bytes);
     if (decoded == null) return null;
     // Upright first, so that left and right are the ones the person sees
     final upright = img.bakeOrientation(decoded);
@@ -602,7 +611,7 @@ Future<(PreparedPhoto?, PhotoError?)> _prepareAway(PickedPhoto photo) async {
 
   img.Image? decoded;
   try {
-    decoded = img.decodeImage(bytes);
+    decoded = decodePhoto(bytes);
   } catch (_) {
     // The decoders throw all sorts of errors on bytes that are not a picture
     decoded = null;

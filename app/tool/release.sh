@@ -6,7 +6,8 @@
 #   --early: the owner agreed to publish less than a week after the last release (app/tool/release_gates.sh cadence)
 #   The notes people read under Settings > Updates come from app/release-notes/<version>.txt (English) and
 #   <version>.vi.txt (Vietnamese; shown when the app speaks Vietnamese). A line starting with "- " is a bullet, any
-#   other line is a heading. Lines given on the command line replace the English file.
+#   other line is a heading. Lines given on the command line replace the English file. After writing them run
+#   app/tool/release_notes.py, which packs them into the file the app carries (without it the script stops).
 #   Two APKs are built every time, one per kind of phone: arm64 (most phones) and arm32 (phones with a 32-bit Android, such
 #   as the Galaxy J7 Prime). A 32-bit phone cannot run the first, and the file for it is listed under "arm32" in latest.json.
 #   without --publish: builds into ~/sapoche-release-arm64-<version>.apk and ~/sapoche-release-arm32-<version>.apk and writes the update files next to them
@@ -45,6 +46,8 @@ NOTES_ARGS=("$@")
 NAME=${VERSION%+*}
 CODE=${VERSION#*+}
 [ "$NAME" != "$VERSION" ] || { echo "pubspec.yaml version needs a build number (1.2.3+4)"; exit 1; }
+# The app reads the notes from one file, packed from the folder: it must have the newest
+"$APP/tool/release_notes.py" --check
 if [ "$PUBLISH" = 1 ]; then
   # Before anything takes long: once a week, and the server's protocol change already deployed
   "$APP/tool/release_gates.sh" cadence "$NAME" ${EARLY[@]+"${EARLY[@]}"}
@@ -78,6 +81,7 @@ build_apk() {
   echo "$badging" | grep -q "versionCode='$CODE'" || { echo "the APK does not carry build number $CODE"; exit 1; }
   echo "$badging" | grep -q "application-debuggable" && { echo "the APK is debuggable"; exit 1; }
   check_abi "$OUT" "$lib"
+  "$APP/tool/dex_missing.py" "$OUT"
 
   SHA=$(sha256sum "$OUT" | cut -d' ' -f1)
   SIZE=$(stat -c %s "$OUT")
@@ -159,7 +163,8 @@ if [ "$PUBLISH" = 1 ]; then
   SMOKE_APK=$HOME/sapoche-release-x64-$NAME.apk
   cp build/app/outputs/flutter-apk/app-release.apk "$SMOKE_APK"
   "$APP/tool/smoke.sh" "$SMOKE_APK"
-  # The copy for GitHub, which anybody can download: the same code, signed the same, with no key inside (SAPOCHE_NO_KEY).
+  # The copy for GitHub, which anybody can download: the same code, signed the same, with no key inside (SAPOCHE_NO_KEY) and
+  # its native code packed, which makes the file half as big (android/app/build.gradle.kts, `useLegacyPackaging`).
   # It is given its key by a setup link. The key must not be anywhere in it, which is checked before it can leave.
   PUBLIC_APK=$HOME/sapoche-$NAME-android.apk
   PUBLIC_APK32=$HOME/sapoche-$NAME-android-arm32.apk

@@ -71,7 +71,16 @@ jobs:
 
       - run: flutter test
 
+      # An iPhone writes with its own letters (`familyFor` in lib/theme/theme.dart): the font of the other phones stays out
+      - name: Leave out the font an iPhone does not use
+        run: |
+          sed -i '' '/^  fonts:/,/Inter\.ttf/d' pubspec.yaml
+          ! grep 'Inter\.ttf' pubspec.yaml
+
       - name: Build the app
+        env:
+          # The Swift code small rather than fast: its one heavy loop, the equalizer, takes 5 % longer this way
+          FLUTTER_XCODE_SWIFT_OPTIMIZATION_LEVEL: '-Osize'
         run: |
           set -o pipefail
           flutter build ios --release --no-codesign --split-debug-info=build/symbols --obfuscate 2>&1 | tee build.log
@@ -84,23 +93,38 @@ jobs:
           messages=$( (grep -E "error:|Error:|error |❌|Cycle|failed|Failed|Command .* failed" build.log | sort -u | head -50; echo "--- the last lines of the log ---"; tail -45 build.log) | cut -c1-400 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
           echo "::error title=Build errors::${messages}"
 
+      # The names of functions are only for reading a crash, and the dSYMs, which are kept beside this build, have them. The
+      # headers are for compiling against the engine; the font and the pictures are of a Google button the app never shows
+      # (the rest of that bundle holds what the sign-in itself may have to say, and must stay).
+      - name: Leave out what the phone never reads
+        run: |
+          set -euo pipefail
+          app=build/ios/iphoneos/Runner.app
+          mkdir build/dsym
+          cp -R build/ios/Release-iphoneos/{Runner.app,SapocheWidgets.appex}.dSYM build/dsym/
+          xcrun strip -rSTx "$app/Runner" "$app/PlugIns/SapocheWidgets.appex/SapocheWidgets"
+          rm -rf "$app"/Frameworks/Flutter.framework/{Headers,Modules}
+          rm -f "$app"/GoogleSignIn_GoogleSignIn.bundle/{Roboto-Bold.ttf,google*.png}
+
       # SideStore finds the App Groups a copy asks for in the entitlements inside its signature (not in the Info.plist), and a
       # build with `--no-codesign` has none: the app and its widgets would never share a folder. They are signed ad hoc here,
       # inside out, only to carry the entitlements; SideStore signs again with the owner's Apple ID and gives the group its name.
+      # Such a signature is a list of hashes, which do not pack: one for every 16 KB is a quarter of what there is by default.
       - name: Put the App Group into the signatures
         run: |
           set -euo pipefail
           app=build/ios/iphoneos/Runner.app
           if [ -d "$app/Frameworks" ]; then
-            find "$app/Frameworks" -maxdepth 1 \( -name '*.framework' -o -name '*.dylib' \) -exec codesign --force --sign - {} \;
+            find "$app/Frameworks" -maxdepth 1 \( -name '*.framework' -o -name '*.dylib' \) -exec codesign --force --pagesize 16384 --sign - {} \;
           fi
-          codesign --force --sign - --entitlements ios/SapocheWidgets/SapocheWidgets.entitlements "$app/PlugIns/SapocheWidgets.appex"
-          codesign --force --sign - --entitlements ios/Runner/Runner.entitlements "$app"
+          codesign --force --pagesize 16384 --sign - --entitlements ios/SapocheWidgets/SapocheWidgets.entitlements "$app/PlugIns/SapocheWidgets.appex"
+          codesign --force --pagesize 16384 --sign - --entitlements ios/Runner/Runner.entitlements "$app"
           for target in "$app" "$app/PlugIns/SapocheWidgets.appex"; do
             found=$(codesign -d --entitlements :- "$target" 2>&1)
             echo "$found"
             grep -q 'group.app.sapoche.sapoche' <<<"$found" || { echo "::error::no App Group in the signature of $target"; exit 1; }
           done
+          codesign --verify --strict "$app"
 
       - name: Package the unsigned IPA
         run: |
@@ -108,6 +132,20 @@ jobs:
           mkdir Payload
           cp -R build/ios/iphoneos/Runner.app Payload/
           zip -qry sapoche-unsigned.ipa Payload
+          # The same zip packed harder (3 % smaller); without the tool the file is as good, only larger
+          HOMEBREW_NO_AUTO_UPDATE=1 brew install advancecomp && advzip -q -z -4 sapoche-unsigned.ipa || echo "::warning::the IPA was not packed again"
+          unzip -tqq sapoche-unsigned.ipa
+
+      # A new icon once made the IPA 5 MB larger (1.70.3), and nobody saw it for two weeks
+      - name: Compare its size with the last release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          now=$(stat -f %z sapoche-unsigned.ipa)
+          last=$(gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=5" --jq '[.[].assets[] | select(.name | endswith(".ipa")) | .size][0] // empty' || true)
+          kind=notice
+          if [ $((now - ${last:-$now})) -gt 300000 ]; then kind=warning; fi
+          echo "::$kind title=Size of the IPA::$now bytes; the last release: ${last:-unknown}"
 
       - uses: actions/upload-artifact@v4
         with:
@@ -115,11 +153,14 @@ jobs:
           path: app/sapoche-unsigned.ipa
           retention-days: 14
 
-      # A stack trace from this build is read again with `flutter symbolize -d <this folder>`
+      # A Dart stack trace from this build is read again with `flutter symbolize -d symbols/app.ios-arm64.symbols`; an address
+      # in Runner or SapocheWidgets with the dSYM of that name
       - uses: actions/upload-artifact@v4
         with:
           name: sapoche-ios-symbols
-          path: app/build/symbols
+          path: |
+            app/build/symbols
+            app/build/dsym
           retention-days: 90
 
   # A tag `v1.33.0` makes a release of this repository: the IPA, and `source.json`, a source that SideStore can be given
