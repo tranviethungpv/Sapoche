@@ -1,0 +1,4 @@
+Music without gaps, and a smaller app
+- Autoplay no longer runs out of songs, and on Android the music no longer goes quiet between two songs.
+- The app says so when YouTube refuses your network, or when your device is full.
+- The app is smaller to download, the grips that move songs are easier to catch, and many small things are fixed.
