@@ -9,7 +9,7 @@
     "typecheck": "tsc --noEmit",
     "sim": "node scripts/sim.mjs",
     "sim:keyed": "node scripts/sim-keyed.mjs",
-    "test": "node scripts/sim-keyed.mjs",
+    "test": "node scripts/youtube-test.mjs && node scripts/sim-keyed.mjs",
     "sim:account": "SIM_ACCOUNT_ONLY=1 node scripts/sim-keyed.mjs",
     "stress": "SIM_STRESS=1 node scripts/sim-keyed.mjs"
   },

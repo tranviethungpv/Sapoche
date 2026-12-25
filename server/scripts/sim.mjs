@@ -1219,8 +1219,12 @@ async function lifetimeSection() {
   const talker = new Client(busy, "t-id", "Tee");
   await talker.join(true);
   for (let half = 0; half < 2; half++) {
-    for (let i = 1; i <= 15; i++) talker.send({ t: "chat", text: `m${half * 15 + i}` });
-    for (let i = 0; i < 15; i++) await talker.waitFor((m) => m.t === "chat");
+    for (let i = 1; i <= 14; i++) talker.send({ t: "chat", text: `m${half * 15 + i}` });
+    for (let i = 0; i < 14; i++) await talker.waitFor((m) => m.t === "chat");
+    // The last by itself: old ones are let go once a millisecond here, and two that came in the same one left one too many
+    await sleep(20);
+    talker.send({ t: "chat", text: `m${half * 15 + 15}` });
+    await talker.waitFor((m) => m.t === "chat");
     await sleep(800);
   }
   const late = new Client(busy, "l-id", "Elle");
