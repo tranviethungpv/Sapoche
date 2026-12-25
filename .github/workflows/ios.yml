@@ -54,7 +54,8 @@ jobs:
     needs: gate
     if: needs.gate.outputs.skip != 'true'
     runs-on: macos-26
-    timeout-minutes: 30
+    # The tests alone take 18 to 22 minutes on this kind of machine
+    timeout-minutes: 45
     defaults:
       run:
         working-directory: app
