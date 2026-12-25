@@ -484,6 +484,8 @@ actor YouTubeResolver: StreamResolver {
             guard let mime = format.at("mimeType").string, mime.hasPrefix("audio/mp4"), let url = format.at("url").string else { return nil }
             // A video with dubbed sound lists one stream per language: the song is the original one
             if format.at("audioTrack", "audioIsDefault").bool == false { return nil }
+            // The same sound with its loud and quiet parts evened out, or its voices raised: another file under the same itag
+            if format.at("isDrc").bool == true || format.at("isVb").bool == true { return nil }
             let bitrate = format.at("averageBitrate").int ?? format.at("bitrate").int ?? 0
             return AudioSource(url: url, mimeType: mime, bitrateKbps: bitrate / 1000, contentLength: format.at("contentLength").int64 ?? -1,
                                itag: format.at("itag").int ?? -1, index: DashRanges.of(format),

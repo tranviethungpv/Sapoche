@@ -122,6 +122,15 @@ final class YouTubeTests: XCTestCase {
         XCTAssertEqual(try YouTubeResolver.resolved(XCTUnwrap(JSON.parse(text)), videoId: "x").all.map(\.itag), [139])
     }
 
+    func testAVersionOfTheSoundThatYouTubeWorkedOnIsNotTheSong() throws {
+        func format(_ name: String, _ bitrate: Int, _ mark: String) -> String {
+            #"{"itag":140,"url":"https://example.invalid/\#(name)","mimeType":"audio/mp4; codecs=\"mp4a.40.2\"","averageBitrate":\#(bitrate)\#(mark)}"#
+        }
+        let formats = [format("even", 130_000, #","isDrc":true"#), format("song", 129_000, ""), format("voices", 131_000, #","isVb":true"#)]
+        let text = #"{"playabilityStatus":{"status":"OK"},"videoDetails":{"lengthSeconds":"60"},"streamingData":{"adaptiveFormats":[\#(formats.joined(separator: ","))]}}"#
+        XCTAssertEqual(try YouTubeResolver.resolved(XCTUnwrap(JSON.parse(text)), videoId: "x").all.map(\.url), ["https://example.invalid/song"])
+    }
+
     func testAVideoThatCannotBePlayedSaysWhy() throws {
         let answer = try XCTUnwrap(JSON.parse(#"{"playabilityStatus":{"status":"LOGIN_REQUIRED","reason":"Sign in to confirm you're not a bot"}}"#))
         XCTAssertThrowsError(try YouTubeResolver.resolved(answer, videoId: "x")) {

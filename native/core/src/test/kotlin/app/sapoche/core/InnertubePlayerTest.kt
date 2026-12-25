@@ -116,6 +116,15 @@ class InnertubePlayerTest {
     }
 
     @Test
+    fun `a version of the sound that YouTube worked on is not the song`() {
+        fun format(name: String, bitrate: Int, mark: String) =
+            """{"itag":140,"url":"https://example.invalid/$name","mimeType":"audio/mp4; codecs=\"mp4a.40.2\"","averageBitrate":$bitrate$mark}"""
+        val formats = listOf(format("even", 130000, ""","isDrc":true"""), format("song", 129000, ""), format("voices", 131000, ""","isVb":true"""))
+        val text = """{"playabilityStatus":{"status":"OK"},"videoDetails":{"lengthSeconds":"60"},"streamingData":{"adaptiveFormats":$formats}}"""
+        assertEquals(listOf("https://example.invalid/song"), parse(text).all.map { it.url })
+    }
+
+    @Test
     fun `resolving asks as the visionOS app with a visitor identity`() = runTest {
         val sent = ArrayList<Triple<String, Map<String, String>, String>>()
         val transport = InnertubeTransport { endpoint, headers, body ->

@@ -200,6 +200,8 @@ class InnertubePlayer(
             if (!mime.startsWith("audio/")) return null
             // A video with dubbed sound lists one stream per language: the song is the original one
             if (format.at("audioTrack", "audioIsDefault").bool() == false) return null
+            // The same sound with its loud and quiet parts evened out, or its voices raised: another file under the same itag
+            if (format.at("isDrc").bool() == true || format.at("isVb").bool() == true) return null
             val bitrate = format.at("averageBitrate").string()?.toDoubleOrNull() ?: format.at("bitrate").string()?.toDoubleOrNull() ?: 0.0
             return AudioSource(
                 url = url,
