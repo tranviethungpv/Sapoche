@@ -99,6 +99,10 @@ flutter:
   # tool/release_notes.py. The files themselves are what the update server shows (see tool/release.sh).
   assets:
     - assets/release-notes.json
+    # yt-dlp's solver, packed by tool/solver.py: the phones run it when YouTube turns down their usual way of asking for a
+    # song (`TvStreams`). A browser plays by YouTube's own player and has no use for it.
+    - path: assets/solver.js
+      platforms: [android, ios]
 
   # To add assets to your application, add an assets section, like this:
   # assets:

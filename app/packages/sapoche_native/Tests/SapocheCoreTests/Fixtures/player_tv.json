@@ -1,0 +1,170 @@
+{
+ "playabilityStatus": {
+  "status": "OK",
+  "playableInEmbed": true
+ },
+ "streamingData": {
+  "expiresInSeconds": "21540",
+  "adaptiveFormats": [
+   {
+    "itag": 136,
+    "mimeType": "video/mp4; codecs=\"avc1.4D401F\"",
+    "bitrate": 1040169,
+    "width": 1280,
+    "height": 720,
+    "initRange": {
+     "start": "0",
+     "end": "739"
+    },
+    "indexRange": {
+     "start": "740",
+     "end": "1539"
+    },
+    "contentLength": "35217357",
+    "fps": 25,
+    "qualityLabel": "720p",
+    "averageBitrate": 783827,
+    "approxDurationMs": "359440",
+    "signatureCipher": "s=%3DLocked-136_signature%3D&sp=sig&url=https%3A%2F%2Frr1---sn-test.googlevideo.com%2Fvideoplayback%3Fexpire%3D1798214489%26ei%3DmadeUp%26ip%3D192.0.2.1%26itag%3D136%26source%3Dyoutube%26mime%3Dvideo%252Fmp4%26clen%3D35217357%26c%3DTVHTML5%26n%3DLockedN%252D42%26sparams%3Dexpire%252Cei%252Cip%252Citag%26lsig%3DmadeUp%253D%253D"
+   },
+   {
+    "itag": 247,
+    "mimeType": "video/webm; codecs=\"vp9\"",
+    "bitrate": 1524556,
+    "width": 1280,
+    "height": 720,
+    "initRange": {
+     "start": "0",
+     "end": "219"
+    },
+    "indexRange": {
+     "start": "220",
+     "end": "1336"
+    },
+    "contentLength": "41045275",
+    "fps": 25,
+    "qualityLabel": "720p",
+    "averageBitrate": 913538,
+    "approxDurationMs": "359440",
+    "signatureCipher": "s=%3DLocked-247_signature%3D&sp=sig&url=https%3A%2F%2Frr1---sn-test.googlevideo.com%2Fvideoplayback%3Fexpire%3D1798214489%26ei%3DmadeUp%26ip%3D192.0.2.1%26itag%3D247%26source%3Dyoutube%26mime%3Dvideo%252Fwebm%26clen%3D41045275%26c%3DTVHTML5%26n%3DLockedN%252D42%26sparams%3Dexpire%252Cei%252Cip%252Citag%26lsig%3DmadeUp%253D%253D"
+   },
+   {
+    "itag": 140,
+    "mimeType": "audio/mp4; codecs=\"mp4a.40.2\"",
+    "bitrate": 148695,
+    "initRange": {
+     "start": "0",
+     "end": "631"
+    },
+    "indexRange": {
+     "start": "632",
+     "end": "1107"
+    },
+    "contentLength": "5818745",
+    "averageBitrate": 129488,
+    "audioQuality": "AUDIO_QUALITY_MEDIUM",
+    "approxDurationMs": "359491",
+    "audioSampleRate": "44100",
+    "audioChannels": 2,
+    "loudnessDb": 2.29,
+    "signatureCipher": "s=%3DLocked-140_signature%3D&sp=sig&url=https%3A%2F%2Frr1---sn-test.googlevideo.com%2Fvideoplayback%3Fexpire%3D1798214489%26ei%3DmadeUp%26ip%3D192.0.2.1%26itag%3D140%26source%3Dyoutube%26mime%3Daudio%252Fmp4%26clen%3D5818745%26c%3DTVHTML5%26n%3DLockedN%252D42%26sparams%3Dexpire%252Cei%252Cip%252Citag%26lsig%3DmadeUp%253D%253D"
+   },
+   {
+    "itag": 249,
+    "mimeType": "audio/webm; codecs=\"opus\"",
+    "bitrate": 57404,
+    "initRange": {
+     "start": "0",
+     "end": "265"
+    },
+    "indexRange": {
+     "start": "266",
+     "end": "873"
+    },
+    "contentLength": "2306373",
+    "averageBitrate": 51329,
+    "audioQuality": "AUDIO_QUALITY_LOW",
+    "approxDurationMs": "359461",
+    "audioSampleRate": "48000",
+    "audioChannels": 2,
+    "loudnessDb": 2.29,
+    "signatureCipher": "s=%3DLocked-249_signature%3D&sp=sig&url=https%3A%2F%2Frr1---sn-test.googlevideo.com%2Fvideoplayback%3Fexpire%3D1798214489%26ei%3DmadeUp%26ip%3D192.0.2.1%26itag%3D249%26source%3Dyoutube%26mime%3Daudio%252Fwebm%26clen%3D2306373%26c%3DTVHTML5%26n%3DLockedN%252D42%26sparams%3Dexpire%252Cei%252Cip%252Citag%26lsig%3DmadeUp%253D%253D"
+   },
+   {
+    "itag": 251,
+    "mimeType": "audio/webm; codecs=\"opus\"",
+    "bitrate": 148424,
+    "initRange": {
+     "start": "0",
+     "end": "265"
+    },
+    "indexRange": {
+     "start": "266",
+     "end": "874"
+    },
+    "contentLength": "5956710",
+    "averageBitrate": 132569,
+    "audioQuality": "AUDIO_QUALITY_MEDIUM",
+    "approxDurationMs": "359461",
+    "audioSampleRate": "48000",
+    "audioChannels": 2,
+    "loudnessDb": 2.29,
+    "signatureCipher": "s=%3DLocked-251_signature%3D&sp=sig&url=https%3A%2F%2Frr1---sn-test.googlevideo.com%2Fvideoplayback%3Fexpire%3D1798214489%26ei%3DmadeUp%26ip%3D192.0.2.1%26itag%3D251%26source%3Dyoutube%26mime%3Daudio%252Fwebm%26clen%3D5956710%26c%3DTVHTML5%26n%3DLockedN%252D42%26sparams%3Dexpire%252Cei%252Cip%252Citag%26lsig%3DmadeUp%253D%253D"
+   }
+  ]
+ },
+ "videoDetails": {
+  "videoId": "dQw4w9WgXcQ",
+  "lengthSeconds": "213",
+  "channelId": "UCuAXFkgsw1L7xaCfnd5JJOw",
+  "isCrawlable": true,
+  "thumbnail": {
+   "thumbnails": [
+    {
+     "url": "https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg",
+     "width": 480,
+     "height": 360
+    }
+   ]
+  },
+  "isPrivate": false,
+  "isLiveContent": false
+ },
+ "playerConfig": {
+  "audioConfig": {
+   "loudnessDb": 2.29,
+   "perceptualLoudnessDb": -11.71,
+   "enablePerFormatLoudness": true
+  }
+ },
+ "adPlacements": [
+  {
+   "adPlacementRenderer": {
+    "config": {
+     "adPlacementConfig": {
+      "kind": "AD_PLACEMENT_KIND_START"
+     }
+    },
+    "renderer": {
+     "instreamVideoAdRenderer": {
+      "playerVars": "autoplay=1&length_seconds=6&video_id=madeUpAdId0"
+     }
+    }
+   }
+  },
+  {
+   "adPlacementRenderer": {
+    "config": {
+     "adPlacementConfig": {
+      "kind": "AD_PLACEMENT_KIND_END"
+     }
+    },
+    "renderer": {
+     "instreamVideoAdRenderer": {
+      "playerVars": "length_seconds=15"
+     }
+    }
+   }
+  }
+ ]
+}

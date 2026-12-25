@@ -62,7 +62,10 @@ final class SapocheRuntime {
         DiagnosticsLog.shared.start()
 
         let music = MusicClient(region: { region }, http: http)
-        let resolver = YouTubeResolver(http: http, music: music, region: region)
+        let fetcher = URLSessionFetcher()
+        let television = TvStreams(http: http, music: music, fetcher: fetcher, region: region, run: ScriptThread(evaluate: SystemScripts.evaluate).run,
+                                   solver: SystemScripts.solver, kept: caches.appendingPathComponent("tv-player.json"))
+        let resolver = YouTubeResolver(http: http, music: music, region: region, wayOut: { try await television.resolve($0) })
         let streams = StreamCache(resolver: resolver, quality: {
             AudioQuality.effective(AudioQuality(level: Int(prefs.int64("audio_quality") ?? 3)), weak: NetworkState.shared.weak,
                                    bandwidthKbps: NetworkState.shared.bandwidthKbps)
@@ -81,7 +84,7 @@ final class SapocheRuntime {
         // Where the music files of this phone are, read from the library once it is open (a song from a file is found by its id)
         let localFiles = LocalFileBox()
         StreamHosts.shared.setLog { EventLog.d("stream", $0) }
-        let media = MediaLibrary(files: files, streams: streams, fetcher: URLSessionFetcher(), log: { EventLog.d("media", $0) },
+        let media = MediaLibrary(files: files, streams: streams, fetcher: fetcher, log: { EventLog.d("media", $0) },
                                  localFile: { await localFiles.url(for: $0) })
         let lyrics = LyricsStore(dir: caches.appendingPathComponent("lyrics", isDirectory: true))
         let feed = MusicFeed(music: music, lyricsClient: LyricsClient(http: http), lyricsStore: lyrics)

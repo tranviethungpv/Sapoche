@@ -13,6 +13,8 @@ final class FakeHTTP: HTTPClient, @unchecked Sendable {
     }
 
     var answers: [(contains: String, status: Int, body: Data)] = []
+    /// Given once each, before [answers].
+    var once: [(contains: String, status: Int, body: Data)] = []
     var calls: [Call] = []
     /// Answers every `visitor_id` with a different identity, VISITOR1, VISITOR2, ...
     var numberedVisitors = false
@@ -39,7 +41,8 @@ final class FakeHTTP: HTTPClient, @unchecked Sendable {
         if let number {
             return HTTPReply(status: 200, data: Data(#"{"responseContext":{"visitorData":"VISITOR\#(number)"}}"#.utf8), headers: [:])
         }
-        guard let found = answers.first(where: { url.contains($0.contains) }) else { throw URLError(.notConnectedToInternet) }
+        let first = lock.withLock { once.firstIndex { url.contains($0.contains) }.map { once.remove(at: $0) } }
+        guard let found = first ?? answers.first(where: { url.contains($0.contains) }) else { throw URLError(.notConnectedToInternet) }
         return HTTPReply(status: found.status, data: found.body, headers: [:])
     }
 }
@@ -375,6 +378,122 @@ final class YouTubeTests: XCTestCase {
         } catch {
             XCTAssertNil(error as? LoadFailure, "a server error may pass: trying again is worth it")
         }
+    }
+
+    // ------------------------------------------------------------------ the way out
+
+    private static let botCheck = #"{"playabilityStatus":{"status":"LOGIN_REQUIRED","reason":"Sign in to confirm you're not a bot"}}"#
+    private static let gone = #"{"playabilityStatus":{"status":"ERROR","reason":"Video unavailable"}}"#
+
+    private static func wayOutStreams(_ videoId: String) -> Resolved {
+        let source = AudioSource(url: "https://example.invalid/tv", mimeType: "audio/mp4", bitrateKbps: 128, contentLength: 10, itag: 140)
+        return Resolved(track: TrackInfo(videoId: videoId, title: "T", artist: "A", thumbUrl: nil, durationSec: 200), best: source, all: [source], via: "tvhtml5")
+    }
+
+    /// A resolver over [http] with a way out that notes what it is asked for; [answer] throws when it has nothing.
+    private func resolver(_ http: HTTPClient, asked: Tally, wayOut answer: @escaping @Sendable (String) throws -> Resolved = { YouTubeTests.wayOutStreams($0) }) -> YouTubeResolver {
+        YouTubeResolver(http: http, music: MusicClient(http: http), region: "US", wayOut: { videoId in
+            asked.note(videoId)
+            return try answer(videoId)
+        })
+    }
+
+    /// Every `player` question is answered with [text], and [once] comes before it.
+    private func answering(_ text: String, status: Int = 200) -> FakeHTTP {
+        let http = FakeHTTP()
+        http.answer("visitor_id", text: visitorAnswer())
+        http.answer("/player", status: status, text: text)
+        return http
+    }
+
+    private func reason(_ resolver: YouTubeResolver, _ videoId: String) async -> LoadFailure.Reason? {
+        do {
+            _ = try await resolver.resolve(videoId)
+            XCTFail("\(videoId) was not to be had")
+            return nil
+        } catch {
+            return (error as? LoadFailure)?.reason
+        }
+    }
+
+    func testTheWayOutIsAskedOnceEveryClientHasFailedAndOnlyThen() async throws {
+        let asked = Tally()
+        let fine = answering(String(decoding: try fixture("player_visionos"), as: UTF8.self))
+        let usual = try await resolver(fine, asked: asked).resolve("a")
+        XCTAssertEqual(usual.via, "visionos")
+        XCTAssertEqual(asked.all, [], "a day like any other")
+        let broken = answering("oops", status: 500)
+        let found = try await resolver(broken, asked: asked).resolve("b")
+        XCTAssertEqual(found.via, "tvhtml5")
+        XCTAssertEqual(asked.all, ["b"])
+        XCTAssertEqual(broken.calls.filter { $0.url.contains("/player") }.count, 3, "the main client twice and the Quest client before it")
+    }
+
+    func testANetworkTakenForARobotIsOnlyThatWhenTheWayOutFailsToo() async throws {
+        let asked = Tally()
+        let http = answering(Self.botCheck)
+        let found = try await resolver(http, asked: asked).resolve("a")
+        XCTAssertEqual(found.via, "tvhtml5", "a television may still be let in")
+        let turned = await reason(resolver(http, asked: asked, wayOut: { _ in throw ScriptFailure(message: "no player") }), "b")
+        XCTAssertEqual(turned, .blocked)
+        XCTAssertEqual(asked.all, ["a", "b"])
+    }
+
+    func testAVideoIsUnplayableOnlyWhenTheWayOutSaysSoAsWell() async throws {
+        let http = answering(Self.gone)
+        let dead = await reason(resolver(http, asked: Tally(), wayOut: { _ in throw ResolveFailure(message: "Video unavailable", unplayable: true, status: "ERROR") }), "a")
+        XCTAssertEqual(dead, .unplayable)
+        // A way out that is itself broken, or taken for a robot, knows nothing of the video
+        let broken = await reason(resolver(http, asked: Tally(), wayOut: { _ in throw ScriptFailure(message: "no player") }), "a")
+        XCTAssertNil(broken, "trying again is worth it")
+        let robot = await reason(resolver(http, asked: Tally(), wayOut: { _ in throw ResolveFailure(message: "not a bot", unplayable: true, status: "LOGIN_REQUIRED") }), "a")
+        XCTAssertNil(robot)
+    }
+
+    func testARemovedVideoAmongSongsThatPlayIsTakenAtItsWordButNotTwoInARow() async throws {
+        let asked = Tally()
+        let http = answering(Self.gone)
+        let plays = Data(try fixture("player_visionos"))
+        let resolver = resolver(http, asked: asked, wayOut: { _ in throw ResolveFailure(message: "Video unavailable", unplayable: true, status: "ERROR") })
+        // Nothing has played yet: it may be the clients that YouTube closed
+        _ = await reason(resolver, "first")
+        XCTAssertEqual(asked.all, ["first"])
+        http.once.append(("/player", 200, plays))
+        _ = try await resolver.resolve("song")
+        var dead = await reason(resolver, "removed")
+        XCTAssertEqual(dead, .unplayable)
+        XCTAssertEqual(asked.all, ["first"], "no work for a video that was simply removed")
+        dead = await reason(resolver, "removed too")
+        XCTAssertEqual(dead, .unplayable)
+        XCTAssertEqual(asked.all, ["first", "removed too"], "with two in a row it is asked, and so it goes on until one plays")
+        _ = await reason(resolver, "and another")
+        XCTAssertEqual(asked.all.count, 3)
+    }
+
+    func testWithoutANetworkTheWayOutIsNotAsked() async throws {
+        let asked = Tally()
+        let offline = await reason(resolver(FakeHTTP(), asked: asked), "a")
+        XCTAssertEqual(offline, .offline)
+        XCTAssertEqual(asked.all, [])
+    }
+
+    func testAVideoWhoseAddressesWereRefusedIsAskedOfTheWayOutFirst() async throws {
+        let asked = Tally()
+        let http = answering(String(decoding: try fixture("player_visionos"), as: UTF8.self))
+        let found = try await resolver(http, asked: asked).resolve("a", refused: true)
+        XCTAssertEqual(found.via, "tvhtml5")
+        XCTAssertEqual(http.calls.count, 0, "the clients would only give another such address")
+        // With no luck there the clients are asked after all, and the way out is not asked twice
+        let usual = try await resolver(http, asked: asked, wayOut: { _ in throw ScriptFailure(message: "no player") }).resolve("b", refused: true)
+        XCTAssertEqual(usual.via, "visionos")
+        XCTAssertEqual(asked.all, ["a", "b"])
+        do {
+            _ = try await resolver(answering("oops", status: 500), asked: asked, wayOut: { _ in throw ScriptFailure(message: "no player") }).resolve("c", refused: true)
+            XCTFail("nobody has it")
+        } catch {
+            XCTAssertEqual(asked.all, ["a", "b", "c"])
+        }
+        XCTAssertTrue(EventLog.shared.lines().contains { $0.contains("W [resolve] c: one address after the other was refused, asking as a television") })
     }
 
     func testAWebSearchGivesVideosWithALengthAndNoLiveStreams() throws {

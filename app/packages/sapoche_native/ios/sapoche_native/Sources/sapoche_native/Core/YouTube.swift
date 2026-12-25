@@ -218,6 +218,8 @@ struct Resolved: Equatable {
     var videos: [VideoSource] = []
     /// What the addresses expect to be fetched as: YouTube checks that the caller is the app they were made for.
     var userAgent = ""
+    /// Which client found them, for the diary.
+    var via = ""
 }
 
 /// Swappable stream source: this device, a home host, etc. The rest of the app only knows this interface.
@@ -225,6 +227,10 @@ protocol StreamResolver {
     /// Up to [limit] videos matching [query], over as many pages as it takes; with [songsOnly] only what YouTube Music lists as songs.
     func search(_ query: String, limit: Int, songsOnly: Bool) async throws -> [TrackInfo]
     func resolve(_ videoId: String) async throws -> Resolved
+
+    /// As [resolve], for a video whose addresses were [refused] one after the other when they were read: another way than
+    /// the one that found them is asked first.
+    func resolve(_ videoId: String, refused: Bool) async throws -> Resolved
 
     /// Playlists matching [query].
     func searchPlaylists(_ query: String, limit: Int) async throws -> [PlaylistRef]
@@ -237,6 +243,10 @@ protocol StreamResolver {
 
     /// What YouTube would complete [query] to while it is being typed.
     func suggest(_ query: String) async throws -> [String]
+}
+
+extension StreamResolver {
+    func resolve(_ videoId: String, refused: Bool) async throws -> Resolved { try await resolve(videoId) }
 }
 
 struct ResolveFailure: Error, LocalizedError {
@@ -277,7 +287,7 @@ enum YoutubeLinks {
         return text
     }
 
-    private static func firstGroup(_ regex: NSRegularExpression, in text: String) -> String? {
+    static func firstGroup(_ regex: NSRegularExpression, in text: String) -> String? {
         guard let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
               let range = Range(match.range(at: 1), in: text) else { return nil }
         return String(text[range])
@@ -286,7 +296,8 @@ enum YoutubeLinks {
 
 /// How this device introduces itself to YouTube. The visionOS app of YouTube is what gives audio streams that
 /// need no sign-in and no proof-of-origin token (the iPhone app's streams break with 403 after their first 8 KB). If
-/// YouTube retires it, this is the one place to change; `androidVR` is what is asked when it has turned us down twice.
+/// YouTube retires it, this is the one place to change; `androidVR` is what is asked when it has turned us down twice, and
+/// `tv` when that has too.
 struct InnertubeClient {
     let name: String
     let id: Int
@@ -316,6 +327,16 @@ struct InnertubeClient {
         userAgent: "com.google.android.apps.youtube.vr.oculus/1.62.27 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip",
         make: "Oculus", androidSdk: 32)
 
+    /// YouTube's page for televisions, on one of Samsung's. Its streams were whole for 65 of 66 songs in five days (measured
+    /// 2026-12-25), but their addresses are locked: only `TvStreams` can ask as it.
+    static let tv = InnertubeClient(
+        name: "TVHTML5", id: 7, version: "5.20260707", model: "UKS9800", osName: "Tizen", osVersion: "2.4.0",
+        userAgent: "Mozilla/5.0 (SMART-TV; Linux; Tizen 2.4.0) AppleWebKit/538.1 (KHTML, like Gecko) Version/2.4.0 TV Safari/538.1",
+        make: "Samsung")
+
+    /// The client in a line of the diary, with the words of the other phones: "visionos", "iosproducer".
+    var via: String { name.lowercased().replacingOccurrences(of: "_", with: "") }
+
     func context(region: String, visitorData: String?) -> [String: Any] {
         var client: [String: Any] = [
             "clientName": name, "clientVersion": version, "deviceMake": make, "deviceModel": model,
@@ -340,25 +361,34 @@ actor YouTubeResolver: StreamResolver {
     private let music: MusicSource
     private let region: String
     private let clients: [InnertubeClient]
+    /// Asked for the streams of a video when none of [clients] has them: see `TvStreams`.
+    private let wayOut: (@Sendable (String) async throws -> Resolved)?
     private let now: @Sendable () -> Date
+    /// How many videos in a row the clients said do not play; one before any did play, as it may be them that YouTube closed.
+    private var turnedDown = 1
     /// An identity asked for in advance, and the ask that is under way for the next one.
     private var spare: (id: String, askedAt: Date)?
     private var refill: Task<Void, Never>?
 
     init(http: HTTPClient = URLSessionHTTP(), music: MusicSource? = nil, region: String = "US",
-         clients: [InnertubeClient] = [.visionOS, .androidVR], now: @escaping @Sendable () -> Date = { Date() }) {
+         clients: [InnertubeClient] = [.visionOS, .androidVR], wayOut: (@Sendable (String) async throws -> Resolved)? = nil,
+         now: @escaping @Sendable () -> Date = { Date() }) {
         self.http = http
         self.music = music ?? MusicClient(region: { region }, http: http)
         self.region = region
         self.clients = clients
+        self.wayOut = wayOut
         self.now = now
     }
 
     // ------------------------------------------------------------------ streams
 
-    func resolve(_ videoId: String) async throws -> Resolved {
+    func resolve(_ videoId: String) async throws -> Resolved { try await resolve(videoId, refused: false) }
+
+    func resolve(_ videoId: String, refused: Bool) async throws -> Resolved {
         var lastProblem = "no answer"
         var lastError: Error?
+        if refused, case .success(let found)? = try await tryWayOut(videoId, "one address after the other was refused") { return found }
         // Every client was told the video does not play: no other try will play it
         var unplayable = true
         // The main client was taken for a robot even with an identity of its own: any other song would be turned away too
@@ -393,10 +423,41 @@ actor YouTubeResolver: StreamResolver {
                 }
             }
         }
+        // A video that every client says does not play is one that does not (removed, private), if the one before it did play.
+        // More of them in a row may be YouTube closing this way of asking
+        let dead = unplayable && !turnedAway
+        let believed = dead && turnedDown == 0
+        if dead { turnedDown += 1 }
+        if !refused, !believed, lastError.map(Self.isOffline) != true {
+            switch try await tryWayOut(videoId, "the usual ways failed (\(lastProblem))") {
+            case .success(let found)?:
+                return found
+            case .failure(let error)?:
+                lastProblem = error.localizedDescription
+                lastError = error
+                if let error = error as? ResolveFailure, error.unplayable, !error.isBotCheck { break }
+                unplayable = false
+            case nil:
+                break
+            }
+        }
         if turnedAway { throw LoadFailure(reason: .blocked, message: "YouTube turns this network away (\(lastProblem))") }
         if unplayable { throw LoadFailure(reason: .unplayable, message: "\(videoId) cannot be played: \(lastProblem)") }
         if let lastError, Self.isOffline(lastError) { throw LoadFailure(reason: .offline, message: "No network to get \(videoId): \(lastProblem)") }
         throw ResolveFailure(message: "Could not get a stream for \(videoId): \(lastProblem)")
+    }
+
+    /// What the way out gives for [videoId], and why it is asked; nil when there is none. Only being cancelled throws.
+    private func tryWayOut(_ videoId: String, _ why: String) async throws -> Result<Resolved, Error>? {
+        guard let wayOut else { return nil }
+        EventLog.w("resolve", "\(videoId): \(why), asking as a television")
+        do {
+            return .success(try await wayOut(videoId))
+        } catch {
+            if error is CancellationError || Task.isCancelled { throw CancellationError() }
+            EventLog.w("resolve", "\(videoId) could not be had as a television: \(error.localizedDescription)")
+            return .failure(error)
+        }
     }
 
     /// One `player` request as [client], and the streams in its answer.
@@ -414,6 +475,8 @@ actor YouTubeResolver: StreamResolver {
         )
         var resolved = try Self.resolved(answer, videoId: videoId)
         resolved.userAgent = client.userAgent
+        resolved.via = client.via
+        turnedDown = 0
         return resolved
     }
 
@@ -468,16 +531,23 @@ actor YouTubeResolver: StreamResolver {
         return answer.at("responseContext", "visitorData").string
     }
 
-    /// The song and its audio streams that an iPhone can play (AAC in an MP4 file), from a `player` answer.
-    static func resolved(_ answer: JSON, videoId: String) throws -> Resolved {
+    /// Throws what a `player` answer says when the video does not play, or when it is live.
+    static func checkPlayable(_ answer: JSON) throws {
         let status = answer.at("playabilityStatus", "status").string
         guard status == "OK" else {
             throw ResolveFailure(message: answer.at("playabilityStatus", "reason").string ?? "The video is not available (\(status ?? "no status"))",
                                  unplayable: true, status: status)
         }
+        if answer.at("videoDetails", "isLive").bool == true || (answer.at("videoDetails", "lengthSeconds").int64 ?? 0) <= 0 {
+            throw ResolveFailure(message: "Live streams cannot be played", unplayable: true)
+        }
+    }
+
+    /// The song and its audio streams that an iPhone can play (AAC in an MP4 file), from a `player` answer.
+    static func resolved(_ answer: JSON, videoId: String) throws -> Resolved {
+        try checkPlayable(answer)
         let details = answer.at("videoDetails")
         let length = details.at("lengthSeconds").int64 ?? 0
-        if details.at("isLive").bool == true || length <= 0 { throw ResolveFailure(message: "Live streams cannot be played", unplayable: true) }
 
         let trackLoudness = Self.trackLoudness(answer)
         let sources: [AudioSource] = answer.at("streamingData", "adaptiveFormats").array.compactMap { format in

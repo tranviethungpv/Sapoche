@@ -478,15 +478,30 @@ actor StreamCache {
 
     private static func msSince(_ start: Date) -> Int { Int(Date().timeIntervalSince(start) * 1000) }
 
-    /// Drops the kept address so the next [audio] resolves again.
-    func invalidate(_ videoId: String) {
-        entries[videoId] = nil
+    /// How many addresses of a video were refused when they were read. About one in four is, now and then, and the next one is
+    /// good; three of one song are more likely YouTube closing the way of asking that found them, though it still answers.
+    private var refusals: [String: Int] = [:]
+    private static let maxRefusals = 3
+
+    /// Drops the kept address so the next [audio] resolves again. [error] is what came of reading it.
+    func invalidate(_ videoId: String, after error: Error? = nil) {
+        guard entries.removeValue(forKey: videoId) != nil, let error, !Self.isNetwork(error) else { return }
+        refusals[videoId, default: 0] += 1
+    }
+
+    /// Whether [error] is the network's, as opposed to a server that refused, or that gave what is not the song.
+    private static func isNetwork(_ error: Error) -> Bool {
+        let error = error as NSError
+        return error.domain == NSURLErrorDomain || (error.userInfo[NSUnderlyingErrorKey] as? NSError)?.domain == NSURLErrorDomain
     }
 
     private func resolved(_ videoId: String) async throws -> Resolved {
         if let entry = entries[videoId], Date().timeIntervalSince(entry.at) < Self.maxAge { return entry.resolved }
         if let running = pending[videoId] { return try await running.value }
-        let task = Task { try await resolver.resolve(videoId) }
+        let refused = refusals[videoId, default: 0] >= Self.maxRefusals
+        // Should the other way's address be refused too, the usual one is tried again
+        if refused { refusals[videoId] = nil }
+        let task = Task { try await resolver.resolve(videoId, refused: refused) }
         pending[videoId] = task
         defer { pending[videoId] = nil }
         let started = Date()
@@ -507,8 +522,7 @@ actor StreamCache {
             turnedAwayAt = nil
             EventLog.k("resolve", "YouTube answers this network again")
         }
-        let client = found.userAgent.split(separator: " ").first.map(String.init) ?? "?"
-        log?("\(videoId) resolved in \(Self.msSince(started))ms: itag \(found.best.itag), \(found.all.count) audio, \(found.videos.count) picture, \(client)")
+        log?("\(videoId) resolved in \(Self.msSince(started))ms: itag \(found.best.itag), \(found.all.count) audio, \(found.videos.count) picture, via=\(found.via)")
         entries[videoId] = Entry(resolved: found, at: Date())
         if let db = found.best.loudnessDb { loudnessHeard?(videoId, db) }
         return found
@@ -655,7 +669,7 @@ actor MediaLibrary {
                 problem = error
                 log("\(videoId) attempt \(attempt) failed: \(error.localizedDescription)")
                 // Often a stream address that stopped working: resolve again
-                await streams.invalidate(videoId)
+                await streams.invalidate(videoId, after: error)
                 if attempt < Self.attempts { try await retryPause(Self.retryDelayMs(afterAttempt: attempt)) }
             }
         }
@@ -685,9 +699,10 @@ actor MediaLibrary {
 
     /// Drops the address [videoId] was streamed from, so that the next load resolves it again: an address that stopped
     /// working in the middle of a song (expired, or tied to a network the phone has left) does not mend by being retried.
-    func refresh(_ videoId: String) async {
+    /// [error] is what the player said of it.
+    func refresh(_ videoId: String, after error: Error? = nil) async {
         if LocalMusic.isLocal(videoId) { return }
-        await streams.invalidate(videoId)
+        await streams.invalidate(videoId, after: error)
     }
 
     /// Has where [videoId] streams from found and kept, so that the load of it that follows does not wait for the
@@ -773,7 +788,7 @@ actor MediaLibrary {
             } catch {
                 if error is CancellationError || Task.isCancelled { throw CancellationError() }
                 log("\(videoId) could not be laid out in pieces (attempt \(attempt)): \(error.localizedDescription)")
-                await streams.invalidate(videoId)
+                await streams.invalidate(videoId, after: error)
             }
         }
         return nil
@@ -820,7 +835,7 @@ actor MediaLibrary {
             } catch {
                 if Task.isCancelled { throw CancellationError() }
                 problem = error
-                await streams.invalidate(videoId)
+                await streams.invalidate(videoId, after: error)
             }
         }
         throw problem

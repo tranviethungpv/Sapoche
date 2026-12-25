@@ -32,6 +32,7 @@ import 'data/recap/recap_reminder.dart';
 import 'data/recent_rooms.dart';
 import 'data/recent_searches.dart';
 import 'data/room_controller.dart';
+import 'data/solver_license.dart';
 import 'data/sticker_licenses.dart';
 import 'data/sticker_store.dart';
 import 'data/sync/recap_sync.dart';
@@ -164,6 +165,7 @@ Future<void> main() async {
   AppLog.head(() => 'player motion: ${PlayerMotion.header}');
   AppLog.head(() => 'downloads: ${library.downloaded.length} songs, ${library.downloadedBytes >> 20} MB');
   registerStickerLicenses();
+  registerSolverLicenses();
   // The packs are files of the room server, which the room controller knows the address of
   final stickers = await StickerStore.load(server: () => room.profile.server, cacheFolder: backend.cacheFolder);
   // The library of this phone changes under the person's hand or while the screen is off: the sync looks a few seconds later

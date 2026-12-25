@@ -55,11 +55,12 @@ struct URLSessionHTTP: HTTPClient {
 }
 
 extension HTTPClient {
-    /// POSTs [body] as JSON.
-    func postJSON(_ url: String, body: [String: Any], headers: [String: String] = [:], service: String) async throws -> JSON {
+    /// POSTs [body] as JSON; without [cookies] none are sent, and none are kept.
+    func postJSON(_ url: String, body: [String: Any], headers: [String: String] = [:], service: String, cookies: Bool = true) async throws -> JSON {
         guard let address = URL(string: url) else { throw URLError(.badURL) }
         var request = URLRequest(url: address)
         request.httpMethod = "POST"
+        request.httpShouldHandleCookies = cookies
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         headers.forEach { request.setValue($1, forHTTPHeaderField: $0) }

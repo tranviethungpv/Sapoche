@@ -47,7 +47,8 @@ jobs:
         working-directory: app/packages/sapoche_native
     steps:
       - uses: actions/checkout@v4
-      - run: apt-get update && apt-get install -y libsqlite3-dev
+      # The second is the engine an iPhone has too: the tests run the solver of assets/solver.js in it
+      - run: apt-get update && apt-get install -y libsqlite3-dev libjavascriptcoregtk-4.1-0
       - run: swift test
 
   ipa:

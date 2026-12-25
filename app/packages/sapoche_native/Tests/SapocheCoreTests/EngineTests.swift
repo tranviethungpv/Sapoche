@@ -1724,6 +1724,83 @@ final class FeedsTests: XCTestCase {
         XCTAssertTrue(log.lines.contains("YouTube turns this network away: the run stops, and no try of the songs is used up"), "\(log.lines)")
     }
 
+    /// A resolver with another way of asking: the addresses say which of the two found them.
+    private final class TwoWays: StreamResolver, @unchecked Sendable {
+        let asked = Tally()
+
+        func resolve(_ videoId: String) async throws -> Resolved { try await resolve(videoId, refused: false) }
+        func resolve(_ videoId: String, refused: Bool) async throws -> Resolved {
+            asked.note(refused ? "way out" : "usual")
+            let source = AudioSource(url: "https://\(refused ? "good" : "bad").invalid/\(videoId)", mimeType: "audio/mp4", bitrateKbps: 128, contentLength: 10, itag: 140)
+            return Resolved(track: TrackInfo(videoId: videoId, title: "T", artist: "A", thumbUrl: nil, durationSec: 200), best: source, all: [source], userAgent: "ua")
+        }
+        func search(_ query: String, limit: Int, songsOnly: Bool) async throws -> [TrackInfo] { [] }
+        func searchPlaylists(_ query: String, limit: Int) async throws -> [PlaylistRef] { [] }
+        func playlist(_ playlistId: String, limit: Int) async throws -> Playlist { Playlist(title: "", tracks: []) }
+        func related(_ videoId: String, limit: Int) async throws -> [TrackInfo] { [] }
+        func suggest(_ query: String) async throws -> [String] { [] }
+    }
+
+    func testAVideoWhoseAddressesAreRefusedThreeTimesInARowIsAskedForAnotherWay() async throws {
+        let resolver = TwoWays()
+        let streams = StreamCache(resolver: resolver)
+        let refused = HTTPFailure(status: 403, service: "YouTube")
+        for _ in 0..<3 {
+            _ = try await streams.audio("a")
+            await streams.invalidate("a", after: refused)
+            // Told twice of the same address: the player and the session each do
+            await streams.invalidate("a", after: refused)
+        }
+        _ = try await streams.audio("b")
+        XCTAssertEqual(resolver.asked.all, ["usual", "usual", "usual", "usual"], "another video is not to blame")
+        _ = try await streams.audio("a")
+        XCTAssertEqual(resolver.asked.all.last, "way out")
+        _ = try await streams.audio("a")
+        XCTAssertEqual(resolver.asked.all.count, 5, "and that address is kept")
+        // Refused as well: the usual way has its turn again
+        await streams.invalidate("a", after: refused)
+        _ = try await streams.audio("a")
+        XCTAssertEqual(resolver.asked.all.last, "usual")
+    }
+
+    func testANetworkThatFailsSaysNothingAgainstTheAddresses() async throws {
+        let resolver = TwoWays()
+        let streams = StreamCache(resolver: resolver)
+        let inPlayer = NSError(domain: "AVFoundationErrorDomain", code: -11800, userInfo: [NSUnderlyingErrorKey: NSError(domain: NSURLErrorDomain, code: -1001)])
+        for error in [URLError(.timedOut), URLError(.networkConnectionLost), inPlayer, nil] as [Error?] {
+            _ = try await streams.audio("a")
+            await streams.invalidate("a", after: error)
+        }
+        _ = try await streams.audio("a")
+        XCTAssertEqual(resolver.asked.count("way out"), 0)
+        // What Apple's player says of a piece that was refused
+        for _ in 0..<3 {
+            _ = try await streams.audio("a")
+            await streams.invalidate("a", after: NSError(domain: "CoreMediaErrorDomain", code: -12660))
+        }
+        _ = try await streams.audio("a")
+        XCTAssertEqual(resolver.asked.count("way out"), 1)
+    }
+
+    func testASongPlaysWhenYouTubeRefusesEveryAddressOfTheUsualWay() async throws {
+        struct Refusing: FileFetcher {
+            func fetch(_ url: URL, headers: [String: String], to file: URL) async throws -> Int64 {
+                if url.host == "bad.invalid" { throw HTTPFailure(status: 403, service: "YouTube") }
+                try Data(count: 10).write(to: file)
+                return 10
+            }
+        }
+        let resolver = TwoWays()
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("refused-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let files = MediaFiles(downloadsDir: folder.appendingPathComponent("downloads"), playDir: folder.appendingPathComponent("play"), playLimitBytes: 1 << 20)
+        let media = MediaLibrary(files: files, streams: StreamCache(resolver: resolver), fetcher: Refusing(), retryPause: { _ in })
+        // Three tries are made to bring the song here, and then the player is left to read it from its address
+        let song = try await media.playable("vid00000001")
+        XCTAssertEqual(song.url.host, "good.invalid")
+        XCTAssertEqual(resolver.asked.all, ["usual", "usual", "usual", "way out"])
+    }
+
     func testANetworkYouTubeTurnsAwayIsNotAskedAheadOfATouch() async throws {
         final class Turning: StreamResolver, @unchecked Sendable {
             private let lock = NSLock()

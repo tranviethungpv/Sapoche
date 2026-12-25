@@ -816,7 +816,7 @@ final class AVPlayerEngine: NSObject, PlayerEngine {
             return
         }
         Task { [weak self] in
-            await self?.library.refresh(song.videoId)
+            await self?.library.refresh(song.videoId, after: error)
             self?.onError?(error)
         }
     }
