@@ -55,13 +55,16 @@ extension PlayerPort {
     func warm(_ videoId: String, withVideo: Bool) async {}
 }
 
-/// Why [PlayerPort.prepare] could not load an item. Trying again at once does not help with either.
+/// Why [PlayerPort.prepare] could not load an item. Trying again at once does not help with any of them.
 struct LoadFailure: Error, LocalizedError, Equatable {
     enum Reason: Equatable {
         /// The device has no network, and the song is not on it.
         case offline
         /// YouTube will not play this video: removed, private, blocked here, age restricted, live.
         case unplayable
+        /// YouTube takes this network for a robot and turns away every song, whoever asks. It passes, and another network
+        /// gets through; asking again and again only makes it longer.
+        case blocked
     }
 
     let reason: Reason
@@ -243,8 +246,8 @@ final class GroupSession {
     /// The item whose failed load the person was told about, so that retrying it does not tell them again and again.
     private var reportedFailure: String?
 
-    /// The last song this device could not load is one YouTube will not give out: trying again is no use.
-    private var lastFailureUnplayable = false
+    /// The last song this device could not load is one YouTube will not give out, or not to this network: trying again is no use.
+    private var retryNoUse = false
 
     init(scope: Scope, player: PlayerPort, clock: ClockSync, time: TimeSource? = nil,
          send: @escaping (String) -> Void, log: @escaping (String) -> Void = { _ in }, drift: DriftController = DriftController(),
@@ -772,7 +775,7 @@ final class GroupSession {
             if self.loadedItemId == nil {
                 // Could not load, twice. The room plays on, and this device keeps trying, from a new address, as the play
                 // button would (see `catchUp`); a song nobody can play is left alone
-                guard let item, !self.lastFailureUnplayable else { return }
+                guard let item, !self.retryNoUse else { return }
                 try await self.time.sleep(ms: Self.retryAfterMs)
                 guard !self.solo, self.loadedItemId == nil, self.state?.current?.id == item.id, self.state?.phase == "playing" else { return }
                 await self.player.refresh(item.videoId)
@@ -996,10 +999,11 @@ final class GroupSession {
 
     /// Tells the person, once for each item, that this device could not load it: the room may play on without it.
     private func loadFailed(_ item: QueueItem, _ error: Error) {
-        lastFailureUnplayable = (error as? LoadFailure)?.reason == .unplayable
+        let reason = (error as? LoadFailure)?.reason
+        retryNoUse = reason == .unplayable || reason == .blocked
         if reportedFailure == item.id { return }
         reportedFailure = item.id
-        events.emit(.loadFailed(title: item.title, reason: (error as? LoadFailure)?.reason))
+        events.emit(.loadFailed(title: item.title, reason: reason))
     }
 
     /// Play was pressed while the room plays a song this device does not have (it could not load it, or gave up on a
@@ -1051,8 +1055,8 @@ final class GroupSession {
             try Task.checkCancellation()
             if loadedItemId != nil { break }
             attempt += 1
-            // A song YouTube will not give out will not be given out in five minutes either
-            if lastFailureUnplayable || attempt >= Self.catchUpMaxAttempts {
+            // What YouTube will not give out, or not to this network, it will not a few seconds later either
+            if retryNoUse || attempt >= Self.catchUpMaxAttempts {
                 log("giving up loading '\(item.title)' after \(attempt) attempts")
                 return
             }

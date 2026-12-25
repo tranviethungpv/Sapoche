@@ -644,6 +644,7 @@ void main() {
     for (final code in [
       'load_slow',
       'load_offline',
+      'load_blocked',
       'load_skipped',
       'load_unplayable',
       'load_broken',
@@ -665,6 +666,7 @@ void main() {
     expect(problems.map((p) => p.headline), [
       'Still loading…',
       'No internet',
+      'YouTube is refusing this network',
       'YouTube doesn’t provide this song',
       'YouTube doesn’t provide this song',
       'The connection keeps dropping',
@@ -674,6 +676,7 @@ void main() {
     expect(problems.map((p) => p.detail), [
       '“Blinding Lights” is taking longer than usual because your connection is slow. The app keeps trying.',
       'Press play to hear “Blinding Lights” once you’re back online.',
+      '“Blinding Lights” cannot play because YouTube is turning this network away for now. Try another network, or press play again later.',
       '“Blinding Lights” was removed, is private or is blocked where you are. Skipped to the next song. It is not a fault of your device or the app.',
       '“Blinding Lights” is not available, and neither were the songs before it, so the app stopped skipping. Pick another song.',
       '“Blinding Lights” would not play, even after trying again, so it was skipped. This usually means a weak or unstable connection.',

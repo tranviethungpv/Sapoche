@@ -9,8 +9,8 @@ private final class Clock: @unchecked Sendable {
     var now = Date(timeIntervalSince1970: 1_000)
 }
 
-/// What the log of the servers was told, from whatever thread told it.
-private final class Lines: @unchecked Sendable {
+/// What a log was told, from whatever thread told it.
+final class Lines: @unchecked Sendable {
     private let lock = NSLock()
     private var all: [String] = []
 

@@ -1473,16 +1473,30 @@ class GroupSessionTest {
     }
 
     @Test
-    fun `a room song YouTube will not give out is not tried again by itself`() = runTest {
+    fun `a room song YouTube will not give out, or not to this network, is not tried again by itself`() = runTest {
+        for (reason in listOf(LoadFailure.Reason.UNPLAYABLE, LoadFailure.Reason.BLOCKED)) {
+            val h = harness()
+            h.player.failWith = { LoadFailure(reason, "gone") }
+            h.session.onMessage(state("preparing", epoch = 1))
+            h.session.onMessage(ServerMessage.Prepare(1, 0, item, 0))
+            runCurrent()
+            h.session.onMessage(ServerMessage.Start(1, h.serverNow() + 1500, 0))
+            step(60_000)
+            assertEquals(2, h.player.prepareAttempts, "$reason: the preparation and the load at the start, and no more")
+            assertTrue(h.player.refreshed.isEmpty())
+        }
+    }
+
+    @Test
+    fun `catching up with a room stops asking once YouTube turns the network away`() = runTest {
         val h = harness()
-        h.player.failWith = { LoadFailure(LoadFailure.Reason.UNPLAYABLE, "gone") }
-        h.session.onMessage(state("preparing", epoch = 1))
-        h.session.onMessage(ServerMessage.Prepare(1, 0, item, 0))
-        runCurrent()
-        h.session.onMessage(ServerMessage.Start(1, h.serverNow() + 1500, 0))
+        val seen = mutableListOf<GroupSession.RoomEvent>()
+        backgroundScope.launch { h.session.events.collect { seen += it } }
+        h.player.failWith = { LoadFailure(LoadFailure.Reason.BLOCKED, "not a bot") }
+        h.session.onMessage(twoItemState("playing", epoch = 1, startedAt = h.serverNow() - 10_000))
         step(60_000)
-        assertEquals(2, h.player.prepareAttempts, "the preparation and the load at the start, and no more")
-        assertTrue(h.player.refreshed.isEmpty())
+        assertEquals(1, h.player.prepareAttempts)
+        assertEquals(listOf<GroupSession.RoomEvent>(GroupSession.RoomEvent.LoadFailed("Song", LoadFailure.Reason.BLOCKED)), seen)
     }
 
     @Test

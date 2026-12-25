@@ -842,6 +842,23 @@ final class LocalSessionTests: XCTestCase {
         XCTAssertTrue(h.player.playing)
     }
 
+    func testWhenYouTubeTurnsTheNetworkAwayTheSongIsKeptAskedForOnceAndPlayTriesAgain() async {
+        let h = harness()
+        h.player.failWith = { _ in LoadFailure(reason: .blocked, message: "not a bot") }
+        h.session.add([track(1), track(2)], next: false)
+        await h.step(60_000)
+        XCTAssertEqual(h.problems, [LocalSession.Problem(kind: .blocked, title: "Song 1")], "and nothing about signing in")
+        XCTAssertEqual(h.session.snapshot.value.current?.title, "Song 1", "not skipped: the next song would be turned away as well")
+        XCTAssertEqual(h.player.prepareAttempts, 1, "asking again only makes it last")
+        XCTAssertFalse(h.session.snapshot.value.loading)
+
+        h.player.failWith = nil
+        h.session.play()
+        await h.step()
+        XCTAssertEqual(h.player.loaded?.title, "Song 1")
+        XCTAssertTrue(h.player.playing)
+    }
+
     func testAnyOtherFailureToLoadSaysSoWithWhatWentWrongAndKeepsTheSongWhenThereIsNothingToGoOnTo() async {
         let h = harness()
         h.player.failPrepare = true
@@ -1253,9 +1270,10 @@ final class LocalSessionTests: XCTestCase {
             var draw = SplitMix(seed: UInt64(seed) &+ 1000)
             h.player.failWith = { _ in
                 guard Int(draw.next() % 10) < 4 else { return nil }
-                switch transientOnly ? 0 : Int(draw.next() % 3) {
+                switch transientOnly ? 0 : Int(draw.next() % 4) {
                 case 0: return NSError(domain: "blip", code: 1)
                 case 1: return LoadFailure(reason: .unplayable, message: "gone")
+                case 2: return LoadFailure(reason: .blocked, message: "not a bot")
                 default: return LoadFailure(reason: .offline, message: "no network")
                 }
             }

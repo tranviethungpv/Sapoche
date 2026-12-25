@@ -25,6 +25,7 @@ class DownloaderTest {
     private val broken = mutableSetOf<String>()
     private val gone = mutableSetOf<String>()
     private val offline = mutableSetOf<String>()
+    private val blocked = mutableSetOf<String>()
     private var stopAt: String? = null
 
     private val downloader by lazy {
@@ -33,6 +34,7 @@ class DownloaderTest {
             if (id in broken) throw IOException("no network")
             if (id in gone) throw LoadFailure(LoadFailure.Reason.UNPLAYABLE, "$id cannot be played")
             if (id in offline) throw LoadFailure(LoadFailure.Reason.OFFLINE, "No network to get $id")
+            if (id in blocked) throw LoadFailure(LoadFailure.Reason.BLOCKED, "YouTube turns this network away")
             fetched += id
             id.length * 100L
         })
@@ -84,6 +86,17 @@ class DownloaderTest {
         val result = downloader.drain(waiting = false)
         assertTrue(result.retryLater)
         assertEquals(LibraryStore.QUEUED, store.downloads().single().state)
+    }
+
+    @Test
+    fun aNetworkYouTubeTurnsAwayStopsTheRunAndNoTryOfTheSongsIsUsedUp() = runTest {
+        blocked += "bb"
+        store.requestDownloads(listOf(song("a"), song("bb"), song("c")))
+        repeat(5) { assertTrue(downloader.drain(waiting = false).retryLater) }
+        assertEquals("nothing is asked for after the one turned away", listOf("a"), fetched)
+        assertEquals(LibraryStore.QUEUED, store.downloads().first { it.track.videoId == "bb" }.state)
+        blocked.clear()
+        assertEquals(2, downloader.drain(waiting = false).done)
     }
 
     @Test

@@ -260,6 +260,35 @@ final class YouTubeTests: XCTestCase {
         XCTAssertFalse(flaky.playerNames.contains("IOS_PRODUCER"), "\(flaky.playerNames)")
     }
 
+    func testANetworkTheMainClientIsTurnedAwayFromTwiceIsNotAFaultOfTheVideo() async throws {
+        let http = FakeHTTP()
+        http.numberedVisitors = true
+        let botCheck = #"{"playabilityStatus":{"status":"LOGIN_REQUIRED","reason":"Sign in to confirm you're not a bot"}}"#
+        let flaky = FlakyHTTP(base: http, answers: [botCheck, botCheck, botCheck], counter: Collected())
+        do {
+            _ = try await YouTubeResolver(http: flaky, music: MusicClient(http: http), region: "US").resolve("x")
+            XCTFail("expected a failure")
+        } catch {
+            XCTAssertEqual((error as? LoadFailure)?.reason, .blocked, "\(error)")
+        }
+        XCTAssertEqual(flaky.playerNames, ["VISIONOS", "VISIONOS", "ANDROID_VR"])
+    }
+
+    func testABotCheckOfTheQuestClientAloneSaysNothingAboutTheNetwork() async throws {
+        let http = FakeHTTP()
+        http.numberedVisitors = true
+        // YouTube asks that client for a sign-in from many networks that are fine; the video has an age limit
+        let age = #"{"playabilityStatus":{"status":"LOGIN_REQUIRED","reason":"Sign in to confirm your age"}}"#
+        let botCheck = #"{"playabilityStatus":{"status":"LOGIN_REQUIRED","reason":"Sign in to confirm you're not a bot"}}"#
+        let flaky = FlakyHTTP(base: http, answers: [age, age, botCheck], counter: Collected())
+        do {
+            _ = try await YouTubeResolver(http: flaky, music: MusicClient(http: http), region: "US").resolve("x")
+            XCTFail("expected a failure")
+        } catch {
+            XCTAssertEqual((error as? LoadFailure)?.reason, .unplayable, "\(error)")
+        }
+    }
+
     func testTheQuestClientIntroducesItselfAsAQuest() {
         let client = try! XCTUnwrap(InnertubeClient.androidVR.context(region: "US", visitorData: "V")["client"] as? [String: Any])
         XCTAssertEqual(client["clientName"] as? String, "ANDROID_VR")

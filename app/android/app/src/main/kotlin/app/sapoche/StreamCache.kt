@@ -24,6 +24,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.schabi.newpipe.extractor.exceptions.ContentNotAvailableException
 import org.schabi.newpipe.extractor.exceptions.ContentNotSupportedException
+import org.schabi.newpipe.extractor.exceptions.SignInConfirmNotBotException
 import java.io.IOException
 import java.io.InterruptedIOException
 import java.net.ConnectException
@@ -141,6 +142,12 @@ class StreamCache(
     fun videoUrl(videoId: String, itag: Int): String =
         entry(videoId).videos.firstOrNull { it.itag == itag }?.url ?: throw IOException("$videoId has no picture stream $itag")
 
+    /** When YouTube last turned this network away (see [LoadFailure.Reason.BLOCKED]); 0 when it answers. */
+    @Volatile private var turnedAwayAtMs = 0L
+
+    /** Asking ahead of a touch would only make YouTube turn this network away for longer. */
+    private fun keepsQuiet() = System.currentTimeMillis() - turnedAwayAtMs < QUIET_MS
+
     private val warmLock = Any()
     private var warmQueue: List<String> = emptyList()
     private var warming = false
@@ -150,7 +157,7 @@ class StreamCache(
      * next step: the touch then waits for the resolve that is running instead of starting its own, or finds the streams
      * kept. One at a time because a lookup that runs beside others takes several times as long (nine at once took 6 to 9
      * seconds each, against 2 to 4 alone). A newer list replaces what has not been started; a failure is only forgotten,
-     * and the touch tries again.
+     * and the touch tries again. Nothing is asked for a while after YouTube turned this network away.
      */
     fun warm(videoIds: List<String>) {
         synchronized(warmLock) {
@@ -160,7 +167,7 @@ class StreamCache(
         }
         scope.launch {
             try {
-                while (true) {
+                while (!keepsQuiet()) {
                     val next = synchronized(warmLock) {
                         warmQueue.firstOrNull().also { warmQueue = warmQueue.drop(1) }
                     } ?: break
@@ -217,6 +224,10 @@ class StreamCache(
             var waited = false
             try {
                 val resolved = resolver.resolve(videoId)
+                if (turnedAwayAtMs != 0L) {
+                    turnedAwayAtMs = 0
+                    EventLog.k("resolve", "YouTube answers this network again")
+                }
                 val entry = Entry(resolved.best, resolved.all, resolved.videos, System.currentTimeMillis(), resolved.track.durationSec * 1000L)
                 if (resolved.via == InnertubePlayer.VIA) {
                     // Most addresses of the app API are whole (one in four was not on 2026-12-25), so the song starts at once
@@ -240,6 +251,12 @@ class StreamCache(
                 // Removed, private, blocked in this country, age restricted, live: no try will play it
                 if (e is ContentNotAvailableException || e is ContentNotSupportedException) {
                     throw LoadFailure(LoadFailure.Reason.UNPLAYABLE, "$videoId cannot be played ($lastProblem)", e)
+                }
+                // Both ways of asking were taken for a robot's: the next try would be too, and so would any other song
+                if (e is SignInConfirmNotBotException) {
+                    turnedAwayAtMs = System.currentTimeMillis()
+                    EventLog.w("resolve", "YouTube turns this network away: nothing is looked up ahead for ${QUIET_MS / 60_000} minutes")
+                    throw LoadFailure(LoadFailure.Reason.BLOCKED, "YouTube turns this network away ($lastProblem)", e)
                 }
                 // Without a network every try fails at once: a network that is only changing gets a moment
                 if (isOffline(e) && attempt < MAX_ATTEMPTS) {
@@ -292,6 +309,7 @@ class StreamCache(
         const val MAX_ATTEMPTS = 3
         const val MAX_AGE_MS = 4 * 60 * 60 * 1000L
         const val OFFLINE_RETRY_MS = 500L
+        const val QUIET_MS = 10 * 60 * 1000L
 
         /** How long to wait after the [attempt]th try that failed, and a little more at random so that tries do not move in step. */
         fun retryDelayMs(attempt: Int, random: Random = Random.Default): Long = RETRY_DELAYS_MS[(attempt - 1).coerceIn(0, RETRY_DELAYS_MS.lastIndex)] + random.nextLong(0, 300)

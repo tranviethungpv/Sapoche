@@ -71,7 +71,7 @@ interface PlayerPort {
     var onError: ((Exception) -> Unit)?
 }
 
-/** Why [PlayerPort.prepare] could not load an item. Trying again at once does not help with either. */
+/** Why [PlayerPort.prepare] could not load an item. Trying again at once does not help with any of them. */
 class LoadFailure(val reason: Reason, message: String, cause: Throwable? = null) : java.io.IOException(message, cause) {
     enum class Reason {
         /** The device has no network, and the song is not on it. */
@@ -79,6 +79,12 @@ class LoadFailure(val reason: Reason, message: String, cause: Throwable? = null)
 
         /** YouTube will not play this video: removed, private, blocked here, age restricted, live. */
         UNPLAYABLE,
+
+        /**
+         * YouTube takes this network for a robot and turns away every song, whoever asks. It passes, and another network
+         * gets through; asking again and again only makes it longer.
+         */
+        BLOCKED,
     }
 
     companion object {
@@ -277,8 +283,8 @@ class GroupSession(
     /** The item whose failed load the person was told about, so that retrying it does not tell them again and again. */
     private var reportedFailure: String? = null
 
-    /** The last song this device could not load is one YouTube will not give out: trying again is no use. */
-    private var lastFailureUnplayable = false
+    /** The last song this device could not load is one YouTube will not give out, or not to this network: trying again is no use. */
+    private var retryNoUse = false
 
     init {
         player.onEnded = {
@@ -784,7 +790,7 @@ class GroupSession(
             if (loadedItemId == null) {
                 // Could not load, twice. The room plays on, and this device keeps trying, from a new address, as the play
                 // button would (see [catchUp]); a song nobody can play is left alone
-                if (item == null || lastFailureUnplayable) return@launch
+                if (item == null || retryNoUse) return@launch
                 delay(RETRY_AFTER_MS)
                 if (solo || loadedItemId != null || state?.current?.id != item.id || state?.phase != "playing") return@launch
                 player.refresh(item.videoId)
@@ -1007,7 +1013,7 @@ class GroupSession(
 
     /** Tells the person, once for each item, that this device could not load it: the room may play on without it. */
     private fun loadFailed(item: QueueItem, error: Exception) {
-        lastFailureUnplayable = LoadFailure.of(error)?.reason == LoadFailure.Reason.UNPLAYABLE
+        retryNoUse = LoadFailure.of(error)?.reason.let { it == LoadFailure.Reason.UNPLAYABLE || it == LoadFailure.Reason.BLOCKED }
         if (reportedFailure == item.id) return
         reportedFailure = item.id
         _events.tryEmit(RoomEvent.LoadFailed(item.title, LoadFailure.of(error)?.reason))
@@ -1067,9 +1073,9 @@ class GroupSession(
             val guessed = clock.toServer(nowMs()) - startedAt + health.loadMs
             loadPaused(item, guessed.coerceAtLeast(0))
             if (loadedItemId != null) break
-            // A song YouTube will not give out will not be given out in five minutes either
+            // What YouTube will not give out, or not to this network, it will not a few seconds later either
             attempt++
-            if (lastFailureUnplayable || attempt >= CATCH_UP_MAX_ATTEMPTS) {
+            if (retryNoUse || attempt >= CATCH_UP_MAX_ATTEMPTS) {
                 log("giving up loading '${item.title}' after $attempt attempts")
                 return
             }

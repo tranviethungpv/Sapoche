@@ -934,6 +934,24 @@ class LocalSessionTest {
     }
 
     @Test
+    fun `when YouTube turns the network away the song is kept, asked for once, and play tries again`() = runTest {
+        val h = harness()
+        h.player.failWith = { LoadFailure(LoadFailure.Reason.BLOCKED, "not a bot") }
+        h.session.add(listOf(track(1), track(2)), next = false)
+        step(60_000)
+        assertEquals(listOf(LocalSession.Problem(LocalSession.Problem.Kind.BLOCKED, "Song 1")), h.problems)
+        assertEquals("Song 1", h.session.snapshot.value.current?.title, "not skipped: the next song would be turned away as well")
+        assertEquals(1, h.player.prepareAttempts, "asking again only makes it last")
+        assertFalse(h.session.snapshot.value.loading)
+
+        h.player.failWith = null
+        h.session.play()
+        step()
+        assertEquals("Song 1", h.player.loaded?.title)
+        assertTrue(h.player.playing)
+    }
+
+    @Test
     fun `any other failure to load says so and keeps the song when there is nothing to go on to`() = runTest {
         val h = harness()
         h.player.failPrepare = true
@@ -1376,6 +1394,7 @@ class LocalSessionTest {
                 { _: QueueItem -> java.io.IOException("blip") },
                 { _: QueueItem -> LoadFailure(LoadFailure.Reason.UNPLAYABLE, "gone") },
                 { _: QueueItem -> LoadFailure(LoadFailure.Reason.OFFLINE, "no network") },
+                { _: QueueItem -> LoadFailure(LoadFailure.Reason.BLOCKED, "not a bot") },
             )
             h.player.failWith = { item -> if (random.nextInt(10) < 4) kinds[if (transientOnly) 0 else random.nextInt(kinds.size)](item) else null }
             h.session.add((1..8).map(::track), next = false)

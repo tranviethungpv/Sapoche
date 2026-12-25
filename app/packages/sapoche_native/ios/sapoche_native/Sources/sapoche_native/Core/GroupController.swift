@@ -1450,6 +1450,7 @@ final class GroupController {
         switch reason {
         case .offline: return LocalSession.Problem.Kind.offline.rawValue
         case .unplayable: return LocalSession.Problem.Kind.unplayable.rawValue
+        case .blocked: return LocalSession.Problem.Kind.blocked.rawValue
         case nil: return LocalSession.Problem.Kind.failed.rawValue
         }
     }

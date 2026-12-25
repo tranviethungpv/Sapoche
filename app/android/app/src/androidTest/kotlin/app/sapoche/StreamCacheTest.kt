@@ -9,20 +9,24 @@ import app.sapoche.core.ProbeResult
 import app.sapoche.core.Resolved
 import app.sapoche.core.StreamResolver
 import app.sapoche.core.TrackInfo
+import app.sapoche.sync.LoadFailure
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.schabi.newpipe.extractor.exceptions.SignInConfirmNotBotException
 import java.util.concurrent.atomic.AtomicInteger
 
 class StreamCacheTest {
 
     private class Resolver(private val via: String) : StreamResolver {
         val asked = AtomicInteger()
+        @Volatile var turnedAway = false
 
         override suspend fun resolve(videoId: String): Resolved {
             val n = asked.incrementAndGet()
+            if (turnedAway) throw SignInConfirmNotBotException("not a bot")
             val source = AudioSource("https://example.invalid/$videoId/$n", "M4A", 128, 1000, 140)
             return Resolved(TrackInfo(videoId, "t", "a", null, 60), source, listOf(source), 1, via = via)
         }
@@ -98,5 +102,28 @@ class StreamCacheTest {
             return
         }
         throw AssertionError("a broken address must not be handed out")
+    }
+
+    @Test
+    fun aNetworkYouTubeTurnsAwayIsAskedOnceASongAndNothingIsLookedUpAhead() {
+        val resolver = Resolver(InnertubePlayer.VIA)
+        val gate = Gate()
+        gate.release.complete(Unit)
+        val cache = StreamCache(resolver, gate)
+        resolver.turnedAway = true
+        val failure = runCatching { cache.get("a") }.exceptionOrNull()
+        assertEquals(LoadFailure.Reason.BLOCKED, LoadFailure.of(failure)?.reason)
+        assertEquals("not three times", 1, resolver.asked.get())
+
+        cache.warm(listOf("b", "c"))
+        Thread.sleep(300)
+        assertEquals("songs nobody has touched wait", 1, resolver.asked.get())
+
+        // A song that is asked for by hand is tried, and once one gets through the rest is as before
+        resolver.turnedAway = false
+        assertEquals("https://example.invalid/d/2", cache.get("d"))
+        cache.warm(listOf("b"))
+        repeat(100) { if (resolver.asked.get() < 3) Thread.sleep(20) }
+        assertEquals(3, resolver.asked.get())
     }
 }

@@ -54,8 +54,8 @@ class Notice {
 }
 
 /// Why this device's own player did not start or go on with a song, for a notice with a picture: [code] is what happened
-/// (`load_slow`, `load_offline`, `load_skipped`, `load_unplayable`, `load_broken`, `load_failed`), [headline] says it in a
-/// few words and [detail] what it means for the person and what to do.
+/// (`load_slow`, `load_offline`, `load_blocked`, `load_skipped`, `load_unplayable`, `load_broken`, `load_failed`),
+/// [headline] says it in a few words and [detail] what it means for the person and what to do.
 class PlayProblem {
   const PlayProblem(this.code, this.headline, this.detail);
 
@@ -901,6 +901,7 @@ class RoomController extends ChangeNotifier {
   static const _playProblemCodes = {
     'load_slow',
     'load_offline',
+    'load_blocked',
     'load_skipped',
     'load_unplayable',
     'load_broken',

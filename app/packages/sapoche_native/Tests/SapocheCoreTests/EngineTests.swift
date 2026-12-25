@@ -1702,6 +1702,68 @@ final class FeedsTests: XCTestCase {
         XCTAssertEqual(states, ["queued"])
     }
 
+    func testANetworkYouTubeTurnsAwayStopsTheRunAndNoTryOfTheSongsIsUsedUp() async throws {
+        let store = try LibraryStore(path: ":memory:")
+        func song(_ id: String) -> TrackRef { TrackRef(videoId: id, title: id, artist: "", thumb: nil, durMs: 1000) }
+        try await store.requestDownloads([song("a"), song("bb"), song("c")])
+        let attempts = Collected2()
+        let log = Lines()
+        let downloader = Downloader(store: store, fetch: { id in
+            await attempts.add(id)
+            if id == "bb" { throw LoadFailure(reason: .blocked, message: "not a bot") }
+            return 5
+        }, log: { log.add($0) }, pause: { _ in })
+        for _ in 0..<5 {
+            let result = try await downloader.drain(waiting: false)
+            XCTAssertTrue(result.retryLater)
+        }
+        let tried = await attempts.items
+        XCTAssertEqual(tried, ["a", "bb", "bb", "bb", "bb", "bb"], "once a run, and nothing after the one turned away")
+        let states = try await store.downloads().map { "\($0.track.videoId) \($0.state)" }
+        XCTAssertEqual(Set(states), ["a done", "bb queued", "c queued"])
+        XCTAssertTrue(log.lines.contains("YouTube turns this network away: the run stops, and no try of the songs is used up"), "\(log.lines)")
+    }
+
+    func testANetworkYouTubeTurnsAwayIsNotAskedAheadOfATouch() async throws {
+        final class Turning: StreamResolver, @unchecked Sendable {
+            private let lock = NSLock()
+            private var away = true
+            private var ids: [String] = []
+            var asked: [String] { lock.lock(); defer { lock.unlock() }; return ids }
+            func answer() { lock.lock(); away = false; lock.unlock() }
+
+            func resolve(_ videoId: String) async throws -> Resolved {
+                let turned: Bool = { lock.lock(); defer { lock.unlock() }; ids.append(videoId); return away }()
+                if turned { throw LoadFailure(reason: .blocked, message: "not a bot") }
+                let source = AudioSource(url: "https://example.invalid/\(videoId)", mimeType: "audio/mp4", bitrateKbps: 128, contentLength: 10, itag: 140)
+                return Resolved(track: TrackInfo(videoId: videoId, title: "T", artist: "A", thumbUrl: nil, durationSec: 200), best: source, all: [source], userAgent: "ua")
+            }
+            func search(_ query: String, limit: Int, songsOnly: Bool) async throws -> [TrackInfo] { [] }
+            func searchPlaylists(_ query: String, limit: Int) async throws -> [PlaylistRef] { [] }
+            func playlist(_ playlistId: String, limit: Int) async throws -> Playlist { Playlist(title: "", tracks: []) }
+            func related(_ videoId: String, limit: Int) async throws -> [TrackInfo] { [] }
+            func suggest(_ query: String) async throws -> [String] { [] }
+        }
+        let resolver = Turning()
+        let streams = StreamCache(resolver: resolver)
+        do {
+            _ = try await streams.audio("a")
+            XCTFail("expected a failure")
+        } catch {
+            XCTAssertEqual((error as? LoadFailure)?.reason, .blocked)
+        }
+        await streams.warm(["b", "c"])
+        try await Task.sleep(nanoseconds: 200_000_000)
+        XCTAssertEqual(resolver.asked, ["a"], "songs nobody has touched wait")
+
+        // A song that is asked for by hand is tried, and once one gets through the rest is as before
+        resolver.answer()
+        _ = try await streams.audio("d")
+        await streams.warm(["b", "c"])
+        for _ in 0..<100 where resolver.asked.count < 4 { try await Task.sleep(nanoseconds: 20_000_000) }
+        XCTAssertEqual(resolver.asked, ["a", "d", "b", "c"])
+    }
+
     func testWithoutInternetTheRunStopsAndNoTryOfTheSongsIsUsedUp() async throws {
         let store = try LibraryStore(path: ":memory:")
         func song(_ id: String) -> TrackRef { TrackRef(videoId: id, title: id, artist: "", thumb: nil, durMs: 1000) }

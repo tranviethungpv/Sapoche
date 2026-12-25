@@ -123,6 +123,8 @@ final class LocalSession {
             case slow = "load_slow"
             /// Could not load it: the device has no network. Play tries again.
             case offline = "load_offline"
+            /// Could not load it: YouTube turns this network away for now, see `LoadFailure.Reason.blocked`. Play tries again.
+            case blocked = "load_blocked"
             /// YouTube will not give the song out (removed, private, blocked where the person is): the next song plays instead.
             case skipped = "load_skipped"
             /// The stream kept breaking while it played, which is the connection and not the song: the next song plays instead.
@@ -909,8 +911,8 @@ final class LocalSession {
                     self.log("could not load '\(loaded.title)': \(error.localizedDescription)")
                     // Nothing goes on loading in the background, and nothing starts later by itself
                     self.player.stop()
-                    // A failure that is neither "YouTube will not give it out" nor "no network" is often a blip: the person
-                    // who wants to hear the song gets one more try from a new stream address before it counts as failed
+                    // A failure whose reason is not known is often a blip: the person who wants to hear the song gets one
+                    // more try from a new stream address before it counts as failed
                     if !retried, (error as? LoadFailure) == nil, self.playOnLoad {
                         retried = true
                         self.log("trying '\(loaded.title)' once more in \(Self.retryAfterMs)ms")
@@ -941,6 +943,9 @@ final class LocalSession {
         switch (error as? LoadFailure)?.reason {
         case .offline:
             problem(Problem(kind: .offline, title: item.title, detail: detail))
+        case .blocked:
+            // Every other song would be turned away as well
+            problem(Problem(kind: .blocked, title: item.title))
         case .unplayable:
             skippedInARow += 1
             if skippedInARow < Self.maxSkippedInARow {

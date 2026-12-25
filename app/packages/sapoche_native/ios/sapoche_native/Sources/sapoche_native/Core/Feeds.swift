@@ -1012,6 +1012,8 @@ actor Downloader {
         case noSpace
         /// There is no internet: it is not the song's fault, so no try is used up, and the other songs would fail as well.
         case offline
+        /// YouTube turns this network away for now: the same goes for it.
+        case blocked
         /// A hiccup of the network or of YouTube's: worth another go in a moment.
         case transient
     }
@@ -1021,6 +1023,7 @@ actor Downloader {
         if reason == .unplayable { return .unavailable }
         if Self.noSpace(error) { return .noSpace }
         if reason == .offline || !online() { return .offline }
+        if reason == .blocked { return .blocked }
         return .transient
     }
 
@@ -1090,17 +1093,18 @@ actor Downloader {
                         continue songs
                     }
                     log("could not download \(videoId): \(error.localizedDescription)")
-                    switch why(error) {
+                    let why = why(error)
+                    switch why {
                     case .unavailable:
                         // A video YouTube will not give out is the same on every try: it says so now instead of after three
                         log("\(videoId) is not available from YouTube: marked, not tried again")
                         failedNow.insert(videoId)
                         try await store.markUnavailable(videoId)
-                    case .offline:
+                    case .offline, .blocked:
                         // The run stops where it is: every other song would meet the same, and a try used up on each would
                         // leave them all failed for want of a network that comes back. They stay on the list, and the job is
                         // asked to run again
-                        log("no internet: the run stops, and no try of the songs is used up")
+                        log("\(why == .offline ? "no internet" : "YouTube turns this network away"): the run stops, and no try of the songs is used up")
                         retryLater = true
                         break songs
                     case .noSpace:

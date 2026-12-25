@@ -300,6 +300,7 @@ const appleScreens = {
 final shotScreens = <ShotScreen>[
   _notice('slow', 'load_slow'),
   _notice('offline', 'load_offline'),
+  _notice('blocked', 'load_blocked'),
   _notice('skipped', 'load_skipped'),
   _notice('unplayable', 'load_unplayable'),
   _notice('broken', 'load_broken'),

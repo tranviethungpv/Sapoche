@@ -1651,6 +1651,7 @@ class GroupController(
     private fun loadFailureCode(reason: LoadFailure.Reason?): String = when (reason) {
         LoadFailure.Reason.OFFLINE -> LocalSession.Problem.Kind.OFFLINE.code
         LoadFailure.Reason.UNPLAYABLE -> LocalSession.Problem.Kind.UNPLAYABLE.code
+        LoadFailure.Reason.BLOCKED -> LocalSession.Problem.Kind.BLOCKED.code
         null -> LocalSession.Problem.Kind.FAILED.code
     }
 

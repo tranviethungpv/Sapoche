@@ -246,6 +246,10 @@ struct ResolveFailure: Error, LocalizedError {
     /// The `playabilityStatus` YouTube gave, when it said the video does not play.
     var status: String?
 
+    /// YouTube takes this network for a robot, whatever the video. An age limit and a private video ask for a sign-in too, so
+    /// it is the words that tell; they come in the language asked for, which is always English.
+    var isBotCheck: Bool { status == "LOGIN_REQUIRED" && message.contains("a bot") }
+
     var errorDescription: String? { message }
 }
 
@@ -357,6 +361,8 @@ actor YouTubeResolver: StreamResolver {
         var lastError: Error?
         // Every client was told the video does not play: no other try will play it
         var unplayable = true
+        // The main client was taken for a robot even with an identity of its own: any other song would be turned away too
+        var turnedAway = false
         // The first try is the one that takes the identity asked for in advance; the main client has a second one, after
         // anything went wrong, that asks for its own; the other clients are tried only after that
         for (attempt, client) in ([clients[0]] + clients).enumerated() {
@@ -369,6 +375,7 @@ actor YouTubeResolver: StreamResolver {
                 lastProblem = error.localizedDescription
                 lastError = error
                 if (error as? ResolveFailure)?.unplayable != true { unplayable = false }
+                if attempt == 1 { turnedAway = (error as? ResolveFailure)?.isBotCheck == true }
                 // A "Made for Kids" video is turned down as UNPLAYABLE by the clients above, which no second ask changes; the
                 // Studio client is asked at once, and when it turns the video down too, nothing else will play it
                 if attempt == 0, (error as? ResolveFailure)?.status == "UNPLAYABLE" {
@@ -386,6 +393,7 @@ actor YouTubeResolver: StreamResolver {
                 }
             }
         }
+        if turnedAway { throw LoadFailure(reason: .blocked, message: "YouTube turns this network away (\(lastProblem))") }
         if unplayable { throw LoadFailure(reason: .unplayable, message: "\(videoId) cannot be played: \(lastProblem)") }
         if let lastError, Self.isOffline(lastError) { throw LoadFailure(reason: .offline, message: "No network to get \(videoId): \(lastProblem)") }
         throw ResolveFailure(message: "Could not get a stream for \(videoId): \(lastProblem)")

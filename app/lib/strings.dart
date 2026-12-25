@@ -2387,6 +2387,10 @@ abstract final class S {
   static String loadHead(String code) => switch (code) {
     'load_slow' => _t('Still loading…', 'Vẫn đang tải…'),
     'load_offline' => _t('No internet', 'Không có mạng'),
+    'load_blocked' => _t(
+      'YouTube is refusing this network',
+      'YouTube đang từ chối mạng này',
+    ),
     'load_skipped' || 'load_unplayable' => _t(
       'YouTube doesn’t provide this song',
       'YouTube không cung cấp bài này',
@@ -2405,6 +2409,10 @@ abstract final class S {
     'load_offline' => _t(
       'Press play to hear “$title” once you’re back online.',
       'Khi có mạng, bấm phát để nghe “$title”.',
+    ),
+    'load_blocked' => _t(
+      '“$title” cannot play because YouTube is turning this network away for now. Try another network, or press play again later.',
+      '“$title” chưa phát được vì YouTube tạm thời từ chối mạng này. Hãy đổi sang mạng khác, hoặc lát nữa bấm phát lại.',
     ),
     'load_skipped' => _t(
       '“$title” was removed, is private or is blocked where you are. Skipped to the next song. It is not a fault of your device or the app.',

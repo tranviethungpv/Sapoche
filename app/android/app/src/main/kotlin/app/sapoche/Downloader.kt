@@ -52,6 +52,9 @@ class Downloader(
         /** There is no internet: it is not the song's fault, so no try is used up, and the other songs would fail as well. */
         OFFLINE,
 
+        /** YouTube turns this network away for now: the same goes for it. */
+        BLOCKED,
+
         /** A hiccup of the network or of YouTube's: worth another go in a moment. */
         TRANSIENT,
     }
@@ -60,6 +63,7 @@ class Downloader(
         LoadFailure.of(e)?.reason == LoadFailure.Reason.UNPLAYABLE -> Why.UNAVAILABLE
         noSpace(e) -> Why.NO_SPACE
         LoadFailure.of(e)?.reason == LoadFailure.Reason.OFFLINE || !online() -> Why.OFFLINE
+        LoadFailure.of(e)?.reason == LoadFailure.Reason.BLOCKED -> Why.BLOCKED
         else -> Why.TRANSIENT
     }
 
@@ -120,7 +124,7 @@ class Downloader(
                         continue
                     }
                     log("could not download $videoId: ${e.javaClass.simpleName}: ${e.message}")
-                    when (why(e)) {
+                    when (val why = why(e)) {
                         // A video YouTube will not give out is the same on every try: it says so now instead of after three
                         Why.UNAVAILABLE -> {
                             log("$videoId is not available from YouTube: marked, not tried again")
@@ -130,8 +134,8 @@ class Downloader(
                         // The run stops where it is: every other song would meet the same, and a try used up on each would
                         // leave them all failed for want of a network that comes back. They stay on the list, and the job
                         // is asked to run again
-                        Why.OFFLINE -> {
-                            log("no internet: the run stops, and no try of the songs is used up")
+                        Why.OFFLINE, Why.BLOCKED -> {
+                            log("${if (why == Why.OFFLINE) "no internet" else "YouTube turns this network away"}: the run stops, and no try of the songs is used up")
                             retryLater = true
                             break
                         }

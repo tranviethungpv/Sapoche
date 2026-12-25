@@ -447,13 +447,21 @@ actor StreamCache {
         try await resolved(videoId).track
     }
 
+    /// When YouTube last turned this network away (see `LoadFailure.Reason.blocked`); nil when it answers.
+    private var turnedAwayAt: Date?
+    private static let quietFor: TimeInterval = 10 * 60
+
+    /// Asking ahead of a touch would only make YouTube turn this network away for longer.
+    private var keepsQuiet: Bool { turnedAwayAt.map { Date().timeIntervalSince($0) < Self.quietFor } ?? false }
+
     private var warmQueue: [String] = []
     private var warming = false
 
     /// Resolves [videoIds] in the background, one at a time and in order, as a touch on the first of them is the likely
     /// next step: the touch then waits for the resolve that is running instead of starting its own, or finds it kept.
     /// One at a time because a lookup beside others takes several times as long. A newer list replaces what has not been
-    /// started; a failure is only forgotten, and the touch tries again.
+    /// started; a failure is only forgotten, and the touch tries again. Nothing is asked for a while after YouTube turned
+    /// this network away.
     func warm(_ videoIds: [String]) {
         warmQueue = videoIds
         if warming { return }
@@ -462,7 +470,7 @@ actor StreamCache {
     }
 
     private func warmLoop() async {
-        while !warmQueue.isEmpty {
+        while !warmQueue.isEmpty, !keepsQuiet {
             _ = try? await resolved(warmQueue.removeFirst())
         }
         warming = false
@@ -489,7 +497,15 @@ actor StreamCache {
             if !(error is CancellationError) {
                 log?("\(videoId) resolve failed after \(Self.msSince(started))ms: \(error.localizedDescription)")
             }
+            if (error as? LoadFailure)?.reason == .blocked {
+                turnedAwayAt = Date()
+                EventLog.w("resolve", "YouTube turns this network away: nothing is looked up ahead for \(Int(Self.quietFor / 60)) minutes")
+            }
             throw error
+        }
+        if turnedAwayAt != nil {
+            turnedAwayAt = nil
+            EventLog.k("resolve", "YouTube answers this network again")
         }
         let client = found.userAgent.split(separator: " ").first.map(String.init) ?? "?"
         log?("\(videoId) resolved in \(Self.msSince(started))ms: itag \(found.best.itag), \(found.all.count) audio, \(found.videos.count) picture, \(client)")

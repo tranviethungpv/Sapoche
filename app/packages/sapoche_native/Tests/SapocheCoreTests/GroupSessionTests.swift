@@ -1261,16 +1261,30 @@ final class GroupSessionTests: XCTestCase {
         XCTAssertEqual(h.player.refreshed, [item.videoId], "the new try asks for a new address")
     }
 
-    func testARoomSongYouTubeWillNotGiveOutIsNotTriedAgainByItself() async {
+    func testARoomSongYouTubeWillNotGiveOutOrNotToThisNetworkIsNotTriedAgainByItself() async {
+        for reason in [LoadFailure.Reason.unplayable, .blocked] {
+            let h = harness()
+            h.player.failWith = { _ in LoadFailure(reason: reason, message: "gone") }
+            h.message(state("preparing", epoch: 1))
+            h.message(prepare(1, item))
+            await h.run()
+            h.message(start(1, h.serverNow() + 1500))
+            await h.step(60_000)
+            XCTAssertEqual(h.player.prepareAttempts, 2, "\(reason): the preparation and the load at the start, and no more")
+            XCTAssertTrue(h.player.refreshed.isEmpty)
+        }
+    }
+
+    func testCatchingUpWithARoomStopsAskingOnceYouTubeTurnsTheNetworkAway() async {
         let h = harness()
-        h.player.failWith = { _ in LoadFailure(reason: .unplayable, message: "gone") }
-        h.message(state("preparing", epoch: 1))
-        h.message(prepare(1, item))
-        await h.run()
-        h.message(start(1, h.serverNow() + 1500))
+        var seen: [GroupSession.RoomEvent] = []
+        let subscription = h.session.events.observe { seen.append($0) }
+        defer { subscription.cancel() }
+        h.player.failWith = { _ in LoadFailure(reason: .blocked, message: "not a bot") }
+        h.message(twoItemState("playing", epoch: 1, startedAt: h.serverNow() - 10_000))
         await h.step(60_000)
-        XCTAssertEqual(h.player.prepareAttempts, 2, "the preparation and the load at the start, and no more")
-        XCTAssertTrue(h.player.refreshed.isEmpty)
+        XCTAssertEqual(h.player.prepareAttempts, 1)
+        XCTAssertEqual(seen, [.loadFailed(title: "Song", reason: .blocked)])
     }
 
     func testAloneASongThatDidNotLoadGetsOneMoreTryFromANewAddress() async {

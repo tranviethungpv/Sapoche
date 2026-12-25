@@ -125,6 +125,9 @@ class LocalSession(
             /** Could not load it: the device has no network. Play tries again. */
             OFFLINE("load_offline"),
 
+            /** Could not load it: YouTube turns this network away for now, see [LoadFailure.Reason.BLOCKED]. Play tries again. */
+            BLOCKED("load_blocked"),
+
             /** YouTube will not give the song out (removed, private, blocked where the person is): the next song plays instead. */
             SKIPPED("load_skipped"),
 
@@ -826,8 +829,8 @@ class LocalSession(
                     log("could not load '${loaded.title}': ${e.message}")
                     // Nothing goes on loading in the background, and nothing starts later by itself
                     player.stop()
-                    // A failure that is neither "YouTube will not give it out" nor "no network" is often a blip: the person
-                    // who wants to hear the song gets one more try from a new stream address before it counts as failed
+                    // A failure whose reason is not known is often a blip: the person who wants to hear the song gets one
+                    // more try from a new stream address before it counts as failed
                     if (!retried && LoadFailure.of(e) == null && playOnLoad) {
                         retried = true
                         log("trying '${loaded.title}' once more in ${RETRY_AFTER_MS}ms")
@@ -858,6 +861,8 @@ class LocalSession(
     private fun loadFailed(item: QueueItem, error: Exception) {
         when (LoadFailure.of(error)?.reason) {
             LoadFailure.Reason.OFFLINE -> problem(Problem(Problem.Kind.OFFLINE, item.title))
+            // Every other song would be turned away as well
+            LoadFailure.Reason.BLOCKED -> problem(Problem(Problem.Kind.BLOCKED, item.title))
             LoadFailure.Reason.UNPLAYABLE -> if (++skippedInARow < MAX_SKIPPED_IN_A_ROW) {
                 problem(Problem(Problem.Kind.SKIPPED, item.title))
                 step(+1, auto = false)

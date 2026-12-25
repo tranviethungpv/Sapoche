@@ -19,6 +19,7 @@ class PlayProblemNote extends StatelessWidget {
   static IconData iconOf(String code) => switch (code) {
     'load_slow' => Icons.hourglass_top_rounded,
     'load_offline' => Icons.wifi_off_rounded,
+    'load_blocked' => Icons.wifi_lock_rounded,
     'load_skipped' || 'load_unplayable' => Icons.music_off_rounded,
     'load_broken' => Icons.signal_wifi_bad_rounded,
     _ => CupertinoIcons.exclamationmark_circle,
