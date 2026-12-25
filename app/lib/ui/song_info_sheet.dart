@@ -17,6 +17,8 @@ import 'widgets/motion.dart';
 /// What is known about a song: who sings it, which album and year, how long it is, how many watched it.
 void showSongInfo(BuildContext context, Track entry, {String? addedBy}) {
   final music = AppScope.of(context).music;
+  final radio = music.radio(entry.videoId);
+  final views = entry.isLocal ? null : music.viewCount(entry);
   showGlassSheet<void>(
     useRootNavigator: true,
     context: context,
@@ -25,8 +27,8 @@ void showSongInfo(BuildContext context, Track entry, {String? addedBy}) {
     builder: (context) => _SongInfo(
       entry: entry,
       addedBy: addedBy,
-      radio: music.radio(entry.videoId),
-      views: entry.isLocal ? null : music.viewCount(entry),
+      radio: radio,
+      views: views,
     ),
   );
 }

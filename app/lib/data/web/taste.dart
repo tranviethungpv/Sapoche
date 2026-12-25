@@ -297,6 +297,28 @@ class Taste {
     return picked;
   }
 
+  /// The songs heard last, the latest first, one per artist, up to [count]: what autoplay starts from once the radio of the
+  /// chosen song has nothing left. Not those of [skip], nor a song left more than heard, asked not to count or blocked.
+  List<TrackRef> recentSeeds(Set<String> skip, {Blocklist block = const Blocklist(), required int count}) {
+    final picked = <TrackRef>[];
+    final artistsTaken = <String>{};
+    for (final s in _heard.toList()..sort((a, b) => b.at.compareTo(a.at))) {
+      if (picked.length >= count) break;
+      final track = s.track;
+      if (skip.contains(track.videoId) ||
+          track.videoId.startsWith(Track.localPrefix) ||
+          songScore(track.videoId) <= 0 ||
+          !block.allows(track) ||
+          dislikes(track.artist) ||
+          isQuiet(track.artist) ||
+          !artistsTaken.add(artistKey(track.artist))) {
+        continue;
+      }
+      picked.add(track);
+    }
+    return picked;
+  }
+
   static const _heardWeight = 1.0;
   static const _likedWeight = 2.5;
   static const _skippedWeight = -1.2;

@@ -25,6 +25,8 @@ actor SuggestionFeed {
     private static let sessionMs: Int64 = 6 * 60 * 60 * 1000
     /// When the radios hold nothing but songs heard this week, songs heard longer ago than this are given again.
     private static let tiredMs: Int64 = 60 * 60 * 1000
+    /// The songs heard lately that one round tries when the chosen song's radio has nothing left.
+    private static let recentTries = 3
 
     private let store: LibraryStore
     private let resolver: StreamResolver
@@ -529,9 +531,44 @@ actor SuggestionFeed {
         } else {
             log(baseSeeds.count > 1 ? "autoplay carries on from the chosen song and the last song heard" : "autoplay carries on from the chosen song")
         }
-        let batch = try await afterMany(seeds, exclude: exclude, count: count, weights: weights, contextTracks: contextTracks, strictOffContext: strict, repCount: repSeeds.count, useSession: true, previousArtist: previous)
+        var batch = try await afterMany(seeds, exclude: exclude, count: count, weights: weights, contextTracks: contextTracks, strictOffContext: strict, repCount: repSeeds.count, useSession: true, previousArtist: previous)
+        if batch.isEmpty {
+            batch = try await fromRecent(used: seeds, exclude: exclude, count: count, contextTracks: contextTracks, previousArtist: previous)
+        }
         noteBatchEnd(anchor, batch)
         return batch
+    }
+
+    /// Up to [count] songs like one the person heard lately, when the radios of [used] have nothing left: many songs left in
+    /// a row use up the radio of the chosen song, and the music would stop. One song is tried at a time, and one that
+    /// gives nothing is not asked again in this session.
+    private func fromRecent(used: [String], exclude: Set<String>, count: Int, contextTracks: [TrackRef], previousArtist: String?) async throws -> [TrackRef] {
+        let skip = session.drySeeds(now: now()).union(used)
+        let recent = try await loadTaste().recentSeeds(skip: skip, block: try await blocklist(), count: Self.recentTries)
+        var failed: [String] = []
+        for seed in recent {
+            let batch: [TrackRef]
+            do {
+                batch = try await afterMany([seed.videoId], exclude: exclude, count: count, contextTracks: contextTracks, useSession: true,
+                                            previousArtist: previousArtist, standIn: seed)
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                failed.append(seed.videoId)
+                continue
+            }
+            if batch.isEmpty {
+                session.ranDry(seed.videoId, now: now())
+                continue
+            }
+            // The network is there, so a radio that failed is that song's own trouble: the next round tries others
+            for id in failed { session.ranDry(id, now: now()) }
+            EventLog.k("suggest", "the chosen song's radio has nothing left: \(batch.count) songs like one heard lately")
+            return batch
+        }
+        if failed.count < recent.count { for id in failed { session.ranDry(id, now: now()) } }
+        EventLog.w("suggest", "autoplay ran dry: nothing left like the chosen song or \(recent.count) heard lately, \(failed.count) radios failed")
+        return []
     }
 
     /// Songs to put in place of autoplay's songs still to come, like [anchor] and [contextTracks], once they left
@@ -592,7 +629,9 @@ actor SuggestionFeed {
                    /// The artist of the song before the first one, so no artist plays twice in a row across two batches (G7).
                    previousArtist: String? = nil,
                    /// What the room likes, from `Suggestions.groupTaste`: it takes half of how much an artist counts (G9).
-                   group: [String: Double] = [:]) async throws -> [TrackRef] {
+                   group: [String: Double] = [:],
+                   /// The one seed when it is a song heard lately in place of the chosen one: the reasons name it, the chips stay.
+                   standIn: TrackRef? = nil) async throws -> [TrackRef] {
         let taste = try await loadTaste()
         let block = try await blocklist()
         let seedWeights = weights ?? seeds.map { _ in 1.0 }
@@ -772,7 +811,7 @@ actor SuggestionFeed {
         let (spread, apart) = oneArtist ? (ranked, 0) : Suggestions.keepApart(ranked, previousArtist: previousArtist, within: count)
         let picked = Array(spread.prefix(count))
         // Why each song is there, for the line under it in Up Next; the codes are told, never logged (G10)
-        let anchorTitle = contextTracks.count > 1 ? "" : (effectiveContext.first?.title ?? "")
+        let anchorTitle = standIn?.title ?? (contextTracks.count > 1 ? "" : (effectiveContext.first?.title ?? ""))
         let strongest = taste.strongestArtist
         var why: [String: String] = [:]
         for t in picked {
@@ -787,7 +826,7 @@ actor SuggestionFeed {
         lastProfile = profile
         lastArtistRegions = artistRegions
         lastTrackRegions = finalTrackRegions
-        if let firstRadio, !firstRadio.chips.isEmpty {
+        if standIn == nil, let firstRadio, !firstRadio.chips.isEmpty {
             lastChips = firstRadio.chips
         }
         if useSession {

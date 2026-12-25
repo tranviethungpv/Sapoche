@@ -3,7 +3,8 @@ package app.sapoche.sync
 /**
  * What autoplay remembers of this listening session, in memory only and for [ttlMs] (G5): songs of autoplay the person took
  * off the queue or left do not come back, the artist of a song they left rests for a few batches, and a song of autoplay
- * they liked is a seed of the next batch. Nothing is written to the library: what lasts is [Taste]'s business.
+ * they liked is a seed of the next batch. A song whose radio had nothing left is not asked again. Nothing is written to
+ * the library: what lasts is [Taste]'s business.
  *
  * It keeps no clock: the caller passes the time in. Its methods take turns: the screen and the search for songs both use it.
  */
@@ -14,6 +15,7 @@ class SessionMemory(private val ttlMs: Long = SESSION_MS) {
     private val songs = ArrayList<Left>()
     private val artists = LinkedHashMap<String, Int>()
     private val liked = ArrayList<Liked>()
+    private val dry = HashMap<String, Long>()
 
     /** A song of autoplay was taken off the queue or left. [rests] its artist for the next [REST_BATCHES] batches. */
     @Synchronized
@@ -47,6 +49,19 @@ class SessionMemory(private val ttlMs: Long = SESSION_MS) {
     fun likedSeeds(now: Long): List<String> {
         liked.removeAll { now - it.at > ttlMs }
         return liked.asReversed().map { it.id }
+    }
+
+    /** The radio of the song [id] had nothing left to give. */
+    @Synchronized
+    fun ranDry(id: String, now: Long) {
+        dry[id] = now
+    }
+
+    /** The songs whose radio had nothing left in this session. */
+    @Synchronized
+    fun drySeeds(now: Long): Set<String> {
+        dry.values.removeAll { now - it > ttlMs }
+        return dry.keys.toSet()
     }
 
     /** A batch was made: the artists that rested through it come closer to the end of their rest. */

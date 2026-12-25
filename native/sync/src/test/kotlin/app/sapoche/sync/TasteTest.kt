@@ -92,6 +92,18 @@ class TasteTest {
     }
 
     @Test
+    fun `the songs heard last are what autoplay falls back on`() {
+        val listens = listOf(
+            heard("old", 9), heard("a1", 3, "A"), heard("a2", 4, "A"), heard("new", 1), heard("left", 2), heard("used", 1), heard("local:0123456789abcdef", 1),
+        )
+        val taste = taste(heard = listens, skipped = listOf(heard("left", 1)))
+        // One for each artist, the latest first; not a song used already, left more than heard, or from a file
+        assertEquals(listOf("new", "a1", "old"), taste.recentSeeds(setOf("used"), count = 5).map { it.videoId })
+        assertEquals(listOf("new"), taste.recentSeeds(setOf("used"), count = 1).map { it.videoId })
+        assertEquals(listOf("a1", "old"), taste.recentSeeds(setOf("used"), Blocklist(songs = setOf("new")), 5).map { it.videoId })
+    }
+
+    @Test
     fun `nothing is known about someone who has not listened`() {
         val taste = taste()
         assertEquals(emptyList(), taste.seeds(5))

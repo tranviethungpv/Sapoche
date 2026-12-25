@@ -27,7 +27,11 @@ class Diary {
 
   static const _stampLength = 18; // MM-dd HH:mm:ss.SSS
 
-  static String line(String stamp, LogLevel level, String tag, String message) => '$stamp ${level.letter} [$tag] $message';
+  static String line(String stamp, LogLevel level, String tag, String message) =>
+      '$stamp ${level.letter} [$tag] ${message.contains('.workers.dev') ? message.replaceAll(_server, '<server>') : message}';
+
+  /// The host of the room server: a network error names the address it could not reach, and a log is given to others.
+  static final _server = RegExp(r'[A-Za-z0-9.-]+\.workers\.dev');
 
   /// The stamp of [time], as a line starts.
   static String stamp(DateTime time) {

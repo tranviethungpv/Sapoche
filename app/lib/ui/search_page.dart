@@ -18,6 +18,7 @@ import '../strings.dart';
 import '../theme/palette.dart';
 import '../theme/theme.dart';
 import 'artist_page.dart';
+import 'clipboard_text.dart';
 import 'collection_screen.dart';
 import 'home_shell.dart';
 import 'library_page.dart' show openLibraryFolder, openLibrarySpot;
@@ -41,6 +42,7 @@ import 'widgets/play_row.dart' show roundButtonStyle;
 import 'widgets/pull_refresh.dart';
 import 'widgets/root_title.dart';
 import 'widgets/liquid/glass_segmented.dart';
+import 'widgets/liquid/glass_snack_bar.dart';
 
 /// Search YouTube Music (or paste a link) for anything: songs, videos, albums, artists, playlists, profiles and
 /// podcasts. While the person types, a few completions and what is found so far are listed under one another; once
@@ -843,9 +845,17 @@ class _SearchPageState extends State<SearchPage> {
   }
 
   Future<void> _paste() async {
-    final data = await Clipboard.getData(Clipboard.kTextPlain);
-    final text = data?.text?.trim();
-    if (text == null || text.isEmpty) return;
+    final text = (await clipboardText())?.trim();
+    if (!mounted) return;
+    if (text == null) {
+      // The cursor goes into the field, so the keyboard can paste there
+      widget.focusNode?.requestFocus();
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(GlassSnackBar(content: Text(S.clipboardRefused)));
+      return;
+    }
+    if (text.isEmpty) return;
     _field.text = text;
     // A pasted link is meant to be gone to
     _onChanged(text);

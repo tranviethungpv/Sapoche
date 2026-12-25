@@ -894,7 +894,8 @@ class _SuggestionsState extends State<_Suggestions> {
 
   void _load() {
     _for = widget.current.videoId;
-    _radio = AppScope.of(context).music.radio(widget.current.videoId);
+    // Outside a room nobody looks at it, and then nobody would hear that it failed
+    _radio = AppScope.of(context).music.radio(widget.current.videoId)..ignore();
   }
 
   void _prepare() {

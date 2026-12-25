@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../strings.dart';
+import 'clipboard_text.dart';
 import 'widgets/motion.dart';
 
 /// Asks for a room code. Gives back the six characters, or null when closed. A code on the clipboard
@@ -41,8 +42,8 @@ class _CodeSheetState extends State<CodeSheet> {
       return;
     }
     // A code on the clipboard is the common case: offer it right away
-    Clipboard.getData(Clipboard.kTextPlain).then((data) {
-      final text = data?.text?.trim().toUpperCase() ?? '';
+    clipboardText().then((data) {
+      final text = data?.trim().toUpperCase() ?? '';
       if (mounted &&
           _code.text.isEmpty &&
           RegExp('^[A-Z0-9]{$_length}\$').hasMatch(text)) {

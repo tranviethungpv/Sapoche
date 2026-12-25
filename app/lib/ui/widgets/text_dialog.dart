@@ -83,6 +83,7 @@ class _TextDialogState extends State<_TextDialog> {
           hintText: widget.hint,
           counterText: '',
           helperText: widget.helper?.call(_text.text.trim()),
+          helperMaxLines: 3,
         ),
         onChanged: widget.helper == null ? null : (_) => setState(() {}),
         onSubmitted: (_) => _submit(),

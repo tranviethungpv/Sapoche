@@ -219,9 +219,9 @@ class StreamCache(
                 val resolved = resolver.resolve(videoId)
                 val entry = Entry(resolved.best, resolved.all, resolved.videos, System.currentTimeMillis(), resolved.track.durationSec * 1000L)
                 if (resolved.via == InnertubePlayer.VIA) {
-                    // The addresses of the app API have not been seen to break, so the song starts at once and the probe runs
-                    // beside it; if it finds the address broken, the address is dropped and the player's own retry (see
-                    // [PatientLoadErrorPolicy]) fetches a new one when the break is reached
+                    // Most addresses of the app API are whole (one in four was not on 2026-12-25), so the song starts at once
+                    // and the probe runs beside it; if it finds the address broken, the address is dropped. The loader takes a
+                    // new one by itself as soon as the break is reached, see [PatientLoadErrorPolicy]
                     entries[videoId] = entry
                     scope.launch { verify(videoId, entry, resolved, attempt) }
                     return entry

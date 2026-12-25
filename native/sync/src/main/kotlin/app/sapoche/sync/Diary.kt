@@ -32,7 +32,11 @@ object Diary {
     private const val STAMP = "MM-dd HH:mm:ss.SSS"
     private val LETTER_AT = STAMP.length + 1
 
-    fun line(stamp: String, level: LogLevel, tag: String, message: String) = "$stamp ${level.letter} [$tag] $message"
+    /** The host of the room server: a network error names the address it could not reach, and a log is given to others. */
+    private val SERVER = Regex("[A-Za-z0-9.-]+\\.workers\\.dev")
+
+    fun line(stamp: String, level: LogLevel, tag: String, message: String) =
+        "$stamp ${level.letter} [$tag] ${if (".workers.dev" in message) SERVER.replace(message, "<server>") else message}"
 
     /** The level written in [line], or null for a line of the old shape (`HH:mm:ss.SSS [tag] message`) or a stray one. */
     fun levelOf(line: String): LogLevel? {

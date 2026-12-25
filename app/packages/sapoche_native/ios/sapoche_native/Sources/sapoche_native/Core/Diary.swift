@@ -12,8 +12,12 @@ enum LogLevel: Character, CaseIterable {
 enum Diary {
     private static let stampLength = "MM-dd HH:mm:ss.SSS".count
 
+    /// The host of the room server: a network error names the address it could not reach, and a log is given to others.
     static func line(stamp: String, level: LogLevel, tag: String, message: String) -> String {
-        "\(stamp) \(level.rawValue) [\(tag)] \(message)"
+        let text = message.contains(".workers.dev")
+            ? message.replacingOccurrences(of: #"[A-Za-z0-9.-]+\.workers\.dev"#, with: "<server>", options: .regularExpression)
+            : message
+        return "\(stamp) \(level.rawValue) [\(tag)] \(text)"
     }
 
     /// The level written in [line], or nil for a line of the old shape or a stray one.

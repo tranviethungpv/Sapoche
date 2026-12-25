@@ -142,6 +142,48 @@ void main() {
     expect(lines.join('\n'), isNot(contains('Song')));
   });
 
+  test('when the radio of the chosen song has nothing left, a song heard lately takes over', () async {
+    final lines = <String>[];
+    final logged = SuggestionFeed(
+      store: library,
+      now: () => clock,
+      log: lines.add,
+      radio: (id) async {
+        asked.add(id);
+        return radios[id] ?? (throw StateError('no radio'));
+      },
+    );
+    for (final id in ['far', 'near', 'gone', 'spent']) {
+      library.recordListen(song(id, 'Artist $id'));
+      clock += hour;
+    }
+    radios['c'] = [ref('c1', 'C1')];
+    radios['spent'] = [ref('c1', 'C1')];
+    radios['near'] = [ref('n1', 'N1'), ref('n2', 'N2')];
+    logged.noteSkipped(ref('c1', 'C1'));
+    // The latest gives only what was left, the next has no radio, the third has songs
+    final more = await logged.carryOn('c', const ['c1'], {'c', 'c1'}, 5);
+    expect(asked, ['c', 'spent', 'gone', 'near']);
+    expect(more.map((t) => t.videoId), ['n1', 'n2']);
+    expect(lines.last, "the chosen song's radio has nothing left: 2 songs like one heard lately");
+
+    // Those that gave nothing are not asked again, and with none left it says so
+    asked.clear();
+    radios['near'] = [ref('c1', 'C1')];
+    expect(await logged.carryOn('c', const ['c1'], {'c', 'c1'}, 5), isEmpty);
+    expect(asked, ['c', 'near', 'far']);
+    expect(lines.last, contains('autoplay ran dry'));
+  });
+
+  test('without the network no song heard lately is set aside', () async {
+    library.recordListen(song('near', 'Near'));
+    radios['c'] = [ref('c1', 'C1')];
+    feed.noteSkipped(ref('c1', 'C1'));
+    expect(await feed.carryOn('c', const ['c1'], {'c', 'c1'}, 5), isEmpty);
+    radios['near'] = [ref('n1', 'N1')];
+    expect((await feed.carryOn('c', const ['c1'], {'c', 'c1'}, 5)).single.videoId, 'n1');
+  });
+
   test("autoplay's next songs make way after two left in a row, and a room leaves its last song out", () async {
     final lines = <String>[];
     final logged = SuggestionFeed(

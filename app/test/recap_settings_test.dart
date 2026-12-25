@@ -9,6 +9,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'pump_app.dart';
 
 void main() {
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+
   testWidgets('the switch for the listening statistics tells the native side', (tester) async {
     final (backend, _) = await pumpApp(tester);
     await openTopic(tester, 'storage');

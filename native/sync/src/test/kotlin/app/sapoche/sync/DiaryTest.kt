@@ -40,6 +40,15 @@ class DiaryTest {
         assertEquals("11-23 14:02:11.123 W [room] closed: 1006", Diary.line("11-23 14:02:11.123", LogLevel.WARN, "room", "closed: 1006"))
     }
 
+    @Test
+    fun theServerIsNotNamed() {
+        val message = "check failed: UnknownHostException: Unable to resolve host \"rooms.somebody.workers.dev\": No address"
+        assertEquals(
+            "11-23 14:02:11.123 W [update] check failed: UnknownHostException: Unable to resolve host \"<server>\": No address",
+            Diary.line("11-23 14:02:11.123", LogLevel.WARN, "update", message),
+        )
+    }
+
     private fun tmp() = java.nio.file.Files.createTempDirectory("diary").toFile()
     private fun line(i: Int, level: LogLevel) = Diary.line("11-23 14:02:%02d.000".format(i % 60), level, "t", "n$i " + "x".repeat(40))
 

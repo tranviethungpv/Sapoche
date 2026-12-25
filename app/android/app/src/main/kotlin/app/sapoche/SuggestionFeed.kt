@@ -582,8 +582,40 @@ class SuggestionFeed(
             },
         )
         val batch = afterMany(seeds, exclude, count, weights = weights, contextTracks = contextTracks, strictOffContext = strict, repCount = repSeeds.size, useSession = true, previousArtist = previous)
+            .ifEmpty { fromRecent(seeds, exclude, count, contextTracks, previous) }
         noteBatchEnd(anchor, batch)
         return batch
+    }
+
+    /**
+     * Up to [count] songs like one the person heard lately, when the radios of [used] have nothing left: many songs left in
+     * a row use up the radio of the chosen song, and the music would stop. One song is tried at a time, and one that
+     * gives nothing is not asked again in this session.
+     */
+    private suspend fun fromRecent(used: List<String>, exclude: Set<String>, count: Int, contextTracks: List<TrackRef>, previousArtist: String?): List<TrackRef> {
+        val recent = work { taste().recentSeeds(used.toSet() + session.drySeeds(now()), blocklist(), RECENT_TRIES) }
+        val failed = ArrayList<String>()
+        for (seed in recent) {
+            val batch = try {
+                afterMany(listOf(seed.videoId), exclude, count, contextTracks = contextTracks, useSession = true, previousArtist = previousArtist, standIn = seed)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                failed += seed.videoId
+                continue
+            }
+            if (batch.isEmpty()) {
+                session.ranDry(seed.videoId, now())
+                continue
+            }
+            // The network is there, so a radio that failed is that song's own trouble: the next round tries others
+            failed.forEach { session.ranDry(it, now()) }
+            EventLog.k("suggest", "the chosen song's radio has nothing left: ${batch.size} songs like one heard lately")
+            return batch
+        }
+        if (failed.size < recent.size) failed.forEach { session.ranDry(it, now()) }
+        EventLog.w("suggest", "autoplay ran dry: nothing left like the chosen song or ${recent.size} heard lately, ${failed.size} radios failed")
+        return emptyList()
     }
 
     /**
@@ -668,6 +700,8 @@ class SuggestionFeed(
         previousArtist: String? = null,
         /** What the room likes, from [Suggestions.groupTaste]: it takes half of how much an artist counts (G9). */
         group: Map<String, Double> = emptyMap(),
+        /** The one seed when it is a song heard lately in place of the chosen one: the reasons name it, the chips stay. */
+        standIn: TrackRef? = null,
     ): List<TrackRef> = work {
         val taste = taste()
         val block = blocklist()
@@ -875,7 +909,7 @@ class SuggestionFeed(
         val (spread, apart) = if (oneArtist) ranked to 0 else Suggestions.keepApart(ranked, previousArtist, count)
         val picked = spread.take(count)
         // Why each song is there, for the line under it in Up Next; the codes are told, never logged (G10)
-        val anchorTitle = if (contextTracks.size > 1) "" else effectiveContext.firstOrNull()?.title.orEmpty()
+        val anchorTitle = if (standIn != null) standIn.title else if (contextTracks.size > 1) "" else effectiveContext.firstOrNull()?.title.orEmpty()
         val strongest = taste.strongestArtist
         noteReasons(
             picked.associate { t ->
@@ -893,7 +927,7 @@ class SuggestionFeed(
             lastProfile = profile
             lastArtistRegions = artistRegions
             lastTrackRegions = trackRegions
-            if (firstRadio != null && firstRadio.chips.isNotEmpty()) {
+            if (standIn == null && firstRadio != null && firstRadio.chips.isNotEmpty()) {
                 lastChips = firstRadio.chips
             }
         }
@@ -1015,6 +1049,9 @@ class SuggestionFeed(
         /** The id of the chip of Sapoche's own, "Familiar": no YouTube radio stands behind it (G10). */
         const val FAMILIAR_ID = "sapoche:familiar"
         private const val MAX_REASONS = 200
+
+        /** The songs heard lately that one round tries when the chosen song's radio has nothing left. */
+        private const val RECENT_TRIES = 3
 
         /** How much of the most loved artist's score an artist needs for "because you often listen to" to be true. */
         private const val FOND_REASON_MIN = 0.4

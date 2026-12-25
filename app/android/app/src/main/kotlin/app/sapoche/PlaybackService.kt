@@ -110,8 +110,8 @@ class PlaybackService : MediaLibraryService() {
             .setTrackSelector(pictures)
             .setMediaSourceFactory(
                 SapocheMediaSourceFactory(
-                    DefaultMediaSourceFactory(dataSourceFactory).setLoadErrorHandlingPolicy(PatientLoadErrorPolicy()),
-                    DashMediaSource.Factory(dataSourceFactory).setLoadErrorHandlingPolicy(PatientLoadErrorPolicy()),
+                    DefaultMediaSourceFactory(dataSourceFactory).setLoadErrorHandlingPolicy(PatientLoadErrorPolicy(SapocheApp.streams::invalidate)),
+                    DashMediaSource.Factory(dataSourceFactory).setLoadErrorHandlingPolicy(PatientLoadErrorPolicy(SapocheApp.streams::invalidate)),
                 ),
             )
             .setLoadControl(loadControl)

@@ -109,7 +109,7 @@ class PreviewPlayer(context: Context) {
     private fun build(): ExoPlayer {
         val factory = SapocheApp.mediaData.playerFactory(SapocheApp.mediaData.httpFactory())
         return ExoPlayer.Builder(app)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(factory).setLoadErrorHandlingPolicy(PatientLoadErrorPolicy()))
+            .setMediaSourceFactory(DefaultMediaSourceFactory(factory).setLoadErrorHandlingPolicy(PatientLoadErrorPolicy(SapocheApp.streams::invalidate)))
             // Half a minute of a song is all it ever plays: a small buffer, nothing held ahead
             .setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(8_000, 30_000, 1_000, 2_000).build())
             .setAudioAttributes(

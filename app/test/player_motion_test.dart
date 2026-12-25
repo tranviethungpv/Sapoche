@@ -13,6 +13,7 @@ import 'package:sapoche/ui/player/spotify_panels.dart';
 import 'package:sapoche/ui/player/lyrics_view.dart';
 import 'package:sapoche/ui/player/parts.dart' show NowPlayingPanel;
 import 'package:sapoche/ui/player/player_motion.dart';
+import 'package:sapoche/ui/player/rising_panel.dart';
 import 'package:sapoche/ui/player/up_next_view.dart';
 import 'package:sapoche/ui/player_sheet.dart';
 import 'package:sapoche/ui/widgets/mini_player.dart';
@@ -535,6 +536,51 @@ void main() {
         expect(find.byType(page), findsNothing);
         expect(sheet.panel.value, NowPlayingPanel.cover);
         expect(sheet.position.value, 1, reason: 'the player itself stays');
+        expect(tester.takeException(), isNull);
+      });
+    }
+
+    for (final (by, stays) in [(60.0, true), (450.0, false)]) {
+      testWidgets('a list that scrolls by itself under a pull of ${by.toInt()}: the page still goes all the way ${stays ? 'up' : 'down'}', (tester) async {
+        // The lyrics go to their next line whenever it comes, also while a finger holds the page by its head
+        final lines = ScrollController();
+        addTearDown(lines.dispose);
+        var open = true;
+        await tester.pumpWidget(
+          MaterialApp(
+            home: StatefulBuilder(
+              builder: (context, setState) => RisingPanel(
+                open: open,
+                onClose: () => setState(() => open = false),
+                child: Column(
+                  children: [
+                    const SizedBox(height: 80, width: double.infinity, child: Text('head')),
+                    Expanded(
+                      child: ListView.builder(
+                        controller: lines,
+                        itemBuilder: (_, i) => SizedBox(height: 50, child: Text('$i')),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+        final finger = await tester.startGesture(tester.getCenter(find.text('head')));
+        for (var i = 0; i < 10; i++) {
+          if (i == 3) lines.animateTo(150, duration: const Duration(milliseconds: 60), curve: Curves.ease);
+          await finger.moveBy(Offset(0, by / 10));
+          await tester.pump(const Duration(milliseconds: 40));
+        }
+        expect(tester.getRect(find.text('head')).top, closeTo(by, 20), reason: 'it follows the finger to the end');
+        expect(lines.offset, 150, reason: 'the line is gone to all the same');
+        await finger.up();
+        await settle(tester);
+        expect(open, stays);
+        stays
+            ? expect(tester.getRect(find.text('head')).top, 0)
+            : expect(find.text('head'), findsNothing);
         expect(tester.takeException(), isNull);
       });
     }

@@ -217,6 +217,23 @@ void main() {
       expect(t.contextSeeds('night'), isEmpty);
     });
 
+    test('the songs heard last are what autoplay falls back on', () {
+      final listens = [
+        heard('old', 9),
+        heard('a1', 3, 'A'),
+        heard('a2', 4, 'A'),
+        heard('new', 1),
+        heard('left', 2),
+        heard('used', 1),
+        heard('local:0123456789abcdef', 1),
+      ];
+      final t = taste(heard: listens, skipped: [heard('left', 1)]);
+      // One for each artist, the latest first; not a song used already, left more than heard, or from a file
+      expect(ids(t.recentSeeds({'used'}, count: 5)), ['new', 'a1', 'old']);
+      expect(ids(t.recentSeeds({'used'}, count: 1)), ['new']);
+      expect(ids(t.recentSeeds({'used'}, block: const Blocklist(songs: {'new'}), count: 5)), ['a1', 'old']);
+    });
+
     test('two songs of one artist are one seed for a time of day', () {
       final listens = [
         for (var i = 1; i <= 4; i++) heard('s1', i, 'Same'),

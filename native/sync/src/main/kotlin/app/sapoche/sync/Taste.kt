@@ -174,6 +174,23 @@ class Taste(
         return picked
     }
 
+    /**
+     * The songs heard last, the latest first, one per artist, up to [count]: what autoplay starts from once the radio of the
+     * chosen song has nothing left. Not those of [skip], nor a song left more than heard, asked not to count or blocked.
+     */
+    fun recentSeeds(skip: Set<String>, block: Blocklist = Blocklist(), count: Int): List<TrackRef> {
+        val picked = ArrayList<TrackRef>()
+        val artistsTaken = HashSet<String>()
+        for (s in heard.sortedByDescending { it.at }) {
+            if (picked.size >= count) break
+            val id = s.track.videoId
+            if (id in skip || LocalMusic.isLocal(id) || songScore(id) <= 0 || !block.allows(s.track)) continue
+            if (dislikes(s.track.artist) || isQuiet(s.track.artist) || !artistsTaken.add(artistKey(s.track.artist))) continue
+            picked += s.track
+        }
+        return picked
+    }
+
     companion object {
         const val HEARD = 1.0
         const val LIKED = 2.5

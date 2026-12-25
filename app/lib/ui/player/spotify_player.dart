@@ -20,6 +20,7 @@ import '../connect_ui.dart';
 import '../scope.dart';
 import '../tv/tv.dart' show TvScope;
 import '../cover_glow.dart';
+import '../widgets/ask_builder.dart';
 import '../widgets/like_button.dart';
 import '../widgets/artwork.dart';
 import '../widgets/flat_backdrop.dart' show CoverTone;
@@ -69,10 +70,9 @@ class PlayingFromLine extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     final theme = Theme.of(context).textTheme;
-    return FutureBuilder<SongRadio>(
-      future: current.isLocal
-          ? null
-          : AppScope.of(context).music.radio(current.videoId),
+    return AskBuilder<SongRadio>(
+      about: current.isLocal ? null : current.videoId,
+      ask: (context) => AppScope.of(context).music.radio(current.videoId),
       builder: (context, async) {
         final album = async.data?.songOf(current.videoId)?.album;
         final line = _playingFrom(controller, current, album);

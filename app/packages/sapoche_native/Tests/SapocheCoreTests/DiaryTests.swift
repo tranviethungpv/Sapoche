@@ -38,6 +38,12 @@ final class DiaryTests: XCTestCase {
                        "11-23 14:02:11.123 W [room] closed: 1006")
     }
 
+    func testTheServerIsNotNamed() {
+        XCTAssertEqual(Diary.line(stamp: "11-23 14:02:11.123", level: .warn, tag: "room",
+                                  message: "connection failed: https://rooms.somebody.workers.dev/room (http -)"),
+                       "11-23 14:02:11.123 W [room] connection failed: https://<server>/room (http -)")
+    }
+
     func testNoiseNeverPushesKeyLinesOutOfReach() {
         let files = DiaryFiles(dir: tmp(), maxBytes: 2_000, maxKeyBytes: 10_000)
         files.append([line(1, .error), line(2, .main)])

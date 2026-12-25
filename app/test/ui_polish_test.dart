@@ -395,6 +395,51 @@ void main() {
       expect(find.text(S.setupBad), findsOneWidget);
     });
 
+    testWidgets('a browser that keeps the clipboard to itself is said so, and there is a field to paste in', (tester) async {
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async => call.method == 'Clipboard.getData' ? throw PlatformException(code: 'paste_fail') : null,
+      );
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null),
+      );
+      final (backend, _) = await pumpApp(tester, profile: const Profile(name: 'Anna', configured: true, hasKey: false));
+      backend.emit(const StateEvent(RoomSnapshot()));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(S.tabRoom));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('room-setup-paste')));
+      await tester.pumpAndSettle();
+      expect(find.text(S.clipboardRefused), findsOneWidget);
+      // Cancelled: nothing was wrong with a link nobody gave
+      await tester.tap(find.text(S.cancel));
+      await tester.pumpAndSettle();
+      expect(find.text(S.setupBad), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('room-setup-paste')));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'not a link');
+      await tester.tap(find.text(S.save));
+      await tester.pumpAndSettle();
+      expect(find.text(S.setupBad), findsOneWidget);
+    });
+
+    testWidgets('Paste on Search says when the browser keeps the clipboard to itself, and puts the cursor in the field', (tester) async {
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async => call.method == 'Clipboard.getData' ? throw PlatformException(code: 'paste_fail') : null,
+      );
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null),
+      );
+      await pumpApp(tester);
+      await tester.tap(find.text(S.tabSearch).last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip(S.pasteLink));
+      await tester.pumpAndSettle();
+      expect(find.text(S.clipboardRefused), findsOneWidget);
+      expect(tester.widget<EditableText>(find.byType(EditableText).first).focusNode.hasFocus, isTrue);
+    });
+
     testWidgets(
       'with a server and its key the sheet asks for a name as before',
       (tester) async {

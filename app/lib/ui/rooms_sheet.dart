@@ -14,6 +14,7 @@ import '../data/setup_link.dart';
 import '../strings.dart';
 import 'connect_ui.dart' show enterRoomAsking;
 import '../theme/theme.dart';
+import 'clipboard_text.dart';
 import 'code_sheet.dart';
 import 'members_sheet.dart';
 import 'scope.dart';
@@ -291,9 +292,9 @@ class _NeedsSetup extends StatelessWidget {
 
   Future<void> _paste(BuildContext context) async {
     final messenger = ScaffoldMessenger.of(context);
-    final data = await Clipboard.getData(Clipboard.kTextPlain);
-    final link = SetupLink.parse(data?.text ?? '');
-    if (!context.mounted) return;
+    final text = await pastedSetupLink(context);
+    if (text == null || !context.mounted) return;
+    final link = SetupLink.parse(text);
     if (link == null) {
       messenger
         ..hideCurrentSnackBar()

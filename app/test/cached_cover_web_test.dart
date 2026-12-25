@@ -16,6 +16,7 @@ void main() {
   test('any other picture may still be shown by the browser when it cannot be read', () {
     for (final url in [
       'https://lh3.googleusercontent.com/abc=w544-h544',
+      'https://i.ytimg.com/pl_c/PLabc/studio_square_thumbnail.jpg?sqp=x&rs=y', // a playlist's own picture, no CORS
       'https://notytimg.com/vi/x/maxresdefault.jpg',
       'not a url',
     ]) {

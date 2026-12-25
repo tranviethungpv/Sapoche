@@ -17,6 +17,7 @@ import 'scope.dart';
 import 'widgets/mix_art.dart';
 import 'widgets/pick_art.dart';
 import 'widgets/music_shelf.dart';
+import 'widgets/ask_builder.dart';
 import 'widgets/play_actions.dart';
 import 'widgets/playlist_cover.dart';
 import 'widgets/song_card.dart';
@@ -485,8 +486,9 @@ class ChartsShelves extends StatelessWidget {
   final bool sourced;
 
   @override
-  Widget build(BuildContext context) => FutureBuilder<List<MusicShelf>>(
-    future: AppScope.of(context).music.charts(),
+  Widget build(BuildContext context) => AskBuilder<List<MusicShelf>>(
+    about: 'charts',
+    ask: (context) => AppScope.of(context).music.charts(),
     builder: (context, async) {
       final shelves = async.data ?? const <MusicShelf>[];
       if (shelves.isEmpty) return const SizedBox.shrink();

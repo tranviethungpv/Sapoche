@@ -2,7 +2,8 @@ import Foundation
 
 /// What autoplay remembers of this listening session, in memory only and for `ttlMs` (G5): songs of autoplay the person took
 /// off the queue or left do not come back, the artist of a song they left rests for a few batches, and a song of autoplay
-/// they liked is a seed of the next batch. Nothing is written to the library: what lasts is `Taste`'s business.
+/// they liked is a seed of the next batch. A song whose radio had nothing left is not asked again. Nothing is written to
+/// the library: what lasts is `Taste`'s business.
 ///
 /// It keeps no clock: the caller passes the time in. Its methods take turns: the screen and the search for songs both use it.
 final class SessionMemory: @unchecked Sendable {
@@ -21,6 +22,7 @@ final class SessionMemory: @unchecked Sendable {
     private var songs: [Left] = []
     private var artists: [(key: String, left: Int)] = []
     private var liked: [Liked] = []
+    private var dry: [String: Int64] = [:]
 
     init(ttlMs: Int64 = SessionMemory.sessionMs) { self.ttlMs = ttlMs }
 
@@ -61,6 +63,19 @@ final class SessionMemory: @unchecked Sendable {
         lock.lock(); defer { lock.unlock() }
         liked.removeAll { now - $0.at > ttlMs }
         return liked.reversed().map(\.id)
+    }
+
+    /// The radio of the song `id` had nothing left to give.
+    func ranDry(_ id: String, now: Int64) {
+        lock.lock(); defer { lock.unlock() }
+        dry[id] = now
+    }
+
+    /// The songs whose radio had nothing left in this session.
+    func drySeeds(now: Int64) -> Set<String> {
+        lock.lock(); defer { lock.unlock() }
+        dry = dry.filter { now - $0.value <= ttlMs }
+        return Set(dry.keys)
     }
 
     /// A batch was made: the artists that rested through it come closer to the end of their rest.

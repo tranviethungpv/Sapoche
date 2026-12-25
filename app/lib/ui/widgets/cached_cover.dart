@@ -39,12 +39,14 @@ class CachedCover extends ImageProvider<CachedCover> {
   /// How a browser may show [url]. A failed fetch makes the browser retry in an `<img>` element, which draws the body
   /// of an error page as if it were the picture. YouTube's thumbnail host allows CORS yet answers a size a video does
   /// not have (`maxresdefault`) with a 404 whose body is a 120x90 grey picture: through `<img>` that is a blur
-  /// stretched over the cover, and the fall back to the video's own picture never happens. For that host a failure
-  /// has to stay a failure.
+  /// stretched over the cover, and the fall back to the video's own picture never happens. For the pictures of videos
+  /// a failure has to stay a failure. The picture a person chose for a playlist (`/pl_c/`) is on that host too, without
+  /// CORS: only an `<img>` shows it.
   @visibleForTesting
   static WebHtmlElementStrategy strategyFor(String url) {
-    final host = Uri.tryParse(url)?.host ?? '';
-    return host == 'ytimg.com' || host.endsWith('.ytimg.com')
+    final uri = Uri.tryParse(url);
+    final host = uri?.host ?? '';
+    return (host == 'ytimg.com' || host.endsWith('.ytimg.com')) && !uri!.path.startsWith('/pl_c/')
         ? WebHtmlElementStrategy.never
         : WebHtmlElementStrategy.fallback;
   }

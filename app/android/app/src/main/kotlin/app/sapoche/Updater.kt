@@ -97,6 +97,10 @@ class Updater(
 
     private fun isMetered() = context.getSystemService(ConnectivityManager::class.java)?.isActiveNetworkMetered != false
 
+    /** When the server last did not answer the question of what is newest, in this run of the app. */
+    @Volatile
+    private var failedAt = 0L
+
     /**
      * Asks the server what is newest. Without [force] it does nothing if it asked a short while ago, and
      * a failure stays quiet; with it (the person pressed "Check") the failure is shown. When there is a
@@ -110,6 +114,8 @@ class Updater(
             if (flow.value.phase == UpdateState.Phase.IDLE) restore()
             return
         }
+        // It did not answer, or refused the key: not asked again each time the app comes back to the screen
+        if (!force && now() - failedAt in 0 until RETRY_MS) return
         job = scope.launch {
             val before = flow.value
             flow.value = before.copy(phase = UpdateState.Phase.CHECKING, error = null)
@@ -126,6 +132,7 @@ class Updater(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                failedAt = now()
                 EventLog.d("update", "check failed: ${e.javaClass.simpleName}: ${e.message}")
                 // A quiet check leaves the screen as it was; one the person asked for says what happened
                 flow.value = if (force) before.copy(phase = UpdateState.Phase.FAILED, error = if (e is KeyRefusedException) "key" else "unreachable") else before
@@ -319,6 +326,7 @@ class Updater(
     companion object {
         /** A check on opening the app is skipped when the last one was this recent. */
         const val CHECK_EVERY_MS = 12 * 60 * 60 * 1000L
+        private const val RETRY_MS = 10 * 60 * 1000L
         private const val KEY_CHECKED = "update_checked_at"
         private const val KEY_AUTO = "auto_update"
         private const val KEY_TRIED = "update_auto_tried"

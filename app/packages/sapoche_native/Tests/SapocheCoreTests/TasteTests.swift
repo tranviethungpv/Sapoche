@@ -190,6 +190,16 @@ final class TasteTests: XCTestCase {
         XCTAssertEqual(taste.contextSeeds("night").map(\.videoId), [])
     }
 
+    func testTheSongsHeardLastAreWhatAutoplayFallsBackOn() {
+        let listens = [heard("old", 9), heard("a1", 3, "A"), heard("a2", 4, "A"), heard("new", 1), heard("left", 2), heard("used", 1),
+                       heard("local:0123456789abcdef", 1)]
+        let taste = make(heard: listens, skipped: [heard("left", 1)])
+        // One for each artist, the latest first; not a song used already, left more than heard, or from a file
+        XCTAssertEqual(taste.recentSeeds(skip: ["used"], count: 5).map(\.videoId), ["new", "a1", "old"])
+        XCTAssertEqual(taste.recentSeeds(skip: ["used"], count: 1).map(\.videoId), ["new"])
+        XCTAssertEqual(taste.recentSeeds(skip: ["used"], block: Blocklist(songs: ["new"]), count: 5).map(\.videoId), ["a1", "old"])
+    }
+
     func testTwoSongsOfOneArtistAreOneSeedForATimeOfDay() {
         let listens = (1...4).map { heard("s1", Int64($0), "Same") } + (1...3).map { heard("s2", Int64($0), "Same") } + [heard("o", 1, "Other")]
         XCTAssertEqual(make(heard: listens).contextSeeds("afternoon").map(\.videoId), ["s1", "o"])

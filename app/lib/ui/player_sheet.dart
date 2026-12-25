@@ -121,10 +121,9 @@ class PlayerSheetController extends ChangeNotifier {
     } on FlutterError {
       // On its way to another place in the tree, as when a phone is turned while the player is open
     } on AssertionError {
-      // A box above it is made anew in this very frame and not laid out yet (a build without assertions fails the
-      // same way, in a null check): it is known again in the next one
-    } on TypeError {
-      // The same, in a build without assertions
+      // A box above it is made anew in this very frame and not laid out yet: it is known again in the next one
+    } on StateError {
+      // The same, in a build without assertions: only there does the size say it so, and no test sees it
     }
     return null;
   }

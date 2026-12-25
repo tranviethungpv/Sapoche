@@ -6,7 +6,7 @@
 import { execFileSync, spawn } from "node:child_process";
 import { createHash, generateKeyPairSync, randomBytes } from "node:crypto";
 import { createServer } from "node:http";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -100,21 +100,22 @@ const vapid = generateKeyPairSync("ec", { namedCurve: "prime256v1" }).privateKey
 const vapidPublic = Buffer.concat([Buffer.of(4), Buffer.from(vapid.x, "base64url"), Buffer.from(vapid.y, "base64url")]).toString("base64url");
 const PUSH_FRESH_MS = 3000;
 
-// What an earlier run left in the account's ledger would count against the limit this one tests
-rmSync(".wrangler/state-lifetime", { recursive: true, force: true });
-rmSync(".wrangler/state-accounts", { recursive: true, force: true });
-const release = seedRelease(".wrangler/state");
+// The rooms wait for the disk at every change, and on a disk that is busy the simulations run out of time: in memory
+// where there is a place for it (Linux). What an earlier run left there would count against the limits this one tests
+const STATE = existsSync("/dev/shm") ? "/dev/shm/sapoche-sim" : ".wrangler/sim";
+rmSync(STATE, { recursive: true, force: true });
+const release = seedRelease(`${STATE}/main`);
 const MEDIA_TICKET_MS = 3000;
 const FILL_MS = 2500;
-const main = startServer(8798, { STALE_MS: 2000, FILL_MS, SYNC_VERSION_GAP_MS: 0, CONNECT_HANDOFF_MS: 1500, MEDIA_FILE_MAX: 20_000, MEDIA_ROOM_MAX: 60_000, MEDIA_PER_DAY: 30, MEDIA_TICKET_MS, VAPID_PRIVATE: vapid.d, VAPID_PUBLIC: vapidPublic, PUSH_LOCAL: 1, PUSH_FRESH_MS, LASTFM_KEY: "test-key", LASTFM_SECRET: "test-secret", LASTFM_API: `http://127.0.0.1:${LASTFM_FAKE_PORT}/` }, ".wrangler/state");
+const main = startServer(8798, { STALE_MS: 2000, FILL_MS, SYNC_VERSION_GAP_MS: 0, CONNECT_HANDOFF_MS: 1500, MEDIA_FILE_MAX: 20_000, MEDIA_ROOM_MAX: 60_000, MEDIA_PER_DAY: 30, MEDIA_TICKET_MS, VAPID_PRIVATE: vapid.d, VAPID_PUBLIC: vapidPublic, PUSH_LOCAL: 1, PUSH_FRESH_MS, LASTFM_KEY: "test-key", LASTFM_SECRET: "test-secret", LASTFM_API: `http://127.0.0.1:${LASTFM_FAKE_PORT}/` }, `${STATE}/main`);
 const quick = startServer(
   8799,
   { STALE_MS: 2000, MEDIA_ACCOUNT_MAX: 10_000, DROP_MS: 2500, SWEEP_MS: 1000, EMPTY_MS: 6000, EMPTY_BARE_MS: 1500, CHAT_KEEP_MS: 4000, CHAT_KEEP_MAX: 20, CHAT_PRUNE_MS: 1, LASTFM_KEY: "", LASTFM_SECRET: "" },
-  ".wrangler/state-lifetime",
+  `${STATE}/lifetime`,
 );
 
 // The third server asks for a session to be in a room, and takes its sign-ins from the fake Google
-const accounts = startServer(8800, { ACCOUNT_SECRET: "simulation-account-secret", GOOGLE_CLIENT_IDS: GOOGLE_CLIENT, GOOGLE_JWKS_URL: `http://127.0.0.1:${GOOGLE_FAKE_PORT}/`, REQUIRE_LOGIN: 1, SYNC_VERSION_GAP_MS: 0 }, ".wrangler/state-accounts");
+const accounts = startServer(8800, { ACCOUNT_SECRET: "simulation-account-secret", GOOGLE_CLIENT_IDS: GOOGLE_CLIENT, GOOGLE_JWKS_URL: `http://127.0.0.1:${GOOGLE_FAKE_PORT}/`, REQUIRE_LOGIN: 1, SYNC_VERSION_GAP_MS: 0 }, `${STATE}/accounts`);
 
 let code = 1;
 try {
@@ -136,5 +137,7 @@ try {
       // already gone
     }
   }
+  await new Promise((r) => setTimeout(r, 1000));
+  rmSync(STATE, { recursive: true, force: true });
 }
 process.exit(code);

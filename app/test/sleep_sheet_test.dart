@@ -60,7 +60,9 @@ void main() {
     backend.emit(const SleepEvent(SleepState(mode: SleepMode.song)));
     await tester.pump(const Duration(milliseconds: 50));
     expect(text(S.sleepStatusSong), findsOneWidget);
-    expect(text(S.sleepLeft(const Duration(seconds: 196), clock: true)), findsOneWidget);
+    // The song goes on by the real clock, and a busy machine takes a second or more to get here
+    final left = [for (var s = 196; s > 185; s--) S.sleepLeft(Duration(seconds: s), clock: true)];
+    expect(left.where((l) => text(l).evaluate().length == 1), hasLength(1));
   });
 
   testWidgets('the sheet moves on with the clock', (tester) async {

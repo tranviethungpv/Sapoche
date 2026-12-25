@@ -20,6 +20,8 @@ String firstLine(String notes) {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  // The bundle keeps what it began to read, and what a widget test left half read never comes for the test after it
+  setUp(rootBundle.clear);
 
   test('versions are ordered as numbers, not as words', () {
     final versions = ['1.9.0', '1.10.0', '1.2.0', '1.10.1', '1.9.10']

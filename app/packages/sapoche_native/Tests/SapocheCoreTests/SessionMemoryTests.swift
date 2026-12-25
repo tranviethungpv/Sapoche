@@ -41,6 +41,13 @@ final class SessionMemoryTests: XCTestCase {
         XCTAssertTrue(memory.likedSeeds(now: SessionMemory.sessionMs + 10).isEmpty)
     }
 
+    func testASongWhoseRadioRanDryIsSetAsideForTheSession() {
+        let memory = SessionMemory(ttlMs: 1_000)
+        memory.ranDry("a", now: 0)
+        XCTAssertEqual(memory.drySeeds(now: 500), ["a"])
+        XCTAssertTrue(memory.drySeeds(now: 1_500).isEmpty)
+    }
+
     func testItIsEmptyWhenNothingWasLeftRestsOrWasLiked() {
         let memory = SessionMemory()
         XCTAssertTrue(memory.isEmpty(now: 0))

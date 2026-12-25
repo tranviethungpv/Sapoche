@@ -549,7 +549,7 @@ class SuggestionFeed {
       _ when baseSeeds.length > 1 => 'autoplay carries on from the chosen song and the last song heard',
       _ => 'autoplay carries on from the chosen song',
     });
-    final batch = await afterMany(
+    var batch = await afterMany(
       seeds,
       exclude,
       count,
@@ -560,8 +560,57 @@ class SuggestionFeed {
       useSession: true,
       previousArtist: previous,
     );
+    if (batch.isEmpty) batch = await _fromRecent(seeds, exclude, count, contextTracks, previous);
     _noteBatchEnd(anchor, batch);
     return batch;
+  }
+
+  /// Up to [count] songs like one the person heard lately, when the radios of [used] have nothing left: many songs left in a
+  /// row use up the radio of the chosen song, and the music would stop. One song is tried at a time, and one that gives
+  /// nothing is not asked again in this session.
+  Future<List<TrackRef>> _fromRecent(
+    List<String> used,
+    Set<String> exclude,
+    int count,
+    List<TrackRef> contextTracks,
+    String? previousArtist,
+  ) async {
+    final recent = _taste().recentSeeds({...used, ..._session.drySeeds(_now())}, block: _blocklist(), count: _recentTries);
+    final failed = <String>[];
+    void setAside() {
+      for (final id in failed) {
+        _session.ranDry(id, _now());
+      }
+    }
+
+    for (final seed in recent) {
+      final List<TrackRef> batch;
+      try {
+        batch = await afterMany(
+          [seed.videoId],
+          exclude,
+          count,
+          contextTracks: contextTracks,
+          useSession: true,
+          previousArtist: previousArtist,
+          standIn: seed,
+        );
+      } on Object {
+        failed.add(seed.videoId);
+        continue;
+      }
+      if (batch.isEmpty) {
+        _session.ranDry(seed.videoId, _now());
+        continue;
+      }
+      // The network is there, so a radio that failed is that song's own trouble: the next round tries others
+      setAside();
+      _log("the chosen song's radio has nothing left: ${batch.length} songs like one heard lately");
+      return batch;
+    }
+    if (failed.length < recent.length) setAside();
+    _log('autoplay ran dry: nothing left like the chosen song or ${recent.length} heard lately, ${failed.length} radios failed');
+    return const [];
   }
 
   /// Songs to put in place of autoplay's songs still to come, like [anchor] and [contextTracks], once they left
@@ -645,6 +694,8 @@ class SuggestionFeed {
     String? previousArtist,
     // What the room likes, from [Suggestions.groupTaste]: it takes half of how much an artist counts (G9).
     Map<String, double> group = const {},
+    // The one seed when it is a song heard lately in place of the chosen one: the reasons name it, the chips stay.
+    TrackRef? standIn,
   }) async {
     final taste = _taste();
     final block = _blocklist();
@@ -848,7 +899,7 @@ class SuggestionFeed {
     final spread = oneArtist ? (list: ranked, moved: 0) : Suggestions.keepApart(ranked, previousArtist, within: count);
     final picked = spread.list.take(count).toList();
     // Why each song is there, for the line under it in Up Next; the codes are told, never logged (G10)
-    final anchorTitle = contextTracks.length > 1 ? '' : (effectiveContext.firstOrNull?.title ?? '');
+    final anchorTitle = standIn?.title ?? (contextTracks.length > 1 ? '' : (effectiveContext.firstOrNull?.title ?? ''));
     final strongest = taste.strongestArtist;
     _noteReasons({
       for (final t in picked)
@@ -864,7 +915,7 @@ class SuggestionFeed {
     _lastProfile = profile;
     _lastArtistRegions = artistRegions;
     _lastTrackRegions = trackRegions;
-    if (firstRadio != null && firstRadio.chips.isNotEmpty) {
+    if (standIn == null && firstRadio != null && firstRadio.chips.isNotEmpty) {
       _lastChips = firstRadio.chips;
     }
     if (useSession) {
@@ -940,6 +991,9 @@ class SuggestionFeed {
   static const _sessionMs = 6 * 60 * 60 * 1000;
   /// When the radios hold nothing but songs heard this week, songs heard longer ago than this are given again.
   static const _tiredMs = 60 * 60 * 1000;
+
+  /// The songs heard lately that one round tries when the chosen song's radio has nothing left.
+  static const _recentTries = 3;
 }
 
 /// The radio of a chip, as far as it was read, and what was given from it (G6).

@@ -33,6 +33,13 @@ void main() {
     }
   });
 
+  test('the server is not named', () {
+    expect(
+      Diary.line('11-23 14:02:11.123', LogLevel.warn, 'room', 'no answer of rooms.somebody.workers.dev:443'),
+      '11-23 14:02:11.123 W [room] no answer of <server>:443',
+    );
+  });
+
   test('a line is built and parsed in the shared shape', () {
     final text = Diary.line(
       '11-23 14:02:11.123',

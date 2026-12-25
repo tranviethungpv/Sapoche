@@ -253,6 +253,10 @@ abstract final class S {
     'Video, bài hát hoặc liên kết YouTube',
   );
   static String get pasteLink => _t('Paste a link', 'Dán liên kết');
+  static String get clipboardRefused => _t(
+    'The browser does not let Sapoche read the clipboard. Paste with the keyboard.',
+    'Trình duyệt không cho đọc bộ nhớ tạm. Hãy dán bằng bàn phím.',
+  );
   static String get clearSearch => _t('Clear search', 'Xoá nội dung tìm');
   static String get searchTop => _t('Top results', 'Hàng đầu');
   static String get topResult => _t('Top result', 'Kết quả hàng đầu');

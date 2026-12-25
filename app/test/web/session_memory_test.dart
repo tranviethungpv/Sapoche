@@ -32,6 +32,13 @@ void main() {
     expect(memory.resting({}), isEmpty);
   });
 
+  test('a song whose radio ran dry is set aside for the session', () {
+    final memory = SessionMemory(ttlMs: 1000);
+    memory.ranDry('a', 0);
+    expect(memory.drySeeds(500), {'a'});
+    expect(memory.drySeeds(1500), isEmpty);
+  });
+
   test('the songs liked are seeds, the latest first, a few of them', () {
     final memory = SessionMemory();
     memory.liked(song('a'), 0);

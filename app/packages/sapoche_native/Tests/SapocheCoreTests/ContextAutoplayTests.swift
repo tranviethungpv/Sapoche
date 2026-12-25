@@ -162,6 +162,8 @@ final class ContextAutoplayTests: XCTestCase {
     /// A radio that has a chip: [songs] songs on the first page and [more] on the next; everything else is not had.
     private final class ChipMusic: MusicSource, @unchecked Sendable {
         let songs: Int, more: Int, oneArtist: Bool
+        /// What the radio of a song holds, by its id, when a test needs them to differ; one that is empty cannot be had.
+        var radios: [String: [String]]?
         init(songs: Int, more: Int = 0, oneArtist: Bool = false) { self.songs = songs; self.more = more; self.oneArtist = oneArtist }
         /// With [oneArtist], the songs come two by two from the same artist: "Star 0", "Star 0", "Star 1"...
         private func track(_ id: String) -> MusicTrack {
@@ -169,7 +171,9 @@ final class ContextAutoplayTests: XCTestCase {
             return MusicTrack(videoId: id, title: "Song \(id)", artist: oneArtist ? "Star \(n / 2)" : "Star \(id)", durationSec: 200)
         }
         func watchNext(_ videoId: String, radio: Bool) async throws -> WatchNext {
-            WatchNext(tracks: [track("x0000000001")], lyricsId: nil, relatedId: nil)
+            guard let radios else { return WatchNext(tracks: [track("x0000000001")], lyricsId: nil, relatedId: nil) }
+            guard let ids = radios[videoId], !ids.isEmpty else { throw URLError(.badURL) }
+            return WatchNext(tracks: ids.map(track), lyricsId: nil, relatedId: nil)
         }
         func watchNextChip(_ playlistId: String, params: String?) async throws -> WatchNext {
             WatchNext(tracks: (0..<songs).map { track(String(format: "c%010d", $0)) }, lyricsId: nil, relatedId: nil, continuation: more > 0 ? "CONT" : nil)
@@ -197,6 +201,28 @@ final class ContextAutoplayTests: XCTestCase {
                              lyricsStore: LyricsStore(dir: FileManager.default.temporaryDirectory.appendingPathComponent("l-\(UUID().uuidString)")))
         return SuggestionFeed(store: try store ?? LibraryStore(path: ":memory:"), resolver: FakeResolver(), music: feed, now: { 5_000_000_000 },
                               online: { online })
+    }
+
+    func testWhenTheRadioOfTheChosenSongHasNothingLeftASongHeardLatelyTakesOver() async throws {
+        let store = try LibraryStore(path: ":memory:")
+        let resolver = FakeResolver()
+        resolver.results = []
+        let music = ChipMusic(songs: 0)
+        music.radios = ["a0000000001": ["c0000000001"], "s0000000001": ["c0000000001"], "n0000000001": ["r0000000001", "r0000000002"]]
+        let feed = SuggestionFeed(store: store, resolver: resolver,
+                                  music: MusicFeed(music: music, lyricsClient: LyricsClient { _ in nil },
+                                                   lyricsStore: LyricsStore(dir: FileManager.default.temporaryDirectory.appendingPathComponent("l-\(UUID().uuidString)"))),
+                                  now: { 5_000_000_000 })
+        try await store.recordListen(song("n0000000001", "Near", "Near"), at: 4_999_000_000)
+        try await store.recordListen(song("s0000000001", "Spent", "Spent"), at: 4_999_500_000)
+        await feed.noteSkipped(song("c0000000001", "Song c0000000001", "Star c0000000001"))
+        // The latest song heard gives only what was left; the one before it has songs
+        let more = try await feed.carryOn("a0000000001", played: ["c0000000001"], exclude: ["a0000000001", "c0000000001"], count: 5)
+        XCTAssertEqual(Set(more.map(\.videoId)), ["r0000000001", "r0000000002"])
+        // Those songs were left too: nothing is left anywhere, and it ends there
+        let queued: Set<String> = ["a0000000001", "c0000000001", "r0000000001", "r0000000002"]
+        let none = try await feed.carryOn("a0000000001", played: ["c0000000001"], exclude: queued, count: 5)
+        XCTAssertEqual(none, [])
     }
 
     func testWithoutTheInternetTheFamiliarChipOnlyOffersSongsThatAreDownloaded() async throws {

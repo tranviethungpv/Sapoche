@@ -398,6 +398,8 @@ void main() {
     });
 
     testWidgets('the controls of the page are at its foot, under the picture and not over it', (tester) async {
+      final none = VideoPlayerPlatform.instance;
+      addTearDown(() => VideoPlayerPlatform.instance = none);
       VideoPlayerPlatform.instance = _FakePlayer();
       await chatWithVideo(tester);
       await tester.tap(find.byKey(const ValueKey('photo-single')));

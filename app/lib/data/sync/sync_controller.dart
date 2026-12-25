@@ -647,7 +647,16 @@ class SyncController extends ChangeNotifier {
   }
 
   @override
+  void notifyListeners() {
+    // A sync that was under way when this was let go still comes to its end
+    if (!_disposed) super.notifyListeners();
+  }
+
+  bool _disposed = false;
+
+  @override
   void dispose() {
+    _disposed = true;
     _timer?.cancel();
     super.dispose();
   }

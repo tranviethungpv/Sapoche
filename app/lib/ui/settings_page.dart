@@ -13,7 +13,6 @@ import 'dart:io' show Platform;
 import 'package:flutter/foundation.dart'
     show TargetPlatform, defaultTargetPlatform, kIsWeb;
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -41,6 +40,7 @@ import '../theme/accents.dart';
 import '../theme/palette.dart';
 import '../theme/theme.dart';
 import 'accent_picker_sheet.dart';
+import 'clipboard_text.dart';
 import 'home_shell.dart';
 import 'log_page.dart';
 import 'player/video_controls.dart';
@@ -1521,9 +1521,9 @@ class _ServerGroup extends StatelessWidget {
 
   /// Takes the server and key from a setup link that was copied, e.g. one sent from the other phone.
   Future<void> _paste(BuildContext context) async {
-    final text = (await Clipboard.getData(Clipboard.kTextPlain))?.text ?? '';
+    final text = await pastedSetupLink(context);
+    if (text == null || !context.mounted) return;
     final link = SetupLink.parse(text);
-    if (!context.mounted) return;
     if (link == null) {
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()

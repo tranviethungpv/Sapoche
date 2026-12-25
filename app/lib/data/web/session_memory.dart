@@ -3,7 +3,8 @@ import 'taste.dart';
 
 /// What autoplay remembers of this listening session, in memory only and for [ttlMs] (G5): songs of autoplay the person took
 /// off the queue or left do not come back, the artist of a song they left rests for a few batches, and a song of autoplay
-/// they liked is a seed of the next batch. Nothing is written to the library: what lasts is [Taste]'s business.
+/// they liked is a seed of the next batch. A song whose radio had nothing left is not asked again. Nothing is written to
+/// the library: what lasts is [Taste]'s business.
 /// Dart counterpart of `SessionMemory.kt`. It keeps no clock: the caller passes the time in.
 class SessionMemory {
   SessionMemory({this.ttlMs = sessionMs});
@@ -21,6 +22,7 @@ class SessionMemory {
   final _songs = <({String id, String key, int at})>[];
   final _artists = <String, int>{};
   final _liked = <({String id, int at})>[];
+  final _dry = <String, int>{};
 
   /// A song of autoplay was taken off the queue or left. [rests] its artist for the next [restBatches] batches.
   void left(TrackRef track, int now, {required bool rests}) {
@@ -54,6 +56,15 @@ class SessionMemory {
   List<String> likedSeeds(int now) {
     _liked.removeWhere((e) => now - e.at > ttlMs);
     return [for (final e in _liked.reversed) e.id];
+  }
+
+  /// The radio of the song [id] had nothing left to give.
+  void ranDry(String id, int now) => _dry[id] = now;
+
+  /// The songs whose radio had nothing left in this session.
+  Set<String> drySeeds(int now) {
+    _dry.removeWhere((_, at) => now - at > ttlMs);
+    return _dry.keys.toSet();
   }
 
   /// A batch was made: the artists that rested through it come closer to the end of their rest.

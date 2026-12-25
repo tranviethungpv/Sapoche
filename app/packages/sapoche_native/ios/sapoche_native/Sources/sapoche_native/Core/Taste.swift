@@ -248,6 +248,21 @@ struct Taste {
         return picked
     }
 
+    /// The songs heard last, the latest first, one per artist, up to [count]: what autoplay starts from once the radio of the
+    /// chosen song has nothing left. Not those of [skip], nor a song left more than heard, asked not to count or blocked.
+    func recentSeeds(skip: Set<String>, block: Blocklist = Blocklist(), count: Int) -> [TrackRef] {
+        var picked: [TrackRef] = []
+        var artistsTaken = Set<String>()
+        for s in heard.sorted(by: { $0.at > $1.at }) {
+            if picked.count >= count { break }
+            let track = s.track
+            if skip.contains(track.videoId) || LocalMusic.isLocal(track.videoId) || songScore(track.videoId) <= 0 || !block.allows(track) { continue }
+            if dislikes(track.artist) || isQuiet(track.artist) || !artistsTaken.insert(Taste.artistKey(track.artist)).inserted { continue }
+            picked.append(track)
+        }
+        return picked
+    }
+
     static func bucketOf(_ hour: Int) -> String {
         switch hour {
         case 5...10: return "morning"

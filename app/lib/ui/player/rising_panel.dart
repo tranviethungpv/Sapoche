@@ -36,9 +36,12 @@ class _RisingPanelState extends State<RisingPanel>
 
   /// Whether a finger moves it, and whether it still goes on from where a finger left it: it then slides at any level.
   bool _pulling = false, _pulled = false;
+
+  /// Whether that finger is on a list in the page. The lyrics also scroll by themselves, whatever a finger does elsewhere.
+  bool _byList = false;
   double _height = 1;
 
-  late final _physics = PullPhysics(blocked: () => _pulling);
+  late final _physics = PullPhysics(blocked: () => _byList);
 
   @override
   void didUpdateWidget(RisingPanel old) {
@@ -78,7 +81,7 @@ class _RisingPanelState extends State<RisingPanel>
 
   void _end(double velocity) {
     if (!_pulling) return;
-    _pulling = false;
+    _pulling = _byList = false;
     if (velocity > 700 || velocity > -300 && _at.value < 0.75) {
       widget.onClose();
     } else {
@@ -91,12 +94,13 @@ class _RisingPanelState extends State<RisingPanel>
     if (n.metrics.axis != Axis.vertical) return false;
     if (n is OverscrollNotification &&
         n.dragDetails != null &&
-        (n.overscroll < 0 || _pulling)) {
-      if (!_pulling) _begin();
+        (n.overscroll < 0 || _byList)) {
+      if (!_byList) _begin();
+      _byList = true;
       _drag(-n.overscroll);
       // All the way up again and the finger still going up: the list is its own again
       if (n.overscroll > 0 && _at.value >= 1) _end(0);
-    } else if (n is ScrollEndNotification && _pulling) {
+    } else if (n is ScrollEndNotification && _byList) {
       _end(n.dragDetails?.primaryVelocity ?? 0);
     }
     return false;

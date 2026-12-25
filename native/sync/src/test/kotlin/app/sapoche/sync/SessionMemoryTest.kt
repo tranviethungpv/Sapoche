@@ -46,6 +46,14 @@ class SessionMemoryTest {
     }
 
     @Test
+    fun `a song whose radio ran dry is set aside for the session`() {
+        val memory = SessionMemory(ttlMs = 1_000)
+        memory.ranDry("a", now = 0)
+        assertEquals(setOf("a"), memory.drySeeds(now = 500))
+        assertTrue(memory.drySeeds(now = 1_500).isEmpty())
+    }
+
+    @Test
     fun `it is empty when nothing was left, rests or was liked`() {
         val memory = SessionMemory()
         assertTrue(memory.isEmpty(0))

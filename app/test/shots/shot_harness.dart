@@ -10,6 +10,7 @@ import 'package:sapoche/data/app_settings.dart';
 import 'package:sapoche/data/comments.dart';
 import 'package:sapoche/data/connect/connect_controller.dart';
 import 'package:sapoche/data/connect/connect_wire.dart' show DeviceKind;
+import 'package:sapoche/data/recap/recap_controller.dart';
 import 'package:sapoche/data/recap/recap_info.dart';
 import 'package:sapoche/data/recap/recap_reminder.dart';
 import 'package:sapoche/data/sync/sync_controller.dart';
@@ -342,14 +343,25 @@ Future<FakeBackend> pumpShot(WidgetTester tester, ShotScreen screen, ShotCombo c
   tester.platformDispatcher.textScaleFactorTestValue = combo.text;
   addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
   S.current = combo.vi ? 'vi' : 'en';
+  _longRecap = backend.recap.days.length > RecapController.isolateRows;
   await tester.pump();
   await screen.open(tester, backend);
   return backend;
 }
 
+/// Whether the screen being drawn has more listening behind its Recap than is worked out on the spot.
+bool _longRecap = false;
+
 /// Lets what fades in, fade in.
 Future<void> settleShot(WidgetTester tester) async {
   await tester.pump(const Duration(milliseconds: 500));
   await tester.pump(const Duration(milliseconds: 500));
+  // A long Recap is worked out in an isolate, which comes in real time and not in the test's. No other screen waits: the time that
+  // goes by meanwhile moves what wanders, like the colours behind the player. The page draws nothing while it works out another
+  // period, so a few rounds are waited whatever it does
+  for (var i = 0; _longRecap && i < 200 && (i < 30 || tester.binding.hasScheduledFrame); i++) {
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 10)));
+    await tester.pump(const Duration(milliseconds: 100));
+  }
   await tester.pumpAndSettle();
 }
