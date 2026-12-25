@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+
 import '../format.dart';
 import 'app_log.dart';
 import 'backend.dart';
@@ -232,8 +234,18 @@ class MusicController {
         same.firstOrNull;
   }
 
-  Future<Lyrics?> lyrics(Track track) =>
-      _cached(_lyrics, track.videoId, () => _backend.lyrics(track));
+  /// What each ask for lyrics brought, once it has.
+  final _sung = Expando<({Lyrics? lyrics})>();
+
+  /// The lyrics of [track]. Once they are here they are given at once, so that what opens with them has them in its first
+  /// frame: a player that opens starts with the line being sung, not with the dots of the wait.
+  Future<Lyrics?> lyrics(Track track) {
+    final asked = _cached(_lyrics, track.videoId, () => _backend.lyrics(track));
+    final here = _sung[asked];
+    if (here != null) return SynchronousFuture(here.lyrics);
+    asked.then<void>((value) => _sung[asked] = (lyrics: value), onError: (Object _) {});
+    return asked;
+  }
 
   Future<T> _cached<T>(
     Map<String, Future<T>> cache,

@@ -541,6 +541,26 @@ void main() {
       expect(find.byKey(const ValueKey('chat-now')), findsNothing);
     });
 
+    testWidgets('it closes, with what is open over it, once out of the room', (tester) async {
+      final (backend, _) = await pumpApp(tester);
+      backend.emit(StateEvent(sampleRoom()));
+      backend.emit(history([message(1, 'b', 'hi there')]));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip(S.chat));
+      await tester.pumpAndSettle();
+      expect(find.byType(ChatSheet), findsOneWidget);
+      // Something of the chat's own over it
+      final navigator = Navigator.of(tester.element(find.byType(ChatSheet)));
+      navigator.push(DialogRoute<void>(context: navigator.context, builder: (_) => const Text('over the chat')));
+      await tester.pumpAndSettle();
+      expect(find.text('over the chat'), findsOneWidget);
+      // The owner removed this device
+      backend.emit(const StateEvent(RoomSnapshot()));
+      await tester.pumpAndSettle();
+      expect(find.text('over the chat'), findsNothing);
+      expect(find.byType(ChatSheet), findsNothing);
+    });
+
     testWidgets('a room whose server keeps no chat shows no way into it', (
       tester,
     ) async {

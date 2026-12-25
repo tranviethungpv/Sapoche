@@ -163,13 +163,16 @@ class _SapocheAppState extends State<SapocheApp> with WidgetsBindingObserver {
 class _ScrollBehavior extends MaterialScrollBehavior {
   const _ScrollBehavior();
 
-  // A mouse (DeX, a computer) drags a row of covers the way a finger does
+  // A mouse (DeX, a computer) drags a row of covers the way a finger does; so do either end of a pen, and the touches with
+  // no tool of their own that an accessibility service sends (Voice Access: "scroll down")
   @override
   Set<ui.PointerDeviceKind> get dragDevices => {
     ui.PointerDeviceKind.touch,
     ui.PointerDeviceKind.mouse,
     ui.PointerDeviceKind.stylus,
+    ui.PointerDeviceKind.invertedStylus,
     ui.PointerDeviceKind.trackpad,
+    ui.PointerDeviceKind.unknown,
   };
 
   @override

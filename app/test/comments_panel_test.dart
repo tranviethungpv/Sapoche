@@ -1,16 +1,21 @@
 import 'dart:io';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sapoche/data/app_settings.dart';
 import 'package:sapoche/data/backend.dart';
 import 'package:sapoche/data/comments.dart';
 import 'package:sapoche/data/music_models.dart';
 import 'package:sapoche/strings.dart';
 import 'package:sapoche/ui/now_playing_page.dart';
 import 'package:sapoche/ui/player/comments_view.dart';
+import 'package:sapoche/ui/player/look.dart';
+import 'package:sapoche/ui/player/parts.dart';
 import 'package:sapoche/ui/widgets/edge_fade.dart';
 
 import 'comments_test.dart' show FakeYoutube, fixture;
 import 'fake_backend.dart';
+import 'landscape_test.dart' show resize;
 import 'pump_app.dart';
 
 /// The comments of YouTube in the full player: the panel that takes the cover's place, as the lyrics and the queue do.
@@ -26,8 +31,14 @@ void main() {
     youtube.answers[top.sorts[1]] = fixture('page_more.json');
   });
 
-  Future<FakeBackend> openPlayer(WidgetTester tester, {String stats = '4.2M views · 6.4M likes'}) async {
-    final (backend, _) = await pumpApp(tester, commentsTransport: youtube.call);
+  Future<FakeBackend> openPlayer(
+    WidgetTester tester, {
+    String stats = '4.2M views · 6.4M likes',
+    Map<String, Object> prefs = const {},
+    Size? window,
+  }) async {
+    final (backend, _) = await pumpApp(tester, commentsTransport: youtube.call, prefs: prefs);
+    if (window != null) await resize(tester, window.width, window.height);
     backend.radioResult = SongRadio(
       tracks: [MusicTrack(videoId: 'video0', title: 'Song 0', artist: 'Artist 0', durMs: 200000, stats: stats)],
     );
@@ -62,6 +73,18 @@ void main() {
     expect(find.text(S.commentsTop), findsOneWidget);
     expect(find.text(S.commentsNewest), findsOneWidget);
     expect(youtube.bodies, hasLength(2));
+  });
+
+  testWidgets('beside the cover in the cards\' style they keep clear of the edges of their card', (tester) async {
+    await openPlayer(tester, prefs: {'player_style': PlayerStyle.spotify.name}, window: const Size(1280, 800));
+    tester.widget<PlayerLookScope>(find.byType(PlayerLookScope).last).onPanel(NowPlayingPanel.comments);
+    await tester.pumpAndSettle();
+    final list = tester.getRect(find.byType(CommentsView));
+    final card = tester.getRect(
+      find.ancestor(of: find.byType(CommentsView), matching: find.byType(ClipRRect)).first,
+    );
+    expect(list.left - card.left, 22);
+    expect(card.right - list.right, 22);
   });
 
   testWidgets('the comments fade out where they end, not cut off with a line', (tester) async {

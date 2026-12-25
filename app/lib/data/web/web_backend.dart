@@ -1743,7 +1743,9 @@ class WebBackend extends BackendDefaults {
     }
     if (reply.statusCode == 429) throw BackendException('server_busy', 'The server asked to wait a minute');
     if (reply.statusCode != 200) {
-      throw BackendException('failed', 'YouTube Music did not answer (${reply.statusCode})');
+      // The server says in a few words what YouTube told it; without them nobody could tell a block from a fault
+      final reason = reply.body.length <= 120 ? reply.body : '';
+      throw BackendException('failed', 'YouTube Music did not answer (${reply.statusCode} $reason)');
     }
     return utf8.decode(reply.bodyBytes);
   }

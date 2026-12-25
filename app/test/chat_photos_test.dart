@@ -195,6 +195,7 @@ void main() {
       });
       expect(find.byKey(const ValueKey('photo-single')), findsOneWidget);
       expect(stack, findsNothing);
+      expect(find.bySemanticsLabel(S.photoCount(1)), findsOneWidget, reason: 'a screen reader has only the name to go by');
       final size = tester.getSize(find.byKey(const ValueKey('photo-single')));
       expect(size.width, closeTo(540 * 0.6, 0.5));
       expect(size.height, closeTo(540 * 0.6 * 3 / 4, 0.5));

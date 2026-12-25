@@ -13,6 +13,7 @@ import 'player/parts.dart' show syncReading;
 import 'scope.dart';
 import 'widgets/avatars.dart';
 import 'widgets/motion.dart';
+import 'widgets/while_in_room.dart';
 
 /// Who is in the room, what each of them is doing, and whether this device follows the room.
 void showMembersSheet(BuildContext context) {
@@ -23,7 +24,10 @@ void showMembersSheet(BuildContext context) {
     isScrollControlled: true,
     detents: true,
     sheetAnimationStyle: Motion.sheet(context),
-    builder: (_) => _MembersSheet(controller: controller),
+    builder: (_) => WhileInRoom(
+      controller: controller,
+      child: _MembersSheet(controller: controller),
+    ),
   );
 }
 

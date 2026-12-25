@@ -58,29 +58,33 @@ class SinglePhoto extends StatelessWidget {
       height = maxHeight;
       width = height * slot.aspect;
     }
-    return FocusTap(
-      key: const ValueKey('photo-single'),
-      onTap: () => onTap(screenRectOf(context)),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(18),
-        child: SizedBox(
-          width: width,
-          height: height,
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              OnScreen(
-                builder: (context, visible) => AlbumImage(
-                  slot: slot,
-                  media: media,
-                  room: room,
-                  cacheWidth: 720,
-                  playing: _mayPlay(context, visible, slot),
+    return Semantics(
+      button: true,
+      label: badge == null ? S.photoCount(1) : S.kindVideo,
+      child: FocusTap(
+        key: const ValueKey('photo-single'),
+        onTap: () => onTap(screenRectOf(context)),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(18),
+          child: SizedBox(
+            width: width,
+            height: height,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                OnScreen(
+                  builder: (context, visible) => AlbumImage(
+                    slot: slot,
+                    media: media,
+                    room: room,
+                    cacheWidth: 720,
+                    playing: _mayPlay(context, visible, slot),
+                  ),
                 ),
-              ),
-              ?badge,
-              ?overlay,
-            ],
+                ?badge,
+                ?overlay,
+              ],
+            ),
           ),
         ),
       ),

@@ -195,6 +195,7 @@ void main() {
       expect(room.chat.value.last.delivery, ChatDelivery.sending);
       // In the chat as its poster alone, with its length, and no count of files
       expect(find.byKey(const ValueKey('photo-single')), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp('^${S.kindVideo}')), findsOneWidget);
       expect(find.byKey(const ValueKey('video-duration')), findsOneWidget);
       expect(find.text('1/2'), findsNothing);
       await photos.endWait(tester);

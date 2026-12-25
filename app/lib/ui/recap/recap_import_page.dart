@@ -172,7 +172,11 @@ class _YearRow extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
             child: Row(
               children: [
-                SizedBox(width: 64, child: Text('${year.year}', style: theme.titleLarge)),
+                SizedBox(
+                  // As wide as large text makes it: in a fixed width the year broke in two
+                  width: MediaQuery.textScalerOf(context).scale(64),
+                  child: Text('${year.year}', maxLines: 1, softWrap: false, style: theme.titleLarge),
+                ),
                 Expanded(child: Text(meta, maxLines: 2, overflow: TextOverflow.ellipsis, style: theme.bodyMedium?.copyWith(color: p.textSecondary))),
                 const RowChevron(),
               ],

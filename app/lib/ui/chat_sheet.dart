@@ -50,6 +50,7 @@ import 'widgets/staged_photos.dart';
 import 'widgets/sticker_image.dart';
 import 'widgets/transport.dart';
 import 'widgets/touch_box.dart';
+import 'widgets/while_in_room.dart';
 import 'widgets/spinner.dart';
 
 /// The room's chat, over whatever is shown: messages, the reactions, and a field to write in.
@@ -76,7 +77,10 @@ Future<void> _showChatSheet(BuildContext context, RoomController controller) {
     // The chat draws its own background and handle, so that a theme reaches all the way up to the edge of the sheet
     backgroundColor: Colors.transparent,
     showDragHandle: false,
-    builder: (_) => ChatSheet(controller: controller),
+    builder: (_) => WhileInRoom(
+      controller: controller,
+      child: ChatSheet(controller: controller),
+    ),
   );
 }
 
@@ -1832,10 +1836,11 @@ class _NoticeOfferState extends State<_NoticeOffer> {
                     child: Text(
                       S.noticesOffer,
                       style: Theme.of(context).textTheme.bodyMedium,
-                      maxLines: 1,
+                      maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
+                  const SizedBox(width: 8),
                   FilledButton(
                     onPressed: () {
                       setState(() => _hidden = true);

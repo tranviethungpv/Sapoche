@@ -77,6 +77,9 @@
 			</array>
 		</dict>
 	</array>
+	<!-- The native side reads the links (SceneDelegate): Flutter would look for a page of that name too, and fail -->
+	<key>FlutterDeepLinkingEnabled</key>
+	<false/>
 	<key>GIDClientID</key>
 	<string>880013402758-qv3fc5nvo18uh7gq6n2lerv0t01bg9f6.apps.googleusercontent.com</string>
 	<key>NSPhotoLibraryUsageDescription</key>

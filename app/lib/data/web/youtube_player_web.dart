@@ -223,9 +223,11 @@ class YoutubePlayer extends PlayerPort {
   void _onFrameError(int code) {
     log?.call('the frame reported error $code for ${_loadingVideoId ?? _loadedVideoId}');
     // 2 bad id, 5 the frame's player failed, 100 gone or private, 101 and 150 the owner does not allow embedding
-    final error = switch (code) {
+    // The frame's own failure is not the network's: said to be offline, a listener who was online looked for a fault there
+    final Object error = switch (code) {
       100 || 101 || 150 || 2 => LoadFailure(LoadReason.unplayable, 'YouTube will not play this video here (error $code)'),
-      _ => LoadFailure(LoadReason.offline, 'the YouTube player failed (error $code)'),
+      _ when web.window.navigator.onLine => StateError('the YouTube player failed (error $code)'),
+      _ => LoadFailure(LoadReason.offline, 'the YouTube player failed (error $code) with no network'),
     };
     final waiting = _waitPlaying;
     if (waiting != null && !waiting.isCompleted) {

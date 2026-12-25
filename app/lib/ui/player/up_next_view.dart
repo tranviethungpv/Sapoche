@@ -1192,8 +1192,8 @@ class _MoodPill extends StatelessWidget {
         ? p.primary.withValues(alpha: 0.88)
         : onSurface.withValues(alpha: 0.09);
     final fg = selected ? p.onPrimary : p.textSecondary;
-    // One thing to a screen reader, with its word
-    return MergeSemantics(child: TouchBox(
+    // One thing to a screen reader, with its word and whether it is the chosen one
+    return MergeSemantics(child: Semantics(selected: selected, child: TouchBox(
       onTap: onTap,
       child: Material(
         type: MaterialType.transparency,
@@ -1234,6 +1234,6 @@ class _MoodPill extends StatelessWidget {
           ),
         ),
       ),
-    ));
+    )));
   }
 }

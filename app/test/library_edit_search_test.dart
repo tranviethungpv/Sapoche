@@ -113,7 +113,8 @@ void main() {
         of: find.byKey(const ValueKey('edit-row-top')),
         matching: find.byIcon(CupertinoIcons.line_horizontal_3),
       );
-      final gesture = await tester.startGesture(tester.getCenter(handle));
+      // Beside its lines: all of its place takes the touch
+      final gesture = await tester.startGesture(tester.getTopLeft(handle) + const Offset(6, 6));
       await tester.pump(const Duration(milliseconds: 50));
       for (var i = 0; i < 10; i++) {
         await gesture.moveBy(const Offset(0, -30));

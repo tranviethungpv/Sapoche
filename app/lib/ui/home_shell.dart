@@ -962,6 +962,11 @@ class _HomeShellState extends State<HomeShell>
         _travel = 0;
       case ScrollEndNotification():
         _touched = false;
+      // A page with nothing to scroll is only here as it comes to rest from a bounce: where it rests is its top and its end
+      // at once, and the bars it folded would open again
+      case ScrollUpdateNotification(:final metrics)
+          when !metrics.outOfRange && metrics.maxScrollExtent <= metrics.minScrollExtent:
+        break;
       case ScrollUpdateNotification(:final scrollDelta?, :final metrics)
           when _touched && !metrics.outOfRange:
         // Past either end the page only bounces back, which says nothing of where the person is going

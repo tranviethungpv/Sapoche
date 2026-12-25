@@ -302,7 +302,18 @@ class _GlassSegmentedState<T> extends State<GlassSegmented<T>>
         if (s.icon != null)
           IconTheme.merge(data: const IconThemeData(size: 18), child: s.icon!),
         if (s.icon != null && s.label != null) const SizedBox(width: 6),
-        if (s.label != null) Flexible(child: s.label!),
+        // On one line: wrapped, large text was cut by the edge of the capsule. It grows a little with the text of the phone
+        // and stops there, for all the segments to be of one size, and is drawn smaller still if one does not fit
+        if (s.label != null)
+          Flexible(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: MediaQuery.withClampedTextScaling(
+                maxScaleFactor: 1.15,
+                child: DefaultTextStyle.merge(maxLines: 1, softWrap: false, child: s.label!),
+              ),
+            ),
+          ),
       ],
     );
     // The unchosen words are the page's ink a little lightened, not textSecondary: on tinted glass that measured 3.3:1

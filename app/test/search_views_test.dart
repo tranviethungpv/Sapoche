@@ -129,6 +129,40 @@ void main() {
     expect(find.text(S.noResults), findsNothing);
   });
 
+  testWidgets('a search that failed can be tried again', (tester) async {
+    final (backend, _) = await pumpApp(tester);
+    backend.emit(StateEvent(sampleRoom(songs: 0, phase: 'idle')));
+    await tester.pump(const Duration(milliseconds: 500));
+    backend.musicFailWith = BackendException('offline', 'no network');
+    await search(tester, backend);
+    expect(find.text(S.searchFailed), findsOneWidget);
+    backend.musicFailWith = null;
+    await tester.tap(find.widgetWithText(FilledButton, S.tryAgain));
+    await tester.pumpAndSettle();
+    expect(find.text(S.searchFailed), findsNothing);
+    expect(find.text('An Album').hitTestable(), findsOneWidget);
+  });
+
+  testWidgets('the filters say which of them is chosen to a screen reader', (tester) async {
+    final handle = tester.ensureSemantics();
+    final (backend, _) = await pumpApp(tester);
+    backend.emit(StateEvent(sampleRoom(songs: 0, phase: 'idle')));
+    await tester.pump(const Duration(milliseconds: 500));
+    await search(tester, backend);
+    // The filters are offered once search was pressed
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+    expect(
+      tester.getSemantics(find.text(S.searchTop)),
+      isSemantics(label: S.searchTop, isButton: true, isSelected: true, hasTapAction: true),
+    );
+    expect(
+      tester.getSemantics(find.text('YouTube')),
+      isSemantics(label: 'YouTube', isButton: true, isSelected: false, hasTapAction: true),
+    );
+    handle.dispose();
+  });
+
   for (final submitted in [false, true]) {
     testWidgets('opening a result lets the keyboard go, and it stays away on the way Back${submitted ? ', once Search was pressed too' : ''}', (tester) async {
       final (backend, _) = await pumpApp(tester);

@@ -633,8 +633,8 @@ class _PanelCard extends StatelessWidget {
               borderRadius: titled || onBack != null
                   ? BorderRadius.vertical(bottom: Radius.circular(radius))
                   : BorderRadius.circular(radius),
-              // The lyrics are bare lines: the card gives them its margins
-              child: lyrics
+              // The lyrics and the comments are bare lines: the card gives them its margins
+              child: lyrics || panel == NowPlayingPanel.comments
                   ? Padding(
                       padding: EdgeInsets.symmetric(
                         horizontal: small ? 16 : 22,

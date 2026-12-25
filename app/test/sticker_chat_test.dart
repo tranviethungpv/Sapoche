@@ -211,6 +211,17 @@ void main() {
       expect(cell('noto', '1f436'), findsOneWidget);
     });
 
+    testWidgets('the words of its search are in line with the lens, empty and written', (tester) async {
+      await openChat(tester, server);
+      await openTray(tester);
+      final field = tester.getCenter(search).dy;
+      expect(tester.getCenter(find.text(S.stickerSearchHint)).dy, closeTo(field, 1));
+      await tester.enterText(search, 'cat');
+      await tester.pumpAndSettle();
+      final words = find.descendant(of: search, matching: find.byType(EditableText));
+      expect(tester.getCenter(words).dy, closeTo(tester.getCenter(search).dy, 1));
+    });
+
     testWidgets('sends a sticker at once, with its emoji as the words, and stays open', (tester) async {
       final (backend, store) = await openChat(tester, server);
       await openTray(tester);

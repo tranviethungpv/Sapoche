@@ -984,6 +984,11 @@ class _SearchPageState extends State<SearchPage> {
           key: ValueKey('failed'),
           icon: Icons.wifi_off_rounded,
           title: S.searchFailed,
+          action: FilledButton(
+            key: const ValueKey('search-again'),
+            onPressed: () => _run(_field.text.trim(), open: true),
+            child: Text(S.tryAgain),
+          ),
         ),
         _Phase.results when _items.isEmpty && _top == null => Column(
           key: const ValueKey('empty'),
@@ -1267,12 +1272,20 @@ class _FilterChip extends StatelessWidget {
         ),
       ),
     );
-    if (!selected) return Material(type: MaterialType.transparency, child: pill);
-    return Glass(
-      alone: true,
-      tint: p.primary,
-      borderRadius: BorderRadius.circular(17),
-      child: pill,
+    // One thing to a screen reader: its word, a button, and whether it is the chosen one
+    return MergeSemantics(
+      child: Semantics(
+        button: true,
+        selected: selected,
+        child: selected
+            ? Glass(
+                alone: true,
+                tint: p.primary,
+                borderRadius: BorderRadius.circular(17),
+                child: pill,
+              )
+            : Material(type: MaterialType.transparency, child: pill),
+      ),
     );
   }
 }

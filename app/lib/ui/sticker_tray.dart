@@ -172,6 +172,7 @@ class _StickerTrayState extends State<StickerTray> {
           key: const ValueKey('sticker-search'),
           controller: _search,
           onChanged: (_) => setState(() {}),
+          textAlignVertical: TextAlignVertical.center,
           textInputAction: TextInputAction.search,
           decoration: InputDecoration(
             hintText: S.stickerSearchHint,

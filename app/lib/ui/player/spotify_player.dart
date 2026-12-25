@@ -971,13 +971,11 @@ class _PlayerCardsState extends State<PlayerCards> {
       child: Padding(
         padding: EdgeInsets.fromLTRB(margin, 8, margin, 32),
         child: two
-            ? Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(child: Column(children: first)),
-                  const SizedBox(width: 14),
-                  Expanded(child: Column(children: second)),
-                ],
+            ? _TwoColumns(
+                // A song with no lyrics by an artist with no page has nothing for the first column
+                both: _lyrics != null || _hasArtist,
+                first: Column(children: first),
+                second: Column(children: second),
               )
             : Column(children: [...first, ...second]),
       ),
@@ -1049,6 +1047,45 @@ class _Card extends StatelessWidget {
 /// The lyrics, on the colour of the cover, bright enough for white words and black ones: sung lines are white, the coming
 /// ones black, as Spotify has them. Two round buttons share the song and open the lyrics whole. A song without lyrics has
 /// no card.
+/// The cards side by side; [second] has the whole width while there is nothing in [first], and gives way as it comes.
+class _TwoColumns extends StatelessWidget {
+  const _TwoColumns({required this.both, required this.first, required this.second});
+
+  final bool both;
+  final Widget first;
+  final Widget second;
+
+  static const _gap = 14.0;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final half = (box.maxWidth - _gap) / 2;
+      return TweenAnimationBuilder<double>(
+        tween: Tween(end: both ? 1 : 0),
+        duration: Motion.of(context, Motion.medium),
+        curve: Curves.easeInOut,
+        builder: (context, open, _) => Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // At its full width all the while, uncovered: its words are not laid out again at every step
+            ClipRect(
+              clipBehavior: open == 1 ? Clip.none : Clip.hardEdge,
+              child: Align(
+                alignment: Alignment.topRight,
+                widthFactor: open,
+                child: SizedBox(width: half, child: first),
+              ),
+            ),
+            SizedBox(width: _gap * open),
+            Expanded(child: second),
+          ],
+        ),
+      );
+    },
+  );
+}
+
 class _LyricsCard extends StatelessWidget {
   const _LyricsCard({
     required this.controller,

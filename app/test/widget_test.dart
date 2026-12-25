@@ -1181,6 +1181,32 @@ void main() {
     );
 
     testWidgets(
+      'and stay folded once a page with nothing at all to scroll has come back to rest',
+      (tester) async {
+        final (backend, _) = await pumpApp(tester);
+        backend.emit(StateEvent(sampleRoom(songs: 5)));
+        await settle(tester);
+        await openSettingsList(tester);
+        await tester.tap(find.text('Language'));
+        await settle(tester);
+        final position = tester
+            .state<ScrollableState>(find.descendant(of: find.byType(ListView).last, matching: find.byType(Scrollable)).first)
+            .position;
+        expect(position.maxScrollExtent, 0);
+
+        await scroll(tester, -100);
+        await tester.pump(const Duration(seconds: 2));
+        await settle(tester);
+        expect(position.pixels, 0, reason: 'at rest');
+        expect(find.text('Library'), findsNothing, reason: 'folded');
+
+        await scroll(tester, 100);
+        await tester.pump(const Duration(seconds: 2));
+        expect(find.text('Library'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
       'and a page scrolled to its end clears the folded bars above the home indicator',
       (tester) async {
         PackageInfo.setMockInitialValues(

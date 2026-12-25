@@ -859,12 +859,16 @@ class _EditRowsSheetState extends State<_EditRowsSheet> {
             ] else
               ReorderableDragStartListener(
                 index: i,
-                child: SizedBox.square(
-                  dimension: 48,
-                  child: Icon(
-                    CupertinoIcons.line_horizontal_3,
-                    color: p.textTertiary,
-                    semanticLabel: S.moveUp,
+                // The whole place takes the touch, not only the lines
+                child: ColoredBox(
+                  color: Colors.transparent,
+                  child: SizedBox.square(
+                    dimension: 48,
+                    child: Icon(
+                      CupertinoIcons.line_horizontal_3,
+                      color: p.textTertiary,
+                      semanticLabel: S.moveUp,
+                    ),
                   ),
                 ),
               ),

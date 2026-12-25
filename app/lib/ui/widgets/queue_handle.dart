@@ -26,13 +26,17 @@ class QueueHandle extends StatelessWidget {
   Widget build(BuildContext context) => ReorderableDragStartListener(
     index: index,
     child: ExcludeSemantics(
-      child: SizedBox(
-        width: 40,
-        height: 48,
-        child: Icon(
-          CupertinoIcons.line_horizontal_3,
-          size: 22,
-          color: context.palette.textTertiary,
+      // The whole place takes the touch, not only the lines: beside them it went to the row
+      child: ColoredBox(
+        color: Colors.transparent,
+        child: SizedBox(
+          width: 40,
+          height: 48,
+          child: Icon(
+            CupertinoIcons.line_horizontal_3,
+            size: 22,
+            color: context.palette.textTertiary,
+          ),
         ),
       ),
     ),

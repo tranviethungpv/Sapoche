@@ -817,6 +817,28 @@ void main() {
       });
     }
 
+    testWidgets('a player opened again has the line being sung in its first frame', (tester) async {
+      await openStyled(tester, PlayerStyle.appleMusic, lyrics: lyrics, positionMs: 5000);
+      await tester.pump(const Duration(milliseconds: 600));
+      final sheet = PlayerSheetScope.of(tester.element(find.byType(AppleMusicPlayer)));
+      sheet.close();
+      await tester.pumpAndSettle();
+      expect(find.byType(LyricsTicker), findsNothing);
+      sheet.open();
+      // The player is built in the first of these frames: nothing waits, so nothing fades from the dots to the line
+      for (var i = 0; i < 6; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        if (find.byType(LyricsTicker).evaluate().isEmpty) continue;
+        expect(find.descendant(of: find.byType(LyricsTicker), matching: find.text('line two')), findsOneWidget);
+        expect(
+          find.descendant(of: find.byType(LyricsTicker), matching: find.byType(FadeTransition)),
+          findsOneWidget,
+          reason: 'one line, with no older one on its way out',
+        );
+      }
+      expect(find.byType(LyricsTicker), findsOneWidget);
+    });
+
     testWidgets(
       'a line longer than the place runs sideways, whole, with no dots',
       (tester) async {

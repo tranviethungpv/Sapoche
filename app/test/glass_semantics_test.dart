@@ -1,10 +1,13 @@
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sapoche/data/backend.dart';
 import 'package:sapoche/data/calm.dart';
 import 'package:sapoche/data/glass_config.dart';
 import 'package:sapoche/data/room_controller.dart';
+import 'package:sapoche/strings.dart';
 import 'package:sapoche/theme/palette.dart';
 import 'package:sapoche/theme/theme.dart';
 import 'package:sapoche/ui/widgets/glass.dart';
@@ -12,6 +15,9 @@ import 'package:sapoche/ui/widgets/liquid/glass_chip.dart';
 import 'package:sapoche/ui/widgets/liquid/glass_segmented.dart';
 import 'package:sapoche/ui/widgets/liquid/liquid_tab_bar.dart';
 import 'package:sapoche/ui/widgets/play_problem_note.dart';
+
+import 'fake_backend.dart';
+import 'pump_app.dart';
 
 Widget _host(Widget child, {Palette palette = Palette.light}) => MaterialApp(
   theme: buildTheme(palette),
@@ -44,6 +50,40 @@ void main() {
     // ignore: deprecated_member_use
     expect(off.hasFlag(SemanticsFlag.isSelected), isFalse);
     handle.dispose();
+  });
+
+  testWidgets('the only row of a settings group that answers a touch is a button of its own', (tester) async {
+    final handle = tester.ensureSemantics();
+    final (backend, _) = await pumpApp(tester);
+    backend.emit(StateEvent(sampleRoom()));
+    await tester.pumpAndSettle();
+    await openTopic(tester, 'playback');
+    await tester.scrollUntilVisible(find.text(S.latencyTrim), 200, scrollable: find.byType(Scrollable).last);
+    await tester.pumpAndSettle();
+    final row = tester.getSemantics(find.text(S.equalizer));
+    // The title of the group and the words under it are not part of it
+    expect(row, isSemantics(label: '${S.equalizer}\n${S.eqPreset('off')}', isButton: true, hasTapAction: true));
+    // A slider says what it sets, not a bare number
+expect(find.semantics.byValue(RegExp('^${S.latencyTrim}, ')), findsOne);
+    handle.dispose();
+  });
+
+  testWidgets('a page scrolls for the touches of an accessibility service and for the other end of a pen', (tester) async {
+    final (backend, _) = await pumpApp(tester);
+    backend.emit(StateEvent(sampleRoom(songs: 40)));
+    await tester.pumpAndSettle();
+    for (final kind in [PointerDeviceKind.unknown, PointerDeviceKind.invertedStylus]) {
+      final position = tester.state<ScrollableState>(find.byType(Scrollable).first).position;
+      final before = position.pixels;
+      final finger = await tester.startGesture(const Offset(270, 600), kind: kind);
+      for (var i = 0; i < 5; i++) {
+        await finger.moveBy(const Offset(0, -40));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      expect(position.pixels, greaterThan(before), reason: '$kind');
+      await finger.up();
+      await tester.pumpAndSettle();
+    }
   });
 
   testWidgets('each segment of the glass control is a labelled button, and only one node per segment', (tester) async {

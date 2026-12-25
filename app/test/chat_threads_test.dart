@@ -470,7 +470,9 @@ void main() {
     /// Drags the grip of the row with [title] by [rows] rows.
     Future<void> drag(WidgetTester tester, String title, int rows) async {
       final row = find.ancestor(of: find.text(title), matching: find.byType(TrackTile));
-      final hand = await tester.startGesture(tester.getCenter(find.descendant(of: row, matching: find.byType(QueueHandle))));
+      // By the corner of its place, not by its lines: all of it takes the touch
+      final place = tester.getRect(find.descendant(of: row, matching: find.byType(QueueHandle)));
+      final hand = await tester.startGesture(place.topLeft + const Offset(3, 3));
       await tester.pump(const Duration(milliseconds: 50));
       final step = tester.getSize(row).height * rows / 10;
       for (var i = 0; i < 11; i++) {

@@ -909,6 +909,7 @@ class _SettingsPageState extends State<SettingsPage> {
                     key: ValueKey('audio-quality-${quality.name}'),
                     label: label,
                     value: rate,
+                    fitValue: true,
                     trailing: model.room.audioQuality == quality
                         ? Icon(
                             CupertinoIcons.checkmark,
@@ -3005,6 +3006,7 @@ class _Row extends StatelessWidget {
     this.leading,
     this.trailing,
     this.onTap,
+    this.fitValue = false,
   });
 
   final String label;
@@ -3012,6 +3014,10 @@ class _Row extends StatelessWidget {
   /// A line under the label saying what it does.
   final String? subtitle;
   final String? value;
+
+  /// The value grows less with the text of the phone, and is drawn smaller rather than cut where it does not fit: a few
+  /// words that say nothing without the last.
+  final bool fitValue;
   final Widget? leading;
   final Widget? trailing;
   final VoidCallback? onTap;
@@ -3020,7 +3026,7 @@ class _Row extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     final theme = Theme.of(context).textTheme;
-    return InkWell(
+    final row = InkWell(
       onTap: onTap,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
@@ -3029,6 +3035,9 @@ class _Row extends StatelessWidget {
         ),
       ),
     );
+    // A node of its own to a screen reader: the only row of a group to answer a touch was read as one with the title and
+    // the footer of the group, and was no button
+    return onTap == null ? row : Semantics(container: true, button: true, child: row);
   }
 
   Widget _line(BuildContext context, Palette p, TextTheme theme, double width) => Row(
@@ -3054,21 +3063,30 @@ class _Row extends StatelessWidget {
                 ],
               ),
       ),
-      if (value != null)
+      if (value != null) ...[
+        const SizedBox(width: 8),
         // As wide as the words need, up to half the window and most of the row (on a wide window the list is narrow):
         // a long address must not push the label out
         ConstrainedBox(
           constraints: BoxConstraints(
             maxWidth: math.min(MediaQuery.sizeOf(context).width * 0.5, width * 0.6),
           ),
-          child: Text(
+          child: switch (Text(
             value!,
             maxLines: 1,
             textAlign: TextAlign.end,
             overflow: TextOverflow.ellipsis,
             style: theme.bodyLarge?.copyWith(color: p.textSecondary),
-          ),
+          )) {
+            final text when fitValue => FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerRight,
+              child: MediaQuery.withClampedTextScaling(maxScaleFactor: 1.15, child: text),
+            ),
+            final text => text,
+          },
         ),
+      ],
       if (trailing != null) ...[const SizedBox(width: 10), trailing!],
     ],
   );
@@ -3247,10 +3265,14 @@ class _EqBand extends StatelessWidget {
             ),
           ),
         ),
-        Text(
-          frequency,
-          maxLines: 1,
-          style: theme.labelSmall?.copyWith(color: p.textSecondary),
+        // Smaller rather than without its unit, where large text does not fit
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            frequency,
+            maxLines: 1,
+            style: theme.labelSmall?.copyWith(color: p.textSecondary),
+          ),
         ),
       ],
     );
@@ -3304,7 +3326,7 @@ class _CrossfadeRowState extends State<_CrossfadeRow> {
                 max: maxCrossfadeSeconds.toDouble(),
                 divisions: maxCrossfadeSeconds,
                 label: _label(value.round()),
-                semanticFormatterCallback: (v) => _label(v.round()),
+                semanticFormatterCallback: (v) => '${S.crossfade}, ${_label(v.round())}',
                 onChanged: (v) => setState(() => _dragging = v),
                 onChangeEnd: (v) {
                   widget.controller.setCrossfade(v.round());
@@ -3332,6 +3354,8 @@ class _TrimRowState extends State<_TrimRow> {
   static const _limit = 300.0;
   double? _dragging;
 
+  static String _signed(double ms) => '${ms >= 0 ? '+' : '−'}${ms.abs().round()} ms';
+
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
@@ -3349,7 +3373,7 @@ class _TrimRowState extends State<_TrimRow> {
                 children: [
                   Expanded(child: Text(S.latencyTrim, style: theme.bodyLarge)),
                   Text(
-                    '${value >= 0 ? '+' : '−'}${value.abs().round()} ms',
+                    _signed(value),
                     style: theme.bodyLarge?.copyWith(color: p.textSecondary),
                   ),
                   TextButton(
@@ -3365,6 +3389,7 @@ class _TrimRowState extends State<_TrimRow> {
                 min: -_limit,
                 max: _limit,
                 divisions: (_limit * 2 / 10).round(),
+                semanticFormatterCallback: (v) => '${S.latencyTrim}, ${_signed(v)}',
                 onChanged: (v) => setState(() => _dragging = v),
                 onChangeEnd: (v) {
                   widget.controller.setTrim(v.round());
@@ -3756,9 +3781,8 @@ class _GlassTintState extends State<_GlassTint> {
               GlassSlider(
                 key: const ValueKey('glass-tint'),
                 value: GlassConfig.tint.value,
-                semanticFormatterCallback: (value) => value < 0.33
-                    ? S.glassClear
-                    : (value > 0.67 ? S.glassTinted : S.glassDefault),
+                semanticFormatterCallback: (value) =>
+                    'Liquid Glass, ${value < 0.33 ? S.glassClear : (value > 0.67 ? S.glassTinted : S.glassDefault)}',
                 onChangeStart: solid ? null : (_) => _dragging = true,
                 onChanged: solid ? null : _move,
                 onChangeEnd: solid

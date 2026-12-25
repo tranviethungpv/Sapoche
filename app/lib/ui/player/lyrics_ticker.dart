@@ -90,7 +90,8 @@ class _LyricsTickerState extends State<LyricsTicker> {
         ? Future.value(null)
         : AppScope.of(context).music
               .lyrics(widget.track)
-              .catchError((Object _) => null);
+              // Not catchError: lyrics given at once never get through it
+              .then<Lyrics?>((lyrics) => lyrics, onError: (Object _) => null);
   }
 
   void _sync() {
