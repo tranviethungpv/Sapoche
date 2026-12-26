@@ -10,7 +10,8 @@ import '../../strings.dart';
 import '../scope.dart';
 import 'motion.dart';
 
-/// Puts [track] on the queue (or next) and says so, unless it is waiting there already.
+/// Puts [track] on the queue (or next) and says so, unless it is waiting there already. When it could not go on (a full
+/// queue, a file in a room) the room says why, and nothing is said here.
 Future<void> queueTrack(
   BuildContext context,
   Track track, {
@@ -22,7 +23,7 @@ Future<void> queueTrack(
   final messenger = ScaffoldMessenger.of(context);
   final queued = room.snapshot.isQueued(track);
   final undo = queued ? null : undoAddAction(room, track);
-  if (!queued) await room.add(track, playNext: playNext, source: source);
+  if (!queued && !await room.add(track, playNext: playNext, source: source)) return;
   messenger
     ..hideCurrentSnackBar()
     ..showSnackBar(
@@ -74,7 +75,8 @@ SnackBarAction? undoAddAction(RoomController room, Track track) {
   return SnackBarAction(label: S.undo, onPressed: () => room.undoAdd(track));
 }
 
-/// Puts [tracks] on the queue (or next) and says how many went on: the ones already waiting there are left out.
+/// Puts [tracks] on the queue (or next) and says how many went on: the ones already waiting there are left out. When none
+/// could go on, or files were left out in a room, the room says why, and nothing is said here.
 Future<void> queueTracks(
   BuildContext context,
   List<Track> tracks, {
@@ -85,10 +87,17 @@ Future<void> queueTracks(
   final room = AppScope.roomOf(context);
   final messenger = ScaffoldMessenger.of(context);
   final fresh = room.snapshot.fresh(tracks);
-  // What the queue has room for; a full one is told by the room itself
-  final space =
-      queueMax(inRoom: room.snapshot.inRoom) - room.snapshot.queue.length;
-  if (fresh.isNotEmpty) await room.addMany(fresh, playNext: playNext, source: source);
+  final sendable = room.snapshot.inRoom ? fresh.where((t) => !t.isLocal).length : fresh.length;
+  if (fresh.isNotEmpty) {
+    final sent = await room.addMany(fresh, playNext: playNext, source: source);
+    if (sent == 0 || (sent == sendable && sendable < fresh.length)) return;
+    if (sent < sendable) {
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(GlassSnackBar(content: Text(S.addedSome(sent, fresh.length)), duration: Waits.word));
+      return;
+    }
+  }
   messenger
     ..hideCurrentSnackBar()
     ..showSnackBar(
@@ -96,8 +105,6 @@ Future<void> queueTracks(
         content: Text(
           fresh.isEmpty
               ? S.alreadyInQueue
-              : fresh.length > space && space > 0
-              ? S.addedSome(space, fresh.length)
               : fresh.length < tracks.length
               ? S.addedSkipped(fresh.length, tracks.length - fresh.length)
               : S.playlistAdded,

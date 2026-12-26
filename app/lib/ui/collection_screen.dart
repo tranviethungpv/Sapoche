@@ -368,20 +368,9 @@ class _ContentState extends State<_Content> {
     if (songs.isEmpty) return;
     if (shuffle) songs.shuffle();
     final room = AppScope.roomOf(context);
-    final inRoom = room.snapshot.inRoom;
-    final messenger = ScaffoldMessenger.of(context);
+    // In a room the songs are only put on the queue
+    if (room.snapshot.inRoom) return queueTracks(context, songs);
     await room.playTracks(songs, label: _page.title);
-    // In a room the songs are only put on the queue: say so
-    if (inRoom) {
-      messenger
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          GlassSnackBar(
-            content: Text(S.playlistAdded),
-            duration: Waits.word,
-          ),
-        );
-    }
   }
 
   Future<void> _menu(String action) async {

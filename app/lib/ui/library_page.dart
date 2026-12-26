@@ -2046,29 +2046,14 @@ class _TrackList extends StatelessWidget {
     final theme = Theme.of(context).textTheme;
     final room = AppScope.roomOf(context);
 
-    void confirm(String text, {SnackBarAction? action}) {
+    void confirm(String text) {
       HapticFeedback.selectionClick();
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
-        ..showSnackBar(GlassSnackBar(content: Text(text), action: action));
+        ..showSnackBar(GlassSnackBar(content: Text(text)));
     }
 
-    Future<void> add(Track track, {bool playNext = false}) async {
-      if (room.snapshot.isQueued(track)) {
-        confirm(S.alreadyInQueue);
-        return;
-      }
-      // The others in a room do not have the file
-      if (room.snapshot.inRoom && track.isLocal) {
-        confirm(S.localNoRoom);
-        return;
-      }
-      final undo = undoAddAction(room, track);
-      await room.add(track, playNext: playNext);
-      if (context.mounted) {
-        confirm(playNext ? S.willPlayNext : S.addedToQueue, action: undo);
-      }
-    }
+    Future<void> add(Track track, {bool playNext = false}) => queueTrack(context, track, playNext: playNext);
 
     return ListenableBuilder(
       listenable: room,
@@ -2076,13 +2061,11 @@ class _TrackList extends StatelessWidget {
         final inRoom = room.snapshot.inRoom;
 
         Future<void> playAll({required bool shuffle}) async {
+          final songs = shuffle ? ([...tracks]..shuffle()) : tracks;
+          // In a room the songs are only put on the queue
+          if (inRoom) return queueTracks(context, songs);
           HapticFeedback.selectionClick();
-          await room.playTracks(
-            shuffle ? ([...tracks]..shuffle()) : tracks,
-            label: title,
-          );
-          // In a room the songs are only put on the queue: say so
-          if (inRoom) confirm(S.playlistAdded);
+          await room.playTracks(songs, label: title);
         }
 
         final library = AppScope.of(context).library;

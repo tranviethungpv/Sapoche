@@ -19,10 +19,6 @@ import 'setup_link.dart';
 import 'song_key.dart';
 import 'sync/sync_crypto.dart';
 
-/// How many songs a queue holds: a room's is what the server keeps (`MAX_QUEUE` in `server/src/room.ts`), the one outside
-/// a room is larger (`LocalSession.MAX_QUEUE` in Kotlin, `maxQueue` in Swift). A song past it is not taken.
-int queueMax({required bool inRoom}) => inRoom ? 200 : 1000;
-
 /// How many songs the server takes from one `queue.addMany`; more are sent in several.
 const _serverAddMany = 100;
 
@@ -1095,6 +1091,9 @@ class RoomController extends ChangeNotifier {
     return after.isEmpty ? base : '$base#${after.join('&')}';
   }
 
+  /// Whether [inviteLink] lets somebody use the group's server, and not only find the room.
+  bool get inviteCarriesKey => _profile.server.isNotEmpty && (_groupKey ?? '').isNotEmpty;
+
   /// The key the server asks for, read from the link that sets up another device ([setupLink]), which holds it.
   String? _groupKey;
 
@@ -1318,14 +1317,26 @@ class RoomController extends ChangeNotifier {
   // ------------------------------------------------------------------ queue
 
   /// Songs that are waiting in the queue already are not added again.
-  Future<void> add(Track track, {bool playNext = false, String source = ListenSource.chosen}) async {
-    if (_snapshot.isQueued(track)) return;
+  ///
+  /// False when it was not put there; the person was told why, unless it waits there already.
+  Future<bool> add(Track track, {bool playNext = false, String source = ListenSource.chosen}) async {
+    if (_snapshot.isQueued(track)) return false;
     // The others in a room do not have the file
     if (_snapshot.inRoom && track.isLocal) {
+      AppLog.w('room', 'not queued: a file of this device');
       _messages.add(S.localNoRoom);
-      return;
+      return false;
     }
-    await _run(() => _backend.add(track, playNext: playNext, source: source));
+    if (_snapshot.queueSpace <= 0) {
+      _sayFull(1);
+      return false;
+    }
+    return _run(() => _backend.add(track, playNext: playNext, source: source));
+  }
+
+  void _sayFull(int songs) {
+    AppLog.w(_snapshot.inRoom ? 'room' : 'local', 'not queued: the queue is full (${_snapshot.queue.length}), $songs left out');
+    _messages.add(S.serverError('queue_full')!);
   }
 
   /// Plays [track] now in a room: a song that waits in the queue is jumped to, any other is put next and then jumped to.
@@ -1333,7 +1344,7 @@ class RoomController extends ChangeNotifier {
     QueueEntry? find() => _snapshot.queue.where((e) => sameSong(e, track)).lastOrNull;
     var entry = find();
     if (entry == null) {
-      await add(track, playNext: true);
+      if (!await add(track, playNext: true)) return;
       entry = find() ?? await _entryAppearing(find);
     }
     if (entry != null) await jump(entry);
@@ -1392,6 +1403,7 @@ class RoomController extends ChangeNotifier {
           if (!t.isLocal) t,
       ];
       if (sendable.length != fresh.length) {
+        AppLog.w('room', 'not queued: ${fresh.length - sendable.length} files of this device');
         _messages.add(
           sendable.isEmpty
               ? S.localNoRoom
@@ -1400,13 +1412,19 @@ class RoomController extends ChangeNotifier {
       }
       fresh = sendable;
     }
-    // A queue that is full says so itself, asked for one song
-    final space = max(1, queueMax(inRoom: inRoom) - _snapshot.queue.length);
-    if (fresh.length > space) fresh = fresh.sublist(0, space);
     if (fresh.isEmpty) return 0;
+    final space = _snapshot.queueSpace;
+    if (space <= 0) {
+      _sayFull(fresh.length);
+      return 0;
+    }
+    if (fresh.length > space) {
+      AppLog.w(inRoom ? 'room' : 'local', 'queued $space of ${fresh.length} songs: no space for the rest');
+      fresh = fresh.sublist(0, space);
+    }
     if (!inRoom) {
-      await _run(() => _backend.addMany(fresh, playNext: playNext, queued: queued, source: source));
-      return fresh.length;
+      final done = await _run(() => _backend.addMany(fresh, playNext: playNext, queued: queued, source: source));
+      return done ? fresh.length : 0;
     }
     // The server takes so many at a time. Each lot goes right after the song playing when they play next, so the
     // last lot is sent first
@@ -1414,10 +1432,11 @@ class RoomController extends ChangeNotifier {
       for (var i = 0; i < fresh.length; i += _serverAddMany)
         fresh.sublist(i, min(i + _serverAddMany, fresh.length)),
     ];
+    var sent = 0;
     for (final lot in playNext ? lots.reversed : lots) {
-      await _run(() => _backend.addMany(lot, playNext: playNext, source: source));
+      if (await _run(() => _backend.addMany(lot, playNext: playNext, source: source))) sent += lot.length;
     }
-    return fresh.length;
+    return sent;
   }
 
   /// Outside a room: replaces the queue with [tracks] and starts them, from song [start] (the others stay on the queue,
@@ -1796,14 +1815,17 @@ class RoomController extends ChangeNotifier {
     notifyListeners();
   });
 
-  Future<void> _run(Future<void> Function() action) async {
+  /// Runs [action] and tells the person when it fails. True when it worked.
+  Future<bool> _run(Future<void> Function() action) async {
     try {
       await action();
+      return true;
     } on BackendException catch (e) {
       _messages.add(e.code == 'no_room' ? S.notInRoom : e.message);
     } on Object catch (e) {
       _messages.add('$e');
     }
+    return false;
   }
 
   var _disposed = false;

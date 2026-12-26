@@ -723,7 +723,10 @@ class _HomeShellState extends State<HomeShell>
     if (code == null || !mounted) return;
     room.invite.value = null;
     if (code == room.snapshot.room) return;
-    if (!room.snapshot.inRoom) return showRoomSheet(context, invitedCode: code);
+    if (!room.snapshot.inRoom) {
+      if (await showRoomSheet(context, invitedCode: code) == true && mounted) _showRoom();
+      return;
+    }
     final confirmed = await showGlassDialog<bool>(
       context: context,
       builder: (context) => GlassAlertDialog(
@@ -741,9 +744,18 @@ class _HomeShellState extends State<HomeShell>
         ],
       ),
     );
-    if (confirmed == true) {
-      room.join(code, room.snapshot.me?.name ?? room.profile.name ?? '');
-    }
+    if (confirmed != true) return;
+    final error = await room.join(code, room.snapshot.me?.name ?? room.profile.name ?? '');
+    if (!mounted) return;
+    if (error == null) return _showRoom();
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(GlassSnackBar(content: Text(error)));
+  }
+
+  /// Where a person who followed an invitation is taken: the page of the room, with who is there and what to play.
+  void _showRoom() {
+    if (_tab != 3) _select(3);
   }
 
   /// With keys in use, a tab that is chosen has the focus put into its page, where the person goes next.

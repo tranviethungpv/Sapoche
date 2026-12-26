@@ -8,22 +8,18 @@ import '../strings.dart';
 import 'clipboard_text.dart';
 import 'widgets/motion.dart';
 
-/// Asks for a room code. Gives back the six characters, or null when closed. A code on the clipboard
-/// or one that came with an invitation is filled in.
-Future<String?> showCodeSheet(BuildContext context, {String? initialCode}) =>
+/// Asks for a room code. Gives back the six characters, or null when closed. A code on the clipboard is filled in.
+Future<String?> showCodeSheet(BuildContext context) =>
     showGlassSheet<String>(
       useRootNavigator: true,
       context: context,
       sheetAnimationStyle: Motion.sheet(context),
       isScrollControlled: true,
-      builder: (_) => CodeSheet(initialCode: initialCode),
+      builder: (_) => const CodeSheet(),
     );
 
 class CodeSheet extends StatefulWidget {
-  const CodeSheet({super.key, this.initialCode});
-
-  /// Filled in when the sheet was opened by an invitation link.
-  final String? initialCode;
+  const CodeSheet({super.key});
 
   @override
   State<CodeSheet> createState() => _CodeSheetState();
@@ -37,10 +33,6 @@ class _CodeSheetState extends State<CodeSheet> {
   @override
   void initState() {
     super.initState();
-    if (widget.initialCode != null) {
-      _code.text = widget.initialCode!;
-      return;
-    }
     // A code on the clipboard is the common case: offer it right away
     clipboardText().then((data) {
       final text = data?.trim().toUpperCase() ?? '';

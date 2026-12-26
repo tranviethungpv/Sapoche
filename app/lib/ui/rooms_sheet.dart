@@ -7,6 +7,7 @@ import 'widgets/liquid/glass_switch.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../data/app_log.dart';
 import '../data/models.dart';
 import '../data/recent_rooms.dart';
 import '../data/room_controller.dart';
@@ -27,14 +28,14 @@ import 'widgets/text_dialog.dart';
 import 'widgets/focus_nav.dart';
 
 /// The way into and out of a room: start one, join one, or share and manage the one this device is in.
-/// [invitedCode] is a code that arrived with an invitation link.
+/// [invitedCode] is a code that arrived with an invitation link. Gives true when a room was joined from it, or from here.
 ///
 /// In a room it opens on the invitation (QR, code, share), and on the room's settings with [settings].
-Future<void> showRoomSheet(
+Future<bool?> showRoomSheet(
   BuildContext context, {
   String? invitedCode,
   bool settings = false,
-}) => showGlassSheet<void>(
+}) => showGlassSheet<bool>(
   useRootNavigator: true,
   context: context,
   isScrollControlled: true,
@@ -97,28 +98,28 @@ class _StartRoomState extends State<_StartRoom> {
   bool _busy = false;
   String? _error;
 
-  /// An invitation that is waiting for a name: it is remembered, so that the person does not have to follow the link again.
-  String? _pendingCode;
+  /// The room this device is invited to: joining it is what the sheet is for then, until the person wants another.
+  late String? _invited = widget.invitedCode;
 
   @override
   void initState() {
     super.initState();
     final invited = widget.invitedCode;
+    if (invited == null) return;
     // A link or QR code that opened the app: go to that room, with the name this device already has
-    if (invited != null) {
-      WidgetsBinding.instance.addPostFrameCallback(
-        (_) => _joinInvited(invited),
-      );
+    if (_name.text.trim().isNotEmpty) {
+      _busy = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) => _joinInvited());
+    } else {
+      AppLog.k('room', 'invitation: waiting for a name');
     }
   }
 
-  Future<void> _joinInvited(String code) async {
-    if (!_requireName()) {
-      _pendingCode = code;
-      return;
-    }
-    _pendingCode = null;
+  Future<void> _joinInvited() async {
+    final code = _invited;
+    if (code == null || !mounted || !_requireName()) return;
     await _join(code);
+    if (mounted && _error != null) AppLog.w('room', 'invitation: not joined');
   }
 
   @override
@@ -152,7 +153,8 @@ class _StartRoomState extends State<_StartRoom> {
       // The person backed out of what to do with the device this one steers: nothing has begun
       if (mounted) setState(() => _busy = false);
     } else if (error == null) {
-      if (!stayOpen) navigator.pop();
+      if (_invited != null) AppLog.k('room', 'invitation: joining');
+      if (!stayOpen) navigator.pop(true);
     } else if (mounted) {
       setState(() {
         _busy = false;
@@ -171,11 +173,8 @@ class _StartRoomState extends State<_StartRoom> {
 
   Future<void> _joinTyped() async {
     if (!_requireName()) return;
-    final code = await showCodeSheet(context, initialCode: _pendingCode);
-    if (code != null && mounted) {
-      _pendingCode = null;
-      await _join(code);
-    }
+    final code = await showCodeSheet(context);
+    if (code != null && mounted) await _join(code);
   }
 
   @override
@@ -188,14 +187,15 @@ class _StartRoomState extends State<_StartRoom> {
     if (!profile.configured || !profile.hasKey) {
       return _NeedsSetup(room: widget.room);
     }
+    final invited = _invited;
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(S.listenTogether, style: theme.headlineSmall),
+        Text(invited == null ? S.listenTogether : S.invitedTitle, style: theme.headlineSmall),
         const SizedBox(height: 4),
         Text(
-          S.roomSheetIntro,
+          invited == null ? S.roomSheetIntro : S.invitedBody(invited),
           style: theme.bodyMedium?.copyWith(color: p.textSecondary),
         ),
         const SizedBox(height: 18),
@@ -205,11 +205,7 @@ class _StartRoomState extends State<_StartRoom> {
           textInputAction: TextInputAction.done,
           onSubmitted: (_) {
             FocusScope.of(context).unfocus();
-            // The name an invitation was waiting for: carry on into that room
-            final waiting = _pendingCode;
-            if (waiting != null && _name.text.trim().isNotEmpty) {
-              _joinInvited(waiting);
-            }
+            if (!_busy) _joinInvited();
           },
           maxLength: 24,
           decoration: InputDecoration(
@@ -233,8 +229,25 @@ class _StartRoomState extends State<_StartRoom> {
           Text(_error!, style: theme.bodySmall?.copyWith(color: p.error)),
         ],
         const SizedBox(height: 14),
+        if (invited != null) ...[
+          FilledButton(
+            key: const ValueKey('invited-join'),
+            onPressed: _busy ? null : _joinInvited,
+            child: Text(S.joinInvited),
+          ),
+          const SizedBox(height: 10),
+          TextButton(
+            onPressed: _busy
+                ? null
+                : () => setState(() {
+                    _invited = null;
+                    _error = null;
+                  }),
+            child: Text(S.createAnotherRoom),
+          ),
+        ]
         // While a song plays, the room starts with it and what comes after it; an empty room is the other way
-        if (widget.room.songsForNewRoom.isNotEmpty) ...[
+        else if (widget.room.songsForNewRoom.isNotEmpty) ...[
           FilledButton(
             onPressed: _busy ? null : () => _create(withSongs: true),
             child: Text(S.createRoomWithSong),
@@ -249,12 +262,14 @@ class _StartRoomState extends State<_StartRoom> {
             onPressed: _busy ? null : _create,
             child: Text(S.createRoom),
           ),
-        const SizedBox(height: 10),
-        ElevatedButton(
-          onPressed: _busy ? null : _joinTyped,
-          child: Text(S.joinRoom),
-        ),
-        ListenableBuilder(
+        if (invited == null) ...[
+          const SizedBox(height: 10),
+          ElevatedButton(
+            onPressed: _busy ? null : _joinTyped,
+            child: Text(S.joinRoom),
+          ),
+        ],
+        if (invited == null) ListenableBuilder(
           listenable: widget.recents,
           builder: (context, _) {
             final rooms = widget.recents.rooms;
@@ -450,6 +465,15 @@ class _InRoomState extends State<_InRoom> {
           style: theme.bodyMedium?.copyWith(color: p.textSecondary),
           textAlign: TextAlign.center,
         ),
+        if (room.inviteCarriesKey) ...[
+          const SizedBox(height: 4),
+          Text(
+            S.inviteTrust,
+            key: const ValueKey('invite-trust'),
+            style: theme.bodySmall?.copyWith(color: p.textSecondary),
+            textAlign: TextAlign.center,
+          ),
+        ],
         const SizedBox(height: 16),
         Center(child: QrCodeView(data: link)),
         const SizedBox(height: 10),

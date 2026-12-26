@@ -36,6 +36,17 @@ abstract final class S {
     'Room codes have 6 letters and numbers',
     'Mã phòng gồm 6 chữ cái và chữ số',
   );
+  static String get invitedTitle => _t('You are invited to a room', 'Bạn được mời vào phòng');
+  static String invitedBody(String code) => _t(
+    'Room $code. Everyone in it hears the same song at the same moment.',
+    'Phòng $code. Mọi người trong đó nghe cùng một bài vào cùng một lúc.',
+  );
+  static String get joinInvited => _t('Join the room', 'Vào phòng');
+  static String get createAnotherRoom => _t('Create another room', 'Tạo phòng khác');
+  static String get inviteTrust => _t(
+    "Whoever has the link can join and use your group's server. Send it only to people you trust.",
+    'Ai có liên kết đều vào được phòng và dùng được máy chủ của nhóm. Chỉ gửi cho người bạn tin.',
+  );
   static String get joinFailed =>
       _t('Could not connect to the room', 'Không kết nối được với phòng');
   static String get createFailed =>

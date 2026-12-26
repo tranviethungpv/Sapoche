@@ -24,7 +24,6 @@ import 'widgets/under_bar_fade.dart';
 import 'widgets/player_backdrop.dart';
 import 'widgets/motion.dart';
 import 'widgets/focus_nav.dart';
-import 'widgets/liquid/glass_snack_bar.dart';
 import 'widgets/spinner.dart';
 
 /// Opens the page of an artist in the tab that is showing, with a way back.
@@ -148,7 +147,10 @@ class _ContentState extends State<_Content> {
     setState(() => _working = PlayWorking.none);
     if (songs.isEmpty) return;
     if (shuffle) songs.shuffle();
-    await AppScope.roomOf(context).playTracks(
+    final room = AppScope.roomOf(context);
+    // In a room the songs are only put on the queue
+    if (room.snapshot.inRoom) return queueTracks(context, songs);
+    await room.playTracks(
       songs,
       label: '${_page.name} · ${S.topSongs}',
     );
@@ -474,18 +476,11 @@ class _LatestReleaseCardState extends State<_LatestReleaseCard> {
       setState(() => _loading = false);
       if (col.tracks.isEmpty) return;
       final room = AppScope.roomOf(context);
-      final inRoom = room.snapshot.inRoom;
-      final messenger = ScaffoldMessenger.of(context);
-      await room.playTracks(col.tracks, label: widget.release.title);
-      if (inRoom) {
-        messenger
-          ..hideCurrentSnackBar()
-          ..showSnackBar(
-            GlassSnackBar(
-              content: Text(S.playlistAdded),
-              duration: Waits.word,
-            ),
-          );
+      // In a room the songs are only put on the queue
+      if (room.snapshot.inRoom) {
+        await queueTracks(context, col.tracks);
+      } else {
+        await room.playTracks(col.tracks, label: widget.release.title);
       }
     } on Object {
       if (mounted) setState(() => _loading = false);

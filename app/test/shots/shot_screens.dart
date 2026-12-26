@@ -21,6 +21,7 @@ import 'package:sapoche/ui/artist_page.dart';
 import 'package:sapoche/ui/chat_sheet.dart';
 import 'package:sapoche/ui/collection_screen.dart';
 import 'package:sapoche/ui/home_shell.dart';
+import 'package:sapoche/ui/rooms_sheet.dart';
 import 'package:sapoche/ui/player/spotify_player.dart';
 import 'package:sapoche/ui/player/landscape_player.dart';
 import 'package:sapoche/ui/player/parts.dart' show PlayerMoreButton;
@@ -793,6 +794,20 @@ final shotScreens = <ShotScreen>[
   ShotScreen('reactions', listen: true, (t, b) async {
     await _playing(t, b);
     showReactionPicker(_shell(t), AppScope.roomOf(_shell(t)));
+    await _settle(t);
+  }),
+  // The sheet a person who followed an invitation is given, and the one the invitation is sent from
+  ShotScreen('room-invited', bigText: true, prepare: (b) => b.profileValue = const Profile(), (t, b) async {
+    await _state(t, b, const RoomSnapshot());
+    b.emit(const InviteEvent('F6RHFP'));
+    await _settle(t);
+  }),
+  ShotScreen('room-invite', bigText: true, prepare: (b) {
+    b.profileValue = const Profile(name: 'Anna', server: 'https://sapoche.example');
+    b.setupLinkValue = 'sapoche://setup?server=https%3A%2F%2Fsapoche.example&key=example';
+  }, (t, b) async {
+    await _state(t, b, sampleRoom(songs: 0, phase: 'idle'));
+    showRoomSheet(t.element(find.byType(HomeShell)));
     await _settle(t);
   }),
   ShotScreen('room-empty', (t, b) => _state(t, b, sampleRoom(songs: 0, phase: 'idle'))),

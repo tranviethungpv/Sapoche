@@ -1,12 +1,14 @@
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sapoche/data/app_log.dart';
 import 'package:sapoche/data/backend.dart';
 import 'package:sapoche/data/calm.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sapoche/data/models.dart';
 import 'package:sapoche/data/recent_rooms.dart';
 import 'package:sapoche/data/room_controller.dart';
+import 'package:sapoche/strings.dart';
 
 import 'fake_backend.dart';
 
@@ -536,15 +538,44 @@ void main() {
       },
     );
 
-    test('a full room is asked for one song, so that it says so', () async {
+    test('a full room is sent nothing, and says so', () async {
+      final log = <String>[];
+      AppLog.attach((line, {tag = 'ui', level}) async => log.add('$tag $line'));
+      addTearDown(() => AppLog.attach((line, {tag = 'ui', level}) async {}));
+      final said = <String>[];
+      controller.messages.listen(said.add);
       backend.emit(StateEvent(sampleRoom(songs: 200)));
       await settle();
       backend.calls.clear();
-      final sent = await controller.addMany([
-        for (var i = 300; i < 340; i++) song(i),
+      expect(await controller.addMany([for (var i = 300; i < 340; i++) song(i)]), 0);
+      expect(await controller.add(song(500)), isFalse);
+      await settle();
+      expect(backend.calls, isEmpty);
+      expect(said, [S.serverError('queue_full'), S.serverError('queue_full')]);
+      expect(log, [
+        'room not queued: the queue is full (200), 40 left out',
+        'room not queued: the queue is full (200), 1 left out',
       ]);
-      expect(sent, 1);
-      expect(sizes(backend.calls.where((c) => c.startsWith('addMany'))), [1]);
+    });
+
+    test('songs that were played make way, unless they are still needed', () {
+      expect(sampleRoom(songs: 200, index: 195).queueSpace, 195);
+      expect(sampleRoom(songs: 100, index: 10).queueSpace, 110);
+      expect(sampleRoom(songs: 200, index: 199, phase: 'idle').queueSpace, 200);
+      expect(sampleRoom(songs: 0, phase: 'idle').queueSpace, 200);
+      expect(sampleRoom(songs: 200, index: 195, repeat: Repeat.all).queueSpace, 0);
+      Member member({bool away = false}) => Member(id: 'b', name: 'Binh', ready: true, solo: true, away: away);
+      expect(sampleRoom(songs: 200, index: 195, members: [member()]).queueSpace, 0);
+      expect(sampleRoom(songs: 200, index: 195, members: [member(away: true)]).queueSpace, 195);
+      expect(sampleRoom(songs: 1000, index: 900, local: true).queueSpace, 0, reason: 'outside a room the queue is this device\'s own');
+    });
+
+    test('a song the backend did not take is not said to be queued', () async {
+      backend.emit(StateEvent(sampleRoom()));
+      await settle();
+      backend.failWith = BackendException('failed', 'boom');
+      expect(await controller.add(song(500)), isFalse);
+      expect(await controller.addMany([song(501), song(502)]), 0);
     });
 
     test(

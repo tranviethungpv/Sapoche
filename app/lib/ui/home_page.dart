@@ -688,7 +688,8 @@ Future<void> _rejoinLast(BuildContext context, ValueChanged<bool> busy) async {
   final last = model.recents.rooms.firstOrNull;
   final name = room.snapshot.me?.name ?? room.profile.name ?? '';
   if (room.snapshot.inRoom || last == null || name.isEmpty) {
-    return showRoomSheet(context);
+    await showRoomSheet(context);
+    return;
   }
   busy(true);
   final entry = await enterRoomAsking(context, () => room.join(last.code, name));

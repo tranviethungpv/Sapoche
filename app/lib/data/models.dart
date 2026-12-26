@@ -513,6 +513,10 @@ class LinkResult {
 /// State of this device's connection to the room server.
 enum Link { none, connecting, connected, reconnecting, closed, unauthorized }
 
+/// How many songs a queue holds: a room's is what the server keeps (`MAX_QUEUE` in `server/src/room.ts`), the one outside
+/// a room is larger (`LocalSession.MAX_QUEUE` in Kotlin, `maxQueue` in Swift). A song past it is not taken.
+int queueMax({required bool inRoom}) => inRoom ? 200 : 1000;
+
 /// What the room looks like right now. Changes when someone adds a song, joins, presses play...
 class RoomSnapshot {
   const RoomSnapshot({
@@ -706,6 +710,16 @@ class RoomSnapshot {
     // Outside a room an idle queue has played through
     if (!inRoom && phase == 'idle') return false;
     return _waiting(queuedOnly: !inRoom).any((e) => sameSong(e, track));
+  }
+
+  /// How many songs can still be put on the queue. In a room the songs that were played make way for new ones, unless the
+  /// whole queue repeats or somebody here listens on their own, who may be on one of them (`playedThatCanGo` in
+  /// `server/src/room.ts`, which has the last word).
+  int get queueSpace {
+    final free = queueMax(inRoom: inRoom) - queue.length;
+    if (!inRoom || repeat == Repeat.all || members.any((m) => m.solo && !m.away)) return free;
+    final played = phase == 'idle' ? index + 1 : index;
+    return free + played.clamp(0, queue.length);
   }
 
   /// The songs waiting in the queue. With [queuedOnly] (outside a room when adding to "Next in queue"), only songs
