@@ -46,3 +46,6 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# Written while the pictures of the screens are drawn (test/shots), then removed
+/test/shots/parts/

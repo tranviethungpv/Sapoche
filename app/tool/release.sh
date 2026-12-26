@@ -11,8 +11,8 @@
 #   Two APKs are built every time, one per kind of phone: arm64 (most phones) and arm32 (phones with a 32-bit Android, such
 #   as the Galaxy J7 Prime). A 32-bit phone cannot run the first, and the file for it is listed under "arm32" in latest.json.
 #   without --publish: builds into ~/sapoche-release-arm64-<version>.apk and ~/sapoche-release-arm32-<version>.apk and writes the update files next to them
-#   with --publish:    first checks the weekly cadence and that the Worker already speaks this tree's protocol
-#                      (app/tool/release_gates.sh), then opens the APK on the emulator (app/tool/smoke.sh) and stops if it crashes; then
+#   with --publish:    first checks the weekly cadence, that all is committed and passed its suites, and that the Worker
+#                      already speaks this tree's protocol (app/tool/release_gates.sh), then opens the APK on the emulator (app/tool/smoke.sh) and stops if it crashes; then
 #                      puts the files in the private R2 bucket (needs `wrangler login`; the APK first, then
 #                      latest.json, so a phone never reads news of a file that is not there yet; the file is
 #                      named sapoche-<version>.apk, and latest.json says so); then a copy WITHOUT the room key
@@ -49,8 +49,9 @@ CODE=${VERSION#*+}
 # The app reads the notes from one file, packed from the folder: it must have the newest
 "$APP/tool/release_notes.py" --check
 if [ "$PUBLISH" = 1 ]; then
-  # Before anything takes long: once a week, and the server's protocol change already deployed
+  # Before anything takes long: once a week, all of it committed and tested, and the server's protocol change deployed
   "$APP/tool/release_gates.sh" cadence "$NAME" ${EARLY[@]+"${EARLY[@]}"}
+  "$APP/tool/release_gates.sh" tested
   "$APP/tool/release_gates.sh" protocol
 fi
 

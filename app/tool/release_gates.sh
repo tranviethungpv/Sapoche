@@ -1,9 +1,12 @@
 #!/usr/bin/env bash
-# The release rules a script can hold. release.sh --publish runs both before it builds anything.
+# The release rules a script can hold. release.sh --publish runs all three before it builds anything.
 #
 #   release_gates.sh cadence <x.y.z> [--early]   Updates go out once a week (each one makes Android users run a Play
 #                                                Protect scan): fails when the newest v* tag other than v<x.y.z> is less
 #                                                than 7 days old. --early only when the owner said yes to an early release.
+#   release_gates.sh tested                      What is published is committed, and every suite of tool/check.sh passed for
+#                                                exactly this code, android-device too. The stamps are of the machine
+#                                                that ran them (tool/harness/stamps.py, private like check.sh itself).
 #   release_gates.sh protocol                    The running Worker must speak at least the protocol of
 #                                                server/src/protocol.ts: a protocol change is deployed before the app.
 #                                                Prints the two numbers, never the Worker's address.
@@ -23,6 +26,11 @@ case ${1:-} in
       exit 1
     fi
     ;;
+  tested)
+    stamps=$ROOT/tool/harness/stamps.py
+    [ -f "$stamps" ] || { echo "release gate: tool/harness is not here, so nothing shows that this code was tested" >&2; exit 1; }
+    python3 "$stamps" release
+    ;;
   protocol)
     want=$(sed -nE 's/^export const PROTOCOL_VERSION = ([0-9]+);.*/\1/p' "$ROOT/server/src/protocol.ts")
     url=$(sed -n 's/^sapoche\.serverUrl=//p' "$ROOT/app/android/sapoche.properties")
@@ -35,5 +43,5 @@ case ${1:-} in
     fi
     echo "protocol: Worker $have, tree $want"
     ;;
-  *) sed -n '2,9p' "$0" >&2; exit 2 ;;
+  *) sed -n '2,12p' "$0" >&2; exit 2 ;;
 esac
