@@ -11,6 +11,8 @@ final class VirtualTime: TimeSource {
 
     private(set) var now: Int64 = 0
     private var timers: [Int: Timer] = [:]
+    /// Those that were woken and are not back yet: the way back leads through another thread, slow when the machine is busy.
+    private var woken: Set<Int> = []
     private var nextId = 0
 
     func nowMs() -> Int64 { now }
@@ -23,6 +25,7 @@ final class VirtualTime: TimeSource {
         if ms <= 0 { return }
         let id = nextId
         nextId += 1
+        defer { woken.remove(id) }
         try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
                 timers[id] = Timer(at: now + ms, continuation: continuation)
@@ -39,8 +42,10 @@ final class VirtualTime: TimeSource {
         }
     }
 
-    /// Lets everything that is ready to run, run. Everything of the engine is on the main actor, so yielding is enough.
+    /// Lets everything that is ready to run, run. Everything of the engine is on the main actor, so yielding is enough,
+    /// once those that were woken are back.
     func settle() async {
+        while !woken.isEmpty { await Task.yield() }
         for _ in 0..<40 { await Task.yield() }
     }
 
@@ -51,6 +56,7 @@ final class VirtualTime: TimeSource {
         while let next = timers.filter({ $0.value.at <= target }).min(by: { ($0.value.at, $0.key) < ($1.value.at, $1.key) }) {
             now = max(now, next.value.at)
             timers[next.key] = nil
+            woken.insert(next.key)
             next.value.continuation.resume()
             await settle()
         }
