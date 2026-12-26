@@ -2724,6 +2724,65 @@ async function crossfireSection() {
     a.send({ t: "queue.add", ...track(VIDEO_B, "One too many") });
     const full = await a.waitFor((m) => m.t === "error" && m.code === "queue_full");
     check("the 201st song is refused", !!full);
+    [a, b].forEach((x) => x.close());
+  }
+
+  // A server that asks for no sign-in says so in its privacy policy
+  {
+    const [en, vi] = await all(["en", "vi"], async (language) => (await fetch(`${BASE}/privacy`, { headers: { "Accept-Language": language } })).text());
+    check("without a sign-in for rooms the privacy policy says none is needed", /in a room without signing in/.test(en) && /không cần đăng nhập/.test(vi) && !/you sign in, so that/.test(en) && !en.includes("{login}"));
+  }
+
+  // Songs that were played make way in a full queue, but not while they are still needed
+  {
+    const [a, b] = await freshRoom(["Qc2", "Qd2"]);
+    const stop = keepAlive([a, b]);
+    const many = (name, n) => Array.from({ length: n }, (_, i) => track(VIDEO_A, `${name} ${i}`));
+    a.send({ t: "queue.addMany", tracks: many("Old", 100) });
+    await a.waitFor((m) => m.t === "state" && m.state.queue.length === 100);
+    a.send({ t: "queue.addMany", tracks: many("Late", 100) });
+    const whole = await a.waitFor((m) => m.t === "state" && m.state.queue.length === 200);
+    a.send({ t: "jump", id: whole.state.queue[195].id });
+    const at = (index) => (m) => m.t === "state" && m.state.index === index;
+    await a.waitFor(at(195));
+    const add = (n) => a.send({ t: "queue.addMany", tracks: many("New", n).map((x) => ({ ...x, videoId: VIDEO_B })) });
+    const refused = () => a.waitFor((m) => m.t === "error" && m.code === "queue_full", 1500).catch(() => null);
+
+    b.send({ t: "solo", on: true });
+    await a.waitFor((m) => m.t === "members" && m.members.some((x) => x.solo));
+    add(1);
+    check("a played song stays while somebody listens on their own", !!(await refused()));
+    b.send({ t: "solo", on: false });
+    await a.waitFor((m) => m.t === "members" && !m.members.some((x) => x.solo));
+
+    a.send({ t: "repeat", mode: "all" });
+    await a.waitFor((m) => m.t === "state" && m.state.repeat === "all");
+    add(1);
+    check("and while the whole queue repeats", !!(await refused()));
+    a.send({ t: "repeat", mode: "off" });
+    await a.waitFor((m) => m.t === "state" && m.state.repeat === "off");
+
+    quiet([a, b]);
+    add(3);
+    b.send({ t: "queue.add", ...track(VIDEO_C, "From b") });
+    const made = await a.waitFor(at(191)).catch(() => null);
+    const titles = made?.state.queue.map((q) => q.title) ?? [];
+    check("songs that were played make way for new ones, as many as have to, for two people at once",
+      titles.length === 200 && titles[0] === "Old 4" && titles[191] === "Late 95" && titles.slice(196).sort().join() === "From b,New 0,New 1,New 2", JSON.stringify([titles.length, titles[0], titles[191], titles.slice(196)]));
+    check("nobody is told the queue is full then", await a.stays((m) => m.t === "error" && m.code === "queue_full", 300));
+    check("and the song playing is not begun again", await b.stays((m) => m.t === "prepare", 300));
+
+    a.send({ t: "jump", id: made.state.queue[2].id });
+    await a.waitFor(at(2));
+    quiet([a, b]);
+    add(5);
+    const some = await a.waitFor(at(0)).catch(() => null);
+    check("only what was played goes: the rest of the songs are refused", !!some && some.state.queue.length === 200 && some.state.queue.at(-1).title === "New 1" && !!(await refused()));
+    stop();
+    [a, b].forEach((x) => x.close());
+  }
+  {
+    const [a, b] = await freshRoom(["Qe2", "Qf2"]);
 
     quiet([a, b]);
     for (let i = 0; i < 80; i++) b.send({ t: "ping", c0: Date.now() });

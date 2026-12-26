@@ -103,9 +103,10 @@ const CHAT_KEPT = 100;
 /** The key the chat was kept under before it had a table (an array of the last [CHAT_KEPT] messages). */
 const CHAT_KEY = "chat";
 /** A chat message is kept this long, and the room with it when nobody comes back: 180 days. */
-const CHAT_KEEP_MS = 180 * 24 * 60 * 60 * 1000;
+export const CHAT_KEEP_DAYS = 180;
+const CHAT_KEEP_MS = CHAT_KEEP_DAYS * 24 * 60 * 60 * 1000;
 /** And no more than this many of them, whichever comes first. */
-const CHAT_KEEP_MAX = 5000;
+export const CHAT_KEEP_MAX = 5000;
 /** Most messages one page of older chat holds, and how many it holds when the device does not say. */
 const CHAT_PAGE_MAX = 100;
 const CHAT_PAGE = 50;
@@ -1168,6 +1169,7 @@ export class Room extends DurableObject<Env> {
         this.s.index = Math.max(0, this.s.index - over);
       }
     }
+    if (!auto) this.makeRoom(tracks.filter((track) => VIDEO_ID.test(track?.videoId ?? "")).length);
     const items: QueueItem[] = [];
     for (const track of tracks) {
       if (!VIDEO_ID.test(track?.videoId ?? "")) {
@@ -1206,6 +1208,28 @@ export class Room extends DurableObject<Env> {
       await this.save();
       this.broadcastState();
     }
+  }
+
+  /**
+   * Songs that were played, at the head of a full queue, make way for [wanted] songs a member adds: the queue holds what is
+   * to come. No more go than have to.
+   */
+  private makeRoom(wanted: number): void {
+    const over = Math.min(this.s.queue.length + wanted - MAX_QUEUE, this.playedThatCanGo());
+    if (over <= 0) return;
+    this.s.queue.splice(0, over);
+    this.s.index = Math.max(0, this.s.index - over);
+    logEvent("queue.played.dropped", { songs: over });
+  }
+
+  /**
+   * How many songs at the head of the queue were played and are not needed again. None while the whole queue repeats, nor
+   * while somebody here listens on their own: they may be on one of them. The apps count the same way
+   * (`RoomSnapshot.queueSpace` in `app/lib/data/models.dart`).
+   */
+  private playedThatCanGo(): number {
+    if (this.s.repeat === "all" || this.members().some((m) => m.solo && !m.away)) return 0;
+    return Math.min(this.s.queue.length, this.s.phase === "idle" ? this.s.index + 1 : this.s.index);
   }
 
   /** Where what autoplay added begins among the songs still to come; the length of the queue when there is none. */

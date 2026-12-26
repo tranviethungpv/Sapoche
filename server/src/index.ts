@@ -86,7 +86,7 @@ export default {
     }
     // Open too: the privacy policy that Google's consent screen links to, in the language of the reader
     if (url.pathname === "/privacy") {
-      return new Response(privacyPage(pageLanguage(request.headers.get("Accept-Language"))), {
+      return new Response(privacyPage(pageLanguage(request.headers.get("Accept-Language")), env.REQUIRE_LOGIN === "1"), {
         headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "public, max-age=3600", Vary: "Accept-Language" },
       });
     }

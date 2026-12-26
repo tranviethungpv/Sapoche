@@ -310,6 +310,8 @@ console.log("Accounts");
   check("and in Vietnamese for a reader who asks for it", vi.status === 200 && /Quyền riêng tư/.test(viText) && /html lang="vi"/.test(viText));
   check("the privacy policy tells that artist names go to MusicBrainz, that it can be turned off, and that the server sees nothing", /MusicBrainz/.test(enText) && /Only the artist names are sent/.test(enText) && /turn it off in Settings/.test(enText) && /sees nothing of it/.test(enText));
   check("the privacy policy tells that a ListenBrainz name goes only to ListenBrainz when listening is brought in", /ListenBrainz/.test(enText) && /Only that username is sent/.test(enText) && /ListenBrainz/.test(viText) && /Chỉ tên đó được gửi/.test(viText));
+  check("on a server that wants a sign-in for a room the privacy policy says so", /To be in a room you sign in/.test(enText) && /Vào phòng cần đăng nhập/.test(viText) && !/without signing in/.test(enText));
+  check("the privacy policy tells how long a chat is kept", /180 days/.test(enText) && /last 5,000/.test(enText) && /180 ngày/.test(viText) && /5\.000 tin/.test(viText));
   check("and says it in Vietnamese", /MusicBrainz/.test(viText) && /Chỉ tên nghệ sĩ được gửi/.test(viText) && /không thấy gì về việc này/.test(viText));
 }
 

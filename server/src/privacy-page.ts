@@ -1,13 +1,27 @@
 import type { pageLanguage } from "./join-page";
+import { CHAT_KEEP_DAYS, CHAT_KEEP_MAX } from "./room";
 
 type Language = ReturnType<typeof pageLanguage>;
+
+/** Stands in the texts for whether a room wants a sign-in, which is a setting of the server (REQUIRE_LOGIN). */
+const LOGIN = "{login}";
+const ROOM_LOGIN = {
+  en: {
+    needed: "To be in a room you sign in, so that the room knows a person is behind a device.",
+    free: "You can be in a room without signing in.",
+  },
+  vi: {
+    needed: "Vào phòng cần đăng nhập, để phòng biết có người thật sau mỗi máy.",
+    free: "Bạn vào phòng được mà không cần đăng nhập.",
+  },
+};
 
 /** The privacy policy of the accounts, in the words of what the server does (docs/plans/2026-12-01-google-account.md). The page Google's consent screen links to. */
 const TEXTS = {
   en: {
     title: "Sapoche: privacy",
     heading: "Privacy",
-    updated: "Updated 5 December 2026",
+    updated: "Updated 26 December 2026",
     intro: "Sapoche is a small app for listening to music together with friends. You can use it without an account. This page says what happens when you sign in with Google.",
     sections: [
       {
@@ -51,7 +65,12 @@ const TEXTS = {
       },
       {
         h: "Rooms",
-        p: ["To be in a room you sign in, so that the room knows a person is behind a device. The room does not keep your account: a member is shown by a name you chose and a code made from your device."],
+        p: [
+          LOGIN,
+          "The room does not keep your account: a member is shown by a name you chose and a code made from your device.",
+          "An invitation link lets whoever has it into the room, and usually carries the key to the group's server too. Send it only to people you trust.",
+          `The messages of a room's chat are kept on the server for ${CHAT_KEEP_DAYS} days, and no more than the last ${CHAT_KEEP_MAX.toLocaleString("en")}, so that people who come back can read them. The owner of the room can turn on end-to-end encryption: then the server cannot read the messages and pictures of the chat. The room's name, its queue and profile pictures are not encrypted.`,
+        ],
       },
       {
         h: "Your control",
@@ -74,7 +93,7 @@ const TEXTS = {
   vi: {
     title: "Sapoche: quyền riêng tư",
     heading: "Quyền riêng tư",
-    updated: "Cập nhật ngày 5 tháng 12 năm 2026",
+    updated: "Cập nhật ngày 26 tháng 12 năm 2026",
     intro: "Sapoche là app nhỏ để cùng bạn bè nghe nhạc. Bạn dùng được mà không cần tài khoản. Trang này nói điều gì xảy ra khi bạn đăng nhập bằng Google.",
     sections: [
       {
@@ -118,7 +137,12 @@ const TEXTS = {
       },
       {
         h: "Phòng",
-        p: ["Vào phòng cần đăng nhập, để phòng biết có người thật sau mỗi máy. Phòng không lưu tài khoản của bạn: một thành viên hiện bằng tên bạn chọn và một mã làm từ máy của bạn."],
+        p: [
+          LOGIN,
+          "Phòng không lưu tài khoản của bạn: một thành viên hiện bằng tên bạn chọn và một mã làm từ máy của bạn.",
+          "Ai có liên kết mời đều vào được phòng, và liên kết thường mang theo cả khoá của máy chủ nhóm. Chỉ gửi cho người bạn tin.",
+          `Tin nhắn trong chat của phòng được giữ trên máy chủ ${CHAT_KEEP_DAYS} ngày, và không quá ${CHAT_KEEP_MAX.toLocaleString("vi")} tin gần nhất, để người quay lại còn đọc được. Chủ phòng có thể bật mã hoá đầu cuối: khi đó máy chủ không đọc được tin nhắn và ảnh trong chat. Tên phòng, hàng đợi và ảnh đại diện không được mã hoá.`,
+        ],
       },
       {
         h: "Bạn quyết định",
@@ -142,9 +166,10 @@ const TEXTS = {
 
 const escape = (text: string) => text.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 
-export function privacyPage(language: Language): string {
+export function privacyPage(language: Language, loginRequired: boolean): string {
   const t = TEXTS[language];
-  const body = t.sections.map((s) => `<h2>${escape(s.h)}</h2>${s.p.map((p) => `<p>${escape(p)}</p>`).join("")}`).join("");
+  const login = ROOM_LOGIN[language][loginRequired ? "needed" : "free"];
+  const body = t.sections.map((s) => `<h2>${escape(s.h)}</h2>${s.p.map((p) => `<p>${escape(p === LOGIN ? login : p)}</p>`).join("")}`).join("");
   return `<!doctype html><html lang="${language}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escape(t.title)}</title><style>
 :root{color-scheme:light dark;--bg:#fff7f9;--fg:#2a1b25;--muted:#6b5660}
 @media(prefers-color-scheme:dark){:root{--bg:#170d14;--fg:#f7eaf1;--muted:#b9a3b0}}
