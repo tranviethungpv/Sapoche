@@ -8,6 +8,7 @@ import '../home_shell.dart';
 import 'artwork.dart';
 import 'cached_cover.dart';
 import 'cover_scope.dart';
+import 'fade_mask.dart';
 import 'play_row.dart';
 import 'title_on_scroll.dart';
 import 'whole_pixel_clip.dart';
@@ -32,7 +33,7 @@ class CoverHeader extends StatefulWidget {
     this.focus = Alignment.center,
   });
 
-  /// Cover URL to show full-bleed; enlarged via [sharpThumbnail] with fallback to [barlessThumbnail]/original.
+  /// Cover URL to show full-bleed; the first of [sharpThumbnails] there is.
   final String? url;
 
   /// Optional custom [ImageProvider] (primarily for deterministic tests).
@@ -91,7 +92,6 @@ class _CoverHeaderState extends State<CoverHeader> {
   ImageStream? _stream;
   ImageStreamListener? _listener;
   ImageInfo? _image;
-  bool _triedFallbackUrl = false;
   bool _failed = false;
   bool _loggedFallback = false;
   String? _resolvedUrl;
@@ -110,7 +110,7 @@ class _CoverHeaderState extends State<CoverHeader> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (_stream == null && !_failed && widget.picture == null && _hasSource) {
-      _resolve(primary: true);
+      _resolve();
     }
   }
 
@@ -123,11 +123,10 @@ class _CoverHeaderState extends State<CoverHeader> {
       _clearStream();
       _image?.dispose();
       _image = null;
-      _triedFallbackUrl = false;
       _failed = false;
       _resolvedUrl = null;
       if (widget.picture == null && _hasSource) {
-        _resolve(primary: true);
+        _resolve();
       }
     }
   }
@@ -148,33 +147,24 @@ class _CoverHeaderState extends State<CoverHeader> {
     _listener = null;
   }
 
-  ImageProvider? _providerFor({required bool primary}) {
-    if (widget.imageProvider != null) {
-      return primary ? widget.imageProvider : null;
-    }
+  /// What to try for the cover, the best first.
+  List<ImageProvider> _sources() {
+    if (widget.imageProvider case final provider?) return [provider];
     final url = widget.url;
-    if (url == null || url.isEmpty) return null;
-    if (primary) {
-      final sharp = sharpThumbnail(url);
-      _resolvedUrl = sharp;
-      return CachedCover(sharp);
-    }
-    final sharp = sharpThumbnail(url);
-    final barless = barlessThumbnail(url);
-    final candidate = barless != sharp ? barless : (url != sharp ? url : null);
-    if (candidate == null) return null;
-    _resolvedUrl = candidate;
-    return CachedCover(candidate);
+    if (url == null || url.isEmpty) return const [];
+    return [for (final address in sharpThumbnails(url)) CachedCover(address)];
   }
 
-  void _resolve({required bool primary}) {
+  void _resolve([int at = 0]) {
     // When a test or share card provides in-memory covers via CoverScope, no network stream is needed
     if (widget.url != null && CoverScope.maybeOf(context) != null) return;
-    final provider = _providerFor(primary: primary);
-    if (provider == null) {
+    final sources = _sources();
+    if (sources.isEmpty) {
       _markFailed('load');
       return;
     }
+    final provider = sources[at];
+    _resolvedUrl = provider is CachedCover ? provider.url : null;
     _clearStream();
     final stream = provider.resolve(createLocalImageConfiguration(context));
     final listener = ImageStreamListener(
@@ -198,13 +188,9 @@ class _CoverHeaderState extends State<CoverHeader> {
       },
       onError: (error, _) {
         if (!mounted) return;
-        if (primary && !_triedFallbackUrl && widget.imageProvider == null) {
-          _triedFallbackUrl = true;
-          final fallbackProvider = _providerFor(primary: false);
-          if (fallbackProvider != null) {
-            _resolve(primary: false);
-            return;
-          }
+        if (at + 1 < sources.length) {
+          _resolve(at + 1);
+          return;
         }
         _markFailed(_classifyError(error));
       },
@@ -234,16 +220,6 @@ class _CoverHeaderState extends State<CoverHeader> {
     if (mounted) {
       setState(() => _failed = true);
     }
-  }
-
-  /// Whether a resolved YouTube 4:3 thumbnail carries top/bottom black bars that should be cropped out.
-  static bool _hasBlackBars(String? address) {
-    if (address == null) return false;
-    final uri = Uri.tryParse(address);
-    if (uri == null || !uri.host.endsWith('ytimg.com')) return false;
-    if (!RegExp(r'^/vi(?:_webp)?/([\w-]{11})/').hasMatch(uri.path)) return false;
-    final name = uri.pathSegments.last.split('.').first;
-    return const {'hqdefault', 'sddefault', 'default', '0'}.contains(name);
   }
 
   static double _wholePixels(BuildContext context, double value) {
@@ -299,7 +275,7 @@ class _CoverHeaderState extends State<CoverHeader> {
             fit: BoxFit.cover,
             filterQuality: FilterQuality.medium,
           );
-          if (_hasBlackBars(_resolvedUrl)) {
+          if (_resolvedUrl case final address? when hasBars(address)) {
             img = Transform.scale(scale: 4 / 3, child: img);
           }
           // When height < width (e.g. shorter window), keep a square crop centered in OverflowBox so 16:9 thumbnails
@@ -328,8 +304,7 @@ class _CoverHeaderState extends State<CoverHeader> {
               right: 0,
               top: 0,
               height: height,
-              child: ShaderMask(
-                blendMode: BlendMode.dstIn,
+              child: FadeMask(
                 shaderCallback: (rect) => const LinearGradient(
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
@@ -371,8 +346,7 @@ class _CoverHeaderState extends State<CoverHeader> {
   }
 
   /// [child] with its left and right edges melting away, for [CoverHeader._inColumn].
-  static Widget _meltSides(Widget child) => ShaderMask(
-    blendMode: BlendMode.dstIn,
+  static Widget _meltSides(Widget child) => FadeMask(
     shaderCallback: (rect) => const LinearGradient(
       stops: [0.0, 0.18, 0.82, 1.0],
       colors: [

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 
+import 'fade_mask.dart';
 import 'play_row.dart';
 import 'title_on_scroll.dart';
 
@@ -148,9 +149,11 @@ class RenderUnderBarFade extends RenderProxyBox {
       return;
     }
     final top = Color.fromRGBO(255, 255, 255, 1 - _strength.value);
-    final mask = (layer as ShaderMaskLayer?) ?? ShaderMaskLayer();
-    layer = mask
-      ..shader = LinearGradient(
+    layer = RenderFadeMask.pushFadeMask(
+      context,
+      offset,
+      size,
+      LinearGradient(
         begin: Alignment.topCenter,
         end: Alignment.bottomCenter,
         colors: [top, top, Colors.white, Colors.white],
@@ -160,15 +163,9 @@ class RenderUnderBarFade extends RenderProxyBox {
           (_whole / size.height).clamp(0.0, 1.0),
           1.0,
         ],
-      ).createShader(Offset.zero & size)
-      // A little over the sides, which may stand part-way through a pixel beside the sidebar
-      ..maskRect = Rect.fromLTRB(
-        offset.dx - 1,
-        offset.dy,
-        offset.dx + size.width + 1,
-        offset.dy + size.height,
-      )
-      ..blendMode = BlendMode.dstIn;
-    context.pushLayer(mask, super.paint, offset);
+      ).createShader,
+      super.paint,
+      layer as ShaderMaskLayer?,
+    );
   }
 }

@@ -1406,7 +1406,27 @@ final class Bridge {
             return ["title": playlist.title, "tracks": playlist.tracks.map { $0.toMap() }]
         }
         guard let id = YoutubeLinks.videoId(trimmed) else { return nil }
-        return ["title": NSNull(), "tracks": [try await streams.track(id).toMap()]]
+        return ["title": NSNull(), "tracks": [try await withSongCover(id).toMap()]]
+    }
+
+    private static let songCoverMs: Int64 = 4_000
+
+    /// The video [id] with the square cover YouTube Music has when it is a song: YouTube's own is a wide picture with the
+    /// cover small in its middle, a blur in the full player. Asked for beside the name, so that it seldom costs any time.
+    private func withSongCover(_ id: String) async throws -> TrackInfo {
+        let music = music
+        let time = time
+        async let asked: String? = {
+            do {
+                return try await withTimeout(ms: Self.songCoverMs, time: time) { try await music.songCover(id) }
+            } catch {
+                EventLog.w("resolve", "\(id) has the cover YouTube gives it, as YouTube Music failed: \(type(of: error))")
+                return nil
+            }
+        }()
+        let track = try await streams.track(id)
+        guard let cover = await asked else { return track }
+        return TrackInfo(videoId: track.videoId, title: track.title, artist: track.artist, thumbUrl: cover, durationSec: track.durationSec)
     }
 
     // ------------------------------------------------------------------ downloads

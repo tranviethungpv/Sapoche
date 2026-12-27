@@ -632,12 +632,16 @@ class _HomeShellState extends State<HomeShell>
     final url = _watched?.snapshot.current?.thumb;
     if (url == null || url == _precachedCover || !mounted) return;
     _precachedCover = url;
+    _precacheFirst(sharpThumbnails(url));
+  }
+
+  /// The first of [addresses] there is, as the full player goes through them.
+  void _precacheFirst(List<String> addresses) {
+    if (addresses.isEmpty || !mounted) return;
     precacheImage(
-      CachedCover(sharpThumbnail(url)),
+      CachedCover(addresses.first),
       context,
-      // No enlarged picture for this one: the player will fall back to the original
-      onError: (_, _) =>
-          precacheImage(CachedCover(url), context, onError: (_, _) {}),
+      onError: (_, _) => _precacheFirst(addresses.sublist(1)),
     );
   }
 

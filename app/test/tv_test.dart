@@ -27,6 +27,7 @@ import 'package:sapoche/ui/tv/tv_player.dart';
 
 import 'fake_backend.dart';
 import 'landscape_test.dart' show resize;
+import 'package:sapoche/ui/widgets/fade_mask.dart';
 import 'pump_app.dart';
 
 /// Opens the app on a TV of [width] x [height] dp (a screen of 1080p is 1920x1080 at the density of 1) with a song playing.
@@ -176,7 +177,7 @@ void main() {
               find
                   .descendant(
                     of: find.byType(TvPlayer),
-                    matching: find.byType(ShaderMask),
+                    matching: find.byType(FadeMask),
                   )
                   .first,
             );

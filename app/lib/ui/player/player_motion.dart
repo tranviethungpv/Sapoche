@@ -8,6 +8,7 @@ import '../../data/app_log.dart';
 import '../../data/calm.dart';
 import '../../theme/theme.dart';
 import '../widgets/artwork.dart';
+import '../widgets/fade_mask.dart';
 import '../widgets/whole_pixel_clip.dart';
 
 /// How the full player moves between what it shows (a panel opened, the phone turned): the cover flying to its new
@@ -223,7 +224,7 @@ class CoverMelt {
     stops: [0, rightSolid, math.max(rightSolid, rightClear)],
   ).createShader(rect);
 
-  /// The mask of the foot, for a [ShaderMask] with [BlendMode.dstIn]: it eases off, with no line where it begins or ends.
+  /// The mask of the foot, for a [FadeMask]: it eases off, with no line where it begins or ends.
   Shader _foot(Rect rect) {
     const steps = 8;
     double seen(double t) => 1 - t * t * (3 - 2 * t);
@@ -245,15 +246,13 @@ class CoverMelt {
   Widget wrap(Widget child) {
     var w = child;
     if (footSolid < 0.999) {
-      w = ShaderMask(
-        blendMode: BlendMode.dstIn,
+      w = FadeMask(
         shaderCallback: _foot,
         child: w,
       );
     }
     if (rightSolid < 0.999) {
-      w = ShaderMask(
-        blendMode: BlendMode.dstIn,
+      w = FadeMask(
         shaderCallback: _right,
         child: w,
       );
@@ -631,8 +630,7 @@ class CoverVeil extends StatelessWidget {
             right: 0,
             top: 0,
             height: (depth * ratio).floor() / ratio,
-            child: ShaderMask(
-              blendMode: BlendMode.dstIn,
+            child: FadeMask(
               shaderCallback: (rect) => const LinearGradient(
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,

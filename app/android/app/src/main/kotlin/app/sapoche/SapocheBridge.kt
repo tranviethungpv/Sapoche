@@ -37,6 +37,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
@@ -1418,7 +1420,29 @@ class SapocheBridge(
             return mapOf("title" to playlist.title, "tracks" to playlist.tracks.map { it.toMap() })
         }
         val id = YoutubeLinks.videoId(trimmed) ?: return null
-        return mapOf("title" to null, "tracks" to listOf(named(id).toMap()))
+        return mapOf("title" to null, "tracks" to listOf(withSongCover(id).toMap()))
+    }
+
+    /**
+     * The video [id] with the square cover YouTube Music has when it is a song: YouTube's own is a wide picture with the
+     * cover small in its middle, a blur in the full player. Asked for beside the name, so that it seldom costs any time.
+     */
+    private suspend fun withSongCover(id: String): TrackInfo = coroutineScope {
+        val cover = async {
+            try {
+                withTimeout(SONG_COVER_MS) { SapocheApp.musicFeed.songCover(id) }
+            } catch (e: TimeoutCancellationException) {
+                EventLog.w("resolve", "$id has the cover YouTube gives it, as YouTube Music took too long")
+                null
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                EventLog.w("resolve", "$id has the cover YouTube gives it, as YouTube Music failed: ${e.javaClass.simpleName}")
+                null
+            }
+        }
+        val track = named(id)
+        track.copy(thumbUrl = cover.await() ?: track.thumbUrl)
     }
 
     /** What the video [id] is called. NewPipeExtractor names it with its streams, and not when YouTube gives it none. */
@@ -1509,6 +1533,9 @@ class SapocheBridge(
         const val SUGGESTION_LIMIT = 6
         const val RENEW_EVERY_MS = 30 * 60_000L
         const val PLAYLIST_LIMIT = 500
+
+        /** How long a pasted song waits for its square cover before it is added with YouTube's own picture. */
+        const val SONG_COVER_MS = 4_000L
         const val VIDEO_DEFAULT_WIDTH = 1280
         const val VIDEO_DEFAULT_HEIGHT = 720
         private val INVITE_CODE = Regex("[A-Z0-9]{6}")

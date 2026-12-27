@@ -10,6 +10,7 @@ import 'package:sapoche/data/app_log.dart';
 import 'package:sapoche/theme/palette.dart';
 import 'package:sapoche/theme/theme.dart';
 import 'package:sapoche/ui/widgets/cover_header.dart';
+import 'package:sapoche/ui/widgets/fade_mask.dart';
 import 'package:sapoche/ui/widgets/play_row.dart';
 import 'package:sapoche/ui/widgets/title_on_scroll.dart';
 import 'package:sapoche/ui/widgets/under_bar_fade.dart';
@@ -81,7 +82,7 @@ void main() {
         ),
       );
       return find
-          .ancestor(of: shade, matching: find.byWidgetPredicate((w) => w is ShaderMask && w.blendMode == BlendMode.dstIn))
+          .ancestor(of: shade, matching: find.byType(FadeMask))
           .evaluate()
           .length;
     }
@@ -113,7 +114,7 @@ void main() {
     await tester.runAsync(() => precacheImage(provider, tester.element(find.byType(CoverHeader))));
     await tester.pumpAndSettle();
 
-    expect(find.byType(ShaderMask), findsOneWidget);
+    expect(find.byType(FadeMask), findsOneWidget);
     expect(find.byType(RawImage), findsOneWidget);
     expect(find.text('FALLBACK'), findsNothing);
     expect(find.text('Album Title'), findsOneWidget);
@@ -142,7 +143,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('FALLBACK'), findsOneWidget);
-    expect(find.byType(ShaderMask), findsNothing);
+    expect(find.byType(FadeMask), findsNothing);
     expect(logs, isEmpty);
   });
 
@@ -168,7 +169,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('FALLBACK'), findsOneWidget);
-    expect(find.byType(ShaderMask), findsNothing);
+    expect(find.byType(FadeMask), findsNothing);
     expect(logs, ['W [ui] cover header fell back: reason=load']);
   });
 

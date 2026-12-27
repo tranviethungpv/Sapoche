@@ -304,6 +304,11 @@ actor MusicFeed {
         return found
     }
 
+    /// The square cover of a song, which YouTube itself only has inside a wide picture; nil when [videoId] is a video.
+    func songCover(_ videoId: String) async throws -> String? {
+        try await watchNext(videoId).tracks.first { $0.videoId == videoId && $0.isSong }?.thumbUrl
+    }
+
     /// A radio filtered by one of its filter chips, cached in memory.
     func watchNextChip(_ playlistId: String, params: String? = nil) async throws -> WatchNext {
         let key = "chip:\(playlistId):\(params ?? "")"

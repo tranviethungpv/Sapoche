@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'fade_mask.dart';
 import 'whole_pixel_clip.dart';
 
 /// Fades what [child] draws out at its top and its bottom edge, so that a list that goes on under something is not cut
@@ -16,8 +17,7 @@ class EdgeFade extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => ShaderMask(
-    blendMode: BlendMode.dstIn,
+  Widget build(BuildContext context) => FadeMask(
     shaderCallback: (rect) {
       final h = rect.height;
       if (h <= 0) return const LinearGradient(colors: [Colors.white, Colors.white]).createShader(rect);

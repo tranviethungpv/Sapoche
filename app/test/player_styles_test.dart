@@ -1,4 +1,5 @@
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
+import 'package:sapoche/ui/widgets/fade_mask.dart';
 import 'package:sapoche/ui/widgets/glass.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show RenderParagraph;
@@ -467,7 +468,7 @@ void main() {
         await tester.pump(const Duration(milliseconds: 600));
         final masks = find.descendant(
           of: find.byType(AppleMusicPlayer),
-          matching: find.byType(ShaderMask),
+          matching: find.byType(FadeMask),
         );
         expect(masks, findsWidgets);
         // The cover's (the title's fade at its edge is small)
@@ -581,7 +582,7 @@ void main() {
         matching: find.byType(ImageFiltered),
       );
       expect(blur, findsOneWidget);
-      final mask = find.ancestor(of: blur, matching: find.byType(ShaderMask));
+      final mask = find.ancestor(of: blur, matching: find.byType(FadeMask));
       expect(mask, findsWidgets);
       final reach = tester.getSize(mask.first).height;
       expect(reach, 24 + 40);

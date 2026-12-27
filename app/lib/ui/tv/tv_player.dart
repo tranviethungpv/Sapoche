@@ -15,6 +15,7 @@ import '../player/video_controls.dart' show showVideoSettings;
 import '../../strings.dart';
 import '../player/spotify_player.dart' show PlayingFromLine;
 import '../widgets/artwork.dart';
+import '../widgets/fade_mask.dart';
 import '../widgets/focus_nav.dart';
 import '../widgets/motion.dart';
 import '../widgets/playback_bar.dart';
@@ -174,8 +175,7 @@ class _TvPlayerState extends State<TvPlayer> {
                 top: 0,
                 bottom: 0,
                 width: box.maxWidth * 0.46,
-                child: ShaderMask(
-                  blendMode: BlendMode.dstIn,
+                child: FadeMask(
                   shaderCallback: (rect) => const LinearGradient(
                     colors: [Colors.black, Colors.black, Colors.transparent],
                     stops: [0, 0.6, 1],

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import '../widgets/fade_mask.dart';
 import '../widgets/glass.dart';
 
 import 'dart:math';
@@ -698,8 +699,7 @@ class _Scrolling extends StatelessWidget {
         final side = video
             ? min(room, width * 9 / 16)
             : min(width, max(room, 96.0));
-        return ShaderMask(
-          blendMode: BlendMode.dstIn,
+        return FadeMask(
           shaderCallback: (rect) => const LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,

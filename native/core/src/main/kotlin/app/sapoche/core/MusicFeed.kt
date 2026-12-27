@@ -27,6 +27,10 @@ class MusicFeed(
     /** The radio of the song, with where its lyrics and related page are. */
     suspend fun watchNext(videoId: String): WatchNext = next.getOrPut(videoId) { music.watchNext(videoId) }
 
+    /** The square cover of a song, which YouTube itself only has inside a wide picture; null when [videoId] is a video. */
+    suspend fun songCover(videoId: String): String? =
+        watchNext(videoId).tracks.firstOrNull { it.videoId == videoId && it.isSong }?.thumbUrl
+
     /** A radio filtered by one of its filter chips, cached in memory. */
     suspend fun watchNextChip(playlistId: String, params: String? = null): WatchNext =
         next.getOrPut("chip:$playlistId:${params.orEmpty()}") { music.watchNextChip(playlistId, params) }

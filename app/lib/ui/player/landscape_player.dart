@@ -15,6 +15,7 @@ import '../connect_ui.dart';
 import '../player_sheet.dart';
 import '../widgets/artwork.dart';
 import '../widgets/edge_fade.dart';
+import '../widgets/fade_mask.dart';
 import '../widgets/playback_bar.dart';
 import '../widgets/volume_bar.dart';
 import '../widgets/whole_pixel_clip.dart';
@@ -945,8 +946,7 @@ class _Full extends StatelessWidget {
         _at(
           z.bleed,
           role: 'bleed',
-          ShaderMask(
-            blendMode: BlendMode.dstIn,
+          FadeMask(
             shaderCallback: _melt,
             child: video
                 ? WholePixelClip(

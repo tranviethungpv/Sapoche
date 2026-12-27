@@ -24,10 +24,11 @@ class MusicFeedTest {
         var lyricsCalls = 0
         var plain: String? = "plain from youtube"
         var lyricsId: String? = "MPLY"
+        var isSong = false
 
         override suspend fun watchNext(videoId: String, radio: Boolean): WatchNext {
             nextCalls++
-            return WatchNext(listOf(MusicTrack(videoId, "T", "A")), lyricsId, "MPTR")
+            return WatchNext(listOf(MusicTrack(videoId, "T", "A", thumbUrl = "square", isSong = isSong)), lyricsId, "MPTR")
         }
 
         var viewCalls = 0
@@ -127,6 +128,15 @@ class MusicFeedTest {
         time += MusicFeed.MISSING_MS
         lrclib.body = synced
         assertTrue(feed.lyrics("id1", "T", "A", 214)!!.synced)
+    }
+
+    @Test
+    fun `a song has a square cover, and a video none`() = runTest {
+        val music = FakeMusic()
+        val feed = feed(music, FakeLrclib(null))
+        assertNull(feed.songCover("clip"))
+        music.isSong = true
+        assertEquals("square", feed.songCover("song"))
     }
 
     @Test

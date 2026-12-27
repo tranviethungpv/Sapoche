@@ -49,13 +49,15 @@ class CoverLoader : BitmapLoader {
 
     private fun load(url: String): Bitmap {
         if (url.startsWith(LocalMusic.COVER_PREFIX)) return fromFile(url.removePrefix(LocalMusic.COVER_PREFIX))
-        val sharp = Thumbnails.sharp(url)
-        if (sharp == url) return download(url)
-        return try {
-            download(sharp)
-        } catch (e: IOException) {
-            download(url) // not every video has the big picture
+        val addresses = Thumbnails.sharp(url)
+        for (address in addresses.dropLast(1)) {
+            try {
+                return download(address)
+            } catch (e: IOException) {
+                // Not every video has the big pictures
+            }
         }
+        return download(addresses.last())
     }
 
     /** The picture inside a music file on this phone. */
@@ -69,13 +71,14 @@ class CoverLoader : BitmapLoader {
         connection.connectTimeout = TIMEOUT_MS
         connection.readTimeout = TIMEOUT_MS
         try {
-            return decode(connection.inputStream.use { it.readBytes() })
+            return decode(connection.inputStream.use { it.readBytes() }, bars = Thumbnails.hasBars(url))
         } finally {
             connection.disconnect()
         }
     }
 
-    private fun decode(data: ByteArray): Bitmap {
+    /** The square in the middle of the picture; with [bars] it is the one between the black bars above and below. */
+    private fun decode(data: ByteArray, bars: Boolean = false): Bitmap {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(data, 0, data.size, bounds)
         var sample = 1
@@ -83,7 +86,7 @@ class CoverLoader : BitmapLoader {
         val options = BitmapFactory.Options().apply { inSampleSize = sample }
         val full = BitmapFactory.decodeByteArray(data, 0, data.size, options)
             ?: throw IOException("Not a picture")
-        val side = min(full.width, full.height)
+        val side = min(full.width, if (bars) full.height * 3 / 4 else full.height)
         val square = Bitmap.createBitmap(full, (full.width - side) / 2, (full.height - side) / 2, side, side)
         if (square !== full) full.recycle()
         return square

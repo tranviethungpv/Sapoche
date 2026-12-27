@@ -21,6 +21,22 @@ String sharpThumbnail(String url) {
   return url;
 }
 
+/// The addresses to try for a cover shown big, the best first and [url] itself last. Many videos, most of all the still
+/// ones of songs, have no `maxresdefault`, and what such a song came with may be only 336 by 188: the size between them
+/// is there for all but the oldest.
+List<String> sharpThumbnails(String url) {
+  final uri = Uri.tryParse(url);
+  final id = _videoId(uri);
+  return {
+    sharpThumbnail(url),
+    // An address of `hq720` is of a video that has it, and the plain one is the whole 1280 by 720
+    if (id != null) 'https://i.ytimg.com/vi/$id/${_name(uri!) == 'hq720' ? 'hq720' : 'sddefault'}.jpg',
+    url,
+  }.toList();
+}
+
+String _name(Uri uri) => uri.pathSegments.last.split('.').first;
+
 /// The id of the video a YouTube thumbnail address is of, or null for any other address.
 String? _videoId(Uri? uri) {
   if (uri == null || !uri.host.endsWith('ytimg.com')) return null;
@@ -35,12 +51,16 @@ String barlessThumbnail(String url) => switch (_videoId(Uri.tryParse(url))) {
 };
 
 /// YouTube's 4:3 thumbnails (`hqdefault`, `sddefault`, `default`, `0`) hold the 16:9 picture between two black bars,
-/// a 1/8 of the height each, which a square crop keeps.
-bool _hasBars(Uri? uri) {
-  if (_videoId(uri) == null) return false;
-  final name = uri!.pathSegments.last.split('.').first;
-  return const {'hqdefault', 'sddefault', 'default', '0'}.contains(name);
+/// a 1/8 of the height each, which a square crop keeps. An address with `sqp` is of a picture already cut to 16:9.
+bool hasBars(String url) {
+  final uri = Uri.tryParse(url);
+  if (_videoId(uri) == null || uri!.queryParameters.containsKey('sqp')) return false;
+  return const {'hqdefault', 'sddefault', 'default', '0'}.contains(_name(uri));
 }
+
+/// How much a picture with bars is zoomed in, on top of covering a box [aspect] times as wide as it is tall, for the
+/// 16:9 between the bars to cover it.
+double _zoomPastBars(double aspect) => (16 / 9 / aspect).clamp(1.0, 4 / 3);
 
 /// A cover this small or smaller takes the thumbnail that has no bars; a bigger one keeps its picture and shows only
 /// the part between the bars, with no second request.
@@ -153,13 +173,13 @@ class Artwork extends StatelessWidget {
     // The enlarged picture is a download of its own: until it is there the cover shows the picture the song came with,
     // which a list or a card has fetched already, not the note of a cover that has none
     final original = _network(context, url!, placeholder);
-    return _network(
-      context,
-      sharpThumbnail(url!),
-      original,
-      // Not every video has the enlarged picture: then the original will do
-      onError: (_, _, _) => original,
-    );
+    // Not every video has the enlarged picture: then the next best, and at last the original
+    var picture = original;
+    for (final address in sharpThumbnails(url!).reversed.skip(1)) {
+      final next = picture;
+      picture = _network(context, address, original, onError: (_, _, _) => next);
+    }
+    return picture;
   }
 
   Widget _network(
@@ -168,24 +188,21 @@ class Artwork extends StatelessWidget {
     Widget placeholder, {
     ImageErrorWidgetBuilder? onError,
   }) {
-    var uri = Uri.tryParse(address);
-    var bars = !sharp && width == null && _hasBars(uri);
-    if (bars && size <= _smallCover) {
+    if (!sharp && width == null && size <= _smallCover && hasBars(address)) {
       address = barlessThumbnail(address);
-      uri = Uri.tryParse(address);
-      bars = false;
     }
+    final zoom = hasBars(address) ? _zoomPastBars((width ?? size) / size) : 1.0;
     // Zoomed in to the picture between the bars, so it is decoded with a third more pixels
     final pixels =
         ((width ?? size) *
                 MediaQuery.devicePixelRatioOf(context) *
-                (bars ? 4 / 3 : 1))
+                zoom)
             .round();
     // A wide picture cropped square would come out short of pixels if it were decoded by width; in a wide box it is
     // decoded by its width
-    final byHeight = width == null && (wide || _videoId(uri) != null);
+    final byHeight = width == null && (wide || _videoId(Uri.tryParse(address)) != null);
     Widget crop(Widget picture) =>
-        bars ? Transform.scale(scale: 4 / 3, child: picture) : picture;
+        zoom > 1 ? Transform.scale(scale: zoom, child: picture) : picture;
     return Image(
       image: ResizeImage.resizeIfNeeded(
         sharp || byHeight ? null : pixels,

@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../data/calm.dart';
+import 'fade_mask.dart';
 
 /// One line of text that scrolls past when it does not fit, like the title in YouTube Music's player: it waits,
 /// moves slowly to the end and comes round again. Text that fits stays where it is, and so does all of it when
@@ -210,8 +211,7 @@ class _MarqueeTextState extends State<MarqueeText>
               animation: _controller,
               builder: (context, _) {
                 final offset = _controller.value * distance;
-                return ShaderMask(
-                  blendMode: BlendMode.dstIn,
+                return FadeMask(
                   shaderCallback: (rect) => LinearGradient(
                     colors: [
                       Colors.white.withValues(

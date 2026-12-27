@@ -16,6 +16,7 @@ import 'package:sapoche/ui/player/spotify_player.dart' show PlayerCards;
 import 'package:sapoche/ui/player/parts.dart' show NowPlayingPanel, PlayerToolbar, TransportRow;
 import 'package:sapoche/ui/player/up_next_view.dart';
 import 'package:sapoche/ui/player_sheet.dart';
+import 'package:sapoche/ui/widgets/fade_mask.dart';
 import 'package:sapoche/ui/widgets/playback_bar.dart';
 import 'package:sapoche/ui/widgets/meta_line.dart';
 import 'package:sapoche/ui/widgets/queue_handle.dart';
@@ -340,7 +341,7 @@ void main() {
           expect(tester.takeException(), isNull);
           final masks = find.descendant(
             of: find.byType(LandscapePlayer),
-            matching: find.byType(ShaderMask),
+            matching: find.byType(FadeMask),
           );
           final bleed = masks
               .evaluate()
@@ -433,7 +434,7 @@ void main() {
           if (style == PlayerStyle.appleMusic) {
             final masks = find.descendant(
               of: find.byType(LandscapePlayer),
-              matching: find.byType(ShaderMask),
+              matching: find.byType(FadeMask),
             );
             expect(tester.getRect(masks.first).left, 0);
           } else {

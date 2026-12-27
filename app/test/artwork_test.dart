@@ -19,6 +19,54 @@ void main() {
     );
   });
 
+  test('a video with no largest thumbnail has the next one tried before the one its song came with', () {
+    const v = 'https://i.ytimg.com/vi/dQw4w9WgXcQ';
+    expect(sharpThumbnails('$v/hqdefault.jpg?sqp=x&rs=y'), [
+      '$v/maxresdefault.jpg',
+      '$v/sddefault.jpg',
+      '$v/hqdefault.jpg?sqp=x&rs=y',
+    ]);
+    // Of a video that has it, and larger than sddefault
+    expect(sharpThumbnails('$v/hq720.jpg?sqp=x'), ['$v/maxresdefault.jpg', '$v/hq720.jpg', '$v/hq720.jpg?sqp=x']);
+    expect(sharpThumbnails('https://lh3.googleusercontent.com/abc=w544-h544'), [
+      'https://lh3.googleusercontent.com/abc=w1200-h1200',
+      'https://lh3.googleusercontent.com/abc=w544-h544',
+    ]);
+    expect(sharpThumbnails('https://example.com/a.jpg'), ['https://example.com/a.jpg']);
+  });
+
+  test('a picture already cut to 16:9 has no bars', () {
+    expect(hasBars('https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg'), isTrue);
+    expect(hasBars('https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg?sqp=x&rs=y'), isFalse);
+  });
+
+  for (final (name, width, zoom) in [('square', null, 4 / 3), ('tall', 200.0, 4 / 3), ('wide', 300 * 16 / 9, 1.0)]) {
+    testWidgets('a big $name cover falls back past the largest picture, and shows no bars', (tester) async {
+      const v = 'https://i.ytimg.com/vi/dQw4w9WgXcQ';
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildTheme(Palette.dark),
+          home: Center(child: Artwork(url: '$v/hqdefault.jpg?sqp=x', size: 300, width: width, sharp: true)),
+        ),
+      );
+      final tried = <String>[];
+      Image largest() => tester.widget<Image>(find.byType(Image).first);
+      var image = largest();
+      // What each picture that is not there gives way to
+      while (true) {
+        tried.add((image.image as CachedCover).url);
+        final next = image.errorBuilder!(tester.element(find.byType(Artwork)), 'gone', null);
+        if (next is! Image) break;
+        image = next;
+        if (tried.length == 1) {
+          final shown = image.frameBuilder!(tester.element(find.byType(Artwork)), const SizedBox(), 0, true);
+          expect(shown is Transform ? shown.transform.storage[0] : 1.0, closeTo(zoom, 1e-9));
+        }
+      }
+      expect(tried, ['$v/maxresdefault.jpg', '$v/sddefault.jpg', '$v/hqdefault.jpg?sqp=x']);
+    });
+  }
+
   test('a Google-hosted cover asks for a bigger size', () {
     expect(
       sharpThumbnail('https://lh3.googleusercontent.com/abc=w544-h544-l90-rj'),
@@ -106,11 +154,11 @@ void main() {
       });
 
       testWidgets(
-        'a sharp cover asks for the biggest picture, which has none',
+        'a sharp cover asks for the biggest picture, with the one it came with under it past its bars',
         (tester) async {
           expect(await shown(tester, bars, 300, sharp: true), (
             'https://i.ytimg.com/vi/dQw4w9WgXcQ/maxresdefault.jpg',
-            false,
+            true,
           ));
         },
       );
@@ -166,10 +214,9 @@ void main() {
           home: const Artwork(url: small, size: 300, sharp: true),
         ),
       );
-      expect(pictures(tester), [
-        'https://i.ytimg.com/vi/dQw4w9WgXcQ/maxresdefault.jpg',
-        small,
-      ]);
+      final shown = pictures(tester);
+      expect(shown.first, 'https://i.ytimg.com/vi/dQw4w9WgXcQ/maxresdefault.jpg');
+      expect(shown.last, small);
     });
 
     testWidgets(

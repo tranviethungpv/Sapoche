@@ -16,6 +16,7 @@ import 'package:sapoche/ui/player/player_motion.dart';
 import 'package:sapoche/ui/player/rising_panel.dart';
 import 'package:sapoche/ui/player/up_next_view.dart';
 import 'package:sapoche/ui/player_sheet.dart';
+import 'package:sapoche/ui/widgets/fade_mask.dart';
 import 'package:sapoche/ui/widgets/mini_player.dart';
 import 'package:sapoche/ui/widgets/playback_bar.dart';
 
@@ -188,7 +189,7 @@ void main() {
       addTearDown(tester.view.reset);
       await openUpright(tester, PlayerStyle.appleMusic);
       await choose(tester, NowPlayingPanel.lyrics);
-      Finder melts() => find.descendant(of: find.byType(CoverFlightLayer), matching: find.byType(ShaderMask));
+      Finder melts() => find.descendant(of: find.byType(CoverFlightLayer), matching: find.byType(FadeMask));
       expect(melts(), findsOneWidget, reason: 'leaves as the full cover is drawn, melting at its foot');
       // Near the end of the spring the cover is still the flying one, and every place stays hidden: no two covers
       await tester.pump(const Duration(milliseconds: 450));

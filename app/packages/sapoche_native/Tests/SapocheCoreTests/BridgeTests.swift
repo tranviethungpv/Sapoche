@@ -242,6 +242,13 @@ final class BridgeTests: XCTestCase {
     private var libraryChanges = Counter()
     private let gate = FetchGate()
 
+    /// What YouTube Music answers to anything.
+    private final class MusicAnswer: @unchecked Sendable {
+        var text = "{}"
+    }
+
+    private let musicAnswer = MusicAnswer()
+
     override func setUp() async throws {
         time = VirtualTime()
         dir = FileManager.default.temporaryDirectory.appendingPathComponent("bridge-\(UUID().uuidString)")
@@ -261,7 +268,7 @@ final class BridgeTests: XCTestCase {
         let streams = StreamCache(resolver: resolver)
         let files = MediaFiles(downloadsDir: dir.appendingPathComponent("d"), playDir: dir.appendingPathComponent("p"), playLimitBytes: 1 << 20)
         let media = MediaLibrary(files: files, streams: streams, fetcher: FakeFetcher(gate: gate))
-        let music = MusicFeed(music: MusicClient { _, _ in JSON.parse("{}")! }, lyricsClient: LyricsClient { _ in nil }, lyricsStore: LyricsStore(dir: dir.appendingPathComponent("l")))
+        let music = MusicFeed(music: MusicClient { [musicAnswer] _, _ in JSON.parse(musicAnswer.text)! }, lyricsClient: LyricsClient { _ in nil }, lyricsStore: LyricsStore(dir: dir.appendingPathComponent("l")))
         let suggestions = SuggestionFeed(store: store, resolver: resolver, music: music)
         let downloader = Downloader(store: store, fetch: { try await media.download($0) }, pause: { _ in }, discard: { files.removeDownload($0) },
                                     onProgress: { [weak self] batch in Task { @MainActor in self?.bridge?.downloadsChanged(batch) } })
@@ -673,6 +680,31 @@ final class BridgeTests: XCTestCase {
         XCTAssertEqual(told().count, quiet)
         bridge.setVisible(true)
         XCTAssertEqual(told().last?["reduceTransparency"] as? Bool, true)
+    }
+
+    func testAPastedSongHasTheSquareCoverOfYouTubeMusicAndAPastedVideoItsOwn() async throws {
+        func answer(_ id: String, _ type: String) -> String {
+            """
+            {"contents":{"singleColumnMusicWatchNextResultsRenderer":{"tabbedRenderer":{"watchNextTabbedResultsRenderer":{"tabs":[
+              {"tabRenderer":{"content":{"musicQueueRenderer":{"content":{"playlistPanelRenderer":{"contents":[
+                {"playlistPanelVideoRenderer":{"videoId":"\(id)","title":{"runs":[{"text":"T"}]},
+                  "thumbnail":{"thumbnails":[{"url":"https://yt3.googleusercontent.com/a=w60-h60-l90-rj","width":60,"height":60}]},
+                  "navigationEndpoint":{"watchEndpoint":{"videoId":"\(id)","watchEndpointMusicSupportedConfigs":
+                    {"watchEndpointMusicConfig":{"musicVideoType":"\(type)"}}}}}}
+              ]}}}}}}
+            ]}}}}}
+            """
+        }
+        func pasted(_ id: String) async throws -> [String: Any]? {
+            (try await result("lookup", ["text": "https://youtu.be/\(id)"], as: [String: Any].self)["tracks"] as? [[String: Any]])?.first
+        }
+        musicAnswer.text = answer("uEMhgujhyMg", "MUSIC_VIDEO_TYPE_ATV")
+        let song = try await pasted("uEMhgujhyMg")
+        XCTAssertEqual(song?["title"] as? String, "Resolved uEMhgujhyMg")
+        XCTAssertEqual(song?["thumb"] as? String, "https://yt3.googleusercontent.com/a=w544-h544-l90-rj")
+        musicAnswer.text = answer("bNp9pn0ni3I", "MUSIC_VIDEO_TYPE_OMV")
+        let video = try await pasted("bNp9pn0ni3I")
+        XCTAssertNotEqual(video?["thumb"] as? String, "https://yt3.googleusercontent.com/a=w544-h544-l90-rj")
     }
 
     func testSearchAndSuggestionsAndLookupGoToYouTube() async throws {
