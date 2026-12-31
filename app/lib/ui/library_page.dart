@@ -44,6 +44,7 @@ import 'widgets/playlist_cover.dart';
 import 'widgets/queue_actions.dart';
 import 'widgets/root_title.dart';
 import 'widgets/scroll_edge.dart';
+import 'widgets/song_selection.dart';
 import 'widgets/text_dialog.dart';
 import 'widgets/title_on_scroll.dart';
 import 'widgets/track_columns.dart';
@@ -231,6 +232,7 @@ class _LibraryScreen extends StatelessWidget {
       builder: (context, _) => switch (open) {
         _Liked() => _TrackList(
           title: S.likedSongs,
+          kind: 'liked',
           tracks: library.liked,
           emptyTitle: S.noLikedTitle,
           emptyBody: S.noLikedBody,
@@ -257,6 +259,7 @@ class _LibraryScreen extends StatelessWidget {
         ),
         _Downloaded() => _TrackList(
           title: S.downloadedSongs,
+          kind: 'downloaded',
           // Only what is on the phone is a song to play; the rest is told by the header
           tracks: [for (final d in library.downloaded) d.track],
           subtitles: [
@@ -283,6 +286,7 @@ class _LibraryScreen extends StatelessWidget {
         ),
         _Recent() => _TrackList(
           title: S.recentlyPlayed,
+          kind: 'recent',
           tracks: [for (final e in library.recent) e.track],
           emptyTitle: S.noRecentTitle,
           emptyBody: S.noRecentBody,
@@ -1339,6 +1343,7 @@ class _PlaylistPage extends StatelessWidget {
     final thumbs = playlist?.thumbs ?? const <String>[];
     return _TrackList(
       title: playlist?.name ?? '',
+      kind: 'playlist',
       tracks: tracks,
       thumbs: thumbs,
       cover: (side) => PlaylistCover(
@@ -1776,8 +1781,9 @@ class _LocalPageState extends State<_LocalPage> with WidgetsBindingObserver {
     super.dispose();
   }
 
-  List<LocalSong> _shown(List<LocalSong> all) {
-    final q = _query.text.trim().toLowerCase();
+  /// The songs in the order chosen, those the box above them lets through; without [filter] all of them.
+  List<LocalSong> _shown(List<LocalSong> all, {bool filter = true}) {
+    final q = filter ? _query.text.trim().toLowerCase() : '';
     final list = [
       for (final s in all)
         if (!s.missing &&
@@ -1828,7 +1834,9 @@ class _LocalPageState extends State<_LocalPage> with WidgetsBindingObserver {
         final searching = _query.text.trim().isNotEmpty;
         return _TrackList(
           title: S.localMusic,
+          kind: 'local',
           tracks: [for (final s in shown) s.track],
+          unfiltered: [for (final s in _shown(library.local, filter: false)) s.track],
           subtitles: [
             for (final s in shown)
               [s.track.artist, s.album].where((t) => t.isNotEmpty).join(' · '),
@@ -1998,6 +2006,8 @@ class _TrackList extends StatelessWidget {
   const _TrackList({
     required this.title,
     required this.tracks,
+    required this.kind,
+    this.unfiltered,
     required this.cover,
     this.thumbs = const [],
     this.subtitles,
@@ -2014,6 +2024,12 @@ class _TrackList extends StatelessWidget {
 
   final String title;
   final List<Track> tracks;
+
+  /// What kind of list it is, for the diary ([SongSelection.list]).
+  final String kind;
+
+  /// All the songs, where [tracks] are those a filter lets through: one that is picked stays so while it is hidden.
+  final List<Track>? unfiltered;
 
   /// Artwork thumbnails of the playlist when it has real cover art (drives edge-to-edge [CoverHeader] on phones).
   final List<String> thumbs;
@@ -2044,10 +2060,25 @@ class _TrackList extends StatelessWidget {
   final Widget? download;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => SelectionHost(list: kind, builder: _page);
+
+  Widget _page(BuildContext context, SongSelection selection) {
     final p = context.palette;
     final theme = Theme.of(context).textTheme;
     final room = AppScope.roomOf(context);
+    final selecting = selection.on;
+    final library = AppScope.of(context).library;
+    // A song whose file is gone is nothing to pick
+    bool there(Track t) => !library.isMissing(t);
+    selection.offer(
+      [...tracks.where(there)],
+      order: unfiltered == null ? null : [...unfiltered!.where(there)],
+    );
+    final menu = [
+      if (tracks.any(there))
+        _MenuAction(CupertinoIcons.checkmark_circle, S.selectSongs, selection.start),
+      ...this.menu,
+    ];
 
     void confirm(String text) {
       HapticFeedback.selectionClick();
@@ -2071,7 +2102,6 @@ class _TrackList extends StatelessWidget {
           await room.playTracks(songs, label: title);
         }
 
-        final library = AppScope.of(context).library;
         Widget row(int i) {
           final track = tracks[i];
           // A song whose file is gone is dimmed and says so; there is nothing to play
@@ -2080,6 +2110,7 @@ class _TrackList extends StatelessWidget {
             track: track,
             subtitle: missing ? S.fileMissing : subtitles?[i],
             dimmed: missing,
+            selection: missing ? null : selection,
             // Outside a room the whole list is the queue and the song plays from where it stands; in a room it is queued
             onTap: missing
                 ? () => confirm(S.fileMissing)
@@ -2092,16 +2123,17 @@ class _TrackList extends StatelessWidget {
               onPlayNext: () => add(track, playNext: true),
             ),
           );
+          if (missing && onRemove == null) return SelectionDim(on: selecting, child: tile);
           if (onRemove == null) return tile;
           return Dismissible(
             key: ValueKey('remove ${track.videoId}'),
-            direction: DismissDirection.endToStart,
+            direction: selecting ? DismissDirection.none : DismissDirection.endToStart,
             background: const DeleteBackground(),
             onDismissed: (_) {
               HapticFeedback.lightImpact();
               onRemove!(track);
             },
-            child: tile,
+            child: missing ? SelectionDim(on: selecting, child: tile) : tile,
           );
         }
 
@@ -2208,6 +2240,7 @@ class _TrackList extends StatelessWidget {
                             ReorderableDelayedDragStartListener(
                               key: ValueKey('row ${tracks[i].videoId}'),
                               index: i,
+                              enabled: !selecting,
                               child: RowLine(on: wide, child: row(i)),
                             ),
                       )
@@ -2218,12 +2251,16 @@ class _TrackList extends StatelessWidget {
                             RowLine(on: wide, child: row(i)),
                       ),
                     SliverToBoxAdapter(
-                      child: SizedBox(
+                      child: AnimatedContainer(
+                        duration: Motion.of(context, Motion.spring),
+                        curve: Motion.smooth,
                         // With the mini player open, and not as the bars are once a long page has folded
                         // them: this one has nothing to scroll
                         height: bare
                             ? HomeShell.openBottomInsetOf(context)
-                            : HomeShell.bottomInsetOf(context) + 8,
+                            : HomeShell.bottomInsetOf(context) +
+                                  8 +
+                                  (selecting ? HomeShell.selectionInsetOf(context) : 0),
                       ),
                     ),
                   ];
@@ -2236,12 +2273,24 @@ class _TrackList extends StatelessWidget {
                       clipBehavior: Clip.none,
                       toolbarHeight: RoundBackButton.barHeight,
                       leadingWidth: RoundBackButton.barWidth,
-                      leading: const RoundBackButton(),
-                      title: small,
+                      leading: RoundBackButton(
+                        selecting: selecting,
+                        onPressed: selecting ? selection.end : null,
+                      ),
+                      title: SelectionSwap(
+                        on: selecting,
+                        idleGlass: false,
+                        idle: small,
+                        picking: SelectionCount(selection),
+                      ),
                       actions: [
                         if (menu.isNotEmpty)
                           TopActionSlot(
-                            child: _MoreButton(
+                            child: SelectionSwap(
+                              on: selecting,
+                              alignment: Alignment.centerRight,
+                              picking: SelectionAll(selection),
+                              idle: _MoreButton(
                               menu,
                               topBar: true,
                               head: SheetHead(
@@ -2252,7 +2301,7 @@ class _TrackList extends StatelessWidget {
                                 title: title,
                                 subtitle: S.songCount(tracks.length),
                               ),
-                            ),
+                            )),
                           ),
                       ],
                     ),

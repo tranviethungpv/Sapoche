@@ -54,6 +54,7 @@ class TrackMenu extends StatelessWidget {
   Widget build(BuildContext context) {
     final library = AppScope.of(context).library;
     final room = AppScope.roomOf(context);
+    final selection = RowMenuKey.selectionOf(context);
     // A file on this phone has no YouTube artist or album, is not downloaded, has no link and is not to be blocked
     final online = !track.isLocal;
     final albumName = track is MusicTrack ? (track as MusicTrack).album : null;
@@ -112,6 +113,9 @@ class TrackMenu extends StatelessWidget {
         S.addToPlaylist,
         apart: lead.isNotEmpty,
       ),
+      // Where the list lets songs be picked: this one first
+      if (selection != null)
+        MenuLine('select', CupertinoIcons.checkmark_circle, S.selectMany),
       // Group 2: Queue actions (Play next, Add to queue)
       if (onPlayNext != null)
         MenuLine(
@@ -165,6 +169,7 @@ class TrackMenu extends StatelessWidget {
         'end' => onAdd?.call(),
         'like' => library.toggleLike(track),
         'playlist' => showAddToPlaylist(context, [track]),
+        'select' => selection?.start(track),
         'download' => startDownload(context, [track]),
         'undownload' => library.removeDownload(track.videoId),
         'artist' => openArtistOf(context, track),

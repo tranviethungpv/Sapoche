@@ -28,6 +28,7 @@ import 'widgets/meta_line.dart';
 import 'widgets/on_screen.dart';
 import 'widgets/queued_autoplay.dart';
 import 'widgets/root_title.dart';
+import 'widgets/song_selection.dart';
 import 'widgets/scroll_edge.dart';
 import 'widgets/qr_code_view.dart';
 import 'widgets/track_columns.dart' show ListWidth;
@@ -52,10 +53,15 @@ class _RoomPageState extends State<RoomPage> {
   final _known = <String>{};
   bool _seeded = false;
 
+  final _selection = SongSelection('queue');
+
   VoidCallback get onAddSongs => widget.onAddSongs;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => SelectionHost(selection: _selection, builder: _page);
+
+  Widget _page(BuildContext context, SongSelection selection) {
+    final selecting = selection.on;
     final controller = AppScope.roomOf(context);
     if (!_seeded) {
       _seeded = true;
@@ -69,18 +75,26 @@ class _RoomPageState extends State<RoomPage> {
         WidgetsBinding.instance.addPostFrameCallback(
           (_) => _known.addAll(snapshot.queue.map((e) => e.id)),
         );
+        // Every row with a ring, those played too; the song playing in a room is a card of its own
+        selection.offer(
+          [
+            for (final e in snapshot.queue)
+              if (!snapshot.inRoom || e.id != snapshot.current?.id) e,
+          ],
+          order: snapshot.queue,
+        );
         // The list starts below the status bar and scrolls up under it; room action pill floats stationary on top
         return ScrollEdge(
           child: Stack(
             clipBehavior: Clip.none,
             children: [
-              RootTitle(title: _titleOf(snapshot), child: CustomScrollView(
+              RootTitle(title: _titleOf(snapshot), away: selecting, child: CustomScrollView(
               physics: const AlwaysScrollableScrollPhysics(),
               slivers: [
                 SliverToBoxAdapter(
                   child: SizedBox(height: ScrollEdge.topOf(context)),
                 ),
-                SliverToBoxAdapter(child: _Header(snapshot: snapshot)),
+                SliverToBoxAdapter(child: _Header(snapshot: snapshot, selecting: selecting)),
                 SliverToBoxAdapter(child: LinkBanner(link: snapshot.link)),
                 if (snapshot.solo)
                   SliverToBoxAdapter(
@@ -118,7 +132,13 @@ class _RoomPageState extends State<RoomPage> {
                 else
                   ..._queueSlivers(context, controller, snapshot),
                 SliverToBoxAdapter(
-                  child: SizedBox(height: HomeShell.bottomInsetOf(context)),
+                  child: AnimatedContainer(
+                    duration: Motion.of(context, Motion.spring),
+                    curve: Motion.smooth,
+                    height:
+                        HomeShell.bottomInsetOf(context) +
+                        (selecting ? HomeShell.selectionInsetOf(context) : 0),
+                  ),
                 ),
               ],
             )),
@@ -126,8 +146,21 @@ class _RoomPageState extends State<RoomPage> {
               Positioned(
                 right: 16,
                 top: ScrollEdge.topOf(context) + 18,
-                child: _RoomActionsPill(controller: controller),
+                child: SelectionFade(
+                  on: selecting,
+                  picking: false,
+                  child: _RoomActionsPill(controller: controller),
+                ),
               ),
+            Positioned(
+              left: 16,
+              right: 16,
+              top: ScrollEdge.topOf(context) + 18,
+              child: SelectionFade(
+                on: selecting,
+                child: SelectionBar(selection, floating: true),
+              ),
+            ),
           ],
         ),
       );
@@ -140,6 +173,7 @@ class _RoomPageState extends State<RoomPage> {
     RoomController controller,
     RoomSnapshot snapshot,
   ) {
+    final selecting = _selection.on;
     final current = snapshot.current;
     final played = snapshot.queue.take(snapshot.myIndex).toList();
     final upNext = snapshot.upNext;
@@ -167,6 +201,7 @@ class _RoomPageState extends State<RoomPage> {
                       roomy: true,
                       child: TrackTile(
                         track: current,
+                        selection: _selection,
                         subtitle: _byline(current),
                         badge: adderBadge(snapshot, current),
                         highlight: true,
@@ -184,7 +219,7 @@ class _RoomPageState extends State<RoomPage> {
       if (upNext.isNotEmpty) ...[
         _SectionTitle(
           S.upNext,
-          action: Row(
+          action: SelectionDim(on: selecting, child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
               IconButton(
@@ -198,9 +233,18 @@ class _RoomPageState extends State<RoomPage> {
                   color: context.palette.primary,
                 ),
               ),
+              IconButton(
+                key: const ValueKey('queue-select'),
+                onPressed: _selection.start,
+                tooltip: S.selectSongs,
+                icon: Icon(
+                  CupertinoIcons.checkmark_circle,
+                  color: context.palette.primary,
+                ),
+              ),
               _ClearButton(controller: controller),
             ],
-          ),
+          )),
         ),
         SliverReorderableList(
           itemCount: upNext.length,
@@ -211,7 +255,7 @@ class _RoomPageState extends State<RoomPage> {
             final entry = upNext[i];
             return Dismissible(
               key: ValueKey(entry.id),
-              direction: DismissDirection.endToStart,
+              direction: selecting ? DismissDirection.none : DismissDirection.endToStart,
               background: const DeleteBackground(),
               onDismissed: (_) {
                 HapticFeedback.lightImpact();
@@ -219,12 +263,14 @@ class _RoomPageState extends State<RoomPage> {
               },
               child: ReorderableDelayedDragStartListener(
                 index: i,
+                enabled: !selecting,
                 child: Appear(
                   animate: !_known.contains(entry.id),
                   child: ListWidth(
                     roomy: true,
                     child: TrackTile(
                       track: entry,
+                      selection: _selection,
                       subtitle: _byline(entry),
                       badge: adderBadge(snapshot, entry),
                       onTap: () => controller.jump(entry),
@@ -242,6 +288,7 @@ class _RoomPageState extends State<RoomPage> {
         QueuedAutoplay(
           controller: controller,
           entries: snapshot.autoUpNext,
+          selection: _selection,
           row: (build) => ListWidth(roomy: true, child: build(true)),
         ),
       ],
@@ -258,6 +305,7 @@ class _RoomPageState extends State<RoomPage> {
                 roomy: true,
                 child: TrackTile(
                   track: entry,
+                  selection: _selection,
                   subtitle: _byline(entry),
                   badge: adderBadge(snapshot, entry),
                   dimmed: true,
@@ -279,7 +327,7 @@ class _RoomPageState extends State<RoomPage> {
     Widget child,
   ) => Dismissible(
     key: ValueKey(entry.id),
-    direction: DismissDirection.endToStart,
+    direction: _selection.on ? DismissDirection.none : DismissDirection.endToStart,
     background: const DeleteBackground(),
     onDismissed: (_) {
       HapticFeedback.lightImpact();
@@ -308,9 +356,12 @@ String _titleOf(RoomSnapshot snapshot) =>
     snapshot.inRoom ? snapshot.name ?? S.tabRoom : S.tabListen;
 
 class _Header extends StatelessWidget {
-  const _Header({required this.snapshot});
+  const _Header({required this.snapshot, required this.selecting});
 
   final RoomSnapshot snapshot;
+
+  /// The top of the page is the way out of picking songs, and what they come to.
+  final bool selecting;
 
   @override
   Widget build(BuildContext context) {
@@ -320,7 +371,7 @@ class _Header extends StatelessWidget {
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 18, 12, 8),
-          child: Row(
+          child: SelectionFade(on: selecting, picking: false, glass: false, keep: true, child: Row(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               Expanded(
@@ -340,7 +391,7 @@ class _Header extends StatelessWidget {
                   child: _RoomButton(),
                 ),
             ],
-          ),
+          )),
         ),
         if (snapshot.inRoom) _People(snapshot: snapshot),
       ],

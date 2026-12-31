@@ -22,6 +22,7 @@ import 'package:sapoche/ui/scope.dart';
 import 'package:sapoche/ui/sleep_sheet.dart';
 import 'package:sapoche/ui/widgets/liquid/glass_snack_bar.dart';
 import 'package:sapoche/ui/widgets/mini_player.dart';
+import 'package:sapoche/ui/widgets/track_menu.dart';
 import 'package:sapoche/ui/widgets/track_tile.dart';
 
 import '../fake_backend.dart';
@@ -402,4 +403,42 @@ void film({int part = 0, int parts = 1, bool pops = false}) {
     await t.pump();
     await shoot(t, 'settings', 1 + n, n);
   });
+
+  // Songs picked in a list: the rings come, the tabs give their place to the button, and all goes back. On a phone with the
+  // player at the foot, in a wide window, in Search (where the bar comes in the place of the scope), on the page of the queue
+  // and in the queue of the player
+  Future<void> picking(WidgetTester t, String name, Finder from) async {
+    await t.tap(from);
+    await t.pump();
+    await shoot(t, name, 1, n);
+    await t.tap(find.byKey(const ValueKey('select-close')).hitTestable().last);
+    await t.pump();
+    await shoot(t, name, 1 + n, n);
+  }
+
+  Future<void> fromMenu(WidgetTester t, String name) async {
+    await t.tap(find.byType(TrackMenu).hitTestable().first);
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 100));
+    await t.pump(const Duration(seconds: 1));
+    // The menu goes as the picking starts
+    touched();
+    await picking(t, name, find.byKey(const ValueKey('menu-select')));
+  }
+
+  frames('select-phone', 'liked', phone, (t) => fromMenu(t, 'select-phone'));
+  frames('select-wide', 'liked', const ShotSize('t1280', 1280, 800, dpr: 1), (t) => fromMenu(t, 'select-wide'));
+  frames('select-search', 'search', phone, (t) => fromMenu(t, 'select-search'));
+  frames('select-listen', 'room', phone, (t) => picking(t, 'select-listen', find.byKey(const ValueKey('queue-select')).hitTestable().first));
+  for (final style in ['apple', 'spotify']) {
+    frames('select-queue-$style', 'player-$style', phone, (t) async {
+      panel(t, NowPlayingPanel.upNext);
+      await t.pump();
+      for (var i = 0; i < 3; i++) {
+        await t.pump(const Duration(seconds: 1));
+      }
+      rest = pops ? await drawScreen(t) : null;
+      await picking(t, 'select-queue-$style', find.byKey(const ValueKey('queue-select')).hitTestable().first);
+    }, dark: true);
+  }
 }

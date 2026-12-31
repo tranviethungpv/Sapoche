@@ -173,8 +173,12 @@ class PlayerSheetController extends ChangeNotifier {
     open();
   }
 
+  /// Set while something in the player has Back to itself: songs of the queue being picked, which it ends.
+  VoidCallback? takesBack;
+
   /// What Back does with the player open: a panel goes back to the cover, else the player closes.
   void back() {
+    if (takesBack case final take?) return take();
     if (panel.value != NowPlayingPanel.cover) {
       panel.value = NowPlayingPanel.cover;
     } else {

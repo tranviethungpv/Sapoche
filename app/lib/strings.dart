@@ -88,7 +88,7 @@ abstract final class S {
   /// Beside the first song of the queue in the column of a wide screen: the one that plays when this ends.
   static String get playsNext => _t('Next', 'Kế tiếp');
   static String get nextInQueue =>
-      _t('Next in queue', 'Tiếp theo trong hàng đợi');
+      _t('Next in queue', 'Trong hàng đợi');
   static String nextFrom(String list) =>
       _t('Next from: $list', 'Tiếp theo từ: $list');
   static String get queueCleared =>
@@ -1107,6 +1107,33 @@ abstract final class S {
       _t('Added to $name', 'Đã thêm vào $name');
   static String alreadyInPlaylist(String name) =>
       _t('Already in $name', 'Đã có trong $name');
+  static String addSongCount(int n) => _t('Add ${songCount(n)}', 'Thêm ${songCount(n)}');
+  static String addedSongs(int n, String name) =>
+      _t('Added ${songCount(n)} to $name', 'Đã thêm ${songCount(n)} vào $name');
+  static String addedSomeTo(int added, int already, String name) => _t(
+    'Added ${songCount(added)}, $already already in $name',
+    'Đã thêm ${songCount(added)}, ${songCount(already)} đã có trong $name',
+  );
+  static String addedUntilFull(int n, String name) => _t(
+    'Added ${songCount(n)}, $name is full (500 songs)',
+    'Đã thêm ${songCount(n)}, $name đã đủ 500 bài',
+  );
+  static String playlistFull(String name) =>
+      _t('$name is full (500 songs)', '$name đã đủ 500 bài');
+
+  // Picking many songs of a list
+  static String get selectMany => _t('Select multiple', 'Chọn nhiều bài');
+  static String get selectSongs => _t('Select songs', 'Chọn bài hát');
+  static String get select => _t('Select', 'Chọn');
+  static String selectedCount(int n) =>
+      n == 0 ? selectSongs : _t('$n selected', 'Đã chọn $n');
+  static String get selectAll => _t('Select all', 'Chọn tất cả');
+  static String get selectNone => _t('Deselect all', 'Bỏ chọn');
+  static String get selectClose => _t('Stop selecting', 'Thôi chọn');
+  static String selectedLoaded(int n) => _t(
+    'Only ${songCount(n)} could be loaded, all selected',
+    'Chỉ tải được ${songCount(n)}, đã chọn hết',
+  );
   static String get deletePlaylist =>
       _t('Delete playlist', 'Xoá danh sách phát');
   static String deletePlaylistQuestion(String name) => _t(

@@ -32,6 +32,7 @@ import '../widgets/motion.dart';
 import '../widgets/spinner.dart';
 import '../widgets/queue_handle.dart';
 import '../widgets/playlist_picker.dart';
+import '../widgets/song_selection.dart';
 
 /// What plays after this song: the queue, which can be put in another order or thinned out, then what would
 /// play once it runs out, as Apple Music's Up Next does with its Autoplay.
@@ -53,8 +54,16 @@ class UpNextView extends StatelessWidget {
   /// the picture of who added it.
   final bool sheet;
 
+  /// Height of the button for the songs being picked, and the room under and over it.
+  static const _actionHeight = 52.0;
+  static const _actionRoom = 12.0;
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      SelectionHost(list: 'queue', inPlayer: true, builder: _page);
+
+  Widget _page(BuildContext context, SongSelection selection) {
+    final selecting = selection.on;
     return ListenableBuilder(
       listenable: controller,
       builder: (context, _) {
@@ -63,18 +72,82 @@ class UpNextView extends StatelessWidget {
         final current = snapshot.current;
         final full =
             PlayerLookScope.of(context).style == PlayerStyle.appleMusic;
+        // All that is to come, autoplay's songs too: every row with a ring. A song that starts to play stays picked
+        selection.offer(
+          [...upNext, if (_autoplays(snapshot)) ...snapshot.autoUpNext],
+          order: snapshot.queue,
+        );
+        final pills = !sheet && (!column || full);
+        final bar = Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          child: SelectionBar(selection),
+        );
         return Column(
           children: [
             // The full cover has one head at every size: the pills with their icons, under the name where the song is not
             // above it already
-            if (column) _columnHead(context, snapshot),
-            if (!sheet && (!column || full)) _pills(snapshot, words: !full),
+            if (column)
+              pills
+                  ? _columnHead(context, snapshot, selection)
+                  : SelectionSwap(
+                      on: selecting,
+                      keep: true,
+                      idleGlass: false,
+                      pickingGlass: false,
+                      idle: _columnHead(context, snapshot, selection),
+                      picking: bar,
+                    ),
+            if (pills)
+              SelectionSwap(
+                on: selecting,
+                keep: true,
+                idleGlass: false,
+                pickingGlass: false,
+                idle: _pills(snapshot, words: !full),
+                picking: bar,
+              ),
+            // A sheet has nothing at its top that could give way
+            if (sheet) Reveal(shown: selecting, axis: Axis.vertical, child: bar),
             // The last row is not cut off where the list ends: it fades out (the page behind is tinted by the cover, so
             // this is a mask, not a veil of the plain background)
             Expanded(
-              child: EdgeFade(
-                bottom: 28,
-                child: _list(context, snapshot, upNext, current),
+              child: Stack(
+                children: [
+                  EdgeFade(
+                    bottom: 28,
+                    child: _list(context, snapshot, upNext, current, selection),
+                  ),
+                  Positioned(
+                    left: 20,
+                    right: 20,
+                    bottom: _actionRoom,
+                    child: SelectionProgress(
+                      on: selecting,
+                      builder: (context, seen, _) => seen == 0
+                          ? const SizedBox.shrink()
+                          : IgnorePointer(
+                              ignoring: !selecting,
+                              child: ExcludeFocus(
+                                excluding: !selecting,
+                                child: Center(
+                                  heightFactor: 1,
+                                  child: ConstrainedBox(
+                                    constraints: const BoxConstraints(maxWidth: 340),
+                                    child: GlassFade(
+                                      visibility: seen,
+                                      child: SelectionAction(
+                                        selection,
+                                        height: _actionHeight,
+                                        alone: true,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                    ),
+                  ),
+                ],
               ),
             ),
           ],
@@ -82,6 +155,31 @@ class UpNextView extends StatelessWidget {
       },
     );
   }
+
+  /// Whether what is shown under the queue is what autoplay will play, as [_Suggestions] shows it.
+  bool _autoplays(RoomSnapshot snapshot) =>
+      snapshot.inRoom || controller.autoplay && snapshot.repeat == Repeat.off;
+
+  /// Starts picking songs of the queue, whose rows have no menu to a finger. It keeps its place while they are picked.
+  Widget _select(BuildContext context, SongSelection selection) => IgnorePointer(
+    ignoring: selection.on,
+    child: ExcludeFocus(
+      excluding: selection.on,
+      child: AnimatedOpacity(
+        opacity: selection.on ? 0 : 1,
+        duration: Motion.of(context, Motion.short),
+        child: TextButton(
+          key: const ValueKey('queue-select'),
+          style: TextButton.styleFrom(
+            minimumSize: const Size(48, 48),
+            tapTargetSize: MaterialTapTargetSize.padded,
+          ),
+          onPressed: selection.start,
+          child: Text(S.select),
+        ),
+      ),
+    ),
+  );
 
   /// Shuffle, repeat and autoplay as three pills of one width. With [words] they say what they are where the words fit,
   /// and drop them together where the longest does not; without, they are icons alone (Apple Music iOS 27).
@@ -109,7 +207,11 @@ class UpNextView extends StatelessWidget {
   );
 
   /// The head of the [column]: "Up next" and the list it plays from, over the pills.
-  Widget _columnHead(BuildContext context, RoomSnapshot snapshot) {
+  Widget _columnHead(
+    BuildContext context,
+    RoomSnapshot snapshot,
+    SongSelection selection,
+  ) {
     final theme = Theme.of(context).textTheme;
     final label = snapshot.label;
     final from = !snapshot.inRoom && label != null && label.isNotEmpty
@@ -117,9 +219,8 @@ class UpNextView extends StatelessWidget {
         : null;
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 0, 4, 8),
-      child: Align(
-        alignment: AlignmentDirectional.centerStart,
-        child: Column(
+      child: Row(children: [
+        Expanded(child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Semantics(
@@ -143,8 +244,9 @@ class UpNextView extends StatelessWidget {
                 ),
               ),
           ],
-        ),
-      ),
+        )),
+        if (snapshot.upNext.isNotEmpty) _select(context, selection),
+      ]),
     );
   }
 
@@ -155,6 +257,7 @@ class UpNextView extends StatelessWidget {
     int i,
     int count,
     void Function(int from, int to) onReorder,
+    SongSelection selection,
   ) async {
     final value = await showLinesMenu(row, [
       MenuLine(
@@ -170,6 +273,7 @@ class UpNextView extends StatelessWidget {
         S.moveDown,
         enabled: i < count - 1,
       ),
+      MenuLine('select', CupertinoIcons.checkmark_circle, S.selectMany, apart: true),
       MenuLine(
         'remove',
         CupertinoIcons.delete,
@@ -178,6 +282,8 @@ class UpNextView extends StatelessWidget {
       ),
     ]);
     switch (value) {
+      case 'select':
+        selection.start(entry);
       case 'next':
         onReorder(i, 0);
       case 'up':
@@ -209,25 +315,39 @@ class UpNextView extends StatelessWidget {
       );
   }
 
-  Widget _queuedHeading(BuildContext context, List<QueueEntry> queued) =>
-      SectionHeading(
-        S.nextInQueue,
-        action: TextButton(
-          style: TextButton.styleFrom(
-            minimumSize: const Size(48, 48),
-            tapTargetSize: MaterialTapTargetSize.padded,
+  Widget _queuedHeading(
+    BuildContext context,
+    List<QueueEntry> queued,
+    SongSelection selection,
+  ) => SectionHeading(
+    S.nextInQueue,
+    action: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (!column) _select(context, selection),
+        SelectionDim(
+          on: selection.on,
+          child: TextButton(
+            style: TextButton.styleFrom(
+              minimumSize: const Size(48, 48),
+              tapTargetSize: MaterialTapTargetSize.padded,
+            ),
+            onPressed: () => _clearQueued(context, queued),
+            child: Text(S.clear),
           ),
-          onPressed: () => _clearQueued(context, queued),
-          child: Text(S.clear),
         ),
-      );
+      ],
+    ),
+  );
 
   Widget _list(
     BuildContext context,
     RoomSnapshot snapshot,
     List<QueueEntry> upNext,
     QueueEntry? current,
+    SongSelection selection,
   ) {
+    final selecting = selection.on;
     final inRoom = snapshot.inRoom;
     final queued = inRoom ? const <QueueEntry>[] : snapshot.queuedUpNext;
     final contextList = inRoom ? upNext : snapshot.contextUpNext;
@@ -273,7 +393,12 @@ class UpNextView extends StatelessWidget {
         if (inRoom) ...[
           // The head of the column says it already
           if (!column && !(upNext.isEmpty && snapshot.roomAutoplay != null))
-            SliverToBoxAdapter(child: SectionHeading(S.upNext)),
+            SliverToBoxAdapter(
+              child: SectionHeading(
+                S.upNext,
+                action: upNext.isEmpty ? null : _select(context, selection),
+              ),
+            ),
           // Said whenever nothing is queued and autoplay is not there to say it: a heading with nothing under it reads as
           // broken
           if (upNext.isEmpty && snapshot.roomAutoplay == null)
@@ -288,9 +413,11 @@ class UpNextView extends StatelessWidget {
               ),
             ),
         ] else if (queued.isNotEmpty)
-          SliverToBoxAdapter(child: _queuedHeading(context, queued))
+          SliverToBoxAdapter(child: _queuedHeading(context, queued, selection))
         else if (contextList.isNotEmpty && !column)
-          SliverToBoxAdapter(child: SectionHeading(contextTitle))
+          SliverToBoxAdapter(
+            child: SectionHeading(contextTitle, action: _select(context, selection)),
+          )
         // Autoplay off too: nothing below says anything, and the empty page reads as broken
         else if (upNext.isEmpty && current != null && !controller.autoplay)
           SliverToBoxAdapter(
@@ -318,7 +445,7 @@ class UpNextView extends StatelessWidget {
                 upNext[twoGroups && i > queued.length ? i - 1 : i];
             return Dismissible(
               key: ValueKey(entry.id),
-              direction: DismissDirection.endToStart,
+              direction: selecting ? DismissDirection.none : DismissDirection.endToStart,
               background: const DeleteBackground(),
               onDismissed: (_) {
                 HapticFeedback.lightImpact();
@@ -327,13 +454,17 @@ class UpNextView extends StatelessWidget {
               // Dragging and swiping are for a finger: a remote holds OK (or presses Menu) for the same four things
               child: Builder(
                 builder: (row) => MenuKeys(
-                  onMenu: () => _rowMenu(row, entry, i, itemCount, onReorder),
+                  onMenu: selecting
+                      ? null
+                      : () => _rowMenu(row, entry, i, itemCount, onReorder, selection),
                   child: ReorderableDelayedDragStartListener(
                     index: i,
+                    enabled: !selecting,
                     child: _ColumnRow(
                       column: column,
                       builder: (handles) => TrackTile(
                         track: entry,
+                        selection: selection,
                         badge: sheet && inRoom ? adderBadge(snapshot, entry) : null,
                         // Put here by smart shuffle, not by the list: marked, and one touch from a playlist (G11)
                         subtitle: entry.smart ? S.smartRow(entry.artist) : null,
@@ -370,15 +501,26 @@ class UpNextView extends StatelessWidget {
         ),
         if (!inRoom && current != null && controller.autoplay)
           SliverToBoxAdapter(
-            child: _AutoplayContextBar(
+            child: SelectionDim(on: selecting, child: _AutoplayContextBar(
               controller: controller,
               currentId: current.videoId,
               queueSize: snapshot.queue.length,
-            ),
+            )),
           ),
         if (current != null)
-          _Suggestions(controller: controller, current: current, column: column),
-        const SliverToBoxAdapter(child: SizedBox(height: 24)),
+          _Suggestions(
+            controller: controller,
+            current: current,
+            column: column,
+            selection: selection,
+          ),
+        SliverToBoxAdapter(
+          child: AnimatedContainer(
+            duration: Motion.of(context, Motion.spring),
+            curve: Motion.smooth,
+            height: 24 + (selecting ? _actionHeight + _actionRoom : 0),
+          ),
+        ),
       ],
     );
   }
@@ -869,10 +1011,12 @@ class _Suggestions extends StatefulWidget {
     required this.controller,
     required this.current,
     required this.column,
+    required this.selection,
   });
 
   final RoomController controller;
   final QueueEntry current;
+  final SongSelection selection;
 
   /// See [UpNextView.column].
   final bool column;
@@ -943,12 +1087,15 @@ class _SuggestionsState extends State<_Suggestions> {
       );
     }
     // The room has not lined songs up yet (it does when the queue is nearly done): these are only suggestions
-    return SliverToBoxAdapter(child: _suggested(snapshot));
+    return SliverToBoxAdapter(
+      child: SelectionDim(on: widget.selection.on, child: _suggested(snapshot)),
+    );
   }
 
   Widget _lined(RoomController c, List<QueueEntry> lined) => QueuedAutoplay(
     controller: c,
     entries: lined,
+    selection: widget.selection,
     row: (build) => _ColumnRow(column: widget.column, builder: build),
   );
 

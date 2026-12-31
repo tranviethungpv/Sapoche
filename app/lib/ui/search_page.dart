@@ -31,6 +31,7 @@ import 'widgets/meta_line.dart';
 import 'widgets/play_actions.dart';
 import 'widgets/queue_actions.dart';
 import 'widgets/shimmer.dart';
+import 'widgets/song_selection.dart';
 import 'widgets/track_columns.dart';
 import 'widgets/track_menu.dart';
 import 'widgets/track_tile.dart';
@@ -84,6 +85,9 @@ class _SearchPageState extends State<SearchPage> {
     borderRadius: BorderRadius.all(Radius.circular(999)),
     borderSide: BorderSide.none,
   );
+
+  /// Songs gathered over one search or several: they stay picked while other words are looked for.
+  final _selection = SongSelection('search', keeps: true);
 
   final _field = TextEditingController();
   final _scroll = ScrollController();
@@ -512,6 +516,7 @@ class _SearchPageState extends State<SearchPage> {
         final terms = model.searches.terms;
         final songs = model.library.forYou;
         final moods = _moods;
+        _selection.offer(songs);
         if (terms.isEmpty && songs.isEmpty && moods.isEmpty) {
           return _Message(
             key: ValueKey('idle'),
@@ -581,7 +586,8 @@ class _SearchPageState extends State<SearchPage> {
                     ),
                   ),
               ],
-              if (moods.isNotEmpty) _MoodGrid(moods: moods),
+              if (moods.isNotEmpty)
+                SelectionDim(on: _selection.on, child: _MoodGrid(moods: moods)),
               if (songs.isNotEmpty) ...[
                 Padding(
                   padding: const EdgeInsets.fromLTRB(20, 18, 20, 6),
@@ -590,6 +596,7 @@ class _SearchPageState extends State<SearchPage> {
                 for (final track in songs)
                   TrackTile(
                     track: track,
+                    selection: _selection,
                     onTap: () => playNow(context, track),
                     trailing: TrackMenu(
                       track: track,
@@ -609,9 +616,12 @@ class _SearchPageState extends State<SearchPage> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => SelectionHost(selection: _selection, builder: _page);
+
+  Widget _page(BuildContext context, SongSelection selection) {
     final theme = Theme.of(context).textTheme;
     final active = _active;
+    final selecting = selection.on;
     return SafeArea(
       bottom: false,
       child: Column(
@@ -732,8 +742,9 @@ class _SearchPageState extends State<SearchPage> {
                 ),
                 // Leaves the search: the words, the keyboard and the library scope go (the cross in the field only
                 // clears the words)
+                // While songs are picked there is one way out, the cross that ends that
                 Reveal(
-                  shown: active,
+                  shown: active && !selecting,
                   axis: Axis.horizontal,
                   onGlass: true,
                   child: Padding(
@@ -751,11 +762,18 @@ class _SearchPageState extends State<SearchPage> {
             ),
           ),
           Reveal(
-            shown: active,
+            shown: active || selecting,
             axis: Axis.vertical,
             child: Padding(
               padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
-              child: GlassSegmented<bool>(
+              // The songs are picked in the place that was being searched
+              child: SelectionSwap(
+                on: selecting,
+                keep: true,
+                idleGlass: false,
+                pickingGlass: false,
+                picking: SelectionBar(selection),
+                idle: GlassSegmented<bool>(
                 key: const ValueKey('search-scope'),
                 segments: [
                   ButtonSegment(value: false, label: Text(S.searchScopeMusic)),
@@ -763,7 +781,7 @@ class _SearchPageState extends State<SearchPage> {
                 ],
                 selected: {_library},
                 onSelectionChanged: (chosen) => _scope(chosen.first),
-              ),
+              )),
             ),
           ),
           // The filters are only offered once search was pressed
@@ -865,6 +883,7 @@ class _SearchPageState extends State<SearchPage> {
   /// What of the library has the words: its playlists and folders, then its songs. Found on the device as the words
   /// are typed (`searchLibrary`), so there is no loading and no filter.
   Widget _libraryResults(BuildContext context) {
+    final bottom = _bottom(context);
     final model = AppScope.of(context);
     return ListenableBuilder(
       listenable: model.library,
@@ -882,6 +901,7 @@ class _SearchPageState extends State<SearchPage> {
             ),
           );
         }
+        _selection.offer(found.songs);
         void opened(String kind) =>
             AppLog.k('search', 'library result opened: $kind');
         return TrackColumnsScope(
@@ -892,13 +912,14 @@ class _SearchPageState extends State<SearchPage> {
             keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
             padding: EdgeInsets.only(
               top: 4,
-              bottom: HomeShell.bottomInsetOf(context),
+              bottom: bottom,
             ),
             children: [
               if (found.playlists.isNotEmpty || found.folders.isNotEmpty) ...[
                 SectionHeading(S.playlists),
                 for (final folder in found.folders)
                   _ResultRow(
+                    selection: _selection,
                     item: SearchItem(
                       kind: 'playlist',
                       id: 'folder-${folder.id}',
@@ -912,6 +933,7 @@ class _SearchPageState extends State<SearchPage> {
                   ),
                 for (final playlist in found.playlists)
                   _ResultRow(
+                    selection: _selection,
                     item: SearchItem(
                       kind: 'playlist',
                       id: 'playlist-${playlist.id}',
@@ -931,6 +953,7 @@ class _SearchPageState extends State<SearchPage> {
                 for (final track in found.songs)
                   TrackTile(
                     track: track,
+                    selection: _selection,
                     onTap: () {
                       opened('song');
                       playNow(context, track);
@@ -957,8 +980,17 @@ class _SearchPageState extends State<SearchPage> {
         _CompletionRow(term: term, onTap: () => _pick(term)),
   ];
 
+  double _bottom(BuildContext context) =>
+      HomeShell.bottomInsetOf(context) +
+      (_selection.on ? HomeShell.selectionInsetOf(context) : 0);
+
   Widget _content(BuildContext context) {
-    final bottom = HomeShell.bottomInsetOf(context);
+    final bottom = _bottom(context);
+    if (_phase == _Phase.results) {
+      _selection.offer([?_top?.track, for (final item in _items) ?item.track]);
+    } else if (_phase != _Phase.idle || _field.text.trim().isNotEmpty) {
+      _selection.offer(const []);
+    }
     return AnimatedSwitcher(
       duration: Motion.of(context, Motion.medium),
       // The loading rows and the results are different shapes: the one that goes is gone at once, instead of showing
@@ -1026,7 +1058,7 @@ class _SearchPageState extends State<SearchPage> {
             ..._completionRows(),
             if (_top != null) ...[
               SectionHeading(S.topResult),
-              _ResultRow(item: _top!, onTap: _open, labelled: true),
+              _ResultRow(item: _top!, onTap: _open, labelled: true, selection: _selection),
               if (_items.isNotEmpty) const SizedBox(height: 6),
             ],
             if (_items.isNotEmpty) const TrackColumnsHeader(),
@@ -1034,6 +1066,7 @@ class _SearchPageState extends State<SearchPage> {
               _ResultRow(
                 item: item,
                 onTap: _open,
+                selection: _selection,
                 labelled: _params == null && !_youtube,
               ),
             if (_loadingMore)
@@ -1094,9 +1127,12 @@ class _ResultRow extends StatelessWidget {
   const _ResultRow({
     required this.item,
     required this.onTap,
+    required this.selection,
     this.labelled = false,
   });
 
+  /// The songs being picked: what is no song steps back meanwhile.
+  final SongSelection selection;
   final SearchItem item;
   final ValueChanged<SearchItem> onTap;
 
@@ -1127,6 +1163,7 @@ class _ResultRow extends StatelessWidget {
         subtitle: line,
         lead: labelled ? _kind : null,
         meta: episode ? null : views,
+        selection: selection,
         onTap: () => onTap(item),
         trailing: TrackMenu(
           track: track,
@@ -1143,7 +1180,7 @@ class _ResultRow extends StatelessWidget {
     final split = splitViews(item.subtitle);
     // What kind of result it is stays: with no way to play it from here, it is what tells an album from an artist
     final line = [_kind, split.text].where((e) => e.isNotEmpty).join(' · ');
-    return InkWell(
+    return SelectionDim(on: selection.on, child: InkWell(
       onTap: () => onTap(item),
       child: Padding(
         padding: const EdgeInsets.symmetric(
@@ -1185,7 +1222,7 @@ class _ResultRow extends StatelessWidget {
           ],
         ),
       ),
-    );
+    ));
   }
 }
 

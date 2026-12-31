@@ -7,6 +7,7 @@ import '../../strings.dart';
 import '../../theme/theme.dart';
 import '../home_shell.dart';
 import 'glass.dart';
+import 'motion.dart';
 import 'spinner.dart';
 
 /// Which of the buttons of a [PlayRow] is waiting for songs to arrive.
@@ -58,8 +59,15 @@ class TopActionSlot extends StatelessWidget {
 
 /// A round back button, a soft disc like the other round buttons of a page, placed 16 dp from the left edge and 8 dp
 /// below the status bar (matching Settings). Pair with `leadingWidth: RoundBackButton.barWidth` on its [AppBar].
+///
+/// While songs of the page are picked ([selecting]), it is the cross that ends that ([onPressed]).
 class RoundBackButton extends StatelessWidget {
-  const RoundBackButton({super.key});
+  const RoundBackButton({super.key, this.selecting = false, this.onPressed});
+
+  final bool selecting;
+
+  /// In place of going back.
+  final VoidCallback? onPressed;
 
   /// Leading width for an [AppBar] holding a [RoundBackButton] (16 dp left inset + 48 dp disc).
   static const barWidth = 64.0;
@@ -73,10 +81,17 @@ class RoundBackButton extends StatelessWidget {
     child: Align(
       alignment: Alignment.topLeft,
       child: IconButton(
-        onPressed: () => Navigator.maybePop(context),
-        tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+        onPressed: onPressed ?? () => Navigator.maybePop(context),
+        tooltip: selecting ? S.selectClose : MaterialLocalizations.of(context).backButtonTooltip,
         style: roundButtonStyle(context, size: 48, live: true, pinned: true),
-        icon: const Icon(CupertinoIcons.chevron_back, size: 18),
+        icon: AnimatedSwitcher(
+          duration: Motion.of(context, Motion.long),
+          child: Icon(
+            selecting ? CupertinoIcons.xmark : CupertinoIcons.chevron_back,
+            key: ValueKey(selecting ? 'select-close' : 'back'),
+            size: 18,
+          ),
+        ),
       ),
     ),
   );

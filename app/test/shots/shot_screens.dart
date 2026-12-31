@@ -25,6 +25,9 @@ import 'package:sapoche/ui/rooms_sheet.dart';
 import 'package:sapoche/ui/player/spotify_player.dart';
 import 'package:sapoche/ui/player/landscape_player.dart';
 import 'package:sapoche/ui/player/parts.dart' show PlayerMoreButton;
+import 'package:sapoche/ui/player/up_next_view.dart';
+import 'package:sapoche/ui/widgets/track_menu.dart';
+import 'package:sapoche/ui/widgets/track_tile.dart';
 import 'package:sapoche/ui/scope.dart';
 import 'package:sapoche/ui/sleep_sheet.dart' show sleepNow;
 import 'package:sapoche/ui/tv/tv.dart' show TvScope;
@@ -152,6 +155,39 @@ Finder _named(String label) {
 
 Future<void> _tab(WidgetTester t, String label) async {
   await t.tap(_named(label));
+  await _settle(t);
+}
+
+Future<void> _likedPage(WidgetTester t, FakeBackend b) async {
+  await _state(t, b, const RoomSnapshot());
+  await _tab(t, S.tabLibrary);
+  await _tab(t, S.likedSongs);
+}
+
+/// Opens the menu of [button] and takes the line [value] of it.
+Future<void> _menuOf(WidgetTester t, Finder button, String value) async {
+  await t.tap(button);
+  await _settle(t);
+  await t.ensureVisible(find.byKey(ValueKey('menu-$value')));
+  await t.tap(find.byKey(ValueKey('menu-$value')));
+  await _settle(t);
+}
+
+/// Starts picking songs from the menu of the page on show, and picks the first [n].
+Future<void> _pick(WidgetTester t, int n) async {
+  await t.tap(find.byTooltip(S.showMore).last);
+  await _settle(t);
+  await t.tap(find.text(S.selectSongs).last);
+  await _settle(t);
+  await _pickRows(t, n);
+}
+
+Future<void> _pickRows(WidgetTester t, int n, {Finder? inside}) async {
+  final rows = inside == null ? find.byType(TrackTile) : find.descendant(of: inside, matching: find.byType(TrackTile));
+  for (var i = 0; i < n; i++) {
+    await t.ensureVisible(rows.at(i));
+    await t.tap(rows.at(i));
+  }
   await _settle(t);
 }
 
@@ -747,6 +783,69 @@ final shotScreens = <ShotScreen>[
     await _tab(t, S.tabLibrary);
     await _tab(t, S.likedSongs);
   }),
+  // Songs being picked for a playlist: two of them, none yet, and in each kind of list that has it
+  ShotScreen('select-liked', prepare: fillLibrary, (t, b) async {
+    await _likedPage(t, b);
+    await _pick(t, 2);
+  }),
+  ShotScreen('select-none', prepare: fillLibrary, (t, b) async {
+    await _likedPage(t, b);
+    await _pick(t, 0);
+  }),
+  ShotScreen('select-sheet', prepare: fillLibrary, (t, b) async {
+    await _likedPage(t, b);
+    await _pick(t, 2);
+    await t.tap(find.byKey(const ValueKey('select-add')));
+    await _settle(t);
+  }),
+  ShotScreen('select-playlist', listen: true, prepare: (b) {
+    b.playlistNames[1] = 'Road trip';
+    b.playlistSongs[1] = [...tracks.take(3)];
+  }, (t, b) async {
+    await _playing(t, b);
+    await _tab(t, S.tabLibrary);
+    if (t.view.physicalSize.width / t.view.devicePixelRatio < 600) {
+      // By its cover: with large text the name is under the mini player
+      await t.tapAt(t.getTopLeft(find.text('Road trip').last) + const Offset(40, -40));
+      await _settle(t);
+    } else {
+      await _tab(t, 'Road trip');
+    }
+    await _pick(t, 2);
+  }),
+  ShotScreen('select-album', prepare: (b) => b.collectionResult = albumPage, (t, b) async {
+    await _state(t, b, const RoomSnapshot());
+    openCollection(_shell(t), id: albumPage.id, title: albumPage.title);
+    await _settle(t);
+    await _pick(t, 2);
+  }),
+  ShotScreen('select-search', prepare: (b) => b.searchPageResult = searchData, (t, b) async {
+    await _state(t, b, const RoomSnapshot());
+    await _search(t, 'sơn tùng');
+    await _menuOf(t, find.byType(TrackMenu).first, 'select');
+  }),
+  ShotScreen('select-listen', prepare: fillLibrary, listen: true, (t, b) async {
+    b.emit(StateEvent(sampleRoom(local: true, songs: 4)));
+    await _settle(t);
+    await t.tap(find.byKey(const ValueKey('queue-select')));
+    await _settle(t);
+    await _pickRows(t, 2);
+  }),
+  ShotScreen('select-room', listen: true, (t, b) async {
+    await _playing(t, b);
+    await t.tap(find.byKey(const ValueKey('queue-select')));
+    await _settle(t);
+    await _pickRows(t, 2);
+  }),
+  for (final style in PlayerStyle.values)
+    ShotScreen('select-queue-${style.name}', style: style, listen: true, (t, b) async {
+      await _state(t, b, splitQueue());
+      await _openPlayer(t);
+      await _openPanel(t, S.upNext);
+      await t.tap(find.descendant(of: find.byType(UpNextView), matching: find.byKey(const ValueKey('queue-select'))));
+      await _settle(t);
+      await _pickRows(t, 2, inside: find.byType(UpNextView));
+    }),
   ShotScreen('liked-empty', (t, b) async {
     await _state(t, b, const RoomSnapshot());
     await _tab(t, S.tabLibrary);

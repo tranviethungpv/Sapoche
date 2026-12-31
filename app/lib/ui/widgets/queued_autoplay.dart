@@ -16,6 +16,7 @@ import 'delete_background.dart';
 import 'menu_lines.dart';
 import 'motion.dart' show Waits;
 import 'queue_handle.dart';
+import 'song_selection.dart';
 import 'track_menu.dart';
 import 'track_tile.dart';
 
@@ -27,7 +28,11 @@ class QueuedAutoplay extends StatefulWidget {
     required this.controller,
     required this.entries,
     this.row = _plain,
+    this.selection,
   });
+
+  /// See [TrackTile.selection].
+  final SongSelection? selection;
 
   final RoomController controller;
   final List<QueueEntry> entries;
@@ -120,7 +125,9 @@ class _QueuedAutoplayState extends State<QueuedAutoplay> {
             final entry = entries[i];
             return Dismissible(
               key: ValueKey('autoplay-${entry.id}'),
-              direction: DismissDirection.endToStart,
+              direction: widget.selection?.on ?? false
+                  ? DismissDirection.none
+                  : DismissDirection.endToStart,
               background: const DeleteBackground(),
               onDismissed: (_) {
                 HapticFeedback.lightImpact();
@@ -130,6 +137,7 @@ class _QueuedAutoplayState extends State<QueuedAutoplay> {
               child: widget.row(
                 (handles) => TrackTile(
                   track: entry,
+                  selection: widget.selection,
                   subtitle: _why(entry, reasons, controller.snapshot.label),
                   // An artist the person has not heard is marked, as the reason would say in words (G10)
                   mark: _isNew(entry, reasons) ? const NewArtistMark() : null,

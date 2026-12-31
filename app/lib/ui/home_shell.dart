@@ -54,6 +54,7 @@ import 'widgets/play_problem_note.dart';
 import 'widgets/motion.dart';
 import 'widgets/page_width.dart';
 import 'widgets/playlist_cover.dart';
+import 'widgets/song_selection.dart';
 import 'widgets/text_dialog.dart';
 import 'widgets/video_frame.dart';
 import 'widgets/player_bar.dart';
@@ -193,6 +194,17 @@ class HomeShell extends StatefulWidget {
     _ => bottomInsetOf(context),
   };
 
+  /// What the end of a page adds to [bottomInsetOf] while its songs are picked: a phone's bars stay open then, and in a
+  /// bigger window the button for the songs is over the player.
+  static double selectionInsetOf(BuildContext context) =>
+      switch (layoutOf(context)) {
+        ShellLayout.bars => MiniPlayer.heightOf(context) + 12,
+        _ => selectionHeight + 12,
+      };
+
+  /// Height of that button in a bigger window; a phone's is as high as its tabs.
+  static const selectionHeight = 52.0;
+
   /// For a bar fixed over the foot of a page (it never scrolls, so the bars may be open or folded under it): the room under
   /// it follows the mini player, with all of it open and the folded room with it folded, and moves with the fold, so that
   /// the bar is never under the mini player nor leaves a gap under itself.
@@ -316,6 +328,35 @@ class _HomeShellState extends State<HomeShell>
 
   /// Pings when a page is opened or closed in a tab, which the Back button has to know about.
   final _stack = ValueNotifier<int>(0);
+
+  /// The songs being picked on the pages, and how far the button for those of the page that shows has come in.
+  final _hub = SelectionHub();
+  late final _picking = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: Motion.spring),
+  );
+
+  /// The last songs that were picked, for the button to be drawn with while it goes.
+  SongSelection? _pickedLast;
+
+  /// The songs being picked on the page that shows.
+  SongSelection? get _selection => _hub.at(_watchers[_tab]._routes.lastOrNull);
+
+  void _followSelection() {
+    if (!mounted) return;
+    final selection = _selection;
+    if (selection != null) {
+      // Its button is where the tabs are with the bars open
+      _fold(false);
+      if (selection != _pickedLast) setState(() => _pickedLast = selection);
+    }
+    final to = selection == null ? 0.0 : 1.0;
+    if (Motion.still(context)) {
+      _picking.value = to;
+    } else {
+      to == 1 ? _picking.forward() : _picking.reverse();
+    }
+  }
 
   /// One for each navigator: an observer can watch only one.
   late final _watchers = List.generate(
@@ -441,6 +482,8 @@ class _HomeShellState extends State<HomeShell>
           ),
         );
     });
+    _hub.addListener(_followSelection);
+    _stack.addListener(_followSelection);
     HardwareKeyboard.instance.addHandler(_onKey);
     VideoFullScreen.open.addListener(_fullScreenChanged);
     TabNavigation._active = () => _current;
@@ -612,6 +655,8 @@ class _HomeShellState extends State<HomeShell>
     TabNavigation._closePlayer = null;
     TabNavigation._search = null;
     _stack.dispose();
+    _hub.dispose();
+    _picking.dispose();
     _watched?.invite.removeListener(_onInvite);
     _watched?.chatRequests.removeListener(_onChatRequest);
     _watched?.recapRequests.removeListener(_onRecapRequest);
@@ -805,6 +850,7 @@ class _HomeShellState extends State<HomeShell>
     if (focusPage) _focusPage();
     HapticFeedback.selectionClick();
     setState(() => _tab = tab);
+    _followSelection();
   }
 
   /// Opens Search with the cursor in its field.
@@ -962,7 +1008,9 @@ class _HomeShellState extends State<HomeShell>
       case LogicalKeyboardKey.keyF when ctrl && once:
         _search();
       case LogicalKeyboardKey.escape when once && _sheet.isOpen:
-        _sheet.close();
+        _sheet.takesBack != null ? _sheet.back() : _sheet.close();
+      case LogicalKeyboardKey.escape when once && _selection != null:
+        _selection!.end();
       case LogicalKeyboardKey.escape when once && _sidebar.value:
         _sidebar.value = false;
       default:
@@ -988,6 +1036,8 @@ class _HomeShellState extends State<HomeShell>
     if (notification.metrics.axis != Axis.vertical) return false;
     // Only the phone's bars fold: in a bigger window there is room for the player
     if (HomeShell.layoutOf(context) != ShellLayout.bars) return false;
+    // The button for the songs being picked stays where it is
+    if (_selection != null) return false;
     switch (notification) {
       case ScrollStartNotification(:final dragDetails):
         // Only a finger's scroll counts, with the glide after it, not a page moving by itself
@@ -1225,6 +1275,8 @@ class _HomeShellState extends State<HomeShell>
                         zones: _zones,
                         open: _sidebar,
                         folded: _groups,
+                        picking: _picking,
+                        selection: _pickedLast,
                         child: pages,
                       ),
                     ),
@@ -1242,22 +1294,25 @@ class _HomeShellState extends State<HomeShell>
                 index: _tab,
                 onSelect: _select,
                 onUnfold: () => _fold(false),
+                picking: _picking,
+                selection: _pickedLast,
               ),
             )
           : null,
     );
     return ShellWindow(
       size: window,
-      child: ZoneArrows(
+      child: SelectionHubScope(hub: _hub, child: ZoneArrows(
         zones: _zones,
         child: PlayerSheetScope(
           controller: _sheet,
-          // Back steps out one layer at a time: a panel of the player, the player, a page of the tab, the words and results
-          // of Search, then any other tab back to Home; only from Home does it leave the screen
+          // Back steps out one layer at a time: a panel of the player, the player, the picking of songs on a page, a page of
+          // the tab, the words and results of Search, then any other tab back to Home; only from Home does it leave the screen
           child: ListenableBuilder(
             listenable: Listenable.merge([
               _sheet,
               _stack,
+              _hub,
               _searchBack,
               _zones,
               _sidebar,
@@ -1269,6 +1324,7 @@ class _HomeShellState extends State<HomeShell>
                 canPop:
                     !_sheet.isOpen &&
                     !_sidebar.value &&
+                    _selection == null &&
                     !(_current?.canPop() ?? false) &&
                     _tab == 0 &&
                     !inPage,
@@ -1278,6 +1334,8 @@ class _HomeShellState extends State<HomeShell>
                     _sheet.back();
                   } else if (_sidebar.value) {
                     _sidebar.value = false;
+                  } else if (_selection case final selection?) {
+                    selection.end();
                   } else if (_current?.canPop() ?? false) {
                     _current?.maybePop();
                   } else if (_tab == 1 && _searchBack.value) {
@@ -1342,7 +1400,7 @@ class _HomeShellState extends State<HomeShell>
             ),
           ),
         ),
-      ),
+      )),
     );
   }
 }
@@ -1361,6 +1419,8 @@ class _Side extends StatelessWidget {
     required this.zones,
     required this.open,
     required this.folded,
+    required this.picking,
+    required this.selection,
     required this.child,
   });
 
@@ -1382,6 +1442,10 @@ class _Side extends StatelessWidget {
 
   /// The groups of the sidebar that are folded shut.
   final ValueNotifier<Set<SidebarGroup>> folded;
+
+  /// How far the button for the songs being picked has come in, and those songs.
+  final Animation<double> picking;
+  final SongSelection? selection;
   final Widget child;
 
   static const _gap = 12.0;
@@ -1485,23 +1549,48 @@ class _Side extends StatelessWidget {
               left: inset + _gap,
               right: right + _gap,
               bottom: bottom,
-              child: GlassLayer(
-                backdropKey: _backdrop,
-                child: zones.zone(
-                  FocusZone.player,
-                  Align(
-                    heightFactor: 1,
-                    child: ConstrainedBox(
-                      constraints: BoxConstraints(
-                        maxWidth: layout == ShellLayout.rail
-                            ? 460
-                            : PlayerBar.maxWidth,
-                      ),
-                      child: layout == ShellLayout.rail
-                          ? MiniPlayer(controller: controller)
-                          : PlayerBar(controller: controller),
+              child: zones.zone(
+                FocusZone.player,
+                Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    // On a layer of its own: the player's keeps its size as this comes and goes
+                    AnimatedBuilder(
+                      animation: picking,
+                      builder: (context, _) => picking.value == 0
+                          ? const SizedBox.shrink()
+                          : Padding(
+                              padding: const EdgeInsets.only(bottom: 12),
+                              child: SizedBox(
+                                width: 340,
+                                child: GlassLayer(
+                                  backdropKey: _backdrop,
+                                  child: _SelectionButton(
+                                    selection: selection!,
+                                    seen: picking.value,
+                                    height: HomeShell.selectionHeight,
+                                  ),
+                                ),
+                              ),
+                            ),
                     ),
-                  ),
+                    GlassLayer(
+                      backdropKey: _backdrop,
+                      child: Align(
+                        heightFactor: 1,
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(
+                            maxWidth: layout == ShellLayout.rail
+                                ? 460
+                                : PlayerBar.maxWidth,
+                          ),
+                          child: layout == ShellLayout.rail
+                              ? MiniPlayer(controller: controller)
+                              : PlayerBar(controller: controller),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -2162,9 +2251,15 @@ class _Bars extends StatelessWidget {
     required this.index,
     required this.onSelect,
     required this.onUnfold,
+    required this.picking,
+    required this.selection,
   });
 
   final RoomController controller;
+
+  /// How far the button for the songs being picked has taken the place of the tabs, and those songs.
+  final Animation<double> picking;
+  final SongSelection? selection;
 
   /// How far the capsule of tabs has gone, and the mini player come down, 0 to 1.
   final Animation<double> shrink;
@@ -2196,11 +2291,12 @@ class _Bars extends StatelessWidget {
     final items = _tabs(HomeShell.listenLabelOf(context));
     final open = items.firstWhere((tab) => tab.id == index);
     return ListenableBuilder(
-      listenable: Listenable.merge([controller, connectOf(context), shrink, drop]),
+      listenable: Listenable.merge([controller, connectOf(context), shrink, drop, picking]),
       builder: (context, _) {
         final drop = this.drop.value;
         // The capsule dissolves in the first half of the fold, and the round buttons come in for the second
-        final bar = (1 - 2 * shrink.value).clamp(0.0, 1.0);
+        final pick = picking.value;
+        final bar = (1 - 2 * math.max<double>(shrink.value, pick)).clamp(0.0, 1.0);
         final round = (2 * shrink.value - 1).clamp(0.0, 1.0);
         // Where the row of tabs starts: below the mini player, when there is a song
         final row = controller.snapshot.current == null && roomOffered(context, controller) == null ? 0.0 : mini + gap;
@@ -2262,7 +2358,7 @@ class _Bars extends StatelessWidget {
                           visible: bar > 0,
                           maintainState: true,
                           child: IgnorePointer(
-                            ignoring: shrink.value > 0,
+                            ignoring: shrink.value > 0 || pick > 0,
                             child: GlassFade(
                               visibility: bar,
                               child: ValueListenableBuilder<bool>(
@@ -2287,6 +2383,17 @@ class _Bars extends StatelessWidget {
                           ),
                         ),
                       ),
+                      if (pick > 0.5)
+                        Positioned(
+                          left: side,
+                          right: side,
+                          bottom: 0,
+                          child: _SelectionButton(
+                            selection: selection!,
+                            seen: 2 * pick - 1,
+                            height: tabs,
+                          ),
+                        ),
                       if (round > 0) ...[
                         Positioned(
                           left: side,
@@ -2352,6 +2459,31 @@ class _Bars extends StatelessWidget {
       },
     );
   }
+}
+
+/// The button for the songs being picked, as far in as [seen] says; it is pressed once it is all there.
+class _SelectionButton extends StatelessWidget {
+  const _SelectionButton({
+    required this.selection,
+    required this.seen,
+    required this.height,
+  });
+
+  final SongSelection selection;
+  final double seen;
+  final double height;
+
+  @override
+  Widget build(BuildContext context) => IgnorePointer(
+    ignoring: seen < 1,
+    child: ExcludeFocus(
+      excluding: seen < 1,
+      child: GlassFade(
+        visibility: seen,
+        child: SelectionAction(selection, height: height),
+      ),
+    ),
+  );
 }
 
 /// The tabs of 1.70, which the classic look keeps (Settings > Liquid Glass off): a capsule with a soft pill under the tab that

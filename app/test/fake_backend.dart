@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:sapoche/data/backend.dart';
 import 'package:sapoche/data/chat_media.dart';
 import 'package:sapoche/data/log_line.dart' show LogLevel;
+import 'package:sapoche/data/library_controller.dart';
 import 'package:sapoche/data/models.dart';
 import 'package:sapoche/data/music_models.dart';
 import 'package:sapoche/data/recap/recap_rows.dart';
@@ -1199,15 +1200,21 @@ class FakeBackend implements Backend {
     playlistFolders.remove(id);
   }
 
+  /// Songs cannot be written into a playlist.
+  bool addFails = false;
+
   @override
   Future<int> addToPlaylist(int id, List<Track> tracks) async {
     await _record(
       'addToPlaylist $id ${tracks.map((t) => t.videoId).join(',')}',
     );
+    if (addFails) throw BackendException('disk', 'no');
     final songs = playlistSongs[id]!;
     var added = 0;
     for (final t in tracks) {
       if (songs.any((s) => s.videoId == t.videoId)) continue;
+      // The library stops there without a word, on every platform
+      if (songs.length >= LibraryController.maxPlaylist) break;
       songs.add(t);
       added++;
     }

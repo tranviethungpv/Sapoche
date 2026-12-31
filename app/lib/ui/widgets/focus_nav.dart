@@ -55,9 +55,13 @@ class FocusTap extends StatelessWidget {
     this.semantic = true,
     this.focusable = true,
     this.touch = true,
+    this.focusNode,
   });
 
   final VoidCallback? onTap;
+
+  /// For whoever puts the focus here itself.
+  final FocusNode? focusNode;
 
   /// Also run by holding OK, by the Menu key and by a game pad's X, as a touch is held.
   final VoidCallback? onLongPress;
@@ -88,6 +92,7 @@ class FocusTap extends StatelessWidget {
       },
       // No semantics of its own: the tap the detector says is what a screen reader hears, as it was
       child: Focus(
+        focusNode: focusNode,
         canRequestFocus: onTap != null && focusable,
         includeSemantics: false,
         child: touch

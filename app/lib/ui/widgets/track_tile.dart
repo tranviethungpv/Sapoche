@@ -17,14 +17,22 @@ import 'track_links.dart';
 import 'track_menu.dart';
 import 'track_columns.dart';
 import '../collection_screen.dart' show openCollection;
+import 'motion.dart';
+import 'song_selection.dart';
 import 'spinner.dart';
 
 /// Lets the "…" menu in a row's trailing be opened by the row itself, from a right click, as a mouse (DeX, a computer)
 /// does. The row provides the handle and the menu takes it.
 class RowMenuKey extends InheritedWidget {
-  const RowMenuKey({super.key, required this.menuKey, required super.child});
+  const RowMenuKey({super.key, required this.menuKey, this.selection, required super.child});
 
   final SongMenuHandle menuKey;
+
+  /// Where the song can be picked along with others, which the menu then offers.
+  final SongSelection? selection;
+
+  static SongSelection? selectionOf(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<RowMenuKey>()?.selection;
 
   static SongMenuHandle? maybeOf(BuildContext context) =>
       context.getInheritedWidgetOfExactType<RowMenuKey>()?.menuKey;
@@ -50,6 +58,7 @@ class TrackTile extends StatefulWidget {
     this.highlight = false,
     this.dimmed = false,
     this.dense = false,
+    this.selection,
   });
 
   final Track track;
@@ -83,6 +92,9 @@ class TrackTile extends StatefulWidget {
   /// Rows closer together, for a list of songs with no cover to give each its height.
   final bool dense;
 
+  /// The songs being picked on this page: its menu starts it, and while it is on a touch picks the song.
+  final SongSelection? selection;
+
   /// Shared row geometry used by [TrackTile], search result rows, [SkeletonList], and [TrackColumnsHeader].
   static const coverSize = 48.0;
   static const coverGap = 14.0;
@@ -100,14 +112,62 @@ class _TrackTileState extends State<TrackTile> {
   /// The row as it is drawn, without the ink of a touch: what is lifted while its menu is open.
   final _drawn = GlobalKey();
 
+  /// The words, which the keys go back to once the menu of this row has started picking.
+  final _words = FocusNode(debugLabel: 'song');
+
+  bool _picking = false;
+  bool _picked = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _follow(null);
+  }
+
+  @override
+  void didUpdateWidget(TrackTile old) {
+    super.didUpdateWidget(old);
+    _follow(old.selection);
+  }
+
+  @override
+  void dispose() {
+    widget.selection?.removeListener(_selected);
+    _words.dispose();
+    super.dispose();
+  }
+
+  void _follow(SongSelection? old) {
+    if (old != widget.selection) {
+      old?.removeListener(_selected);
+      widget.selection?.addListener(_selected);
+    }
+    _picking = widget.selection?.on ?? false;
+    _picked = widget.selection?.has(widget.track) ?? false;
+  }
+
+  void _selected() {
+    final selection = widget.selection!;
+    final on = selection.on;
+    final picked = selection.has(widget.track);
+    if (on == _picking && picked == _picked) return;
+    if (on && !_picking && selection.startedAt == widget.track.videoId && keysAreInUse) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _words.requestFocus();
+      });
+    }
+    setState(() {
+      _picking = on;
+      _picked = picked;
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final TrackTile(
       :track,
       :subtitle,
       :lead,
-      :trailing,
-      :onTap,
       :leading,
       :leadingOverlay,
       :badge,
@@ -115,7 +175,13 @@ class _TrackTileState extends State<TrackTile> {
       :highlight,
       :dimmed,
       :dense,
+      :selection,
     ) = widget;
+    final onTap = _picking ? () => selection!.toggle(track) : widget.onTap;
+    final buttons = widget.trailing ?? TrackMenu(track: track);
+    final trailing = selection == null
+        ? buttons
+        : SelectionMark(on: _picking, picked: _picked, child: buttons);
     // A row with no line of its own ("Added by Anna") shows the count that a list gave the song, if one did
     final meta = widget.meta ?? (subtitle == null ? AppScope.of(context).music.viewsFor(track) : null);
     final p = context.palette;
@@ -234,18 +300,19 @@ class _TrackTileState extends State<TrackTile> {
     final reorderable =
         context.findAncestorWidgetOfExactType<ReorderableDelayedDragStartListener>() !=
         null;
-    return RowMenuKey(
+    final tile = RowMenuKey(
       menuKey: _menu,
+      selection: selection,
       // Holding OK, the Menu key or X on a remote opens the same "…" that a right click does
       child: MenuKeys(
         onMenu: () => _menu.open?.call(),
-        ready: () => _menu.open != null,
+        ready: () => !_picking && _menu.open != null,
         child: InkWell(
           // The buttons in the row would be nearer to every arrow than the row itself: for a finger only
           canRequestFocus: false,
           onTap: onTap,
           onTapDown: (details) => _pressAt = details.globalPosition,
-          onLongPress: reorderable
+          onLongPress: reorderable || _picking
               ? null
               : () {
                   if (_menu.open == null) return;
@@ -256,7 +323,7 @@ class _TrackTileState extends State<TrackTile> {
                     row == null ? null : () => MenuPreview.of(row),
                   );
                 },
-          onSecondaryTapUp: (details) => _menu.open?.call(details.globalPosition),
+          onSecondaryTapUp: _picking ? null : (details) => _menu.open?.call(details.globalPosition),
           child: RepaintBoundary(
             key: _drawn,
             child: LayoutBuilder(
@@ -266,7 +333,7 @@ class _TrackTileState extends State<TrackTile> {
                 final album = columns && TrackColumns.albumOf(context);
                 final artist = columns && TrackColumns.artistOf(context);
                 final words = artist ? alone() : names();
-                final row = Row(
+                final row = IgnorePointer(ignoring: _picking, child: Row(
                   children: [
                     cover(),
                     const SizedBox(width: TrackTile.coverGap),
@@ -276,6 +343,7 @@ class _TrackTileState extends State<TrackTile> {
                       // cover stays out of it so that the words keep the room the columns give them)
                       child: FocusTap(
                         onTap: onTap,
+                        focusNode: _words,
                         touch: false,
                         // The next column starts a little way from where a long title ends
                         child: album || artist
@@ -289,12 +357,18 @@ class _TrackTileState extends State<TrackTile> {
                     if (artist)
                       Expanded(
                         flex: TrackColumns.artistFlex,
-                        child: _ArtistCell(track: track, meta: meta),
+                        child: ExcludeFocus(
+                          excluding: _picking,
+                          child: _ArtistCell(track: track, meta: meta),
+                        ),
                       ),
                     if (album)
                       Expanded(
                         flex: TrackColumns.albumFlex,
-                        child: _AlbumCell(track: track),
+                        child: ExcludeFocus(
+                          excluding: _picking,
+                          child: _AlbumCell(track: track),
+                        ),
                       ),
                     if (columns) ...[
                       if (TrackColumns.lengthOf(context))
@@ -306,15 +380,15 @@ class _TrackTileState extends State<TrackTile> {
                           ),
                         ),
                       const SizedBox(width: 8),
-                      trailing ?? TrackMenu(track: track),
+                      trailing,
                     ] else ...[
                       const SizedBox(width: 8),
                       // A row with nothing of its own on the right has the song's "…", as every list of Apple Music does;
                       // liking it is the heart at the top of that menu
-                      trailing ?? TrackMenu(track: track),
+                      trailing,
                     ],
                   ],
-                );
+                ));
                 return Padding(
                   padding: EdgeInsets.symmetric(
                     horizontal: TrackTile.horizontalPadding,
@@ -345,6 +419,16 @@ class _TrackTileState extends State<TrackTile> {
             ),
           ),
         ),
+      ),
+    );
+    if (selection == null) return tile;
+    // Nothing in the row but the row takes a touch while songs are picked: the artist and the album open their pages
+    return Semantics(
+      checked: _picking ? _picked : null,
+      child: AnimatedContainer(
+        duration: Motion.of(context, Motion.short),
+        color: p.primary.withValues(alpha: _picking && _picked ? 0.1 : 0),
+        child: tile,
       ),
     );
   }

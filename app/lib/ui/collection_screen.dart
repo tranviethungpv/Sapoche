@@ -7,6 +7,8 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../data/app_log.dart';
+import '../data/library_controller.dart' show LibraryController;
 import '../data/music_models.dart';
 import '../format.dart';
 import '../strings.dart';
@@ -27,6 +29,7 @@ import 'widgets/play_actions.dart';
 import 'widgets/play_row.dart';
 import 'widgets/player_backdrop.dart';
 import 'widgets/queue_actions.dart';
+import 'widgets/song_selection.dart';
 import 'widgets/track_columns.dart';
 import 'widgets/track_menu.dart';
 import 'widgets/track_tile.dart';
@@ -255,6 +258,7 @@ class _ContentState extends State<_Content> {
   /// How many songs Play, Shuffle and the menu take from a long playlist: what a queue holds.
   static const _cap = 200;
 
+  late final _selection = SongSelection(_isAlbum ? 'album' : 'youtube-playlist');
   final _scroll = ScrollController();
   late final List<MusicTrack> _tracks = [...widget.page.tracks];
   late String? _more = widget.page.more;
@@ -294,9 +298,14 @@ class _ContentState extends State<_Content> {
     }
   }
 
-  Future<void> _loadMore() async {
+  /// The load that is under way, for who needs the songs of it.
+  Future<void>? _load;
+
+  Future<void> _loadMore() => _loadingMore ? _load! : _load = _fetchMore();
+
+  Future<void> _fetchMore() async {
     final token = _more;
-    if (token == null || _loadingMore) return;
+    if (token == null) return;
     setState(() {
       _loadingMore = true;
       _moreFailed = false;
@@ -309,14 +318,39 @@ class _ContentState extends State<_Content> {
         _more = next.more;
         _loadingMore = false;
       });
-    } on Object {
+    } on Object catch (e) {
       if (!mounted) return;
+      if (_selection.working) {
+        AppLog.w('library', 'select: the rest of the list could not be had: ${AppLog.describe(e)}');
+      }
       setState(() {
         _loadingMore = false;
         _moreFailed = true;
       });
     }
   }
+
+  /// Whether there is more of the list to fetch before all of it is picked: no more than a playlist can take.
+  bool get _restToPick => _more != null && _tracks.length < LibraryController.maxPlaylist;
+
+  /// Fetches the rest of the list for all of it to be picked. Without a network the songs that are here are, and the
+  /// person is told.
+  Future<void> _loadRest() async {
+    _moreFailed = false;
+    while (mounted && _selection.on && _restToPick && !_moreFailed) {
+      // One that the scrolling asked for is waited for
+      await _loadMore();
+    }
+    if (!mounted || !_selection.on) return;
+    _offer();
+    if (_moreFailed) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(GlassSnackBar(content: Text(S.selectedLoaded(_tracks.length))));
+    }
+  }
+
+  void _offer() => _selection.offer(_tracks, loadRest: _restToPick ? _loadRest : null);
 
   /// Every song there is, up to [_cap]: the rest of a long playlist is asked for first. When that fails the songs
   /// that are here will do.
@@ -374,6 +408,7 @@ class _ContentState extends State<_Content> {
   }
 
   Future<void> _menu(String action) async {
+    if (action == 'select') return _selection.start();
     if (_working != PlayWorking.none) return;
     setState(() => _working = PlayWorking.other);
     final songs = await _everySong();
@@ -402,7 +437,11 @@ class _ContentState extends State<_Content> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => SelectionHost(selection: _selection, builder: _body);
+
+  Widget _body(BuildContext context, SongSelection selection) {
+    _offer();
+    final selecting = selection.on;
     final p = context.palette;
     final theme = Theme.of(context).textTheme;
     final meta = [
@@ -419,7 +458,11 @@ class _ContentState extends State<_Content> {
             : CrossAxisAlignment.center;
         final textAlign = wide ? TextAlign.start : TextAlign.center;
         final moreButton = TopActionSlot(
-          child: MoreMenuButton(
+          child: SelectionSwap(
+            on: selecting,
+            alignment: Alignment.centerRight,
+            picking: SelectionAll(selection),
+            idle: MoreMenuButton(
             style: roundButtonStyle(
               context,
               size: 48,
@@ -439,6 +482,8 @@ class _ContentState extends State<_Content> {
                 : null,
             onSelected: _menu,
             lines: [
+              if (_tracks.isNotEmpty)
+                MenuLine('select', CupertinoIcons.checkmark_circle, S.selectSongs),
               MenuLine('radio', Icons.radio_rounded, S.playlistRadio),
               MenuLine('next', Icons.playlist_play_rounded, S.playNext),
               MenuLine('queue', CupertinoIcons.list_bullet, S.addToQueue),
@@ -447,7 +492,7 @@ class _ContentState extends State<_Content> {
               if (!kIsWeb)
                 MenuLine('download', CupertinoIcons.arrow_down_circle, S.downloadAll),
             ],
-          ),
+          )),
         );
         final info = Column(
           crossAxisAlignment: align,
@@ -543,8 +588,16 @@ class _ContentState extends State<_Content> {
                     style: theme.bodySmall?.copyWith(color: p.textSecondary),
                   ),
                 ),
-              for (final shelf in _page.shelves) MusicShelfView(shelf: shelf),
-              SizedBox(height: HomeShell.bottomInsetOf(context) + 8),
+              for (final shelf in _page.shelves)
+                SelectionDim(on: selecting, child: MusicShelfView(shelf: shelf)),
+              AnimatedContainer(
+                duration: Motion.of(context, Motion.spring),
+                curve: Motion.smooth,
+                height:
+                    HomeShell.bottomInsetOf(context) +
+                    8 +
+                    (selecting ? HomeShell.selectionInsetOf(context) : 0),
+              ),
             ],
           ),
         );
@@ -557,8 +610,16 @@ class _ContentState extends State<_Content> {
             clipBehavior: Clip.none,
             toolbarHeight: RoundBackButton.barHeight,
             leadingWidth: RoundBackButton.barWidth,
-            leading: const RoundBackButton(),
-            title: widget.title,
+            leading: RoundBackButton(
+              selecting: selecting,
+              onPressed: selecting ? selection.end : null,
+            ),
+            title: SelectionSwap(
+              on: selecting,
+              idleGlass: false,
+              idle: widget.title,
+              picking: SelectionCount(selection),
+            ),
             actions: [moreButton],
           ),
           body: UnderBarFade(child: TrackColumnsScope(
@@ -689,6 +750,7 @@ class _ContentState extends State<_Content> {
     final p = context.palette;
     return TrackTile(
       track: track,
+      selection: _selection,
       // The playlist plays on from the song touched, as in the library
       onTap: () => _playFrom(i),
       // An album's songs are numbered and all by the same artist, so the artist is only said when it is another

@@ -15,8 +15,12 @@ class RootTitle extends StatelessWidget {
     super.key,
     required this.title,
     this.end = 72,
+    this.away = false,
     required this.child,
   });
+
+  /// Whether the small title makes way for what else is in its place.
+  final bool away;
 
   final String title;
 
@@ -43,6 +47,7 @@ class RootTitle extends StatelessWidget {
       after: after,
       height: height,
       end: end,
+      away: away,
       child: child,
     );
   }
@@ -60,8 +65,12 @@ class SmallTitle extends StatefulWidget {
     this.start = 0,
     this.end = 0,
     this.shown = true,
+    this.away = false,
     required this.child,
   });
+
+  /// See [RootTitle.away].
+  final bool away;
 
   /// False to only follow the page.
   final bool shown;
@@ -139,7 +148,7 @@ class _SmallTitleState extends State<SmallTitle> {
               child: AnimatedSwitcher(
                 duration: Motion.of(context, Motion.short),
                 // Not there until it is wanted: the name is on the page once, for a screen reader too
-                child: _past
+                child: _past && !widget.away
                     ? Padding(
                         key: const ValueKey('small-title'),
                         padding: EdgeInsets.only(top: top, left: 16),

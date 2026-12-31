@@ -883,15 +883,18 @@ class LibraryController extends ChangeNotifier {
   Future<void> moveToFolder(int playlistId, int? folderId) =>
       _change(() => _backend.setPlaylistFolder(playlistId, folderId));
 
-  /// Adds songs to a playlist. Gives back how many were new to it.
-  Future<int> addToPlaylist(int id, List<Track> tracks) async {
+  /// How many songs a playlist can hold; what is over it is left out (`LibraryStore`, on every platform).
+  static const maxPlaylist = 500;
+
+  /// Adds songs to a playlist. Gives back how many were new to it, or null when it could not be written.
+  Future<int?> addToPlaylist(int id, List<Track> tracks) async {
     try {
       final added = await _backend.addToPlaylist(id, tracks);
       await refresh();
       return added;
     } on Object catch (e) {
       _failed('adding to a playlist', e);
-      return 0;
+      return null;
     }
   }
 
