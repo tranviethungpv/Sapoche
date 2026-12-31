@@ -1,4 +1,4 @@
-Ảnh bìa nét hơn, trình phát mượt hơn
-- Phát nhạc ổn định hơn, đúng âm thanh gốc, và bài thêm từ link có ảnh bìa nét.
-- Nhận lời mời chỉ còn một bước, và phòng đã đầy tự bỏ bớt bài đã phát để nhường chỗ cho bài mới.
-- Chat luôn nền tối, trình phát không còn nhảy khi bấm Quay lại lúc đang mở, cùng nhiều lỗi nhỏ đã được sửa.
+Thêm nhiều bài vào danh sách phát cùng lúc
+- Bấm "Chọn nhiều bài" trong menu của bài hát, chọn bao nhiêu tuỳ ý rồi thêm tất cả vào một danh sách phát.
+- Phát nhạc ổn định hơn, đúng âm thanh gốc, ảnh bìa nét hơn, và nhận lời mời chỉ còn một bước.
+- Phòng đã đầy tự nhường chỗ cho bài mới, chat luôn nền tối, cùng nhiều lỗi nhỏ đã được sửa.
