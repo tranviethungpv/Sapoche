@@ -134,10 +134,19 @@ class PlayerSheetController extends ChangeNotifier {
   /// Between closed and open, when the cover is in flight.
   bool get inMotion => position.value > 0 && position.value < 1;
 
+  // A command arriving mid-flight starts a new curve at the visible
+  // height. The controller stays on its own clock until the next endpoint.
+  ({double raw, double shown, double target})? _segment;
+
   /// Where the sheet is after easing, 0 closed to 1 open.
   double get eased {
     final v = position.value;
     if (linear) return v;
+    final segment = _segment;
+    if (segment != null && v > 0 && v < 1) {
+      final t = ((v - segment.raw) / (segment.target - segment.raw)).clamp(0.0, 1.0);
+      return segment.shown + (segment.target - segment.shown) * Motion.smooth.transform(t);
+    }
     // Either way it leaves at once and settles into its place, as the player of Apple Music does
     return position.status == AnimationStatus.reverse
         ? const FlippedCurve(Motion.smooth).transform(v)
@@ -180,8 +189,12 @@ class PlayerSheetController extends ChangeNotifier {
   /// The finger has taken hold; the sheet stops wherever it was.
   void beginDrag() {
     _jump++;
+    final shown = eased;
     position.stop();
+    _segment = null;
     linear = true;
+    // A drag measures distance from what is on screen, not the curve's time.
+    if (position.value != shown) position.value = shown;
     _setOpen(true);
   }
 
@@ -228,12 +241,16 @@ class PlayerSheetController extends ChangeNotifier {
       SchedulerBinding.instance
         ..addPostFrameCallback((_) {
           if (_disposed || jump != _jump) return;
+          _segment = null;
           position.value = target;
           if (target == 0 && !_open) panel.value = NowPlayingPanel.cover;
         })
         ..scheduleFrame();
       return;
     }
+    _segment = velocity == null && inMotion
+        ? (raw: position.value, shown: eased, target: target)
+        : null;
     linear = velocity != null;
     final TickerFuture run;
     if (velocity != null) {
@@ -247,7 +264,7 @@ class PlayerSheetController extends ChangeNotifier {
         ),
       );
     } else {
-      final distance = (position.value - target).abs();
+      final distance = ((_segment?.shown ?? position.value) - target).abs();
       final duration = Duration(
         milliseconds: (Motion.spring * distance).round().clamp(
           Motion.quick,
@@ -260,6 +277,8 @@ class PlayerSheetController extends ChangeNotifier {
           : position.animateBack(0, duration: duration);
     }
     run.whenComplete(() {
+      if (jump != _jump || _disposed) return;
+      _segment = null;
       linear = false;
       // The player is closed: the next time it opens on the cover
       // (not when it was opened again in the meantime: a touch on the bar closes it for a moment, as it starts the drag)
