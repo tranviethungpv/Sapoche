@@ -422,7 +422,7 @@ class _HomeShellState extends State<HomeShell>
                 : notice.opensChat
                 ? SnackBarAction(
                     label: S.chatOpen,
-                    onPressed: () => showChatSheet(context),
+                    onPressed: () => showChatSheet(_front),
                   )
                 : null,
           ),
@@ -688,10 +688,15 @@ class _HomeShellState extends State<HomeShell>
     reloadPage();
   }
 
+  /// What a sheet or dialog that this screen opens by itself takes its theme from: the player while it is open, which is
+  /// dark in either theme, so that the chat looks the same from a toast or a notice as from the player's own button.
+  BuildContext get _front =>
+      (_sheet.isOpen ? _sheet.pageRoot.currentContext : null) ?? context;
+
   /// A setup link arrived, from the camera of this phone or from a message: the server and key of another phone.
   /// The person touched a notice of the chat: the chat opens, over whatever is shown.
   void _onChatRequest() {
-    if (mounted) showChatSheet(context);
+    if (mounted) showChatSheet(_front);
   }
 
   /// The person touched the notice that tells of the Recap: its page opens, over whatever is shown.
@@ -728,11 +733,11 @@ class _HomeShellState extends State<HomeShell>
     room.invite.value = null;
     if (code == room.snapshot.room) return;
     if (!room.snapshot.inRoom) {
-      if (await showRoomSheet(context, invitedCode: code) == true && mounted) _showRoom();
+      if (await showRoomSheet(_front, invitedCode: code) == true && mounted) _showRoom();
       return;
     }
     final confirmed = await showGlassDialog<bool>(
-      context: context,
+      context: _front,
       builder: (context) => GlassAlertDialog(
         title: Text(S.switchRoom),
         content: Text(S.inviteSwitch(code)),
