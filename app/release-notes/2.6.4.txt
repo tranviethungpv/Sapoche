@@ -1,0 +1,4 @@
+Sharper covers, smoother player
+- Songs play more reliably and in their original sound, and those added from a link have sharp covers.
+- An invitation opens in one step, and a full room makes way for new songs by letting go of the ones already played.
+- Chat is always dark, the player no longer jumps when you go back while it opens, and small things are fixed.
