@@ -398,7 +398,9 @@ class _Overview extends StatelessWidget {
     // Library of Apple Music iOS 27 has them: they stay at the top while the page scrolls under them, so the capsule
     // is live glass (a pinned top button, docs/systems/ui.md); the large title scrolls away with the page. One layer
     // for the two: each piece of glass with a layer of its own reads the whole screen back again every frame
+    final shared = LibraryGlassScope.of(context);
     final actions = GlassLayer(
+      backdropKey: shared,
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -504,6 +506,7 @@ class _Overview extends StatelessWidget {
               ],
             ],
           )),
+          if (shared != null) libraryRootFade(context),
           Positioned(top: top + 18, right: 16, child: actions),
         ],
       ),

@@ -296,6 +296,19 @@ class _HomeShellState extends State<HomeShell>
 
   /// What the glass of every bar reads from, once for them all.
   final _backdrop = BackdropKey();
+  final _libraryKey = BackdropKey();
+  int _libraryExits = 0;
+
+  // A popped route may still paint over the bottom fade, even if the
+  // library's own secondary animation stays idle (for example a dialog).
+  void _leavingLibrary(TransitionRoute<dynamic> route) {
+    _libraryExits++;
+    route.completed.then((_) {
+      if (!mounted) return;
+      _libraryExits--;
+      _stack.value++;
+    });
+  }
 
   /// Every tab has a navigator of its own, so that a page opened from it (a playlist, an artist) opens inside the
   /// tab, between the top of the screen and the bars, instead of on top of everything.
@@ -307,7 +320,7 @@ class _HomeShellState extends State<HomeShell>
   /// One for each navigator: an observer can watch only one.
   late final _watchers = List.generate(
     4,
-    (_) => _StackWatcher(() {
+    (index) => _StackWatcher(() {
       // Opening a page happens in the middle of building; the news waits for the frame to be done
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
@@ -315,7 +328,7 @@ class _HomeShellState extends State<HomeShell>
         // A page that opens or closes shows the bars, as a tab does
         _fold(false);
       });
-    }),
+    }, leaving: index == 2 ? _leavingLibrary : null),
   );
 
   /// Whether Search holds words or results, and the way to clear them, for Back.
@@ -1286,7 +1299,27 @@ class _HomeShellState extends State<HomeShell>
                   // Nothing to draw behind a fully open player
                   AnimatedBuilder(
                     animation: _sheet.position,
-                    child: home,
+                    child: ListenableBuilder(
+                      listenable: Listenable.merge([
+                        _stack,
+                        if (_tab == 2) controller,
+                      ]),
+                      child: home,
+                      builder: (context, child) {
+                        // Only the full-width library root has no intervening
+                        // route, side inset or overlapping glass at the foot.
+                        final share = _tab == 2 && layout == ShellLayout.bars &&
+                            window.height >= 600 && window.height > window.width &&
+                            HomeShell.columnInsetOf(context) == EdgeInsets.zero &&
+                            MediaQuery.viewInsetsOf(context).bottom == 0 &&
+                            controller.snapshot.current != null &&
+                            _libraryExits == 0 && _watchers[2]._routes.length == 1;
+                        return LibraryGlassScope(
+                          shared: share ? _libraryKey : null,
+                          child: child!,
+                        );
+                      },
+                    ),
                     // Hidden behind the full player: not drawn, and its small animations stand still too
                     builder: (context, home) {
                       final covered = _sheet.position.value == 1;
@@ -2168,9 +2201,8 @@ class _Bars extends StatelessWidget {
         final round = (2 * shrink.value - 1).clamp(0.0, 1.0);
         // Where the row of tabs starts: below the mini player, when there is a song
         final row = controller.snapshot.current == null && roomOffered(context, controller) == null ? 0.0 : mini + gap;
-        // The bars, the room under them, and a little above for the fade to start in
         final pad = HomeShell.barsBottomOf(context);
-        final fade = pad + row + tabs + 28;
+        final shared = LibraryGlassScope.of(context);
         // The mini player's sides, folded: beside the open tab on the left and Search on the right, which is not there
         // while it is the tab that is open
         final beside = side + mini + apart;
@@ -2200,40 +2232,12 @@ class _Bars extends StatelessWidget {
           // The fade reaches above the bars, which are only as high as themselves
           clipBehavior: Clip.none,
           children: [
-            // What scrolls under the bars fades into the page, a little under the mini player and the tabs and more
-            // down to the system's own bar, so that nothing runs into the navigation buttons. Light over the glass:
-            // the page shows through it, as through Apple Music's, and only the room under the tabs is nearly solid
-            Positioned(
-              left: 0,
-              right: 0,
-              bottom: 0,
-              height: fade,
-              child: IgnorePointer(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      stops: [
-                        0,
-                        (fade - pad - tabs) / fade,
-                        (fade - pad) / fade,
-                        1,
-                      ],
-                      colors: [
-                        p.base.withValues(alpha: 0),
-                        p.base.withValues(alpha: 0.25),
-                        p.base.withValues(alpha: 0.45),
-                        p.base.withValues(alpha: 0.9),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
+            if (shared == null) _barsFade(context, row)
+            else const SizedBox.shrink(),
             // Clear of the system's own bar. The glass of the mini player and the tabs shares one reading of the page
             // behind it, which is what the glass costs
             GlassLayer(
+              backdropKey: shared,
               child: Padding(
                 padding: EdgeInsets.only(
                   left: column.left,
@@ -2460,7 +2464,9 @@ class _ClassicTab extends StatelessWidget {
 
 /// Tells when a page is opened or closed in a tab.
 class _StackWatcher extends NavigatorObserver {
-  _StackWatcher(this.changed);
+  _StackWatcher(this.changed, {this.leaving});
+
+  final ValueChanged<TransitionRoute<dynamic>>? leaving;
 
   final VoidCallback changed;
 
@@ -2483,6 +2489,7 @@ class _StackWatcher extends NavigatorObserver {
 
   @override
   void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    if (route is TransitionRoute<dynamic>) leaving?.call(route);
     _routes.remove(route);
     changed();
   }
@@ -2575,4 +2582,57 @@ class _KeyBand extends StatelessWidget {
       ),
     );
   }
+}
+
+/// A shared read must include the bottom fade before either filter runs.
+/// Keep the moving lens separate so it still sees the bar below it.
+class LibraryGlassScope extends InheritedWidget {
+  const LibraryGlassScope({
+    super.key,
+    required this.shared,
+    required super.child,
+  });
+  final BackdropKey? shared;
+  static BackdropKey? of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<LibraryGlassScope>()?.shared;
+  @override
+  bool updateShouldNotify(LibraryGlassScope old) => old.shared != shared;
+}
+
+Widget _barsFade(BuildContext context, double row) {
+  final pad = HomeShell.barsBottomOf(context);
+  final tabs = HomeShell.tabHeightOf(context);
+  final fade = pad + row + tabs + 28;
+  final p = context.palette;
+  // What scrolls under the bars fades into the page, a little under the mini player and the tabs and more
+  // down to the system's own bar, so that nothing runs into the navigation buttons. Light over the glass:
+  // the page shows through it, as through Apple Music's, and only the room under the tabs is nearly solid
+  return Positioned(
+    left: 0,
+    right: 0,
+    bottom: 0,
+    height: fade,
+    child: IgnorePointer(
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            stops: [0, (fade - pad - tabs) / fade, (fade - pad) / fade, 1],
+            colors: [
+              p.base.withValues(alpha: 0),
+              p.base.withValues(alpha: 0.25),
+              p.base.withValues(alpha: 0.45),
+              p.base.withValues(alpha: 0.9),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+Widget libraryRootFade(BuildContext context) {
+  final gap = HomeShell.isWide(context) ? 4.0 : 8.0;
+  return _barsFade(context, MiniPlayer.heightOf(context) + gap);
 }
