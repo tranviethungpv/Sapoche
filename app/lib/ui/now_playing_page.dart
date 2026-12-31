@@ -6,8 +6,8 @@ import '../data/app_settings.dart';
 import '../data/calm.dart';
 import '../data/models.dart';
 import '../data/room_controller.dart';
-import '../theme/palette.dart';
 import '../theme/theme.dart';
+import 'always_dark.dart';
 import 'player/apple_music_player.dart';
 import 'player/centred_player.dart';
 import 'player/landscape_player.dart';
@@ -28,26 +28,6 @@ import 'widgets/reactions.dart';
 class NowPlayingPage extends StatelessWidget {
   const NowPlayingPage({super.key});
 
-  /// Dark theme kept for the player while the app is in the light theme, built again only when the accent
-  /// or effects level changes so `_BodyState._onCoverTheme` keeps its cached copy.
-  static Color? _darkAccent;
-  static EffectsLevel? _darkEffects;
-  static ThemeData? _darkTheme;
-
-  static ThemeData _darkFor(Color? accent, EffectsLevel effects) {
-    if (_darkTheme != null &&
-        _darkAccent == accent &&
-        _darkEffects == effects) {
-      return _darkTheme!;
-    }
-    _darkAccent = accent;
-    _darkEffects = effects;
-    return _darkTheme = buildTheme(
-      Palette.forAccent(accent, Brightness.dark),
-      effects: effects,
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final settings = AppScope.of(context).settings;
@@ -66,7 +46,7 @@ class NowPlayingPage extends StatelessWidget {
         Widget page = _PlayerPage(style: style, appTheme: appTheme);
         if (appTheme.brightness == Brightness.light) {
           page = Theme(
-            data: _darkFor(settings.accent, Calm.level.value),
+            data: alwaysDark(context),
             child: page,
           );
         }

@@ -21,13 +21,20 @@ Future<void> showAlbumPage(
   required Rect? from,
   String? sender,
   String? caption,
-}) => Navigator.of(context, rootNavigator: true).push(
-  growRoute<void>(
-    context: context,
-    from: from,
-    builder: (_) => AlbumPage(controller: controller, slots: slots, sender: sender, when: when, caption: caption),
-  ),
-);
+}) {
+  // In the theme of the chat, which a page does not take by itself as a sheet does
+  final theme = Theme.of(context);
+  return Navigator.of(context, rootNavigator: true).push(
+    growRoute<void>(
+      context: context,
+      from: from,
+      builder: (_) => Theme(
+        data: theme,
+        child: AlbumPage(controller: controller, slots: slots, sender: sender, when: when, caption: caption),
+      ),
+    ),
+  );
+}
 
 class AlbumPage extends StatelessWidget {
   const AlbumPage({

@@ -23,6 +23,7 @@ import '../data/room_controller.dart';
 import '../strings.dart';
 import '../theme/palette.dart';
 import '../theme/theme.dart';
+import 'always_dark.dart';
 import 'chat_emoji.dart';
 import 'chat_look.dart';
 import 'chat_song_picker.dart';
@@ -77,9 +78,17 @@ Future<void> _showChatSheet(BuildContext context, RoomController controller) {
     // The chat draws its own background and handle, so that a theme reaches all the way up to the edge of the sheet
     backgroundColor: Colors.transparent,
     showDragHandle: false,
-    builder: (_) => WhileInRoom(
-      controller: controller,
-      child: ChatSheet(controller: controller),
+    // Dark in either theme, wherever it is opened from, as the player is (owner 2026-12-31). The material gives plain
+    // words the colour of this theme and not of the one around the sheet
+    builder: (context) => Theme(
+      data: alwaysDark(context),
+      child: Material(
+        type: MaterialType.transparency,
+        child: WhileInRoom(
+          controller: controller,
+          child: ChatSheet(controller: controller),
+        ),
+      ),
     ),
   );
 }

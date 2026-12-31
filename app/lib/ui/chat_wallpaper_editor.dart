@@ -32,12 +32,16 @@ const wallpaperFrameAspect = 9 / 16;
 Future<WallpaperChoice?> showWallpaperEditor(
   BuildContext context,
   Uint8List photo,
-) => Navigator.of(context, rootNavigator: true).push<WallpaperChoice>(
-  MaterialPageRoute(
-    fullscreenDialog: true,
-    builder: (_) => WallpaperEditor(photo: photo),
-  ),
-);
+) {
+  // In the theme of the chat, which a page does not take by itself as a sheet does
+  final theme = Theme.of(context);
+  return Navigator.of(context, rootNavigator: true).push<WallpaperChoice>(
+    MaterialPageRoute(
+      fullscreenDialog: true,
+      builder: (_) => Theme(data: theme, child: WallpaperEditor(photo: photo)),
+    ),
+  );
+}
 
 class WallpaperEditor extends StatefulWidget {
   const WallpaperEditor({super.key, required this.photo});

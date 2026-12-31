@@ -11,8 +11,13 @@ import 'widgets/sticker_image.dart';
 import 'widgets/spinner.dart';
 
 /// The sticker store: the packs on the server, with the way to add one to this device or take it off.
-Future<void> showStickerStore(BuildContext context) =>
-    Navigator.of(context, rootNavigator: true).push(MaterialPageRoute<void>(builder: (_) => const StickerStorePage()));
+Future<void> showStickerStore(BuildContext context) {
+  // In the theme of the chat, which a page does not take by itself as a sheet does
+  final theme = Theme.of(context);
+  return Navigator.of(context, rootNavigator: true).push(
+    MaterialPageRoute<void>(builder: (_) => Theme(data: theme, child: const StickerStorePage())),
+  );
+}
 
 class StickerStorePage extends StatefulWidget {
   const StickerStorePage({super.key});

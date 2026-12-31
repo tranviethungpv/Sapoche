@@ -11,6 +11,7 @@ import 'package:sapoche/strings.dart';
 import 'package:sapoche/theme/palette.dart';
 import 'package:sapoche/theme/theme.dart';
 import 'package:sapoche/ui/chat_sheet.dart';
+import 'package:sapoche/ui/sticker_store_page.dart';
 import 'package:sapoche/ui/widgets/liquid/glass_surfaces.dart' show GlassAlertDialog;
 import 'package:sapoche/ui/widgets/reactions.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -732,7 +733,7 @@ void main() {
       },
     );
 
-    group('in the light theme, the chat has the colours of what it opens over', () {
+    group('in the light theme, the chat is dark all the same', () {
       Future<FakeBackend> playerOpen(WidgetTester tester) => openPlayer(
         tester,
         before: (backend) => backend.emit(history([message(1, 'b', 'hi there')])),
@@ -748,18 +749,18 @@ void main() {
       Future<void> fromNotice(WidgetTester tester, FakeBackend backend) async =>
           backend.emit(const OpenChatEvent('ABC234'));
 
-      Future<void> fromPlayer(WidgetTester tester, FakeBackend backend) =>
+      Future<void> fromButton(WidgetTester tester, FakeBackend backend) =>
           tester.tap(find.byTooltip(S.chat));
 
       Brightness shown(WidgetTester tester, Type sheet) =>
           Theme.of(tester.element(find.byType(sheet))).brightness;
 
       for (final (name, open) in [
-        ('its button', fromPlayer),
+        ('its button', fromButton),
         ('a note', fromNote),
         ('a notice of the system', fromNotice),
       ]) {
-        testWidgets('dark over the player, from $name', (tester) async {
+        testWidgets('over the player, from $name', (tester) async {
           final backend = await playerOpen(tester);
           await open(tester, backend);
           await tester.pumpAndSettle();
@@ -767,16 +768,30 @@ void main() {
         });
       }
 
-      for (final (name, open) in [('a note', fromNote), ('a notice of the system', fromNotice)]) {
-        testWidgets('light over a page, from $name, after the player was closed', (tester) async {
-          final backend = await playerOpen(tester);
-          await tester.binding.handlePopRoute();
-          await tester.pumpAndSettle();
+      for (final (name, open) in [
+        ('its button', fromButton),
+        ('a note', fromNote),
+        ('a notice of the system', fromNotice),
+      ]) {
+        testWidgets('over the page of the room, from $name', (tester) async {
+          final (backend, _) = await roomWithChat(tester);
           await open(tester, backend);
           await tester.pumpAndSettle();
-          expect(shown(tester, ChatSheet), Brightness.light);
+          expect(shown(tester, ChatSheet), Brightness.dark);
+          // Words that name no colour of their own
+          final chat = tester.element(find.byType(ChatSheet));
+          expect(DefaultTextStyle.of(chat).style.color, Theme.of(chat).textTheme.bodyMedium!.color);
         });
       }
+
+      testWidgets('with the pages it opens', (tester) async {
+        await roomWithChat(tester);
+        await tester.tap(find.byTooltip(S.chat));
+        await tester.pumpAndSettle();
+        showStickerStore(tester.element(find.byType(BackdropGroup).last)).ignore();
+        await tester.pumpAndSettle();
+        expect(shown(tester, StickerStorePage), Brightness.dark);
+      });
 
       testWidgets('an invitation to another room is dark over the player too', (tester) async {
         final backend = await playerOpen(tester);
