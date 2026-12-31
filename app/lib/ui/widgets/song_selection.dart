@@ -586,65 +586,72 @@ class SelectionBar extends StatelessWidget {
   );
 }
 
-/// The one thing to do with the songs picked: a capsule of glass at the foot of the screen, filled with the accent once
-/// there is a song.
+/// The one thing to do with the songs picked: a capsule of glass at the foot of the screen, as wide as its words, which take
+/// the colour of the accent once there is a song. Not filled with it: Play is, on the same page.
 class SelectionAction extends StatelessWidget {
   const SelectionAction(this.selection, {super.key, required this.height, this.alone = false});
 
   final SongSelection selection;
+
+  /// Of the room it stands in the middle of: that of the tabs on a phone.
   final double height;
 
   /// With no [GlassLayer] above it, in the full player.
   final bool alone;
 
+  static const _height = 50.0;
+
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: selection,
-    builder: (context, _) {
-      final p = context.palette;
-      final ready = selection.count > 0;
-      return Semantics(
-        button: true,
-        enabled: ready,
-        child: Glass(
-          alone: alone,
-          live: alone,
-          borderRadius: BorderRadius.circular(height / 2),
-          child: TweenAnimationBuilder<Color?>(
-            tween: ColorTween(end: ready ? p.onPrimary : p.textSecondary),
-            duration: Motion.of(context, Motion.short),
-            builder: (context, color, _) => AnimatedContainer(
-              duration: Motion.of(context, Motion.short),
-              height: height,
-              color: p.primary.withValues(alpha: ready ? 1 : 0),
+  Widget build(BuildContext context) => SizedBox(
+    height: height,
+    child: Center(
+      child: ListenableBuilder(
+        listenable: selection,
+        builder: (context, _) {
+          final p = context.palette;
+          final ready = selection.count > 0;
+          return Semantics(
+            button: true,
+            enabled: ready,
+            child: Glass(
+              alone: alone,
+              live: alone,
+              borderRadius: BorderRadius.circular(_height / 2),
               child: Material(
                 type: MaterialType.transparency,
                 child: InkWell(
                   key: const ValueKey('select-add'),
                   onTap: ready ? () => addPicked(context, selection) : null,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 24),
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(CupertinoIcons.text_badge_plus, size: 22, color: color),
-                          const SizedBox(width: 10),
-                          Text(
-                            S.addToPlaylist,
-                            style: Theme.of(context).textTheme.titleMedium?.copyWith(color: color),
+                  child: SizedBox(
+                    height: _height,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 24),
+                      child: TweenAnimationBuilder<Color?>(
+                        tween: ColorTween(end: ready ? p.link : p.textSecondary),
+                        duration: Motion.of(context, Motion.short),
+                        builder: (context, color, _) => FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(CupertinoIcons.text_badge_plus, size: 20, color: color),
+                              const SizedBox(width: 8),
+                              Text(
+                                S.addToPlaylist,
+                                style: Theme.of(context).textTheme.titleMedium?.copyWith(color: color),
+                              ),
+                            ],
                           ),
-                        ],
+                        ),
                       ),
                     ),
                   ),
                 ),
               ),
             ),
-          ),
-        ),
-      );
-    },
+          );
+        },
+      ),
+    ),
   );
 }
