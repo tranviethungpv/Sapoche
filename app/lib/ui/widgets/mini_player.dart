@@ -16,13 +16,16 @@ import 'motion.dart';
 
 /// Floating capsule above the tab bar. Tap it, or drag it up, to open the full player.
 class MiniPlayer extends StatelessWidget {
-  const MiniPlayer({super.key, required this.controller, this.folded = 0});
+  const MiniPlayer({super.key, required this.controller, this.folded = 0, this.backdropKey});
 
   final RoomController controller;
 
   /// How far the bars are folded away, 0 to 1. Folded, the capsule sits between the tab that is open and Search, as
   /// low as they are and as high, with the cover, the title and the play button only.
   final double folded;
+
+  /// See [MiniRide.backdropKey].
+  final BackdropKey? backdropKey;
 
   /// Lower in a window that is wider than it is tall, where height is what is short.
   static double heightOf(BuildContext context) =>
@@ -70,6 +73,7 @@ class MiniPlayer extends StatelessWidget {
               : PlayerOpenDrag(
                   key: const ValueKey('player'),
                   child: MiniRide(
+                    backdropKey: backdropKey,
                     child: MiniPlayerCapsule(
                       controller: controller,
                       onTap: sheet.open,

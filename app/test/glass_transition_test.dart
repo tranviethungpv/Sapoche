@@ -299,12 +299,11 @@ void main() {
           var riding = 0;
           Rect? flown;
           while (sheet.position.value > 0) {
-            // The one capsule there is, in its layer of glass
+            // The one capsule there is, in a layer of glass that holds nothing else: with the tabs in it the layer would
+            // change its height in every frame, which left a strip of their old edge under them
             expect(find.byType(bar), findsOneWidget, reason: 'no picture of it besides');
-            expect(
-              find.ancestor(of: find.byType(bar), matching: find.byType(LiquidGlassLayer)),
-              findsOneWidget,
-            );
+            final layer = find.ancestor(of: find.byType(bar), matching: find.byType(LiquidGlassLayer)).first;
+            expect(find.descendant(of: layer, matching: find.byType(LiquidGlass)), findsOneWidget);
             page = tester
                 .widgetList<Opacity>(find.ancestor(of: find.byType(NowPlayingPage), matching: find.byType(Opacity)))
                 .fold<double>(1, (all, o) => all * o.opacity);
@@ -324,6 +323,11 @@ void main() {
           expect(page, lessThan(0.05), reason: 'nothing left of the page to take away in the last frame');
           expect(find.byType(NowPlayingPage), findsNothing);
           expect(tester.getRect(find.byType(bar)), rest);
+          expect(
+            find.ancestor(of: find.byType(bar), matching: find.byType(LiquidGlassLayer)),
+            findsOneWidget,
+            reason: 'one layer at rest, which is cheaper',
+          );
           if (flown != null) {
             expect(flown.left, closeTo(cover.left, 2));
             expect(flown.width, closeTo(cover.width, 3));

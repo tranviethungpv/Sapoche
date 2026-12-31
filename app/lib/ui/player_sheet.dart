@@ -16,6 +16,7 @@ import 'player/look.dart';
 import 'player/parts.dart' show NowPlayingPanel, PlayerCoverArt;
 import 'scope.dart';
 import 'widgets/artwork.dart';
+import 'widgets/glass.dart';
 import 'widgets/motion.dart';
 import 'widgets/player_backdrop.dart';
 
@@ -600,7 +601,12 @@ class _CoverFlight extends StatelessWidget {
 /// The mini player's capsule (or the player bar) on its way with the sheet: it stays at the sheet's top edge as that goes
 /// up, under the page that comes in over it.
 class MiniRide extends StatelessWidget {
-  const MiniRide({super.key, required this.child});
+  const MiniRide({super.key, this.backdropKey, required this.child});
+
+  /// What the glass of the capsule reads from, where it shares its [GlassLayer] with other glass (the tabs). On its way it
+  /// then has a layer of its own: one that holds both changes its height in every frame, and a strip of the old edge of the
+  /// tabs showed under them for a frame as the player closed (docs/systems/ui-glass.md). At rest one layer is cheaper.
+  final BackdropKey? backdropKey;
 
   final Widget child;
 
@@ -614,7 +620,9 @@ class MiniRide extends StatelessWidget {
         child: KeyedSubtree(key: sheet.miniFace, child: child),
         builder: (context, child) => Transform.translate(
           offset: Offset(0, -sheet.rideOf(MediaQuery.sizeOf(context))),
-          child: child,
+          child: backdropKey != null && sheet.position.value > 0
+              ? GlassLayer(backdropKey: backdropKey, child: child!)
+              : child,
         ),
       ),
     );

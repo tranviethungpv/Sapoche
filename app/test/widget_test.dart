@@ -946,13 +946,16 @@ void main() {
       findsOneWidget,
     );
 
-    // The opening player draws no glass of its own
+    // The opening player draws no glass of its own; the mini player, on its way with it, has a layer that shares the reading
     final gesture = await tester.startGesture(
       tester.getCenter(find.byType(MiniPlayer)),
     );
     await gesture.moveBy(const Offset(0, -40));
     await tester.pump(const Duration(milliseconds: 20));
-    expect(find.byType(GlassLayer), findsOneWidget);
+    final keys = [for (final l in tester.widgetList<GlassLayer>(find.byType(GlassLayer))) l.backdropKey];
+    expect(keys, hasLength(2));
+    expect(keys.first, isNotNull);
+    expect(keys.last, keys.first);
     await gesture.up();
     for (var i = 0; i < 8; i++) {
       await tester.pump(const Duration(milliseconds: 100));

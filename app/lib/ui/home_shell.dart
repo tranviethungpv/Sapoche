@@ -2178,6 +2178,9 @@ class _Bars extends StatelessWidget {
   final ValueChanged<int> onSelect;
   final VoidCallback onUnfold;
 
+  /// What the glass of the tabs, and of the mini player on its way with the sheet, reads from.
+  static final _backdrop = BackdropKey();
+
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
@@ -2237,7 +2240,7 @@ class _Bars extends StatelessWidget {
             // Clear of the system's own bar. The glass of the mini player and the tabs shares one reading of the page
             // behind it, which is what the glass costs
             GlassLayer(
-              backdropKey: shared,
+              backdropKey: shared ?? _backdrop,
               child: Padding(
                 padding: EdgeInsets.only(
                   left: column.left,
@@ -2335,6 +2338,7 @@ class _Bars extends StatelessWidget {
                           child: MiniPlayer(
                             controller: controller,
                             folded: drop,
+                            backdropKey: shared ?? _backdrop,
                           ),
                         ),
                       ),
