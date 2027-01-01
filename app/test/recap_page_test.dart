@@ -627,16 +627,17 @@ void main() {
   group('the card on the home page', () {
     tearDown(() => recapCardNow = DateTime.now);
 
-    Future<FakeBackend> home(WidgetTester tester, DateTime today, {bool recording = true, bool listened = true, int month = 1}) async {
+    Future<FakeBackend> home(WidgetTester tester, DateTime today, {bool recording = true, bool listened = true, int year = 2026, int month = 1}) async {
       recapCardNow = () => today;
       return _home(tester, prepare: (b) {
-        b.recap = _rows(recording: recording, year: 2026, month: month);
+        b.recap = _rows(recording: recording, year: year, month: month);
         if (listened) b.recentSongs = [HistoryEntry(track: _rows().tracks.values.first, at: today, plays: 1)];
       });
     }
 
     testWidgets('is there in December and opens the year', (tester) async {
-      await home(tester, DateTime(2026, 12, 5));
+      // The page it opens reads the real clock: the year is the one it is
+      await home(tester, DateTime(_year, 12, 5), year: _year);
       expect(find.text('Your year in music is ready'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('recap-card')));
       await tester.pumpAndSettle();

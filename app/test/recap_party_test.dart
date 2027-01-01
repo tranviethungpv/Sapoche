@@ -286,11 +286,15 @@ void main() {
 
     ChatEvent history(List<ChatMessage> messages) => ChatEvent(room: 'ABC234', messages: messages, replace: true);
 
-    /// 40 songs on the first of January of this year: past the bar.
+    /// 40 songs on the first of January of this year, and of the one a card is about, which in early January is the year before:
+    /// past the bar.
     RecapRows rows({int count = 40}) {
       final tracks = [for (var i = 0; i < count; i++) Track(videoId: 'v${i.toString().padLeft(10, '0')}', title: 'Tune $i', artist: 'Artist ${i % 8}', durMs: 200000)];
       return RecapRows(
-        days: [for (final t in tracks) RecapDay(day: '${DateTime.now().year}-01-01', videoId: t.videoId, plays: 1, ms: 200000, roomMs: 0, firstAt: 1000)],
+        days: [
+          for (final y in {year, DateTime.now().year})
+            for (final t in tracks) RecapDay(day: '$y-01-01', videoId: t.videoId, plays: 1, ms: 200000, roomMs: 0, firstAt: 1000),
+        ],
         tracks: {for (final t in tracks) t.videoId: t},
         exactSince: 1,
       );
